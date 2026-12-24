@@ -1,7 +1,7 @@
 # Spec surface by surface, against what the sidecar answers
 
 Every screen, pane, overlay and state in docs/ui-spec.md, and what answers it.
-Written 24 dec 2026, branch `backend/sessions`: 61 IPC commands, 66 names
+Written 24 dec 2026, branch `backend/sessions`: 63 IPC commands, 68 names
 counting the aliases the spec uses. The point of the
 page is the third column: a screen that needs something nothing answers is a dead
 screen the day the UI lands.
@@ -15,7 +15,7 @@ has; no command needed.
 | needs | answered by | state |
 |---|---|---|
 | stored workspaces, their state, no secrets | `workspaces` | ok |
-| sign in with a browser | `oblak-sidecar.exe login` (CLI) | gap over IPC |
+| sign in with a browser | `oblak-sidecar.exe login` (CLI); an IPC `login` answers `use_cli` | gap by design |
 | pick between workspaces found | not a command | gap |
 | `checking session…` per workspace | `connect` / `connect_all`, `session` events | ok |
 | expired / dead states | `session` events, `error` with `session_expired` | ok |

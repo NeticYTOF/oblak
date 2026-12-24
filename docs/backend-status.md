@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-85 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+88 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
 clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
@@ -36,6 +36,9 @@ functions:
   wait one out and retry, writes never retry. Reconnect backs off 1s to 30s and
   re-primes counts. A login page instead of JSON is treated as an expired
   session, not a parse bug.
+- **Uploads report progress.** `upload_begin` takes the ticket, `upload_commit`
+  streams the bytes and emits `upload_progress` per whole percent, and the
+  one-call `upload` still works because it is now a wrapper over the two.
 - **Cards, not blocks.** Link previews and bot cards arrive as `cards` with title,
   link, text, service and image, capped at four; Slack blocks are dropped.
 - **Fresh clone.** A clone of `backend/sessions` into an empty folder builds and

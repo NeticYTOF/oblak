@@ -138,7 +138,8 @@ layer:
 | `notify_settings_get` / `notify_settings_set` | `prefs` / `set_pref` | notification settings are prefs; both names |
 | `channels_page{section_id, cursor}` | `channels{cursor}` | `section_id` is accepted and ignored: Slack has no per-section channel page, and the section the UI already has is enough to filter |
 
-One spec command is not on the IPC surface: `login{start}` / `login{pick}`.
+One spec command is not a working IPC command: `login{start}` / `login{pick}`.
+Sending `login` answers `{"ok":false,"error":{"code":"use_cli"}}` on purpose.
 Signing in opens a browser window and writes a session record, so it is the CLI
 (`oblak-sidecar.exe login`), not a line the UI sends. The UI's login screen asks
 the user to run it, or spawns the sidecar with `login` as its argument, and then
