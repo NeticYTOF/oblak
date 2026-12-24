@@ -423,7 +423,20 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, data)
 
 	case "open_dm":
-		data, err := s.m.openDM(str("team_id"), str("user_id"))
+		// user_id for a DM, user_ids for a group DM. Both are accepted so a UI
+		// can use one command for either and only change how many people it sends.
+		var users []string
+		if raw, ok := args["user_ids"].([]interface{}); ok {
+			for _, v := range raw {
+				if u, ok := v.(string); ok {
+					users = append(users, u)
+				}
+			}
+		}
+		if id := str("user_id"); id != "" {
+			users = append(users, id)
+		}
+		data, err := s.m.openDM(str("team_id"), users)
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return

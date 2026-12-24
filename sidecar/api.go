@@ -884,16 +884,17 @@ func (a *api) conversationsPage(ctx context.Context, cursor string, limit int) (
 
 // ---- conversations.open / info ----
 
-func (a *api) openConversation(ctx context.Context, userID string) (string, error) {
+// openConversation opens, or creates, a conversation with one or more people.
+// One user is a DM; two or more is a group DM, which Slack answers with an
+// mpdm channel named after its members.
+func (a *api) openConversation(ctx context.Context, userIDs []string) (channelRow, error) {
 	form := url.Values{}
-	form.Set("users", userID)
+	form.Set("users", strings.Join(userIDs, ","))
 	var out struct {
-		Channel struct {
-			ID string `json:"id"`
-		} `json:"channel"`
+		Channel channelRow `json:"channel"`
 	}
 	err := a.call(ctx, "conversations.open", form, &out)
-	return out.Channel.ID, err
+	return out.Channel, err
 }
 
 func (a *api) conversationInfo(ctx context.Context, channel string) (channelRow, error) {

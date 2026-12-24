@@ -19,7 +19,11 @@ import (
 	"time"
 )
 
-var errNoSuchWorkspace = errors.New("no such workspace")
+var (
+	errNoSuchWorkspace = errors.New("no such workspace")
+	errBadArgs         = errors.New("missing argument")
+	errTooManyPeople   = errors.New("too many people for one conversation")
+)
 
 type sidebarSection struct {
 	Name       string   `json:"name"`
@@ -1021,21 +1025,49 @@ func (m *manager) channels(teamID, cursor string, limit int) (map[string]interfa
 	return map[string]interface{}{"channels": out, "next_cursor": next}, nil
 }
 
-// openDM opens (or creates) the direct conversation with a person. Slack answers
-// with the DM channel id, which the UI then opens like any channel.
-func (m *manager) openDM(teamID, userID string) (map[string]interface{}, error) {
+// openDM opens, or creates, the conversation with one person (a DM) or with
+// several (a group DM). Slack answers with the channel, which the UI then opens
+// like any other channel; the id is stable, so opening the same set twice
+// returns the same conversation.
+func (m *manager) openDM(teamID string, userIDs []string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
+	seen := make(map[string]bool, len(userIDs))
+	clean := userIDs[:0:0]
+	for _, u := range userIDs {
+		u = strings.TrimSpace(u)
+		if u == "" || seen[u] {
+			continue
+		}
+		seen[u] = true
+		clean = append(clean, u)
+	}
+	switch {
+	case len(clean) == 0:
+		return nil, errBadArgs
+	case len(clean) > 8:
+		// Slack's own limit for a new group DM; refusing here keeps the error
+		// ours and readable instead of a bare invalid_arguments.
+		return nil, errTooManyPeople
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	id, err := l.api.openConversation(ctx, userID)
+	ch, err := l.api.openConversation(ctx, clean)
 	if err != nil {
 		return nil, err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": id, "kind": "dm", "is_member": true})
-	return map[string]interface{}{"channel_id": id}, nil
+	kind := "dm"
+	if len(clean) > 1 {
+		kind = "mpdm"
+	}
+	m.emit("channel_upsert", map[string]interface{}{
+		"id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
+	})
+	return map[string]interface{}{
+		"channel_id": ch.ID, "name": ch.Name, "kind": kind, "users": clean,
+	}, nil
 }
 
 func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{}, error) {

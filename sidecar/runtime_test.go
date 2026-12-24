@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -261,6 +262,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/conversations.open", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		f.posted["dm_user"] = r.Form.Get("users")
+		if strings.Contains(r.Form.Get("users"), ",") {
+			writeJSON(w, `{"ok":true,"channel":{"id":"G88","name":"mpdm-a--b--c-1","is_mpim":true}}`)
+			return
+		}
 		writeJSON(w, `{"ok":true,"channel":{"id":"D77"}}`)
 	})
 	mux.HandleFunc("/api/conversations.info", func(w http.ResponseWriter, r *http.Request) {
@@ -949,15 +954,110 @@ func TestOpenDMOpensTheConversation(t *testing.T) {
 	f := newFakeSlack(t)
 	buf := newSafeBuf()
 	m := managerWith(f, buf)
-	got, err := m.openDM("T1", "U9")
+	got, err := m.openDM("T1", []string{"U9"})
 	if err != nil {
 		t.Fatalf("open dm: %v", err)
 	}
-	if got["channel_id"] != "D77" || f.posted["dm_user"] != "U9" {
+	if got["channel_id"] != "D77" || f.posted["dm_user"] != "U9" || got["kind"] != "dm" {
 		t.Fatalf("got %+v posted %+v", got, f.posted)
 	}
 	if evs := events(t, buf); len(evs) != 1 || evs[0]["event"] != "channel_upsert" {
 		t.Fatalf("events = %+v", evs)
+	}
+}
+
+// A group DM is the same command with more people, and Slack's mpdm name comes
+// back with it so the UI does not have to build "alice, bob, carol" itself.
+func TestOpenGroupDMDedupesAndNames(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWith(f, buf)
+
+	got, err := m.openDM("T1", []string{"U1", "U2", "U1", " U3 "})
+	if err != nil {
+		t.Fatalf("open group dm: %v", err)
+	}
+	if got["channel_id"] != "G88" || got["kind"] != "mpdm" || got["name"] != "mpdm-a--b--c-1" {
+		t.Fatalf("got %+v", got)
+	}
+	if f.posted["dm_user"] != "U1,U2,U3" {
+		t.Fatalf("users sent = %q", f.posted["dm_user"])
+	}
+	evs := events(t, buf)
+	if len(evs) != 1 {
+		t.Fatalf("events = %+v", evs)
+	}
+	data, _ := evs[0]["data"].(map[string]interface{})
+	if data["kind"] != "mpdm" || data["id"] != "G88" {
+		t.Fatalf("event data = %+v", data)
+	}
+}
+
+// Bad input is refused before any request goes out, so a half-filled composer
+// cannot turn into a Slack error the UI has to translate.
+func TestOpenDMRefusesEmptyAndCrowdedSets(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+
+	if _, err := m.openDM("T1", nil); !errors.Is(err, errBadArgs) {
+		t.Fatalf("empty set err = %v", err)
+	}
+	if _, err := m.openDM("T1", []string{" ", ""}); !errors.Is(err, errBadArgs) {
+		t.Fatalf("blank set err = %v", err)
+	}
+	nine := []string{"U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9"}
+	if _, err := m.openDM("T1", nine); !errors.Is(err, errTooManyPeople) {
+		t.Fatalf("nine people err = %v", err)
+	}
+	if f.posted["dm_user"] != "" {
+		t.Fatalf("a request went out anyway: %q", f.posted["dm_user"])
+	}
+}
+
+// The IPC route takes either shape, so a UI does not need two commands for a
+// DM and a group DM.
+func TestOpenDMRouteTakesOneOrMany(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	c := newConn(buf)
+	s := newServer(c)
+	s.m.sessions["T1"] = &live{
+		rec:   session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c"},
+		api:   newAPI(f.srv.URL+"/api", "xoxc-t", "d=c"),
+		cache: newCache(),
+	}
+
+	lines := []string{
+		`{"kind":"cmd","id":1,"cmd":"open_dm","args":{"team_id":"T1","user_id":"U9"}}`,
+		`{"kind":"cmd","id":2,"cmd":"open_dm","args":{"team_id":"T1","user_ids":["U1","U2"]}}`,
+		`{"kind":"cmd","id":3,"cmd":"open_dm","args":{"team_id":"T1","user_ids":[]}}`,
+	}
+	if err := serveWith(strings.NewReader(strings.Join(lines, "\n")), s); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+
+	replies := map[uint64]map[string]interface{}{}
+	sc := bufio.NewScanner(strings.NewReader(buf.String()))
+	for sc.Scan() {
+		var v map[string]interface{}
+		if err := json.Unmarshal(sc.Bytes(), &v); err != nil {
+			t.Fatalf("bad line %q", sc.Text())
+		}
+		if id, ok := v["id"].(float64); ok {
+			replies[uint64(id)] = v
+		}
+	}
+
+	one, _ := replies[1]["data"].(map[string]interface{})
+	if one["kind"] != "dm" || one["channel_id"] != "D77" {
+		t.Errorf("one person = %+v", replies[1])
+	}
+	many, _ := replies[2]["data"].(map[string]interface{})
+	if many["kind"] != "mpdm" || many["channel_id"] != "G88" {
+		t.Errorf("two people = %+v", replies[2])
+	}
+	if ok, _ := replies[3]["ok"].(bool); ok {
+		t.Errorf("empty set was accepted: %+v", replies[3])
 	}
 }
 

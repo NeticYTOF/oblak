@@ -72,7 +72,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `dnd` | do-not-disturb state | `dnd.info` | - |
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
-| `open_dm` | open or create the DM with a person | `conversations.open` | `channel_upsert` |
+| `open_dm` | open or create a DM (`user_id`) or group DM (`user_ids`, up to 8 people, duplicates dropped) | `conversations.open` | `channel_upsert` |
 | `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
 | `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
