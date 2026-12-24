@@ -317,3 +317,191 @@ func (m *manager) dispatch(teamID string, f frame) {
 		})
 	}
 }
+
+type threadPayload struct {
+	ChannelID  string        `json:"channel_id"`
+	RootTS     string        `json:"root_ts"`
+	Replies    []wireMessage `json:"replies"`
+	NextCursor string        `json:"next_cursor,omitempty"`
+}
+
+// thread returns one thread page, root first. Slack returns the root as the
+// first element of conversations.replies; the UI draws it at the top always.
+func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (threadPayload, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return threadPayload{}, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	page, err := l.api.replies(ctx, channelID, rootTS, cursor, limit)
+	if err != nil {
+		return threadPayload{}, err
+	}
+	out := threadPayload{ChannelID: channelID, RootTS: rootTS, NextCursor: page.ResponseMetadata.NextCursor}
+	out.Replies = make([]wireMessage, 0, len(page.Messages))
+	for _, msg := range page.Messages {
+		out.Replies = append(out.Replies, wireMessage{
+			TS: msg.TS, UserID: msg.User, Text: msg.Text, ThreadTS: msg.ThreadTS,
+			ReplyCount: msg.ReplyCount, Subtype: msg.Subtype,
+		})
+	}
+	sort.Slice(out.Replies, func(i, j int) bool { return out.Replies[i].TS < out.Replies[j].TS })
+	return out, nil
+}
+
+// react adds or removes one reaction and tells the UI, so the row updates even
+// before the socket echo arrives.
+func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	if name == "" || ts == "" {
+		return errors.New("reaction needs a message and a name")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	if remove {
+		if err := l.api.removeReaction(ctx, channelID, ts, name); err != nil {
+			return err
+		}
+	} else if err := l.api.addReaction(ctx, channelID, ts, name); err != nil {
+		// Adding a reaction you already have is not a failure worth showing.
+		if ae := new(apiError); errors.As(err, &ae) && ae.Code == "already_reacted" {
+			return nil
+		}
+		return err
+	}
+	action := "added"
+	if remove {
+		action = "removed"
+	}
+	m.emit("reactions_changed", map[string]interface{}{
+		"channel_id": channelID, "ts": ts, "action": action, "emoji": name,
+	})
+	return nil
+}
+
+func (m *manager) editMessage(teamID, channelID, ts, text string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := l.api.updateMessage(ctx, channelID, ts, text); err != nil {
+		return err
+	}
+	m.emit("message_changed", map[string]interface{}{
+		"channel_id": channelID, "ts": ts, "text": text,
+	})
+	return nil
+}
+
+func (m *manager) deleteMessage(teamID, channelID, ts string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.deleteMessage(ctx, channelID, ts); err != nil {
+		return err
+	}
+	m.emit("message_deleted", map[string]interface{}{"channel_id": channelID, "ts": ts})
+	return nil
+}
+
+func (m *manager) markRead(teamID, channelID, ts string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.markRead(ctx, channelID, ts); err != nil {
+		return err
+	}
+	m.emit("read_state_changed", map[string]interface{}{"channel_id": channelID, "latest": ts})
+	return nil
+}
+
+func (m *manager) person(teamID, userID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	u, err := l.api.userInfo(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	name := u.Profile.DisplayName
+	if name == "" {
+		name = u.RealName
+	}
+	if name == "" {
+		name = u.Name
+	}
+	return map[string]interface{}{
+		"id":           u.ID,
+		"name":         u.Name,
+		"display_name": name,
+		"real_name":    u.RealName,
+		"title":        u.Profile.Title,
+		"email":        u.Profile.Email,
+		"is_bot":       u.IsBot,
+		"deleted":      u.Deleted,
+		"timezone":     u.TZLabel,
+		"status_emoji": u.Profile.StatusEmoji,
+		"status_text":  u.Profile.StatusText,
+		"avatar":       u.Profile.Image72,
+	}, nil
+}
+
+func (m *manager) search(teamID, query string, count, page int) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	matches, total, err := l.api.searchMessages(ctx, query, count, page)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]interface{}, 0, len(matches))
+	for _, mm := range matches {
+		rows = append(rows, map[string]interface{}{
+			"channel_id":   mm.ChannelID,
+			"channel_name": mm.ChannelName,
+			"ts":           mm.TS,
+			"user_id":      mm.User,
+			"text":         mm.Text,
+			"permalink":    mm.Permalink,
+		})
+	}
+	return map[string]interface{}{"query": query, "total": total, "results": rows, "page": page}, nil
+}
+
+// typing sends the web client's own typing frame. It is sent over the socket,
+// not the API, and only while the socket is up.
+func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
+	l := m.get(teamID)
+	if l == nil || l.sock == nil {
+		return nil // not an error: typing is best effort
+	}
+	frame := map[string]interface{}{"type": "typing", "channel": channelID}
+	if threadTS != "" {
+		frame["thread_ts"] = threadTS
+	}
+	if !start {
+		frame["type"] = "typing"
+		frame["stop"] = true
+	}
+	return l.sock.sendJSON(frame)
+}

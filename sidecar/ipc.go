@@ -160,6 +160,67 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "thread":
+		payload, err := s.m.thread(str("team_id"), str("channel_id"), str("root_ts"), str("cursor"), num("limit", historyDefault))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, payload)
+
+	case "react", "unreact":
+		remove := cmd.Cmd == "unreact"
+		if err := s.m.react(str("team_id"), str("channel_id"), str("ts"), str("emoji"), remove); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "edit":
+		if err := s.m.editMessage(str("team_id"), str("channel_id"), str("ts"), str("text")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "delete":
+		if err := s.m.deleteMessage(str("team_id"), str("channel_id"), str("ts")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "mark_read":
+		if err := s.m.markRead(str("team_id"), str("channel_id"), str("ts")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "person":
+		data, err := s.m.person(str("team_id"), str("user_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "search":
+		data, err := s.m.search(str("team_id"), str("query"), num("count", 20), num("page", 1))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "typing":
+		start := true
+		if v, ok := args["state"].(string); ok && v == "stop" {
+			start = false
+		}
+		_ = s.m.typing(str("team_id"), str("channel_id"), str("thread_ts"), start)
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

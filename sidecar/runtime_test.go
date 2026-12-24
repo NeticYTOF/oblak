@@ -13,9 +13,10 @@ import (
 // fakeSlack answers the handful of methods the runtime uses. Each handler is
 // overridable per test so a failure case is one line.
 type fakeSlack struct {
-	srv      *httptest.Server
-	posted   map[string]string
-	historyQ map[string]string
+	srv            *httptest.Server
+	posted         map[string]string
+	historyQ       map[string]string
+	alreadyReacted bool
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -53,6 +54,49 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			f.posted[k] = r.Form.Get(k)
 		}
 		writeJSON(w, `{"ok":true,"channel":"C1","ts":"9.9"}`)
+	})
+	mux.HandleFunc("/api/conversations.replies", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"has_more":false,"messages":[
+			{"ts":"1.0","user":"U1","text":"root","reply_count":2},
+			{"ts":"2.0","user":"U2","text":"reply one","thread_ts":"1.0"},
+			{"ts":"3.0","user":"U3","text":"reply two","thread_ts":"1.0"}]}`)
+	})
+	mux.HandleFunc("/api/reactions.add", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["reaction."+r.Form.Get("name")] = r.Form.Get("timestamp")
+		if f.alreadyReacted {
+			writeJSON(w, `{"ok":false,"error":"already_reacted"}`)
+			return
+		}
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/reactions.remove", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["removed."+r.Form.Get("name")] = r.Form.Get("timestamp")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/chat.update", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["update"] = r.Form.Get("text")
+		writeJSON(w, `{"ok":true,"channel":"C1","ts":"1.0"}`)
+	})
+	mux.HandleFunc("/api/chat.delete", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["deleted"] = r.Form.Get("ts")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/conversations.mark", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["marked"] = r.Form.Get("ts")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/users.info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"user":{"id":"U9","name":"alice","real_name":"Alice Chen","tz_label":"IST",
+			"profile":{"display_name":"alice","title":"Design","email":"alice@example.com","status_emoji":":palm_tree:","status_text":"On holiday"}}}`)
+	})
+	mux.HandleFunc("/api/search.messages", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"messages":{"total":2,"matches":[
+			{"channel_id":"C1","channel_name":"general","ts":"5.0","user":"U1","text":"deploy green","permalink":"https://x/archives/C1/p5"}]}}`)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -212,5 +256,107 @@ func TestErrorCodesAreTheUIsVocabulary(t *testing.T) {
 		if got := errorCode(c.err); got != c.want {
 			t.Errorf("errorCode(%v) = %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+func TestThreadMapsRootAndReplies(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	got, err := m.thread("T1", "C1", "1.0", "", 0)
+	if err != nil {
+		t.Fatalf("thread: %v", err)
+	}
+	if len(got.Replies) != 3 || got.Replies[0].Text != "root" || got.Replies[2].Text != "reply two" {
+		t.Fatalf("replies = %+v", got.Replies)
+	}
+	if got.RootTS != "1.0" || got.ChannelID != "C1" {
+		t.Errorf("payload = %+v", got)
+	}
+}
+
+func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+
+	if err := m.react("T1", "C1", "1.0", "tada", false); err != nil {
+		t.Fatalf("react: %v", err)
+	}
+	if f.posted["reaction.tada"] != "1.0" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	f.alreadyReacted = true
+	if err := m.react("T1", "C1", "1.0", "tada", false); err != nil {
+		t.Fatalf("already_reacted should not be an error: %v", err)
+	}
+	if err := m.react("T1", "C1", "1.0", "tada", true); err != nil {
+		t.Fatalf("unreact: %v", err)
+	}
+	// already_reacted changes nothing, so it emits nothing: two events, not three.
+	evs := events(t, buf)
+	if len(evs) != 2 || evs[0]["event"] != "reactions_changed" {
+		t.Fatalf("events = %+v", evs)
+	}
+	if evs[1]["data"].(map[string]interface{})["action"] != "removed" {
+		t.Errorf("last action = %+v", evs[1]["data"])
+	}
+}
+
+func TestEditDeleteMarkReadEmitEvents(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+
+	if err := m.editMessage("T1", "C1", "1.0", "fixed"); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if err := m.deleteMessage("T1", "C1", "1.0"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := m.markRead("T1", "C1", "9.0"); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	if f.posted["update"] != "fixed" || f.posted["deleted"] != "1.0" || f.posted["marked"] != "9.0" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	evs := events(t, buf)
+	if len(evs) != 3 {
+		t.Fatalf("events = %+v", evs)
+	}
+	if evs[0]["event"] != "message_changed" || evs[1]["event"] != "message_deleted" || evs[2]["event"] != "read_state_changed" {
+		t.Fatalf("order = %v %v %v", evs[0]["event"], evs[1]["event"], evs[2]["event"])
+	}
+}
+
+func TestPersonMapsProfile(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	p, err := m.person("T1", "U9")
+	if err != nil {
+		t.Fatalf("person: %v", err)
+	}
+	if p["display_name"] != "alice" || p["title"] != "Design" || p["status_text"] != "On holiday" {
+		t.Fatalf("person = %+v", p)
+	}
+}
+
+func TestSearchMapsResults(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	got, err := m.search("T1", "deploy", 20, 1)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	rows := got["results"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["channel_name"] != "general" {
+		t.Fatalf("results = %+v", rows)
+	}
+}
+
+func TestTypingWithoutSocketIsNotAnError(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	if err := m.typing("T1", "C1", "", true); err != nil {
+		t.Fatalf("typing should be best effort: %v", err)
 	}
 }

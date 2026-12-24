@@ -289,3 +289,139 @@ func (a *api) postMessage(ctx context.Context, channel, text, threadTS, clientMs
 	err := a.call(ctx, "chat.postMessage", form, &out)
 	return out, err
 }
+
+// ---- conversations.replies ----
+
+func (a *api) replies(ctx context.Context, channel, ts, cursor string, limit int) (historyPage, error) {
+	if limit <= 0 {
+		limit = historyDefault
+	}
+	if limit > historyMax {
+		limit = historyMax
+	}
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("ts", ts)
+	form.Set("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out historyPage
+	err := a.call(ctx, "conversations.replies", form, &out)
+	return out, err
+}
+
+// ---- reactions ----
+
+func (a *api) addReaction(ctx context.Context, channel, ts, name string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("timestamp", ts)
+	form.Set("name", name)
+	return a.call(ctx, "reactions.add", form, nil)
+}
+
+func (a *api) removeReaction(ctx context.Context, channel, ts, name string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("timestamp", ts)
+	form.Set("name", name)
+	return a.call(ctx, "reactions.remove", form, nil)
+}
+
+// ---- chat.update / chat.delete ----
+
+func (a *api) updateMessage(ctx context.Context, channel, ts, text string) (postReply, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("ts", ts)
+	form.Set("text", text)
+	var out postReply
+	err := a.call(ctx, "chat.update", form, &out)
+	return out, err
+}
+
+func (a *api) deleteMessage(ctx context.Context, channel, ts string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("ts", ts)
+	return a.call(ctx, "chat.delete", form, nil)
+}
+
+// ---- conversations.mark ----
+
+func (a *api) markRead(ctx context.Context, channel, ts string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	if ts != "" {
+		form.Set("ts", ts)
+	}
+	return a.call(ctx, "conversations.mark", form, nil)
+}
+
+// ---- users.info ----
+
+type userInfo struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	RealName string `json:"real_name"`
+	Title    string `json:"title"`
+	IsBot    bool   `json:"is_bot"`
+	Deleted  bool   `json:"deleted"`
+	TZ       string `json:"tz"`
+	TZLabel  string `json:"tz_label"`
+	Profile  struct {
+		DisplayName string `json:"display_name"`
+		Email       string `json:"email"`
+		Title       string `json:"title"`
+		StatusEmoji string `json:"status_emoji"`
+		StatusText  string `json:"status_text"`
+		Image72     string `json:"image_72"`
+	} `json:"profile"`
+}
+
+func (a *api) userInfo(ctx context.Context, userID string) (userInfo, error) {
+	form := url.Values{}
+	form.Set("user", userID)
+	var out struct {
+		User userInfo `json:"user"`
+	}
+	err := a.call(ctx, "users.info", form, &out)
+	return out.User, err
+}
+
+// ---- search.messages ----
+
+type searchMatch struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name"`
+	TS          string `json:"ts"`
+	User        string `json:"user"`
+	Username    string `json:"username"`
+	Text        string `json:"text"`
+	Permalink   string `json:"permalink"`
+}
+
+func (a *api) searchMessages(ctx context.Context, query string, count, page int) ([]searchMatch, int, error) {
+	if count <= 0 {
+		count = 20
+	}
+	if count > 100 {
+		count = 100
+	}
+	if page <= 0 {
+		page = 1
+	}
+	form := url.Values{}
+	form.Set("query", query)
+	form.Set("count", strconv.Itoa(count))
+	form.Set("page", strconv.Itoa(page))
+	var out struct {
+		Messages struct {
+			Matches []searchMatch `json:"matches"`
+			Total   int           `json:"total"`
+		} `json:"messages"`
+	}
+	err := a.call(ctx, "search.messages", form, &out)
+	return out.Messages.Matches, out.Messages.Total, err
+}

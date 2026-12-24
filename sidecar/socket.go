@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -69,6 +70,7 @@ type socket struct {
 	conn     *websocket.Conn
 	onFrame  func(frame)
 	deadline time.Duration
+	writeMu  sync.Mutex
 }
 
 // dial opens the socket with the session cookie attached to the upgrade.
@@ -146,4 +148,13 @@ func describe(f frame) string {
 		return fmt.Sprintf("%s@%s", f.Type, f.VersionTS)
 	}
 	return f.Type
+}
+
+// sendJSON writes one frame. The web client sends typing over this socket, so
+// there is one writer path and a mutex around it.
+func (s *socket) sendJSON(v interface{}) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return s.conn.WriteJSON(v)
 }
