@@ -27,7 +27,11 @@ in [docs/backend.md](docs/backend.md), and the contract between the two halves i
 - channels: create, join, leave, rename, topic, members, invite, remove, archive,
   mute, star, bookmarks, your own sidebar sections
 - dms and group dms, profiles, status, presence, typing, do not disturb
-- activity, threads, later, scheduled, unread marks that slack knows about too
+- activity, threads, later, scheduled, drafts, unread marks that slack knows about too
+- several workspaces: one open, the others listened to for what is waiting in them.
+  `f6` goes round them
+- what makes a noise, per channel, and words of your own that count as a mention
+- `/date yesterday` goes back to a day
 - files: send, save, and pictures drawn in the terminal
 
 not there: huddles and calls, slack ai, workflows, canvases, app buttons and forms,
@@ -83,7 +87,8 @@ cargo run -p oblak -- --fixture --theme koi
 - none of it has met real slack. the sidecar is tested against a pretend one built
   from [docs/backend.md](docs/backend.md), and the less common calls (sections,
   later, activity, bookmarks) are the likeliest to be wrong.
-- one workspace is open at a time.
+- the names slack uses for notification levels and keywords are from memory, not
+  from a capture. they are the newest guesses in here.
 - custom emoji show as their names.
 - the memory numbers in [docs/memory.md](docs/memory.md) have not been measured.
 

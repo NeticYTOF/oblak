@@ -37,6 +37,8 @@ one lives, and how a test catches it.
   the cached one.
 - The commands are hello, session, connect, sidebar and one history page, each
   asked for by the answer to the one before.
+- A workspace that is not open costs a socket, one unread count and one read of its
+  mutes, eight workspaces at most. Nothing said in it is kept (`sidecar/quiet.go`).
 - Enforced in `crates/oblak-tui/src/apply.rs`, from `App::begin`.
 - Test: `test_boot_commands` in the same file asserts the exact sequence.
 

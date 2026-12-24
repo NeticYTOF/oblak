@@ -205,7 +205,8 @@ Activ. |   # help         |                             |                  |
 ```
 
 - **Top bar** (1 row): the jump field, which opens the switcher, and the theme's name.
-- **Rail** (10 columns): the workspace, then Home, DMs and Activity, which change
+- **Rail** (10 columns): the workspace, with a count on its corner when something
+  waits in another one, then Home, DMs and Activity, which change
   what the sidebar lists: everything in its sections, only people, only what is
   unread. At its foot, the theme's mark and us.
 - **Sidebar** (30): sections in Slack's order, each with its channels.
@@ -358,6 +359,7 @@ Alt+1 2 3     Home, DMs, Activity
 Alt+↑ Alt+↓   next unread, either way
 Alt+← Alt+→   back, and forward again
 F5            fetch it all again, or start the sidecar again
+F6            the next workspace
 F2  Ctrl+T    next theme, the list of themes
 F3            scenery on or off
 F1            help

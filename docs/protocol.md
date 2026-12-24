@@ -34,7 +34,8 @@ Session     team_id, team_name, user_id, user_name,
 
 Channel     id, name, kind (channel | private | dm | group_dm), user_id (of a dm),
             topic, purpose, member_count, is_member, is_archived,
-            unread int, mention int, last_read ts, muted, presence (of a dm)
+            unread int, mention int, last_read ts, muted, presence (of a dm),
+            notify  everything | mentions | nothing, left out where it was not set
 
 Section     id, kind, name, channel_ids[]        in the order they are drawn
 
@@ -63,7 +64,9 @@ connect{team_id}                        → Session. Opens the socket
 login{}  login_cancel{}                 sign in through a browser window; its progress is `login` events
 logout{team_id}
 
-sidebar{}                               → sections[], channels[], threads{unread, mention}
+sidebar{}                               → sections[], channels[], threads{unread, mention},
+                                          keywords[], groups[] (the ones we are in),
+                                          notify (where a channel sets none)
 history{channel_id, before?|around?, limit?}   → messages[], has_more, has_newer
 thread{channel_id, root_ts}             → root, replies[], subscribed
 channel_info{channel_id}                → channel
@@ -97,7 +100,9 @@ rename{channel_id, name}                set_topic{channel_id, text}  set_purpose
 invite{channel_id, users[]}             kick{channel_id, user_id}
 open_dm{users[]}                        → channel
 mute{channel_id, on}  star{channel_id, on}
-move{channel_id, id}                    into a section of the sidebar
+notify{channel_id, name}                name is everything, mentions, nothing or default
+set_keywords{text}                      → keywords[]. Written with commas between them
+move{channel_id, to?, id?}              out of section id, into section to
 create_section{name}  delete_section{id}
 bookmarks{channel_id}  add_bookmark{channel_id, name, url}  remove_bookmark{channel_id, id}
 
@@ -107,7 +112,7 @@ snooze{minutes}                         0 turns notifications back on
 
 upload{channel_id, paths[], text?, thread_ts?}
 save_file{file_id, to_path?}            → path
-thumb{id, url, width, height}           → width, height, rgb (base64, three bytes a pixel)
+thumb{id, url, width, height, under?}         → width, height, rgb (base64, three bytes a pixel)
 ```
 
 `others` in `react` are the other names the same emoji goes by. Slack keeps a
@@ -129,9 +134,15 @@ read{channel_id, last_read, unread, mention}
 typing_start{channel_id, thread_ts, user_id}
 presence{user_id, presence}  snooze{until}  user_upsert{user}
 channel_upsert{Channel}  channel_gone{channel_id}
+elsewhere{team_id, unread, mention}    what waits in a workspace that is not open;
+                               state is expired when Slack no longer takes its session
 stale{what}                    `sidebar` or `emoji` has to be asked for again
 error{code, message}
 ```
+
+After `connect` for another workspace, nothing is said about the one before. The UI
+still drops what was on its way: it takes no event until a `session` of the
+workspace it asked for.
 
 ## 4. Rules the sidecar owes the UI
 
