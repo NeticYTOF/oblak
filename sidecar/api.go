@@ -525,3 +525,67 @@ func (a *api) downloadFile(ctx context.Context, target string, limit int64) ([]b
 	}
 	return body, nil
 }
+
+// ---- pins and bookmarks ----
+
+type pinItem struct {
+	Channel   string        `json:"channel"`
+	Created   int64         `json:"created"`
+	CreatedBy string        `json:"created_by"`
+	Message   *slackMessage `json:"message"`
+}
+
+func (a *api) pinsList(ctx context.Context, channel string) ([]pinItem, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	var out struct {
+		Items []pinItem `json:"items"`
+	}
+	err := a.call(ctx, "pins.list", form, &out)
+	return out.Items, err
+}
+
+func (a *api) pinsAdd(ctx context.Context, channel, ts string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("timestamp", ts)
+	return a.call(ctx, "pins.add", form, nil)
+}
+
+func (a *api) pinsRemove(ctx context.Context, channel, ts string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("timestamp", ts)
+	return a.call(ctx, "pins.remove", form, nil)
+}
+
+type bookmark struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Link  string `json:"link"`
+	Type  string `json:"type"`
+	Emoji string `json:"emoji"`
+}
+
+func (a *api) bookmarksList(ctx context.Context, channel string) ([]bookmark, error) {
+	form := url.Values{}
+	form.Set("channel_id", channel)
+	var out struct {
+		Bookmarks []bookmark `json:"bookmarks"`
+	}
+	err := a.call(ctx, "bookmarks.list", form, &out)
+	return out.Bookmarks, err
+}
+
+// ---- thread subscription ----
+
+func (a *api) threadFollow(ctx context.Context, channel, ts string, on bool) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("thread_ts", ts)
+	method := "subscriptions.thread.add"
+	if !on {
+		method = "subscriptions.thread.remove"
+	}
+	return a.call(ctx, method, form, nil)
+}

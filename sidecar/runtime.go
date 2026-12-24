@@ -589,3 +589,97 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 	}
 	return map[string]interface{}{"path": dest, "bytes": len(body), "name": info.Name}, nil
 }
+
+func (m *manager) pins(teamID, channelID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	items, err := l.api.pinsList(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]interface{}, 0, len(items))
+	for _, it := range items {
+		row := map[string]interface{}{"created": it.Created, "created_by": it.CreatedBy}
+		if it.Message != nil {
+			row["ts"] = it.Message.TS
+			row["text"] = it.Message.Text
+			row["user_id"] = it.Message.User
+		}
+		rows = append(rows, row)
+	}
+	return map[string]interface{}{"channel_id": channelID, "pins": rows}, nil
+}
+
+func (m *manager) pin(teamID, channelID, ts string, on bool) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if on {
+		return l.api.pinsAdd(ctx, channelID, ts)
+	}
+	return l.api.pinsRemove(ctx, channelID, ts)
+}
+
+func (m *manager) bookmarks(teamID, channelID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	items, err := l.api.bookmarksList(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]interface{}, 0, len(items))
+	for _, b := range items {
+		rows = append(rows, map[string]interface{}{
+			"id": b.ID, "title": b.Title, "link": b.Link, "type": b.Type, "emoji": b.Emoji,
+		})
+	}
+	return map[string]interface{}{"channel_id": channelID, "bookmarks": rows}, nil
+}
+
+func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.threadFollow(ctx, channelID, rootTS, on); err != nil {
+		return err
+	}
+	m.emit("thread_upsert", map[string]interface{}{
+		"channel_id": channelID, "root_ts": rootTS, "subscribed": on,
+	})
+	return nil
+}
+
+// workspaces lists the stored sessions and whether each is live. This is the
+// workspace picker's data, and it never touches the network.
+func (m *manager) workspaces() []map[string]interface{} {
+	records := loadAllSessions()
+	out := make([]map[string]interface{}, 0, len(records))
+	for _, r := range records {
+		state := "idle"
+		if l := m.get(r.TeamID); l != nil {
+			state = l.state
+		}
+		out = append(out, map[string]interface{}{
+			"team_id":     r.TeamID,
+			"team_name":   r.TeamName,
+			"team_domain": r.TeamDomain,
+			"user_name":   r.UserName,
+			"state":       state,
+		})
+	}
+	return out
+}

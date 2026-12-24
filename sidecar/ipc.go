@@ -245,6 +245,43 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "workspaces":
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"workspaces": s.m.workspaces()})
+
+	case "pins":
+		data, err := s.m.pins(str("team_id"), str("channel_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "pin", "unpin":
+		if err := s.m.pin(str("team_id"), str("channel_id"), str("ts"), cmd.Cmd == "pin"); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "bookmarks":
+		data, err := s.m.bookmarks(str("team_id"), str("channel_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "follow_thread":
+		on := true
+		if v, ok := args["on"].(bool); ok {
+			on = v
+		}
+		if err := s.m.followThread(str("team_id"), str("channel_id"), str("root_ts"), on); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

@@ -126,6 +126,32 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		}
 		_, _ = w.Write([]byte("hello"))
 	})
+	mux.HandleFunc("/api/pins.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"items":[{"channel":"C1","created":1700000000,"created_by":"U1","message":{"ts":"2.0","user":"U2","text":"pinned one"}}]}`)
+	})
+	mux.HandleFunc("/api/pins.add", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["pinned"] = r.Form.Get("timestamp")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/pins.remove", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["unpinned"] = r.Form.Get("timestamp")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/bookmarks.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"bookmarks":[{"id":"B1","title":"Handbook","link":"https://x/handbook","type":"link","emoji":":book:"}]}`)
+	})
+	mux.HandleFunc("/api/subscriptions.thread.add", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["followed"] = r.Form.Get("thread_ts")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/subscriptions.thread.remove", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["unfollowed"] = r.Form.Get("thread_ts")
+		writeJSON(w, `{"ok":true}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -449,5 +475,64 @@ func TestSaveFileRefusesWithoutADestination(t *testing.T) {
 	m := managerWith(f, &bytes.Buffer{})
 	if _, err := m.saveFile("T1", "F1", ""); err == nil {
 		t.Fatal("want an error without a destination")
+	}
+}
+
+func TestPinsListMapsMessages(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	got, err := m.pins("T1", "C1")
+	if err != nil {
+		t.Fatalf("pins: %v", err)
+	}
+	rows := got["pins"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["text"] != "pinned one" || rows[0]["ts"] != "2.0" {
+		t.Fatalf("pins = %+v", rows)
+	}
+}
+
+func TestPinAndUnpinPostTheTimestamp(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	if err := m.pin("T1", "C1", "2.0", true); err != nil {
+		t.Fatalf("pin: %v", err)
+	}
+	if err := m.pin("T1", "C1", "2.0", false); err != nil {
+		t.Fatalf("unpin: %v", err)
+	}
+	if f.posted["pinned"] != "2.0" || f.posted["unpinned"] != "2.0" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+}
+
+func TestBookmarksMap(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	got, err := m.bookmarks("T1", "C1")
+	if err != nil {
+		t.Fatalf("bookmarks: %v", err)
+	}
+	rows := got["bookmarks"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["title"] != "Handbook" {
+		t.Fatalf("bookmarks = %+v", rows)
+	}
+}
+
+func TestFollowThreadEmitsUpsert(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+	if err := m.followThread("T1", "C1", "1.0", true); err != nil {
+		t.Fatalf("follow: %v", err)
+	}
+	if err := m.followThread("T1", "C1", "1.0", false); err != nil {
+		t.Fatalf("unfollow: %v", err)
+	}
+	if f.posted["followed"] != "1.0" || f.posted["unfollowed"] != "1.0" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	evs := events(t, buf)
+	if len(evs) != 2 || evs[0]["event"] != "thread_upsert" {
+		t.Fatalf("events = %+v", evs)
 	}
 }
