@@ -269,6 +269,20 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/usergroups.list", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"usergroups":[{"id":"S1","name":"Design","handle":"design","description":"designers","user_count":4,"users":["U1","U2"]}]}`)
 	})
+	mux.HandleFunc("/api/users.prefs.get", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"prefs":{"all_notifications_prefs":"{\"push\":true}","muteSounds":false}}`)
+	})
+	mux.HandleFunc("/api/users.prefs.set", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["pref"] = r.Form.Get("name") + "=" + r.Form.Get("value")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/users.profile.get", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"profile":{"display_name":"aarav","real_name":"Aarav Singh","title":"","email":"a@x","status_emoji":":palm_tree:","status_text":"On holiday"}}`)
+	})
+	mux.HandleFunc("/api/chat.getPermalink", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"permalink":"https://hackclub.slack.com/archives/C1/p100"}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -941,5 +955,44 @@ func TestChannelInfoAndUsergroups(t *testing.T) {
 	rows := groups["usergroups"].([]map[string]interface{})
 	if len(rows) != 1 || rows[0]["handle"] != "design" || rows[0]["count"] != 4 {
 		t.Fatalf("groups = %+v", rows)
+	}
+}
+
+func TestPrefsProfileAndPermalink(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+
+	prefs, err := m.prefs("T1")
+	if err != nil {
+		t.Fatalf("prefs: %v", err)
+	}
+	if _, ok := prefs["prefs"].(map[string]interface{})["muteSounds"]; !ok {
+		t.Errorf("prefs = %+v", prefs)
+	}
+
+	if err := m.setPref("T1", "muteSounds", true); err != nil {
+		t.Fatalf("set pref: %v", err)
+	}
+	if f.posted["pref"] != "muteSounds=true" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	if err := m.setPref("T1", "", true); err == nil {
+		t.Fatal("want an error for an empty preference name")
+	}
+
+	own, err := m.ownProfile("T1")
+	if err != nil {
+		t.Fatalf("own profile: %v", err)
+	}
+	if own["display_name"] != "aarav" || own["status_text"] != "On holiday" {
+		t.Errorf("own = %+v", own)
+	}
+
+	link, err := m.permalink("T1", "C1", "1.0")
+	if err != nil {
+		t.Fatalf("permalink: %v", err)
+	}
+	if link["permalink"] != "https://hackclub.slack.com/archives/C1/p100" {
+		t.Errorf("link = %+v", link)
 	}
 }

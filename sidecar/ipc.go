@@ -446,6 +446,37 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "prefs":
+		data, err := s.m.prefs(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "set_pref":
+		if err := s.m.setPref(str("team_id"), str("name"), args["value"]); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "own_profile":
+		data, err := s.m.ownProfile(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "permalink":
+		data, err := s.m.permalink(str("team_id"), str("channel_id"), str("ts"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

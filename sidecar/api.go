@@ -889,3 +889,65 @@ func (a *api) userGroups(ctx context.Context) ([]userGroup, error) {
 	err := a.call(ctx, "usergroups.list", form, &out)
 	return out.Usergroups, err
 }
+
+// ---- preferences, own profile, permalinks ----
+
+func (a *api) prefsGet(ctx context.Context) (map[string]interface{}, error) {
+	var out struct {
+		Prefs map[string]interface{} `json:"prefs"`
+	}
+	err := a.call(ctx, "users.prefs.get", nil, &out)
+	if out.Prefs == nil {
+		out.Prefs = map[string]interface{}{}
+	}
+	return out.Prefs, err
+}
+
+// prefsSet takes Slack's dotted preference name and a JSON value, because the
+// types differ per preference and guessing one would corrupt the account's prefs.
+func (a *api) prefsSet(ctx context.Context, name string, value interface{}) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	form := url.Values{}
+	form.Set("name", name)
+	form.Set("value", string(raw))
+	return a.call(ctx, "users.prefs.set", form, nil)
+}
+
+func (a *api) profileGet(ctx context.Context) (userInfo, error) {
+	var out struct {
+		Profile struct {
+			DisplayName string `json:"display_name"`
+			RealName    string `json:"real_name"`
+			Title       string `json:"title"`
+			Email       string `json:"email"`
+			Image72     string `json:"image_72"`
+			StatusEmoji string `json:"status_emoji"`
+			StatusText  string `json:"status_text"`
+		} `json:"profile"`
+	}
+	if err := a.call(ctx, "users.profile.get", nil, &out); err != nil {
+		return userInfo{}, err
+	}
+	u := userInfo{RealName: out.Profile.RealName}
+	u.Profile.DisplayName = out.Profile.DisplayName
+	u.Profile.Title = out.Profile.Title
+	u.Profile.Email = out.Profile.Email
+	u.Profile.Image72 = out.Profile.Image72
+	u.Profile.StatusEmoji = out.Profile.StatusEmoji
+	u.Profile.StatusText = out.Profile.StatusText
+	return u, nil
+}
+
+func (a *api) getPermalink(ctx context.Context, channel, ts string) (string, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("message_ts", ts)
+	var out struct {
+		Permalink string `json:"permalink"`
+	}
+	err := a.call(ctx, "chat.getPermalink", form, &out)
+	return out.Permalink, err
+}

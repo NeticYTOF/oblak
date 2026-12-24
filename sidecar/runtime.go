@@ -1076,3 +1076,70 @@ func (m *manager) usergroups(teamID string) (map[string]interface{}, error) {
 	}
 	return map[string]interface{}{"usergroups": rows}, nil
 }
+
+func (m *manager) prefs(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	prefs, err := l.api.prefsGet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"prefs": prefs}, nil
+}
+
+func (m *manager) setPref(teamID, name string, value interface{}) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	if name == "" {
+		return errors.New("a preference needs a name")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return l.api.prefsSet(ctx, name, value)
+}
+
+func (m *manager) ownProfile(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	u, err := l.api.profileGet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"user_id":      l.rec.UserID,
+		"user_name":    l.rec.UserName,
+		"display_name": u.Profile.DisplayName,
+		"real_name":    u.RealName,
+		"title":        u.Profile.Title,
+		"email":        u.Profile.Email,
+		"avatar":       u.Profile.Image72,
+		"status_emoji": u.Profile.StatusEmoji,
+		"status_text":  u.Profile.StatusText,
+	}, nil
+}
+
+// permalink asks Slack for the canonical link rather than building one from the
+// team domain, which is wrong for enterprise grids and shared channels.
+func (m *manager) permalink(teamID, channelID, ts string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	link, err := l.api.getPermalink(ctx, channelID, ts)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"permalink": link}, nil
+}
