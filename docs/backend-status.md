@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-94 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+98 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
 clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
@@ -53,6 +53,35 @@ functions:
   lines through the real router into the fake Slack, and asserts the replies and
   the events. That is the test that catches a wiring mistake between the UI's
   commands and Slack.
+
+## Bounds, and the tests that hold them
+
+The pitch is that oblak stays small. `bounds_test.go` builds a workspace that is
+big on purpose (500 channels, a 1,000 message page, 50 members, a 50 reply
+thread) and asserts the bounds rather than describing them:
+
+| bound | asserted |
+|---|---|
+| sidebar is two requests, and never walks history | 500 channels in, 0 history requests, 1 counts request |
+| a page is clamped to 200 whatever Slack sends | a 1,000 message response keeps 200 |
+| the page cache does not grow with use | 20 channels opened, cache holds at most 4 |
+| the message cache does not grow with use | at most 4 channels and 800 messages held |
+| a row costs a handful of allocations, not a copy per field | `toWireMessage` under 4 allocations per row, `testing.AllocsPerRun` |
+| a long thread comes back whole and in order | 50 replies, sorted |
+| heap stays near the caps | 20 channels loaded, heap after two GCs grew under 16 MiB |
+
+Two real bugs came out of writing them, both fixed rather than the test loosened:
+
+- a history response that ignores `limit` was held whole. Slack honours it; a
+  proxy, a retry or a wrong endpoint does not. The page is now trimmed to the
+  bound before anything else sees it.
+- a sidebar drawn before `connect` showed no badges at all, because counts are
+  normally primed by connect. It now fetches them when the cache is empty: one
+  request instead of a screen that looks broken.
+
+What is not measured here: per-frame UI cost and idle RSS, because those belong
+to the Rust side and its own fixtures. What a Go test can honestly measure is
+allocation counts and heap after GC, and that is what these assert.
 
 ## Written, compiles, unproven
 
