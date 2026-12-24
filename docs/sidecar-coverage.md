@@ -122,6 +122,28 @@ DM is one notification with two reasons, not two.
 - Replying into a thread with `send` marks that thread followed locally, so the
   next reply there notifies without an explicit `follow_thread`.
 
+## When Slack says no
+
+Every failure reaches the UI as a reply with `ok:false` and a code, never as a
+silent no-op. What the user sees, per shape:
+
+| Slack says | what the sidecar does | what the UI shows |
+|---|---|---|
+| 429 with `Retry-After` on a read | waits once (capped 30s) and retries | the data, a second late |
+| 429 on a write | never retries, because a retried write posts twice | `ratelimited` with `retry_after`, and the message stays in the composer |
+| `invalid_auth`, `not_authed`, `token_revoked`, `account_inactive` | the workspace goes to `expired` and one `session` event is emitted, whatever command hit it | `session_expired` once, then a sign-in screen |
+| `channel_not_found` | nothing else changes | `channel_not_found` on that channel only |
+| `not_in_channel` | nothing else changes, no retry | `not_in_channel`, with the channel's join action offered |
+| a login page instead of JSON | treated as a dead session, not a parse bug | `session_expired` |
+| a socket closed with a close code | `auth.test` first, then reconnect with backoff | `reconnecting`, not a sign-in |
+| a socket that drops | same as above | `reconnecting` |
+| anything else | passed through unchanged | Slack's own code |
+
+A dead session is noticed in one place, so it is reported once no matter how many
+commands were in flight. Every one of these rows has a test in
+`slackerrors_test.go` that drives the real command loop against a fake Slack that
+answers the way a real one does on a bad day.
+
 ## Names the spec uses
 
 The spec names a few commands differently from the table above. The sidecar
