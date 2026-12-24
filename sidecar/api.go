@@ -1,0 +1,222 @@
+package main
+
+// The Slack web-session client. One file, because a Slack change should be one
+// file. Every assumption about endpoint shapes lives here; the UI never sees one.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// A response bigger than this is not a page, it is a bug or an attack.
+	maxResponseBytes = 8 * 1024 * 1024
+	// Page sizes. docs/protocol.md: history default 50, max 200.
+	historyDefault = 50
+	historyMax     = 200
+)
+
+var (
+	errRateLimited  = errors.New("ratelimited")
+	errSessionDead  = errors.New("session dead")
+	errNotAJSON     = errors.New("slack returned non-json")
+	errNotInChannel = errors.New("not_in_channel")
+)
+
+// api is one workspace session. Not safe to copy; make one per session.
+type api struct {
+	base   string // e.g. https://slack.com/api/ , ends in /
+	token  string // xoxc-…
+	cookie string // d=xoxd-…
+	hc     *http.Client
+}
+
+func newAPI(base, token, cookie string) *api {
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	return &api{
+		base:   base,
+		token:  token,
+		cookie: cookie,
+		hc: &http.Client{
+			Timeout: 30 * time.Second,
+		},
+	}
+}
+
+type apiError struct {
+	Code string
+}
+
+func (e *apiError) Error() string { return e.Code }
+
+// call posts a form to one method and decodes the JSON into out.
+//
+// The envelope is {ok:true,...} or {ok:false,error:"code"}. A 429 is not an
+// error string, it is an HTTP status with Retry-After, and it is reported as
+// errRateLimited with the wait in seconds.
+func (a *api) call(ctx context.Context, method string, form url.Values, out interface{}) error {
+	if form == nil {
+		form = url.Values{}
+	}
+	form.Set("token", a.token)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+method, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", a.cookie)
+	req.Header.Set("User-Agent", "Mozilla/5.0 oblak/0.1")
+
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		wait := resp.Header.Get("Retry-After")
+		if wait == "" {
+			wait = "30"
+		}
+		return fmt.Errorf("%w retry_after=%s", errRateLimited, wait)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxResponseBytes {
+		return fmt.Errorf("response over %d bytes", maxResponseBytes)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "json") {
+		// Slack answers a dead session with a redirect to a login page.
+		return errNotAJSON
+	}
+
+	var env struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return errNotAJSON
+	}
+	if !env.OK {
+		switch env.Error {
+		case "invalid_auth", "not_authed", "token_revoked", "account_inactive":
+			return fmt.Errorf("%w: %s", errSessionDead, env.Error)
+		case "":
+			return errors.New("slack said not ok with no error code")
+		default:
+			return &apiError{Code: env.Error}
+		}
+	}
+	if out != nil {
+		if err := json.Unmarshal(body, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---- auth.test ----
+
+type authInfo struct {
+	TeamID     string `json:"team_id"`
+	Team       string `json:"team"`
+	UserID     string `json:"user_id"`
+	User       string `json:"user"`
+	URL        string `json:"url"` // https://hackclub.slack.com/
+	TeamDomain string `json:"team_domain"`
+}
+
+func (a *api) authTest(ctx context.Context) (authInfo, error) {
+	var out authInfo
+	err := a.call(ctx, "auth.test", nil, &out)
+	return out, err
+}
+
+// apiBaseFrom returns the API base a session must use, given auth.test's url.
+// Non-grid workspaces answer on slack.com/api; enterprise grids answer on their
+// own host. This is the only place that decision is made.
+func apiBaseFrom(teamURL string) string {
+	u := strings.TrimSuffix(teamURL, "/")
+	if u == "" {
+		return "https://slack.com/api/"
+	}
+	return u + "/api/"
+}
+
+// ---- client.counts ----
+
+type countItem struct {
+	ID           string `json:"id"`
+	Latest       string `json:"latest"`
+	LastRead     string `json:"last_read"`
+	MentionCount int    `json:"mention_count"`
+	HasUnreads   bool   `json:"has_unreads"`
+	Muted        bool   `json:"is_muted"`
+}
+
+type counts struct {
+	Channels []countItem `json:"channels"`
+	IMs      []countItem `json:"ims"`
+	MPIMs    []countItem `json:"mpims"`
+}
+
+func (a *api) clientCounts(ctx context.Context) (counts, error) {
+	var out counts
+	err := a.call(ctx, "client.counts", nil, &out)
+	return out, err
+}
+
+// ---- conversations.history ----
+
+type slackMessage struct {
+	Type       string `json:"type"`
+	Subtype    string `json:"subtype"`
+	TS         string `json:"ts"`
+	ThreadTS   string `json:"thread_ts"`
+	User       string `json:"user"`
+	BotID      string `json:"bot_id"`
+	Text       string `json:"text"`
+	ReplyCount int    `json:"reply_count"`
+	Edited     *struct {
+		TS string `json:"ts"`
+	} `json:"edited"`
+}
+
+type historyPage struct {
+	Messages         []slackMessage `json:"messages"`
+	HasMore          bool           `json:"has_more"`
+	ResponseMetadata struct {
+		NextCursor string `json:"next_cursor"`
+	} `json:"response_metadata"`
+}
+
+func (a *api) history(ctx context.Context, channel, cursor string, limit int) (historyPage, error) {
+	if limit <= 0 {
+		limit = historyDefault
+	}
+	if limit > historyMax {
+		limit = historyMax
+	}
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out historyPage
+	err := a.call(ctx, "conversations.history", form, &out)
+	return out, err
+}
