@@ -45,6 +45,12 @@ against a local fake Slack server, not a real account.
 | `open_dm` | open or create the DM with a person | `conversations.open` | `channel_upsert` |
 | `channel_info` | one channel's name, topic, purpose, member count | `conversations.info` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
+| `reactions` | who reacted with what, names resolved | `reactions.get` | - |
+| `files` | files in a channel, paged | `files.list` | - |
+| `search_files` | file search, paged | `search.files` | - |
+| `prefs` / `set_pref` | notification and UI preferences | `users.prefs.get`, `users.prefs.set` | - |
+| `own_profile` | your own profile fields | `users.profile.get` | - |
+| `permalink` | canonical link for a message | `chat.getPermalink` | - |
 | `disconnect` | close every socket and drop the live sessions | - | - |
 
 Socket frames mapped to UI events: `message` (with `message_changed` and
@@ -60,7 +66,10 @@ Socket frames mapped to UI events: `message` (with `message_changed` and
 - **Reconnect.** Backoff 1s, 2s, 4s ... capped at 30s, and every reconnect
   re-primes counts, because the socket does not replay what was missed.
 - **Rate limits.** `429` carries `Retry-After` through to the UI as
-  `ratelimited` with the wait, rather than a generic failure.
+  `ratelimited` with the wait. Reads wait it out once (capped at 30s) and retry;
+  writes never retry blindly, because a retried write posts twice.
+- **Page cache.** The last page of up to four channels is kept for 45 seconds, so
+  switching back to a channel costs no request.
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
 - **Bounded memory.** Four channels of 200 messages, 2000 users, all counts, one
