@@ -202,6 +202,18 @@ func (m *manager) history(teamID, channelID, cursor string, limit int) (historyP
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	if l.pages == nil {
+		l.pages = newPageCache()
+	}
+	// A page we fetched moments ago is served from memory: switching back to a
+	// channel must not cost a request, and Slack counts them.
+	if cursor == "" {
+		if cp, ok := l.pages.get(channelID, 45*time.Second); ok {
+			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor}
+			return out, nil
+		}
+	}
+
 	page, err := l.api.history(ctx, channelID, cursor, limit)
 	if err != nil {
 		return historyPayload{}, err
@@ -214,6 +226,9 @@ func (m *manager) history(teamID, channelID, cursor string, limit int) (historyP
 	}
 	sort.Slice(out.Messages, func(i, j int) bool { return out.Messages[i].TS < out.Messages[j].TS })
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
+	if cursor == "" && l.pages != nil {
+		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now()})
+	}
 	return out, nil
 }
 

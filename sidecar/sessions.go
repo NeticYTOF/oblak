@@ -18,6 +18,7 @@ type live struct {
 	api   *api
 	sock  *socket
 	cache *cache
+	pages *pageCache
 
 	cancel context.CancelFunc
 	state  string // connecting | live | reconnecting | expired | dead
@@ -62,7 +63,13 @@ func (m *manager) connect(teamID string) error {
 	if base == "" {
 		base = "https://slack.com/api/"
 	}
-	l := &live{rec: rec, api: newAPI(base, rec.Token, rec.Cookie), cache: newCache(), state: "connecting"}
+	l := &live{
+		rec:   rec,
+		api:   newAPI(base, rec.Token, rec.Cookie),
+		cache: newCache(),
+		pages: newPageCache(),
+		state: "connecting",
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	info, err := l.api.authTest(ctx)

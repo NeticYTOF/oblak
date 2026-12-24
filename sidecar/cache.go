@@ -1,6 +1,9 @@
 package main
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // Fixed-size caches. docs/memory.md rule 8: the sidecar's memory does not grow
 // with the workspace. Every cap lives here, nowhere else.
@@ -80,4 +83,52 @@ func (c *cache) unreadFor(id string) countItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.counts[id]
+}
+
+// pageCache keeps the last page of a channel so switching back does not spend a
+// Slack request. It is bounded by maxCachedChannels and every entry expires.
+type pageCache struct {
+	mu    sync.Mutex
+	pages map[string]cachedPage
+	order []string
+}
+
+type cachedPage struct {
+	messages []wireMessage
+	cursor   string
+	at       time.Time
+}
+
+func newPageCache() *pageCache {
+	return &pageCache{pages: make(map[string]cachedPage)}
+}
+
+func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cp, ok := p.pages[channel]
+	if !ok || time.Since(cp.at) > ttl {
+		return cachedPage{}, false
+	}
+	return cp, true
+}
+
+func (p *pageCache) put(channel string, cp cachedPage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.pages[channel]; !ok {
+		p.order = append(p.order, channel)
+	}
+	p.pages[channel] = cp
+	for len(p.pages) > maxCachedChannels && len(p.order) > 0 {
+		oldest := p.order[0]
+		p.order = p.order[1:]
+		delete(p.pages, oldest)
+	}
+}
+
+func (p *pageCache) len() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.pages)
 }

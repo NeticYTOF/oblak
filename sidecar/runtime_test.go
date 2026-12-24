@@ -276,6 +276,7 @@ func managerWith(f *fakeSlack, buf *safeBuf) *manager {
 		rec:   session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c"},
 		api:   newAPI(f.srv.URL+"/api", "xoxc-t", "d=c"),
 		cache: newCache(),
+		pages: newPageCache(),
 		names: nil,
 	}
 	return m
