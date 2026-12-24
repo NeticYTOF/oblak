@@ -122,9 +122,18 @@ func (s *socket) run(ctx context.Context) error {
 		return s.conn.WriteControl(websocket.PongMessage, []byte(msg), time.Now().Add(10*time.Second))
 	})
 
+	// The watcher closes the connection when the context ends, and stops when
+	// run returns for any other reason. Without the done channel one of these
+	// stayed alive per connection for the life of the session, which is a slow
+	// leak that only shows on a flapping link.
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
-		<-ctx.Done()
-		_ = s.conn.Close()
+		select {
+		case <-ctx.Done():
+			_ = s.conn.Close()
+		case <-done:
+		}
 	}()
 
 	for {

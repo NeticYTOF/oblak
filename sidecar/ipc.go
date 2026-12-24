@@ -122,7 +122,12 @@ func (s *server) markSessionDead(teamID string, err error) {
 func (s *server) handle(cmd command) {
 	args := map[string]interface{}{}
 	if len(cmd.Args) > 0 {
-		_ = json.Unmarshal(cmd.Args, &args)
+		if err := json.Unmarshal(cmd.Args, &args); err != nil {
+			// Malformed arguments used to become an empty map, so the command ran
+			// on defaults and failed somewhere that made no sense to the caller.
+			_ = s.c.fail(cmd.ID, "bad_args", "arguments are not valid json")
+			return
+		}
 	}
 	str := func(k string) string {
 		v, _ := args[k].(string)

@@ -418,6 +418,11 @@ func (a *api) replies(ctx context.Context, channel, ts, cursor string, limit int
 	}
 	var out historyPage
 	err := a.callRetrying(ctx, "conversations.replies", form, &out)
+	if err == nil && len(out.Messages) > limit {
+		// Same bound as history: a thread page that ignores limit must not decide
+		// how much this process holds.
+		out.Messages = out.Messages[:limit]
+	}
 	return out, err
 }
 
