@@ -76,6 +76,9 @@ line out, newline-delimited JSON on stdin/stdout.
 | `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
 | `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
+| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed | `client.counts` | - |
+| `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
+| `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
 | `channel_info` | one channel's name, topic, purpose, member count | `conversations.info` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
@@ -129,6 +132,11 @@ DM is one notification with two reasons, not two.
   switching back to a channel costs no request.
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
+- **Mark all read is the expensive one.** There is no Slack endpoint for it:
+  each channel needs a history call to find its newest message and then a mark.
+  The sidecar caps it at 25 channels, runs them one at a time, and returns
+  `marked`, `skipped` and `failed` so the UI can say what actually happened
+  instead of claiming everything was read.
 - **Bounded memory.** Four channels of 200 messages, 2000 users, all counts, one
   session per workspace. Uploads are capped at 40 MiB in memory.
 

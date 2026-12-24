@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"sync"
 	"time"
 )
@@ -77,6 +78,41 @@ func (c *cache) putCounts(cs counts) {
 	for _, it := range cs.MPIMs {
 		c.counts[it.ID] = it
 	}
+}
+
+// unreadChannels lists the channels Slack said have unreads, most mentions
+// first, so a bulk action can walk them without asking Slack again.
+func (c *cache) unreadChannels() []countItem {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]countItem, 0, len(c.counts))
+	for _, it := range c.counts {
+		if it.HasUnreads {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].MentionCount != out[j].MentionCount {
+			return out[i].MentionCount > out[j].MentionCount
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// clearUnread records that a channel was just read, so a later sidebar does not
+// show a badge for something this session already cleared. Slack's next counts
+// are the authority either way.
+func (c *cache) clearUnread(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	it, ok := c.counts[id]
+	if !ok {
+		return
+	}
+	it.HasUnreads = false
+	it.MentionCount = 0
+	c.counts[id] = it
 }
 
 func (c *cache) unreadFor(id string) countItem {

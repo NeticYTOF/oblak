@@ -472,6 +472,130 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	return nil
 }
 
+// activity is the Activity view's data: one request for the counts, then
+// whatever this session already knows about threads it follows. It never walks
+// history, so opening Activity costs the same whether the workspace is a day or
+// a year old. The rows the spec calls "unreads expanded" are a history call the
+// UI makes only when a row is opened.
+func (m *manager) activity(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	stale := false
+	if cs, err := l.api.clientCounts(ctx); err == nil {
+		l.cache.putCounts(cs)
+		if l.note != nil {
+			l.note.clearHints("")
+		}
+	} else {
+		// The cached counts are still the last thing Slack said, so the view can
+		// open; the flag says they may be behind.
+		stale = true
+	}
+	unread := l.cache.unreadChannels()
+	rows := make([]map[string]interface{}, 0, len(unread))
+	mentions := 0
+	for _, it := range unread {
+		rows = append(rows, map[string]interface{}{
+			"channel_id": it.ID, "mentions": it.MentionCount,
+			"muted": it.Muted, "last_read": it.LastRead,
+		})
+		mentions += it.MentionCount
+	}
+	threads := []map[string]interface{}{}
+	if l.note != nil {
+		threads = l.note.followedThreads()
+	}
+	return map[string]interface{}{
+		"channels":        rows,
+		"unread_channels": len(rows),
+		"mentions":        mentions,
+		"threads":         threads,
+		"stale":           stale,
+	}, nil
+}
+
+// markAllRead clears every channel Slack reports as unread.
+//
+// This is the most expensive thing in the sidecar and it is capped because of
+// it: one history call per channel to find the newest message, then one mark.
+// There is no single Slack endpoint for it, and marking at the old read cursor
+// would do nothing. Anything past the cap is reported as skipped, never
+// silently dropped.
+func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
+	const cap = 25
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cs, err := l.api.clientCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l.cache.putCounts(cs)
+	unread := l.cache.unreadChannels()
+
+	marked := make([]string, 0, len(unread))
+	skipped := make([]string, 0)
+	failed := make([]map[string]interface{}, 0)
+	for i, it := range unread {
+		if i >= cap {
+			skipped = append(skipped, it.ID)
+			continue
+		}
+		page, err := l.api.history(ctx, it.ID, "", 1)
+		if err != nil {
+			failed = append(failed, map[string]interface{}{"channel_id": it.ID, "error": err.Error()})
+			continue
+		}
+		if len(page.Messages) == 0 {
+			continue
+		}
+		ts := page.Messages[0].TS
+		for _, msg := range page.Messages[1:] {
+			if msg.TS > ts {
+				ts = msg.TS
+			}
+		}
+		if err := l.api.markRead(ctx, it.ID, ts); err != nil {
+			failed = append(failed, map[string]interface{}{"channel_id": it.ID, "error": err.Error()})
+			continue
+		}
+		marked = append(marked, it.ID)
+		l.cache.clearUnread(it.ID)
+	}
+	if l.note != nil {
+		l.note.clearHints("")
+	}
+	m.emit("read_state_changed", map[string]interface{}{
+		"all": true, "channels": marked, "skipped": skipped,
+	})
+	return map[string]interface{}{
+		"marked": marked, "skipped": skipped, "failed": failed,
+		"cap": cap, "candidates": len(unread),
+	}, nil
+}
+
+// unsnooze ends a do-not-disturb window without touching the status text.
+func (m *manager) unsnooze(teamID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.endSnooze(ctx); err != nil {
+		return err
+	}
+	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.state, "snooze_minutes": 0})
+	return nil
+}
+
 func (m *manager) person(teamID, userID string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {

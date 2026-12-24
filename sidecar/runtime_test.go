@@ -40,6 +40,7 @@ func (s *safeBuf) String() string {
 // fakeSlack answers the handful of methods the runtime uses. Each handler is
 // overridable per test so a failure case is one line.
 type fakeSlack struct {
+	countsBody     string // when set, /api/client.counts answers with this instead
 	srv            *httptest.Server
 	posted         map[string]string
 	historyQ       map[string]string
@@ -59,6 +60,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		],"ims":[{"id":"D1","is_im":true,"user":"U9"}]}`)
 	})
 	mux.HandleFunc("/api/client.counts", func(w http.ResponseWriter, r *http.Request) {
+		if f.countsBody != "" {
+			writeJSON(w, f.countsBody)
+			return
+		}
 		writeJSON(w, `{"ok":true,"channels":[{"id":"C1","has_unreads":true,"mention_count":2,"last_read":"1.0"}],
 			"ims":[{"id":"D1","has_unreads":true,"mention_count":0}],"mpims":[]}`)
 	})

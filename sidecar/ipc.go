@@ -443,6 +443,29 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "activity":
+		data, err := s.m.activity(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "mark_all_read":
+		data, err := s.m.markAllRead(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "unsnooze":
+		if err := s.m.unsnooze(str("team_id")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "channel_info":
 		data, err := s.m.channelInfo(str("team_id"), str("channel_id"))
 		if err != nil {

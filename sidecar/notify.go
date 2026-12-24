@@ -15,6 +15,7 @@ package main
 import (
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -175,6 +176,31 @@ func (n *notifier) followed(key string) bool {
 }
 
 func threadKey(channel, rootTS string) string { return channel + "|" + rootTS }
+
+// followedThreads lists the threads this session follows, oldest key first so
+// the order is stable. There is no request behind it: these are the threads the
+// UI subscribed to or replied in since the sidecar started.
+func (n *notifier) followedThreads() []map[string]interface{} {
+	if n == nil {
+		return nil
+	}
+	n.mu.Lock()
+	keys := make([]string, 0, len(n.follows))
+	for k := range n.follows {
+		keys = append(keys, k)
+	}
+	n.mu.Unlock()
+	sort.Strings(keys)
+	out := make([]map[string]interface{}, 0, len(keys))
+	for _, k := range keys {
+		channel, root, ok := strings.Cut(k, "|")
+		if !ok {
+			continue
+		}
+		out = append(out, map[string]interface{}{"channel_id": channel, "root_ts": root})
+	}
+	return out
+}
 
 // note turns one arrived message into a notify event, or into nothing.
 //
