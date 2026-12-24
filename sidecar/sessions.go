@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -134,6 +135,18 @@ func (m *manager) startSocket(teamID string) error {
 			if ctx.Err() != nil {
 				return
 			}
+			// Before retrying, ask Slack whether the session is still valid. A
+			// dead session retried forever is a client that burns the user's
+			// rate limit and never tells them why.
+			ctx2, cancel2 := context.WithTimeout(context.Background(), 15*time.Second)
+			_, authErr := l.api.authTest(ctx2)
+			cancel2()
+			if authErr != nil && errors.Is(authErr, errSessionDead) {
+				l.state = "expired"
+				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "expired", "error": authErr.Error()})
+				return
+			}
+
 			l.state = "reconnecting"
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
 			time.Sleep(backoff(attempt))

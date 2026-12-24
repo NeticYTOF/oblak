@@ -20,6 +20,7 @@ type fakeSlack struct {
 	posted         map[string]string
 	historyQ       map[string]string
 	alreadyReacted bool
+	expired        bool
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -151,6 +152,13 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		_ = r.ParseForm()
 		f.posted["unfollowed"] = r.Form.Get("thread_ts")
 		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/auth.test", func(w http.ResponseWriter, r *http.Request) {
+		if f.expired {
+			writeJSON(w, `{"ok":false,"error":"invalid_auth"}`)
+			return
+		}
+		writeJSON(w, `{"ok":true,"team_id":"T1","team":"hackclub","user_id":"U1","user":"aarav","url":"https://hackclub.slack.com/"}`)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -534,5 +542,43 @@ func TestFollowThreadEmitsUpsert(t *testing.T) {
 	evs := events(t, buf)
 	if len(evs) != 2 || evs[0]["event"] != "thread_upsert" {
 		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+	m.sessions = map[string]*live{}
+
+	// A stored record for T1, with no API base yet: auth.test supplies it.
+	if err := saveSession(session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c"}); err != nil {
+		t.Skip("session storage is windows-only:", err)
+	}
+	t.Cleanup(func() { _ = deleteSession("T1") })
+
+	if err := m.connect("T1"); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	l := m.get("T1")
+	if l == nil || l.state != "connecting" {
+		t.Fatalf("live = %+v", l)
+	}
+	evs := events(t, buf)
+	if len(evs) != 1 || evs[0]["event"] != "session" {
+		t.Fatalf("events = %+v", evs)
+	}
+	data := evs[0]["data"].(map[string]interface{})
+	if data["team_name"] != "hackclub" || data["user_name"] != "aarav" {
+		t.Errorf("session data = %+v", data)
+	}
+}
+
+func TestConnectWithNoStoredWorkspaceFails(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	m.sessions = map[string]*live{}
+	if err := m.connect("NOPE"); err == nil {
+		t.Fatal("want an error for an unknown workspace")
 	}
 }
