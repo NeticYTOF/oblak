@@ -9,9 +9,39 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "login" {
+		timeout := 10 * time.Minute
+		if err := runLogin(timeout); err != nil {
+			fmt.Fprintln(os.Stderr, "login:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "selftest" {
+		// Proves the session encryption round-trips on this machine without
+		// touching any account.
+		plain := []byte("oblak selftest")
+		sealed, err := protect(plain)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "selftest: protect:", err)
+			os.Exit(1)
+		}
+		back, err := unprotect(sealed)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "selftest: unprotect:", err)
+			os.Exit(1)
+		}
+		if string(back) != string(plain) {
+			fmt.Fprintln(os.Stderr, "selftest: round trip changed the value")
+			os.Exit(1)
+		}
+		fmt.Printf("selftest ok: %d bytes sealed, round trip matches\n", len(sealed))
+		return
+	}
 	c := newConn(os.Stdout)
 	if err := serve(os.Stdin, c); err != nil {
 		fmt.Fprintln(os.Stderr, "oblak-sidecar:", err)

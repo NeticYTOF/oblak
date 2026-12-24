@@ -150,6 +150,40 @@ This is the same shape as slackdump's EZ-Login, which drives a Chromium window
 and captures the token and cookie the same way. It is not a Slack-supported
 login. Nothing about it is a Slack app, an app manifest, or an OAuth client ID.
 
+### Running the login
+
+One command, from the sidecar's folder:
+
+```
+oblak-sidecar.exe login
+```
+
+What happens, in order:
+
+1. It finds Edge (or Chrome), makes a throwaway profile under `%TEMP%`, and opens
+   `https://app.slack.com/client` in it. A normal browser window appears. Your own
+   browser profile is not touched and nothing is imported from it.
+2. It prints that it is waiting. You sign in yourself. SSO, 2FA and the workspace
+   choice all happen on Slack's page, exactly as in a normal browser. Nothing is
+   typed for you.
+3. It polls the window every two seconds for a `d` cookie and a workspace token.
+   Ten minutes and it gives up, says nothing was saved, closes the browser and
+   deletes the profile.
+4. When it finds a session it validates each workspace with `auth.test`, prints
+   the ones that answered, and saves them.
+5. The browser is closed and the throwaway profile is deleted. On every path,
+   including failure: a login profile left on disk is a session left on disk.
+
+What it stores afterwards: one file per workspace at
+`%LOCALAPPDATA%\oblak\session\<TEAM_ID>.json`, encrypted with DPAPI under your
+Windows user, holding the team id, name and domain, the API base, your user id
+and name, the `xoxc-` token, the `d` cookie and when it was created. Nothing else
+is written, and `oblak-sidecar.exe selftest` proves the encryption round-trips on
+this machine without touching any account.
+
+To forget a workspace, delete its file, or sign out from oblak's settings once
+the UI has that screen.
+
 Session lifetime: Slack rotates the cookie on its own schedule and can revoke it.
 When `auth.test` starts returning `invalid_auth`, the UI says `session expired`
 and offers to run login again. It does not silently fall back to an old record.

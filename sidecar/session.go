@@ -6,7 +6,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 )
@@ -61,7 +60,11 @@ func loadAllSessions() []session {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		sealed, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		b, err := unprotect(sealed)
 		if err != nil {
 			continue
 		}
@@ -74,10 +77,27 @@ func loadAllSessions() []session {
 	return out
 }
 
-var errNotImplemented = errors.New("not implemented yet")
-
+// saveSession writes one record, encrypted, replacing any earlier record for
+// the same workspace. Written to a temporary file and renamed so a crash cannot
+// leave half a session behind.
 func saveSession(s session) error {
-	return errNotImplemented
+	p, err := sessionPath(s.TeamID)
+	if err != nil {
+		return err
+	}
+	plain, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	sealed, err := protect(plain)
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, sealed, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func deleteSession(teamID string) error {

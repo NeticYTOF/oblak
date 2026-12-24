@@ -1,0 +1,363 @@
+package main
+
+// Login: open a real browser window with a throwaway profile, let the person
+// sign in on Slack's own page, then take the session out of that profile and
+// close it.
+//
+// The boundary is deliberate: this code creates the profile, launches the
+// browser and waits. It never types a credential, never touches the person's own
+// browser profile, and never signs in on their behalf. See docs/backend.md.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+const slackStartURL = "https://app.slack.com/client"
+
+// browsers lists the executables we are willing to launch, in order. Only real
+// Chromium-family browsers: CDP is the whole mechanism.
+func browserCandidates() []string {
+	programFiles := os.Getenv("ProgramFiles")
+	programFilesX86 := os.Getenv("ProgramFiles(x86)")
+	localAppData := os.Getenv("LOCALAPPDATA")
+	return []string{
+		filepath.Join(programFilesX86, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(programFiles, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(programFiles, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(programFilesX86, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(localAppData, `Google\Chrome\Application\chrome.exe`),
+	}
+}
+
+func findBrowser() (string, error) {
+	for _, p := range browserCandidates() {
+		if p == "" {
+			continue
+		}
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, nil
+		}
+	}
+	return "", errors.New("no chromium-family browser found (Edge or Chrome)")
+}
+
+type loginSession struct {
+	profile string
+	cmd     *exec.Cmd
+	port    int
+}
+
+// startLogin creates a throwaway profile and opens the browser at Slack's login
+// page. It returns as soon as the browser is up; the person signs in themselves.
+func startLogin() (*loginSession, error) {
+	browser, err := findBrowser()
+	if err != nil {
+		return nil, err
+	}
+	profile, err := os.MkdirTemp("", "oblak-login-")
+	if err != nil {
+		return nil, err
+	}
+
+	args := []string{
+		"--user-data-dir=" + profile,
+		"--remote-debugging-port=0",
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-features=Translate,MediaRouter",
+		slackStartURL,
+	}
+	cmd := exec.Command(browser, args...)
+	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(profile)
+		return nil, err
+	}
+
+	s := &loginSession{profile: profile, cmd: cmd}
+	port, err := waitForDevTools(profile, 30*time.Second)
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	s.port = port
+	return s, nil
+}
+
+// waitForDevTools reads DevToolsActivePort, which Chromium writes once the
+// debugging server is listening. The first line is the port.
+func waitForDevTools(profile string, timeout time.Duration) (int, error) {
+	path := filepath.Join(profile, "DevToolsActivePort")
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		f, err := os.Open(path)
+		if err == nil {
+			sc := bufio.NewScanner(f)
+			if sc.Scan() {
+				var port int
+				if _, err := fmt.Sscanf(strings.TrimSpace(sc.Text()), "%d", &port); err == nil && port > 0 {
+					_ = f.Close()
+					return port, nil
+				}
+			}
+			_ = f.Close()
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return 0, errors.New("the browser never opened its debugging port")
+}
+
+// Close shuts the browser and deletes the throwaway profile. Called on every
+// path, including errors: a login profile left on disk is a session left on disk.
+func (s *loginSession) Close() {
+	if s.cmd != nil && s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+		_, _ = s.cmd.Process.Wait()
+	}
+	_ = os.RemoveAll(s.profile)
+}
+
+type cdpTarget struct {
+	Type                 string `json:"type"`
+	URL                  string `json:"url"`
+	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+}
+
+func (s *loginSession) targets() ([]cdpTarget, error) {
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/json/list", s.port))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out []cdpTarget
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// slackTarget picks the tab the person is actually using: the Slack page.
+func (s *loginSession) slackTarget() (cdpTarget, error) {
+	ts, err := s.targets()
+	if err != nil {
+		return cdpTarget{}, err
+	}
+	for _, t := range ts {
+		if t.Type == "page" && strings.Contains(t.URL, "slack.com") && t.WebSocketDebuggerURL != "" {
+			return t, nil
+		}
+	}
+	return cdpTarget{}, errors.New("no slack tab is open")
+}
+
+// cdp is the smallest CDP client that does the job: send one command, read
+// until its reply, ignore events.
+type cdp struct {
+	conn *websocket.Conn
+	next int
+}
+
+func dialCDP(url string) (*cdp, error) {
+	d := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
+	conn, _, err := d.Dial(url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &cdp{conn: conn}, nil
+}
+
+func (c *cdp) call(ctx context.Context, method string, params interface{}, out interface{}) error {
+	c.next++
+	id := c.next
+	msg := map[string]interface{}{"id": id, "method": method}
+	if params != nil {
+		msg["params"] = params
+	}
+	if err := c.conn.WriteJSON(msg); err != nil {
+		return err
+	}
+	deadline, ok := ctx.Deadline()
+	if ok {
+		_ = c.conn.SetReadDeadline(deadline)
+	}
+	for {
+		_, data, err := c.conn.ReadMessage()
+		if err != nil {
+			return err
+		}
+		var reply struct {
+			ID     int             `json:"id"`
+			Result json.RawMessage `json:"result"`
+			Error  *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(data, &reply); err != nil {
+			continue
+		}
+		if reply.ID != id {
+			continue // an event, or a reply to something else
+		}
+		if reply.Error != nil {
+			return errors.New(reply.Error.Message)
+		}
+		if out != nil {
+			return json.Unmarshal(reply.Result, out)
+		}
+		return nil
+	}
+}
+
+type browserCookie struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Domain string `json:"domain"`
+}
+
+// capture reads the d cookie and the workspace tokens from the signed-in tab.
+func (s *loginSession) capture(ctx context.Context) ([]session, error) {
+	target, err := s.slackTarget()
+	if err != nil {
+		return nil, err
+	}
+	c, err := dialCDP(target.WebSocketDebuggerURL)
+	if err != nil {
+		return nil, err
+	}
+	defer c.conn.Close()
+
+	var cookies struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if err := c.call(ctx, "Network.getAllCookies", nil, &cookies); err != nil {
+		return nil, err
+	}
+	var dCookie string
+	for _, ck := range cookies.Cookies {
+		if ck.Name == "d" && strings.Contains(ck.Domain, "slack.com") {
+			dCookie = ck.Value
+			break
+		}
+	}
+	if dCookie == "" {
+		return nil, errors.New("no slack session cookie in this window yet")
+	}
+
+	var evaluated struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	if err := c.call(ctx, "Runtime.evaluate", map[string]interface{}{
+		"expression":    "localStorage.getItem('localConfig_v2')",
+		"returnByValue": true,
+	}, &evaluated); err != nil {
+		return nil, err
+	}
+	if evaluated.Result.Value == "" {
+		return nil, errors.New("no workspace token in this window yet")
+	}
+
+	var local struct {
+		Teams map[string]struct {
+			Token  string `json:"token"`
+			Name   string `json:"name"`
+			Domain string `json:"domain"`
+		} `json:"teams"`
+	}
+	if err := json.Unmarshal([]byte(evaluated.Result.Value), &local); err != nil {
+		return nil, fmt.Errorf("could not read the workspace list: %w", err)
+	}
+
+	out := make([]session, 0, len(local.Teams))
+	for teamID, t := range local.Teams {
+		if !strings.HasPrefix(t.Token, "xoxc-") {
+			continue
+		}
+		out = append(out, session{
+			TeamID:     teamID,
+			TeamName:   t.Name,
+			TeamDomain: t.Domain,
+			Token:      t.Token,
+			Cookie:     "d=" + dCookie,
+			CreatedAt:  time.Now().Unix(),
+		})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("signed in, but no workspace token was found")
+	}
+	return out, nil
+}
+
+// runLogin is the whole command: open a throwaway browser, wait for the person
+// to sign in, take the session, validate it, save it, close everything.
+//
+// It never types a credential and never reads another browser's profile. If
+// nothing is signed in within the timeout it says so and cleans up.
+func runLogin(timeout time.Duration) error {
+	s, err := startLogin()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+
+	fmt.Println("a browser window is open. sign in to slack there, normally.")
+	fmt.Println("sso, 2fa and workspace choice all happen on slack's own page.")
+	fmt.Println("nothing is typed for you and your own browser profile is not touched.")
+	fmt.Println("waiting for a signed-in workspace...")
+
+	deadline := time.Now().Add(timeout)
+	var found []session
+	for time.Now().Before(deadline) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		got, err := s.capture(ctx)
+		cancel()
+		if err == nil {
+			found = got
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	if len(found) == 0 {
+		return errors.New("nothing signed in before the timeout; nothing was saved")
+	}
+
+	saved := 0
+	for _, candidate := range found {
+		a := newAPI("https://slack.com/api/", candidate.Token, candidate.Cookie)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		info, err := a.authTest(ctx)
+		cancel()
+		if err != nil {
+			fmt.Printf("  %s: %v\n", candidate.TeamName, err)
+			continue
+		}
+		candidate.APIBase = apiBaseFrom(info.URL)
+		candidate.TeamID = info.TeamID
+		candidate.TeamName = info.Team
+		candidate.UserID = info.UserID
+		candidate.UserName = info.User
+		if err := saveSession(candidate); err != nil {
+			fmt.Printf("  %s: could not save: %v\n", candidate.TeamName, err)
+			continue
+		}
+		fmt.Printf("  saved %s (%s) as @%s\n", candidate.TeamName, candidate.TeamID, candidate.UserName)
+		saved++
+	}
+	if saved == 0 {
+		return errors.New("no workspace validated; nothing was saved")
+	}
+	fmt.Printf("%d workspace(s) saved. the browser is being closed and its profile deleted.\n", saved)
+	return nil
+}
