@@ -104,6 +104,9 @@ func newPageCache() *pageCache {
 }
 
 func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
+	if ttl <= 0 {
+		return cachedPage{}, false
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	cp, ok := p.pages[channel]
