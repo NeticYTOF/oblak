@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // The fake in runtime_test answers like a healthy workspace. These tests answer
@@ -196,5 +199,50 @@ func TestNotInChannelIsReportedAsItself(t *testing.T) {
 	}
 	if len(sessionStates(buf)) != 0 {
 		t.Error("not_in_channel marked the session")
+	}
+}
+
+// A socket that closes cleanly with a close code is not the same as a dropped
+// link and not the same as a dead session: Slack is telling us something, so the
+// sidecar asks auth.test before it decides. A live session reconnects; the user
+// sees "reconnecting", not a sign-in screen.
+func TestCleanSocketCloseReconnectsWithoutExpiring(t *testing.T) {
+	f := newFakeSlack(t)
+	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		// a clean close with a code, which is what Slack sends when it is
+		// shutting a socket down on purpose
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseNormalClosure, "bye"),
+			time.Now().Add(time.Second))
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+
+	oldBase, oldBackoff := wsBase, backoffBase
+	wsBase = "ws" + strings.TrimPrefix(srv.URL, "http")
+	backoffBase = 50 * time.Millisecond
+	defer func() { wsBase, backoffBase = oldBase, oldBackoff }()
+
+	buf := newSafeBuf()
+	m := managerWith(f, buf)
+	m.sessions["T1"].rec.Token = "xoxc-t"
+	m.sessions["T1"].rec.Cookie = "d=c"
+
+	if err := m.startSocket("T1"); err != nil {
+		t.Fatalf("startSocket: %v", err)
+	}
+	waitForEvent(t, buf, "reconnecting", 6*time.Second)
+	for _, st := range sessionStates(buf) {
+		if st == "expired" {
+			t.Fatal("a clean close was treated as an expired session")
+		}
+	}
+	if l := m.get("T1"); l.state == "expired" {
+		t.Fatalf("state = %q", l.state)
 	}
 }
