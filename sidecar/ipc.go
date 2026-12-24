@@ -316,6 +316,12 @@ func errorCode(err error) string {
 
 func serve(r io.Reader, c *conn) error {
 	s := newServer(c)
+	return serveWith(r, s)
+}
+
+// serveWith is the loop with the server injected, so a test can drive the real
+// routing against a fake Slack.
+func serveWith(r io.Reader, s *server) error {
 	defer s.m.closeAll()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
@@ -326,7 +332,7 @@ func serve(r io.Reader, c *conn) error {
 		}
 		var cmd command
 		if err := json.Unmarshal(line, &cmd); err != nil {
-			_ = c.emit("error", map[string]string{"code": "bad_json", "message": err.Error()})
+			_ = s.c.emit("error", map[string]string{"code": "bad_json", "message": err.Error()})
 			continue
 		}
 		s.handle(cmd)
