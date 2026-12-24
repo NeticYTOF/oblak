@@ -42,6 +42,20 @@ func newManager(c *conn) *manager {
 	return &manager{conn: c, sessions: make(map[string]*live)}
 }
 
+// markExpired puts one workspace in the expired state and tells the UI once. A
+// second call for an already expired workspace emits nothing, so a screen that
+// retries does not produce a stream of identical events.
+func (m *manager) markExpired(teamID string, err error) {
+	l := m.get(teamID)
+	if l == nil || l.state == "expired" {
+		return
+	}
+	l.state = "expired"
+	m.emit("session", map[string]interface{}{
+		"team_id": teamID, "state": "expired", "error": err.Error(),
+	})
+}
+
 func (m *manager) get(teamID string) *live {
 	m.mu.Lock()
 	defer m.mu.Unlock()

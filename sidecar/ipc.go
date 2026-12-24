@@ -101,6 +101,24 @@ func newServer(c *conn) *server {
 	return &server{c: c, m: newManager(c)}
 }
 
+// markSessionDead is the single place a mid-session auth failure turns into an
+// expired workspace, so the UI shows a sign-in once instead of an error per
+// command. A Slack error that is not about the session never reaches here.
+// failErr is how a command failure reaches the UI: the session state is updated
+// first, then the reply. Every command goes through it so a dead session is
+// noticed wherever it happens, not only at connect.
+func (s *server) failErr(id uint64, teamID string, err error) {
+	s.markSessionDead(teamID, err)
+	_ = s.c.fail(id, errorCode(err), err.Error())
+}
+
+func (s *server) markSessionDead(teamID string, err error) {
+	if !errors.Is(err, errSessionDead) {
+		return
+	}
+	s.m.markExpired(teamID, err)
+}
+
 func (s *server) handle(cmd command) {
 	args := map[string]interface{}{}
 	if len(cmd.Args) > 0 {
@@ -128,7 +146,7 @@ func (s *server) handle(cmd command) {
 	case "connect":
 		teamID := str("team_id")
 		if err := s.m.connect(teamID); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -139,7 +157,7 @@ func (s *server) handle(cmd command) {
 	case "sidebar":
 		payload, err := s.m.sidebar(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, payload)
@@ -157,7 +175,7 @@ func (s *server) handle(cmd command) {
 		}
 		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault), oldest, latest)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, payload)
@@ -179,7 +197,7 @@ func (s *server) handle(cmd command) {
 		if len(files) > 0 {
 			data, err := s.m.upload(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), files)
 			if err != nil {
-				_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+				s.failErr(cmd.ID, str("team_id"), err)
 				return
 			}
 			_ = s.c.reply(cmd.ID, data)
@@ -188,7 +206,7 @@ func (s *server) handle(cmd command) {
 		broadcast, _ := args["broadcast"].(bool)
 		data, err := s.m.send(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), str("client_id"), broadcast)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -196,7 +214,7 @@ func (s *server) handle(cmd command) {
 	case "conversation_open":
 		data, err := s.m.conversationOpen(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -204,7 +222,7 @@ func (s *server) handle(cmd command) {
 	case "thread":
 		payload, err := s.m.thread(str("team_id"), str("channel_id"), str("root_ts"), str("cursor"), num("limit", historyDefault))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, payload)
@@ -212,28 +230,28 @@ func (s *server) handle(cmd command) {
 	case "react", "unreact":
 		remove := cmd.Cmd == "unreact"
 		if err := s.m.react(str("team_id"), str("channel_id"), str("ts"), str("emoji"), remove); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "edit":
 		if err := s.m.editMessage(str("team_id"), str("channel_id"), str("ts"), str("text")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "delete":
 		if err := s.m.deleteMessage(str("team_id"), str("channel_id"), str("ts")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "mark_read":
 		if err := s.m.markRead(str("team_id"), str("channel_id"), str("ts")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -241,7 +259,7 @@ func (s *server) handle(cmd command) {
 	case "person":
 		data, err := s.m.person(str("team_id"), str("user_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -250,7 +268,7 @@ func (s *server) handle(cmd command) {
 		if str("kind") == "files" {
 			data, err := s.m.searchFiles(str("team_id"), str("query"), num("count", 20), num("page", 1))
 			if err != nil {
-				_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+				s.failErr(cmd.ID, str("team_id"), err)
 				return
 			}
 			_ = s.c.reply(cmd.ID, data)
@@ -258,7 +276,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.search(str("team_id"), str("query"), num("count", 20), num("page", 1))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -282,7 +300,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.upload(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), paths)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -290,7 +308,7 @@ func (s *server) handle(cmd command) {
 	case "upload_begin":
 		data, err := s.m.uploadBegin(str("team_id"), str("path"), str("name"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -298,7 +316,7 @@ func (s *server) handle(cmd command) {
 	case "upload_commit":
 		data, err := s.m.uploadCommit(str("team_id"), str("upload_id"), str("channel_id"), str("text"), str("thread_ts"), false)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -310,7 +328,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.saveThumb(str("team_id"), str("file_id"), to)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -322,7 +340,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.saveFile(str("team_id"), str("file_id"), to)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -333,14 +351,14 @@ func (s *server) handle(cmd command) {
 	case "pins":
 		data, err := s.m.pins(str("team_id"), str("channel_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "pin", "unpin":
 		if err := s.m.pin(str("team_id"), str("channel_id"), str("ts"), cmd.Cmd == "pin"); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -348,7 +366,7 @@ func (s *server) handle(cmd command) {
 	case "bookmarks":
 		data, err := s.m.bookmarks(str("team_id"), str("channel_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -359,7 +377,7 @@ func (s *server) handle(cmd command) {
 			on = v
 		}
 		if err := s.m.followThread(str("team_id"), str("channel_id"), str("root_ts"), on); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -367,7 +385,7 @@ func (s *server) handle(cmd command) {
 	case "directory":
 		data, err := s.m.directory(str("team_id"), str("cursor"), num("limit", 200), str("query"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -375,28 +393,28 @@ func (s *server) handle(cmd command) {
 	case "members":
 		data, err := s.m.members(str("team_id"), str("channel_id"), str("cursor"), num("limit", 200))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "join":
 		if err := s.m.joinChannel(str("team_id"), str("channel_id")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "leave":
 		if err := s.m.leaveChannel(str("team_id"), str("channel_id")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "set_presence":
 		if err := s.m.setPresence(str("team_id"), str("state")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -407,14 +425,14 @@ func (s *server) handle(cmd command) {
 			expires = int64(v)
 		}
 		if err := s.m.setStatus(str("team_id"), str("text"), str("emoji"), expires); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "snooze":
 		if err := s.m.snooze(str("team_id"), num("minutes", 0)); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -422,7 +440,7 @@ func (s *server) handle(cmd command) {
 	case "drafts":
 		data, err := s.m.drafts(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -430,7 +448,7 @@ func (s *server) handle(cmd command) {
 	case "save_draft":
 		data, err := s.m.saveDraft(str("team_id"), str("channel_id"), str("text"), str("thread_ts"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -442,21 +460,21 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.createChannel(str("team_id"), str("name"), private)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "rename_channel":
 		if err := s.m.renameChannel(str("team_id"), str("channel_id"), str("name")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "set_topic":
 		if err := s.m.setTopic(str("team_id"), str("channel_id"), str("topic")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -467,7 +485,7 @@ func (s *server) handle(cmd command) {
 	case "emoji":
 		data, err := s.m.emoji(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -483,7 +501,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.presence(str("team_id"), users)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -491,7 +509,7 @@ func (s *server) handle(cmd command) {
 	case "dnd":
 		data, err := s.m.dnd(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -503,7 +521,7 @@ func (s *server) handle(cmd command) {
 
 		data, err := s.m.channels(str("team_id"), str("cursor"), num("limit", 200))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -524,7 +542,7 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.openDM(str("team_id"), users)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -532,7 +550,7 @@ func (s *server) handle(cmd command) {
 	case "diagnostics":
 		data, err := s.m.diagnostics(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -540,7 +558,7 @@ func (s *server) handle(cmd command) {
 	case "activity":
 		data, err := s.m.activity(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -548,14 +566,14 @@ func (s *server) handle(cmd command) {
 	case "mark_all_read":
 		data, err := s.m.markAllRead(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "unsnooze":
 		if err := s.m.unsnooze(str("team_id")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -563,7 +581,7 @@ func (s *server) handle(cmd command) {
 	case "channel_info":
 		data, err := s.m.channelInfo(str("team_id"), str("channel_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -571,7 +589,7 @@ func (s *server) handle(cmd command) {
 	case "usergroups":
 		data, err := s.m.usergroups(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -579,14 +597,14 @@ func (s *server) handle(cmd command) {
 	case "prefs", "prefs_get", "notify_settings_get":
 		data, err := s.m.prefs(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "set_pref", "prefs_set", "notify_settings_set":
 		if err := s.m.setPref(str("team_id"), str("name"), args["value"]); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -594,7 +612,7 @@ func (s *server) handle(cmd command) {
 	case "own_profile":
 		data, err := s.m.ownProfile(str("team_id"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -602,7 +620,7 @@ func (s *server) handle(cmd command) {
 	case "permalink":
 		data, err := s.m.permalink(str("team_id"), str("channel_id"), str("ts"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -610,7 +628,7 @@ func (s *server) handle(cmd command) {
 	case "files":
 		data, err := s.m.files(str("team_id"), str("channel_id"), str("cursor"), num("limit", 20))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -618,7 +636,7 @@ func (s *server) handle(cmd command) {
 	case "search_files":
 		data, err := s.m.searchFiles(str("team_id"), str("query"), num("count", 20), num("page", 1))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
@@ -626,14 +644,14 @@ func (s *server) handle(cmd command) {
 	case "reactions":
 		data, err := s.m.reactionsFor(str("team_id"), str("channel_id"), str("ts"))
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "archive_channel":
 		if err := s.m.archiveChannel(str("team_id"), str("channel_id")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
@@ -649,14 +667,14 @@ func (s *server) handle(cmd command) {
 		}
 		data, err := s.m.invite(str("team_id"), str("channel_id"), users)
 		if err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
 
 	case "kick":
 		if err := s.m.kick(str("team_id"), str("channel_id"), str("user_id")); err != nil {
-			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			s.failErr(cmd.ID, str("team_id"), err)
 			return
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
