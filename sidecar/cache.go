@@ -192,7 +192,23 @@ func (p *pageCache) put(channel string, cp cachedPage) {
 	for len(p.pages) > maxCachedChannels && len(p.order) > 0 {
 		oldest := p.order[0]
 		p.order = p.order[1:]
-		delete(p.pages, oldest)
+		if _, still := p.pages[oldest]; still {
+			delete(p.pages, oldest)
+		}
+	}
+	// order names channels to evict, and a channel opened and evicted over and
+	// over left one entry behind each time: the pages stayed capped while the
+	// bookkeeping grew forever. Compact it back to what is actually cached.
+	if len(p.order) > 4*maxCachedChannels {
+		live := p.order[:0]
+		seen := make(map[string]bool, len(p.pages))
+		for _, id := range p.order {
+			if _, ok := p.pages[id]; ok && !seen[id] {
+				seen[id] = true
+				live = append(live, id)
+			}
+		}
+		p.order = live
 	}
 }
 
