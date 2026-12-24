@@ -22,6 +22,15 @@ type session struct {
 	Token      string `json:"token"`  // xoxc-…
 	Cookie     string `json:"cookie"` // d=xoxd-…
 	CreatedAt  int64  `json:"created_at"`
+
+	sockets string // where its socket is, when that is not Slack's
+}
+
+func (s session) socketBase() string {
+	if s.sockets != "" {
+		return s.sockets
+	}
+	return wsBase
 }
 
 func sessionDir() (string, error) {

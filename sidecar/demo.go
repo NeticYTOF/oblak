@@ -56,6 +56,7 @@ type demoChannel struct {
 	id, name, user, topic, purpose, read string
 	private, group, member, archived     bool
 	closed, muted, star                  bool
+	notify                               string
 	mentions                             int
 	members                              []string
 	msgs                                 []*demoMsg
@@ -63,36 +64,58 @@ type demoChannel struct {
 }
 
 type demoSlack struct {
-	mu        sync.Mutex
-	srv       *http.Server
-	base      string
-	talks     bool // the people in it answer
-	quit      chan struct{}
-	last      int64
-	next      int
-	users     []obj
-	channels  []*demoChannel
-	saved     []obj
-	scheduled []obj
-	reminders []obj
-	files     []obj
-	uploads   map[string]obj
-	sockets   map[*websocket.Conn]*sync.Mutex
-	snooze    int64
+	team, name string
+	other      *demoSlack // a second workspace, for having two
+	words      string     // its keywords
+	deaf       bool       // it no longer takes the session
+	limited    string     // a method it says to wait with
+	mu         sync.Mutex
+	srv        *http.Server
+	base       string
+	talks      bool // the people in it answer
+	quit       chan struct{}
+	last       int64
+	next       int
+	users      []obj
+	channels   []*demoChannel
+	saved      []obj
+	scheduled  []obj
+	reminders  []obj
+	files      []obj
+	uploads    map[string]obj
+	sockets    map[*websocket.Conn]*sync.Mutex
+	snooze     int64
 }
 
 const demoMe = "U4"
 
 func startDemo(talks bool) (*demoSlack, error) {
+	d, err := startWorkspace("T1", "oblak demo", talks)
+	if err != nil {
+		return nil, err
+	}
+	if d.other, err = startWorkspace("T2", "allotment club", talks); err != nil {
+		d.close()
+		return nil, err
+	}
+	return d, nil
+}
+
+func startWorkspace(team, name string, talks bool) (*demoSlack, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
 	d := &demoSlack{
+		team: team, name: name, words: "ferry",
 		base: "http://" + ln.Addr().String(), talks: talks, quit: make(chan struct{}),
 		uploads: map[string]obj{}, sockets: map[*websocket.Conn]*sync.Mutex{},
 	}
-	d.furnish()
+	if team == "T1" {
+		d.furnish()
+	} else {
+		d.furnishClub()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", d.serveAPI)
 	mux.HandleFunc("/upload/", d.serveUpload)
@@ -109,18 +132,21 @@ func startDemo(talks bool) (*demoSlack, error) {
 func (d *demoSlack) close() {
 	close(d.quit)
 	_ = d.srv.Close()
+	if d.other != nil {
+		d.other.close()
+	}
 }
 
 func (d *demoSlack) session() session {
 	return session{
-		TeamID: "T1", TeamName: "oblak demo", TeamDomain: "demo", APIBase: d.base + "/api/",
+		TeamID: d.team, TeamName: d.name, TeamDomain: "demo", APIBase: d.base + "/api/",
 		UserID: demoMe, UserName: "you", Token: demoToken, Cookie: "d=demo",
+		sockets: "ws" + strings.TrimPrefix(d.base, "http"),
 	}
 }
 
 func (d *demoSlack) wire(k *client) {
-	k.wsBase = "ws" + strings.TrimPrefix(d.base, "http")
-	k.load = func() []session { return []session{d.session()} }
+	k.load = func() []session { return []session{d.session(), d.other.session()} }
 }
 
 // ---- what is in it ----
@@ -130,6 +156,28 @@ func demoUser(id, name, real, title, emoji, status string) obj {
 		"real_name": real, "display_name": name, "title": title, "status_emoji": emoji, "status_text": status,
 		"email": name + "@example.com",
 	}}
+}
+
+// furnishClub is the second workspace: small, and somebody in it wants something.
+func (d *demoSlack) furnishClub() {
+	now := time.Now().Unix()
+	at := func(ago int64) string { return fmt.Sprintf("%d.%06d", now-ago, 100+ago%7) }
+	d.users = []obj{
+		demoUser("U1", "ines", "Ines Duarte", "Plot 7", ":tomato:", "in the greenhouse"),
+		demoUser("U2", "marek", "Marek Zielinski", "Plot 12", "", ""),
+		demoUser(demoMe, "you", "You", "Plot 9", "", ""),
+	}
+	msg := func(ago int64, user, text string) *demoMsg {
+		return &demoMsg{Type: "message", TS: at(ago), User: user, Text: text}
+	}
+	everyone := []string{"U1", "U2", demoMe}
+	d.channels = []*demoChannel{
+		{id: "K1", name: "watering", topic: "whose turn it is", member: true, members: everyone, mentions: 1, read: at(9000),
+			msgs: []*demoMsg{msg(90000, "U2", "did plots 1 to 6 this morning"), msg(8000, "U1", "<@U4> can you take tomorrow? :droplet:")}},
+		{id: "K2", name: "seed-swap", topic: "take one, leave one", member: true, members: everyone, read: at(1),
+			msgs: []*demoMsg{msg(70000, "U1", "too many courgettes. again")}},
+		{id: "D91", user: "U1", member: true, read: at(1), msgs: []*demoMsg{msg(50000, "U1", "the gate code changed, ask me")}},
+	}
 }
 
 func (d *demoSlack) furnish() {
@@ -365,6 +413,11 @@ func (d *demoSlack) chatter() {
 		{"C2", "U2", "<@U4> build is green again :white_check_mark:"}, {"D1", "U1", "no rush on that, by the way"},
 		{"C4", "U2", "numbers are in"}, {"C2", "U5", "anybody else losing the wifi? :satellite_antenna:"},
 	}
+	if d.team != "T1" {
+		lines = lines[:0]
+		lines = append(lines, struct{ channel, user, text string }{"D91", "U1", "are you around this weekend? :sunflower:"},
+			struct{ channel, user, text string }{"K2", "U2", "free rhubarb by the shed"})
+	}
 	for i := 0; d.wait(25 * time.Second); i++ {
 		l := lines[i%len(lines)]
 		if ch := d.channel(l.channel); ch != nil {
@@ -483,8 +536,17 @@ func (d *demoSlack) serveUpload(rw http.ResponseWriter, r *http.Request) {
 func (d *demoSlack) serveAPI(rw http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	out, code := obj{}, "invalid_auth"
-	if r.Form.Get("token") == demoToken {
-		out, code = d.api(strings.TrimPrefix(r.URL.Path, "/api/"), r.Form)
+	method := strings.TrimPrefix(r.URL.Path, "/api/")
+	d.mu.Lock()
+	deaf, limited := d.deaf, d.limited == method
+	d.mu.Unlock()
+	if limited {
+		rw.Header().Set("Retry-After", "0")
+		rw.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	if r.Form.Get("token") == demoToken && !deaf {
+		out, code = d.api(method, r.Form)
 	}
 	if out == nil {
 		out = obj{}
@@ -637,6 +699,14 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 		d.mu.Unlock()
 		d.tell(obj{"type": "user_change", "user": me})
 		return nil, ""
+	case "users.prefs.set":
+		if f.Get("name") != "highlight_words" {
+			return nil, "invalid_name"
+		}
+		d.mu.Lock()
+		d.words = f.Get("value")
+		d.mu.Unlock()
+		return nil, ""
 	case "users.setPresence":
 		now := "active"
 		if f.Get("presence") == "away" {
@@ -660,10 +730,15 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 			return nil, "channel_not_found"
 		}
 		d.mu.Lock()
-		if method == "users.prefs.setNotifications" {
-			ch.muted = f.Get("value") == "true"
-		} else {
+		switch {
+		case method != "users.prefs.setNotifications":
 			ch.star = method == "stars.add"
+		case f.Get("name") == "muted":
+			ch.muted = f.Get("value") == "true"
+		case f.Get("value") == "default":
+			ch.notify = ""
+		default:
+			ch.notify = f.Get("value")
 		}
 		d.mu.Unlock()
 		d.tell(obj{"type": "star_added"})
@@ -683,10 +758,10 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 	query := strings.ToLower(f.Get("query"))
 	switch method {
 	case "auth.test":
-		return obj{"team_id": "T1", "team": "oblak demo", "user_id": demoMe, "user": "you", "url": d.base + "/"}, ""
+		return obj{"team_id": d.team, "team": d.name, "user_id": demoMe, "user": "you", "url": d.base + "/"}, ""
 	case "client.userBoot":
 		var channels, ims []obj
-		starred, muted := []string{}, []string{}
+		starred, muted, told := []string{}, []string{}, obj{}
 		for _, c := range d.channels {
 			switch {
 			case c.user != "":
@@ -700,8 +775,13 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 			if c.muted {
 				muted = append(muted, c.id)
 			}
+			if c.notify != "" {
+				told[c.id] = obj{"desktop": c.notify, "muted": c.muted}
+			}
 		}
-		return obj{"channels": channels, "ims": ims, "starred": starred, "prefs": obj{"muted_channels": strings.Join(muted, ",")}}, ""
+		all, _ := json.Marshal(obj{"channels": told, "global": obj{"global_desktop": "mentions_dms"}})
+		return obj{"channels": channels, "ims": ims, "starred": starred, "subteams": obj{"self": []string{"S01"}},
+			"prefs": obj{"muted_channels": strings.Join(muted, ","), "all_notifications_prefs": string(all), "highlight_words": d.words}}, ""
 	case "client.counts":
 		out := obj{"threads": obj{"has_unreads": false, "mention_count": 0}}
 		for _, kind := range []string{"channels", "ims", "mpims"} {
@@ -931,8 +1011,16 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		return nil, ""
 	case "search.messages":
 		found := []obj{}
+		in := ""
+		if rest, ok := strings.CutPrefix(query, "in:"); ok {
+			in, query, _ = strings.Cut(rest, " ")
+		}
 		for _, c := range d.channels {
-			if !c.member {
+			who := ""
+			if p := d.person(c.user); p != nil {
+				who = "@" + p["name"].(string)
+			}
+			if !c.member || in != "" && in != "#"+c.name && in != who {
 				continue
 			}
 			for _, m := range c.msgs {

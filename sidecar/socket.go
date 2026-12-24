@@ -90,8 +90,8 @@ func dial(ctx context.Context, base, teamID, token, cookie string) (*socket, err
 	return &socket{conn: conn, deadline: 60 * time.Second}, nil
 }
 
-// run reads until the connection dies. Slack pings about every 30 seconds; a
-// 60 second read deadline reset by every message and pong is what keeps a
+// run reads until the connection dies. It is pinged every 24 seconds, and a 60
+// second read deadline reset by every message, ping and pong is what keeps a
 // silently dropped TCP connection from hanging forever.
 func (s *socket) run(ctx context.Context) error {
 	_ = s.conn.SetReadDeadline(time.Now().Add(s.deadline))
@@ -104,8 +104,20 @@ func (s *socket) run(ctx context.Context) error {
 	})
 
 	go func() {
-		<-ctx.Done()
-		_ = s.conn.Close()
+		defer s.conn.Close()
+		// a quiet workspace is not a dead one: our own ping makes it say so
+		beat := time.NewTicker(s.deadline * 2 / 5)
+		defer beat.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-beat.C:
+				if s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)) != nil {
+					return
+				}
+			}
+		}
 	}()
 
 	for {

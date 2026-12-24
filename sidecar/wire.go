@@ -36,6 +36,7 @@ type wireChannel struct {
 	Mention     int    `json:"mention"`
 	LastRead    string `json:"last_read,omitempty"`
 	Muted       bool   `json:"muted,omitempty"`
+	Notify      string `json:"notify,omitempty"`
 	Presence    string `json:"presence,omitempty"`
 }
 

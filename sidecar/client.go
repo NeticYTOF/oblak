@@ -1,7 +1,7 @@
 package main
 
-// What the UI asks for, handed to the workspace that is open. One workspace is
-// live at a time; the others are saved sessions and nothing more.
+// What the UI asks for, handed to the workspace that is open. The others there
+// are sessions for are only listened to for what they count. See quiet.go.
 
 import (
 	"context"
@@ -57,6 +57,7 @@ type args struct {
 	On        bool     `json:"on"`
 	Private   bool     `json:"private"`
 	Broadcast bool     `json:"broadcast"`
+	Under     string   `json:"under"`
 }
 
 type obj = map[string]interface{}
@@ -64,18 +65,19 @@ type obj = map[string]interface{}
 var errNoSession = &apiError{Code: "no_session"}
 
 type client struct {
-	out    *conn
-	wsBase string
+	out *conn
 	// load is where the saved sessions come from; the demo has its own
 	load func() []session
 
+	switching   sync.Mutex // one workspace is put in another's place at a time
 	mu          sync.Mutex
 	open        *workspace
+	quiet       map[string]*workspace // by team
 	cancelLogin context.CancelFunc
 }
 
 func newClient(out *conn) *client {
-	return &client{out: out, wsBase: wsBase, load: loadAllSessions}
+	return &client{out: out, load: loadAllSessions, quiet: map[string]*workspace{}}
 }
 
 func (k *client) current() *workspace {
@@ -99,6 +101,9 @@ func (k *client) stop() {
 	k.swap(nil)
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	for _, w := range k.quiet {
+		w.cancel()
+	}
 	if k.cancelLogin != nil {
 		k.cancelLogin()
 	}
@@ -114,11 +119,6 @@ func (k *client) handle(cmd command) {
 	}
 	data, err := k.run(cmd.Cmd, in)
 	if err != nil {
-		if errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
-			if w := k.current(); w != nil {
-				_ = k.out.emit("session", w.who.public("expired"))
-			}
-		}
 		_ = k.out.failWith(cmd.ID, err)
 		return
 	}
@@ -164,7 +164,16 @@ func (k *client) run(name string, in args) (interface{}, error) {
 		ctx, cancel = context.WithTimeout(ctx, patience)
 		defer cancel()
 	}
-	return do(w, ctx, in)
+	data, err := do(w, ctx, in)
+	if ended(err) {
+		w.emit("session", w.who.public("expired"))
+	}
+	return data, err
+}
+
+// ended reports whether Slack no longer takes the session an error is about.
+func ended(err error) bool {
+	return errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON)
 }
 
 func (k *client) sessions() obj {
@@ -190,11 +199,17 @@ func (k *client) connect(team string) (interface{}, error) {
 	if who.TeamID == "" {
 		return nil, errNoSession
 	}
-	w := newWorkspace(who, k.out, k.wsBase)
+	k.switching.Lock()
+	defer k.switching.Unlock()
+	// whatever comes of this, the one before is not what is on screen any more
+	k.swap(nil)
+	k.hush(who.TeamID)
+	defer k.overhear(who.TeamID)
+	w := newWorkspace(who, k.out)
 	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
 	_, err := w.api.authTest(ctx)
 	cancel()
-	if errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+	if ended(err) {
 		w.cancel()
 		_ = k.out.emit("session", who.public("expired"))
 		return nil, err
@@ -244,6 +259,7 @@ func (k *client) logout(team string) (interface{}, error) {
 	if w != nil && w.who.TeamID == team {
 		k.swap(nil)
 	}
+	k.hush(team)
 	if err := deleteSession(team); err != nil {
 		return nil, err
 	}
@@ -256,7 +272,6 @@ type workspace struct {
 	api    *api
 	who    session
 	out    *conn
-	wsBase string
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -266,12 +281,13 @@ type workspace struct {
 	watched []string // whose presence is wanted
 	sock    *socket
 	lookups chan struct{}
+	tally   tally // of one that is not open
 }
 
-func newWorkspace(who session, out *conn, base string) *workspace {
+func newWorkspace(who session, out *conn) *workspace {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &workspace{
-		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out, wsBase: base,
+		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
 	}
@@ -310,7 +326,7 @@ func (w *workspace) meet(u wireUser) {
 	}
 	w.users[u.ID] = u
 	w.mu.Unlock()
-	_ = w.out.emit("user_upsert", obj{"user": u})
+	w.emit("user_upsert", obj{"user": u})
 }
 
 func (w *workspace) user(id string) (wireUser, bool) {

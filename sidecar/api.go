@@ -89,11 +89,15 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 
 	if resp.StatusCode == http.StatusTooManyRequests {
 		wait := resp.Header.Get("Retry-After")
-		if wait == "" {
-			wait = "30"
+		seconds, err := strconv.ParseUint(wait, 10, 32)
+		if err != nil {
+			seconds = 30
 		}
-		seconds, _ := strconv.ParseUint(wait, 10, 32)
-		return &rateLimit{seconds}
+		return &rateLimit{max(seconds, 1)}
+	}
+	if resp.StatusCode >= http.StatusInternalServerError {
+		// a page that says so is not a page to sign in on
+		return fmt.Errorf("slack is having trouble (%d)", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

@@ -24,7 +24,7 @@ var ordered = map[string]bool{
 	"send": true, "edit": true, "delete": true, "react": true, "unreact": true, "pin": true, "unpin": true,
 	"save": true, "unsave": true, "mark_read": true, "mark_unread": true, "mark_thread": true,
 	"subscribe_thread": true, "slash": true, "schedule": true, "unschedule": true, "forward": true,
-	"join": true, "leave": true, "mute": true, "star": true, "set_topic": true, "set_purpose": true, "rename": true,
+	"join": true, "leave": true, "mute": true, "notify": true, "set_keywords": true, "star": true, "set_topic": true, "set_purpose": true, "rename": true,
 	"set_status": true, "set_presence": true, "snooze": true, "set_profile": true, "typing": true,
 }
 
@@ -51,7 +51,7 @@ var commands = map[string]handler{
 	"join": (*workspace).join, "leave": (*workspace).leave, "create": (*workspace).create,
 	"rename": (*workspace).rename, "set_topic": (*workspace).setTopic, "set_purpose": (*workspace).setPurpose,
 	"invite": (*workspace).invite, "kick": (*workspace).kick, "archive": (*workspace).archive,
-	"mute": (*workspace).mute, "star": (*workspace).star, "move": (*workspace).move,
+	"mute": (*workspace).mute, "notify": (*workspace).notify, "set_keywords": (*workspace).setKeywords, "star": (*workspace).star, "move": (*workspace).move,
 	"create_section": (*workspace).createSection, "delete_section": (*workspace).deleteSection,
 	"open_dm": (*workspace).openDM, "close_dm": (*workspace).closeDM,
 	"bookmarks": (*workspace).bookmarks, "add_bookmark": (*workspace).addBookmark, "remove_bookmark": (*workspace).removeBookmark,
@@ -127,8 +127,31 @@ func inOrder(sections []slackSection) []slackSection {
 	return out
 }
 
-func (w *workspace) boot(ctx context.Context) (channels []slackChannel, starred []string, muted map[string]bool, err error) {
-	muted = map[string]bool{}
+// habits is what somebody has set about being told things.
+type habits struct {
+	starred  []string
+	muted    map[string]bool
+	notify   map[string]string // everything, mentions or nothing, where it was set
+	usual    string            // the same, where it was not
+	keywords []string
+	groups   []string // the user groups one is in
+}
+
+// level is Slack's word for how much to say, as one of our three.
+func level(word string) string {
+	switch {
+	case word == "everything" || word == "all":
+		return "everything"
+	case strings.HasPrefix(word, "mentions"):
+		return "mentions"
+	case word == "nothing" || word == "none":
+		return "nothing"
+	}
+	return ""
+}
+
+func (w *workspace) boot(ctx context.Context) (channels []slackChannel, set habits, err error) {
+	set.muted, set.notify = map[string]bool{}, map[string]string{}
 	var got struct {
 		Channels []slackChannel  `json:"channels"`
 		IMs      []slackChannel  `json:"ims"`
@@ -136,33 +159,46 @@ func (w *workspace) boot(ctx context.Context) (channels []slackChannel, starred 
 		Prefs    struct {
 			Muted string `json:"muted_channels"`
 			All   string `json:"all_notifications_prefs"`
+			Words string `json:"highlight_words"`
 		} `json:"prefs"`
+		Subteams struct {
+			Self []string `json:"self"`
+		} `json:"subteams"`
 	}
 	// private
 	err = w.call(ctx, "client.userBoot", form("version_all_channels", "false", "return_all_relevant_mpdms", "true"), &got)
 	if err == nil {
-		_ = json.Unmarshal(got.Starred, &starred)
+		_ = json.Unmarshal(got.Starred, &set.starred)
 		for _, id := range strings.Split(got.Prefs.Muted, ",") {
-			muted[id] = true
+			set.muted[id] = true
 		}
+		set.keywords, set.groups = listed(got.Prefs.Words), got.Subteams.Self
 		var all struct {
 			Channels map[string]struct {
-				Muted bool `json:"muted"`
+				Muted   bool   `json:"muted"`
+				Desktop string `json:"desktop"`
 			} `json:"channels"`
+			Global struct {
+				Desktop string `json:"global_desktop"`
+			} `json:"global"`
 		}
 		_ = json.Unmarshal([]byte(got.Prefs.All), &all)
 		for id, c := range all.Channels {
 			if c.Muted {
-				muted[id] = true
+				set.muted[id] = true
+			}
+			if how := level(c.Desktop); how != "" {
+				set.notify[id] = how
 			}
 		}
+		set.usual = level(all.Global.Desktop)
 		for i := range got.IMs {
 			got.IMs[i].IsIM = true
 		}
-		return append(got.Channels, got.IMs...), starred, muted, nil
+		return append(got.Channels, got.IMs...), set, nil
 	}
 	if !said(err) {
-		return nil, nil, nil, err
+		return nil, set, err
 	}
 	// refused: the documented way knows no stars and no mutes, but every channel
 	cursor := ""
@@ -176,14 +212,14 @@ func (w *workspace) boot(ctx context.Context) (channels []slackChannel, starred 
 		err = w.call(ctx, "users.conversations", form("types", "public_channel,private_channel,mpim,im",
 			"exclude_archived", "true", "limit", "200", "cursor", cursor), &page)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, set, err
 		}
 		channels = append(channels, page.Channels...)
 		if cursor = page.Meta.Next; cursor == "" {
 			break
 		}
 	}
-	return channels, nil, muted, nil
+	return channels, set, nil
 }
 
 // shownDMs is how many conversations the sidebar lists, newest first. Slack's
@@ -194,24 +230,29 @@ func (w *workspace) sidebar(ctx context.Context, _ args) (interface{}, error) {
 	var (
 		both     sync.WaitGroup
 		channels []slackChannel
-		starred  []string
-		muted    map[string]bool
+		set      habits
 		bootErr  error
 		count    counts
+		countErr error
+		sortErr  error
 		sections struct {
 			List []slackSection `json:"channel_sections"`
 		}
 	)
 	both.Add(3)
-	go func() { defer both.Done(); channels, starred, muted, bootErr = w.boot(ctx) }()
-	go func() { defer both.Done(); count, _ = w.api.clientCounts(ctx) }()
+	go func() { defer both.Done(); channels, set, bootErr = w.boot(ctx) }()
+	go func() { defer both.Done(); count, countErr = w.api.clientCounts(ctx) }()
 	go func() {
 		defer both.Done()
-		_ = w.call(ctx, "users.channelSections.list", nil, &sections) // private
+		sortErr = w.call(ctx, "users.channelSections.list", nil, &sections) // private
 	}()
 	both.Wait()
-	if bootErr != nil {
-		return nil, bootErr
+	// what Slack will not say is done without. What did not get here is asked for
+	// again, or everything would look read and out of order until the next time.
+	for _, err := range []error{bootErr, passing(countErr), passing(sortErr)} {
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	counted := map[string]countItem{}
@@ -241,7 +282,8 @@ func (w *workspace) sidebar(ctx context.Context, _ args) (interface{}, error) {
 				ch.Unread = 1
 			}
 		}
-		ch.Muted = muted[ch.ID] || c.Muted
+		ch.Muted = set.muted[ch.ID] || c.Muted
+		ch.Notify = set.notify[ch.ID]
 		latest[ch.ID] = c.Latest
 		byID[ch.ID] = ch
 		ids = append(ids, ch.ID)
@@ -283,7 +325,7 @@ func (w *workspace) sidebar(ctx context.Context, _ args) (interface{}, error) {
 	for _, s := range order {
 		if s.Type == "stars" {
 			hasStars = true
-			sorted[s.ID] = take(append(s.Page.IDs, starred...))
+			sorted[s.ID] = take(append(s.Page.IDs, set.starred...))
 		}
 	}
 	for _, s := range order {
@@ -292,7 +334,7 @@ func (w *workspace) sidebar(ctx context.Context, _ args) (interface{}, error) {
 		}
 	}
 	if !hasStars {
-		if stars := take(starred); len(stars) > 0 {
+		if stars := take(set.starred); len(stars) > 0 {
 			out = append(out, wireSection{Name: "Starred", Kind: "stars", ChannelIDs: stars})
 		}
 	}
@@ -358,8 +400,30 @@ func (w *workspace) sidebar(ctx context.Context, _ args) (interface{}, error) {
 	go w.know(w.who.UserID)
 	return obj{
 		"sections": out, "channels": list,
-		"threads": obj{"unread": count.Threads.HasUnreads, "mention": count.Threads.MentionCount},
+		"threads":  obj{"unread": count.Threads.HasUnreads, "mention": count.Threads.MentionCount},
+		"keywords": set.keywords, "groups": set.groups, "notify": set.usual,
 	}, nil
+}
+
+// passing is an error that will not be there the next time, or nil.
+func passing(err error) error {
+	var limited *rateLimit
+	var lost *url.Error
+	if errors.As(err, &limited) || errors.As(err, &lost) || ended(err) {
+		return err
+	}
+	return nil
+}
+
+// listed are the parts of a list written with commas, with nothing empty in it.
+func listed(list string) []string {
+	out := []string{}
+	for _, word := range strings.Split(list, ",") {
+		if word = strings.TrimSpace(word); word != "" {
+			out = append(out, word)
+		}
+	}
+	return out
 }
 
 // names gives every conversation the name of who is in it.
@@ -1179,9 +1243,29 @@ func (w *workspace) archive(ctx context.Context, in args) (interface{}, error) {
 }
 
 func (w *workspace) mute(ctx context.Context, in args) (interface{}, error) {
-	// private
-	return done(w.call(ctx, "users.prefs.setNotifications", form("name", "muted", "value", strconv.FormatBool(in.On),
-		"channel_id", in.ChannelID, "global", "false", "sync", "false"), nil))
+	return w.told(ctx, in.ChannelID, "muted", strconv.FormatBool(in.On))
+}
+
+// notify sets how much of a channel makes a noise: everything, mentions,
+// nothing, or default for whatever goes for the rest.
+func (w *workspace) notify(ctx context.Context, in args) (interface{}, error) {
+	if in.Name != "default" && level(in.Name) != in.Name {
+		return nil, &apiError{Code: "bad_args"}
+	}
+	return w.told(ctx, in.ChannelID, "desktop", in.Name)
+}
+
+// private
+func (w *workspace) told(ctx context.Context, channel, name, value string) (interface{}, error) {
+	return done(w.call(ctx, "users.prefs.setNotifications", form("name", name, "value", value,
+		"channel_id", channel, "global", "false", "sync", "false"), nil))
+}
+
+// setKeywords is the words that count as a mention. private
+func (w *workspace) setKeywords(ctx context.Context, in args) (interface{}, error) {
+	list := listed(in.Text)
+	form := url.Values{"name": {"highlight_words"}, "value": {strings.Join(list, ",")}}
+	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", form, nil)
 }
 
 func (w *workspace) star(ctx context.Context, in args) (interface{}, error) {

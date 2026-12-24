@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -61,11 +62,16 @@ func (c *conn) write(v interface{}) error {
 	if err != nil {
 		return err
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.put(b)
+}
+
+// put writes one line. The lock is held by whoever calls it.
+func (c *conn) put(b []byte) error {
 	if len(b) > maxLineBytes {
 		return errors.New("frame over limit")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if _, err := c.w.Write(b); err != nil {
 		return err
 	}
@@ -84,11 +90,28 @@ func (c *conn) fail(id uint64, code, msg string) error {
 }
 
 func (c *conn) emit(name string, data interface{}) error {
+	return c.emitWhile(context.Background(), name, data)
+}
+
+// emitWhile says something unless ctx is over by the time it would be said. The
+// number is given and the line is written under one lock, so events go out in
+// the order they are numbered and none follows the end of what it is about.
+func (c *conn) emitWhile(ctx context.Context, name string, data interface{}) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	b, err := json.Marshal(event{Kind: "event", Seq: c.seq + 1, Event: name, Data: json.RawMessage(raw)})
+	if err != nil {
+		return err
+	}
 	c.seq++
-	seq := c.seq
-	c.mu.Unlock()
-	return c.write(event{Kind: "event", Seq: seq, Event: name, Data: data})
+	return c.put(b)
 }
 
 func (c *conn) failWith(id uint64, err error) error {

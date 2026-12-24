@@ -256,12 +256,23 @@ func (w *workspace) thumb(ctx context.Context, in args) (interface{}, error) {
 	if err != nil {
 		return nil, &apiError{Code: "not_a_picture"}
 	}
-	wide, tall, rgb := shrink(src, min(max(in.Width, 1), 200), min(max(in.Height, 1), 200))
+	wide, tall, rgb := shrink(src, min(max(in.Width, 1), 200), min(max(in.Height, 1), 200), shade(in.Under))
 	return obj{"id": in.ID, "width": wide, "height": tall, "rgb": base64.StdEncoding.EncodeToString(rgb)}, nil
 }
 
-// shrink averages a picture down to fit a box, keeping its shape.
-func shrink(src image.Image, boxW, boxH int) (int, int, []byte) {
+// shade reads rrggbb. What it cannot read is white, which is what a picture with
+// holes in it was most likely made on.
+func shade(hex string) [3]uint64 {
+	n, err := strconv.ParseUint(hex, 16, 24)
+	if err != nil || len(hex) != 6 {
+		n = 0xffffff
+	}
+	return [3]uint64{n >> 16, n >> 8 & 0xff, n & 0xff}
+}
+
+// shrink averages a picture down to fit a box, keeping its shape. Where it can
+// be seen through, what is under it shows.
+func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte) {
 	b := src.Bounds()
 	if b.Empty() {
 		return 0, 0, nil
@@ -275,14 +286,17 @@ func shrink(src image.Image, boxW, boxH int) (int, int, []byte) {
 		for x := range wide {
 			x0, x1 := b.Min.X+x*b.Dx()/wide, b.Min.X+(x+1)*b.Dx()/wide
 			y0, y1 := b.Min.Y+y*b.Dy()/tall, b.Min.Y+(y+1)*b.Dy()/tall
-			var r, g, bl, n uint64
+			var r, g, bl, a, n uint64
 			for py := y0; py < max(y1, y0+1); py++ {
 				for px := x0; px < max(x1, x0+1); px++ {
-					cr, cg, cb, _ := src.At(px, py).RGBA()
-					r, g, bl, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), n+1
+					cr, cg, cb, ca := src.At(px, py).RGBA()
+					r, g, bl, a, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), a+uint64(ca), n+1
 				}
 			}
-			out = append(out, byte(r/n>>8), byte(g/n>>8), byte(bl/n>>8))
+			hole := 0xffff - a/n
+			for i, c := range [3]uint64{r, g, bl} {
+				out = append(out, byte((c/n+hole*under[i]/255)>>8))
+			}
 		}
 	}
 	return wide, tall, out

@@ -358,7 +358,7 @@ func TestFilesGoBothWays(t *testing.T) {
 }
 
 func TestTheSessionGoesNowhereElse(t *testing.T) {
-	w := newWorkspace(session{APIBase: "https://team.slack.com/api/"}, newConn(io.Discard), "")
+	w := newWorkspace(session{APIBase: "https://team.slack.com/api/"}, newConn(io.Discard))
 	for link, want := range map[string]bool{
 		"https://files.slack.com/a": true, "https://slack.com/a": true, "http://files.slack.com/a": false,
 		"https://evilslack.com/a": false, "https://slack.com.evil.example/a": false, "https://slack.com@evil.example/": false,

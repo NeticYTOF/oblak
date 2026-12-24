@@ -10,15 +10,24 @@ import (
 	"time"
 )
 
+// emit tells the UI something about this workspace, for as long as it is open.
+func (w *workspace) emit(name string, data interface{}) {
+	_ = w.out.emitWhile(w.ctx, name, data)
+}
+
 // listen keeps a socket open until the workspace is closed. A gap is not
 // pretended away: the UI hears "reconnecting" and then "live", and asks again
 // for what it has on screen.
 func (w *workspace) listen() {
+	w.keep(w.frame, func() { w.emit("session", w.who.public("reconnecting")) })
+}
+
+func (w *workspace) keep(onFrame func(frame), lost func()) {
 	for attempt := 0; w.ctx.Err() == nil; attempt++ {
 		began := time.Now()
-		sock, err := dial(w.ctx, w.wsBase, w.who.TeamID, w.who.Token, w.who.Cookie)
+		sock, err := dial(w.ctx, w.who.socketBase(), w.who.TeamID, w.who.Token, w.who.Cookie)
 		if err == nil {
-			sock.onFrame = w.frame
+			sock.onFrame = onFrame
 			w.mu.Lock()
 			w.sock = sock
 			w.mu.Unlock()
@@ -35,7 +44,7 @@ func (w *workspace) listen() {
 		if time.Since(began) > time.Minute {
 			attempt = 0
 		}
-		_ = w.out.emit("session", w.who.public("reconnecting"))
+		lost()
 		wait := backoff(min(attempt, 5)) + time.Duration(rand.IntN(500))*time.Millisecond
 		select {
 		case <-time.After(wait):
@@ -115,10 +124,10 @@ func (w *workspace) frame(f frame) {
 		return
 	}
 	channel := idOf(e.Channel)
-	emit := func(name string, data obj) { _ = w.out.emit(name, data) }
+	emit := w.emit
 	switch f.Type {
 	case "hello":
-		_ = w.out.emit("session", w.who.public("live"))
+		emit("session", w.who.public("live"))
 		w.mu.Lock()
 		ids := w.watched
 		w.mu.Unlock()
@@ -183,7 +192,7 @@ func (w *workspace) frame(f frame) {
 	case "emoji_changed":
 		emit("stale", obj{"what": "emoji"})
 	case "pref_change":
-		if strings.Contains(e.Name, "muted") || e.Name == "all_notifications_prefs" {
+		if strings.Contains(e.Name, "muted") || e.Name == "all_notifications_prefs" || e.Name == "highlight_words" {
 			emit("stale", obj{"what": "sidebar"})
 		}
 	case "star_added", "star_removed":
@@ -203,7 +212,7 @@ func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) 
 	name := "message_new"
 	switch m.Subtype {
 	case "message_deleted":
-		_ = w.out.emit("message_deleted", obj{"channel_id": channel, "ts": e.DeletedTS})
+		w.emit("message_deleted", obj{"channel_id": channel, "ts": e.DeletedTS})
 		return
 	case "message_changed", "message_replied":
 		name = "message_changed"
@@ -220,7 +229,7 @@ func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) 
 	out := m.wire(channel)
 	// the words do not wait for the name of who said them, and the order holds
 	go w.know(people([]wireMessage{out})...)
-	_ = w.out.emit(name, out)
+	w.emit(name, out)
 }
 
 // refresh reads one channel again and hands it to the UI.
@@ -228,6 +237,6 @@ func (w *workspace) refresh(channel string) {
 	ctx, cancel := context.WithTimeout(w.ctx, patience)
 	defer cancel()
 	if ch, err := w.channel(ctx, channel); err == nil {
-		_ = w.out.emit("channel_upsert", ch)
+		w.emit("channel_upsert", ch)
 	}
 }
