@@ -204,7 +204,10 @@ type historyPage struct {
 	} `json:"response_metadata"`
 }
 
-func (a *api) history(ctx context.Context, channel, cursor string, limit int) (historyPage, error) {
+// history returns one page of a channel. oldest and latest are Slack ts bounds,
+// both optional: oldest is how the UI loads the messages after a read cursor,
+// latest is how it pages backwards from a point without a cursor.
+func (a *api) history(ctx context.Context, channel, cursor string, limit int, oldest, latest string) (historyPage, error) {
 	if limit <= 0 {
 		limit = historyDefault
 	}
@@ -216,6 +219,12 @@ func (a *api) history(ctx context.Context, channel, cursor string, limit int) (h
 	form.Set("limit", strconv.Itoa(limit))
 	if cursor != "" {
 		form.Set("cursor", cursor)
+	}
+	if oldest != "" {
+		form.Set("oldest", oldest)
+	}
+	if latest != "" {
+		form.Set("latest", latest)
 	}
 	var out historyPage
 	err := a.callRetrying(ctx, "conversations.history", form, &out)

@@ -97,7 +97,7 @@ func TestHistoryPagesAndClampsLimit(t *testing.T) {
 	defer srv.Close()
 
 	a := newAPI(srv.URL+"/api", "t", "d=c")
-	got, err := a.history(context.Background(), "C1", "", 9999)
+	got, err := a.history(context.Background(), "C1", "", 9999, "", "")
 	if err != nil {
 		t.Fatalf("history: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestHistoryPagesAndClampsLimit(t *testing.T) {
 		t.Errorf("unexpected page: %+v", got)
 	}
 
-	if _, err := a.history(context.Background(), "C1", "cur", 0); err != nil {
+	if _, err := a.history(context.Background(), "C1", "cur", 0, "", ""); err != nil {
 		t.Fatalf("history: %v", err)
 	}
 	if gotLimit != "50" || gotCursor != "cur" {

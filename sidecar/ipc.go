@@ -145,7 +145,7 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, payload)
 
 	case "history":
-		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault))
+		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault), str("oldest"), str("latest"))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return
@@ -437,6 +437,14 @@ func (s *server) handle(cmd command) {
 			users = append(users, id)
 		}
 		data, err := s.m.openDM(str("team_id"), users)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "diagnostics":
+		data, err := s.m.diagnostics(str("team_id"))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return

@@ -78,6 +78,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		_ = r.ParseForm()
 		f.historyQ["channel"] = r.Form.Get("channel")
 		f.historyQ["limit"] = r.Form.Get("limit")
+		f.historyQ["oldest"] = r.Form.Get("oldest")
+		f.historyQ["latest"] = r.Form.Get("latest")
 		writeJSON(w, `{"ok":true,"has_more":true,"response_metadata":{"next_cursor":"cur2"},
 			"messages":[{"ts":"2.0","user":"U1","text":"second"},{"ts":"1.0","user":"U1","text":"first"}]}`)
 	})
@@ -397,7 +399,7 @@ func TestHistorySortsOldestFirstAndKeepsCursor(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
 
-	got, err := m.history("T1", "C1", "", 999)
+	got, err := m.history("T1", "C1", "", 999, "", "")
 	if err != nil {
 		t.Fatalf("history: %v", err)
 	}

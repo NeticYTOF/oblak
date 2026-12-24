@@ -164,3 +164,68 @@ func TestActivityRoutesOverIPC(t *testing.T) {
 		t.Errorf("activity = %+v", data)
 	}
 }
+
+// The unread divider needs the messages after a read cursor, so history takes
+// Slack's oldest and latest bounds and passes them through.
+func TestHistoryRangePassesBoundsAndSkipsTheCache(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	if _, err := m.history("T1", "C1", "", 50, "10.0", ""); err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if f.historyQ["oldest"] != "10.0" {
+		t.Errorf("oldest sent = %q", f.historyQ["oldest"])
+	}
+	// a range page must not be stored as the channel's last page
+	if n := m.get("T1").pages.count(); n != 0 {
+		t.Errorf("range page was cached (%d entries)", n)
+	}
+
+	if _, err := m.history("T1", "C1", "", 50, "", "20.0"); err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if f.historyQ["latest"] != "20.0" {
+		t.Errorf("latest sent = %q", f.historyQ["latest"])
+	}
+
+	// the plain last page is still cached, because that is the one worth keeping
+	if _, err := m.history("T1", "C1", "", 50, "", ""); err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if n := m.get("T1").pages.count(); n != 1 {
+		t.Errorf("plain page not cached (%d entries)", n)
+	}
+}
+
+// Diagnostics answers from memory, including for a workspace that was never
+// connected, because that is the state a diagnostics screen has to draw.
+func TestDiagnosticsReportsStateAndCaps(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	got, err := m.diagnostics("T1")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	if got["sidecar"] != version || got["protocol"] != protocolVersion {
+		t.Errorf("versions = %+v", got)
+	}
+	if got["team_id"] != "T1" || got["user_id"] != "U1" {
+		t.Errorf("ids = %+v", got)
+	}
+	caps := got["caps"].(map[string]interface{})
+	if caps["mark_all_read"] != 25 || caps["channels"] != maxCachedChannels {
+		t.Errorf("caps = %+v", caps)
+	}
+
+	idle, err := m.diagnostics("T404")
+	if err != nil {
+		t.Fatalf("diagnostics for an unknown workspace: %v", err)
+	}
+	if idle["state"] != "idle" || idle["connected"] != false {
+		t.Errorf("idle = %+v", idle)
+	}
+}

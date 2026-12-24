@@ -35,12 +35,12 @@ func TestHistorySecondCallIsServedFromCache(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
 
-	if _, err := m.history("T1", "C1", "", 0); err != nil {
+	if _, err := m.history("T1", "C1", "", 0, "", ""); err != nil {
 		t.Fatalf("first history: %v", err)
 	}
 	// Break the server: a cached answer must not need it.
 	f.srv.Close()
-	if _, err := m.history("T1", "C1", "", 0); err != nil {
+	if _, err := m.history("T1", "C1", "", 0, "", ""); err != nil {
 		t.Fatalf("second history should come from cache: %v", err)
 	}
 }

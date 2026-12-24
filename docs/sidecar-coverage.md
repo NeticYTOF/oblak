@@ -43,7 +43,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `session` | stored session records | - | - |
 | `connect` | validate a stored session, open the socket, prime counts | `auth.test`, `client.counts` | `session` |
 | `sidebar` | sections, channels, badges, DM names | `client.userBoot`, `client.counts`, `users.channelSections.list` (fallback when unavailable), `users.list` | - |
-| `history` | one page of a channel, oldest first, clamped 50/200 | `conversations.history` | - |
+| `history` | one page of a channel, oldest first, clamped 50/200; `oldest`/`latest` take Slack ts bounds so the UI can load only what is after a read cursor | `conversations.history` | - |
 | `thread` | one thread page, root first | `conversations.replies` | - |
 | `send` | post a message, idempotent by `client_msg_id` | `chat.postMessage` | `send_result` |
 | `edit` | edit one of your messages | `chat.update` | `message_changed` |
@@ -76,6 +76,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
 | `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
+| `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle | - | - |
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
@@ -129,7 +130,9 @@ DM is one notification with two reasons, not two.
   `ratelimited` with the wait. Reads wait it out once (capped at 30s) and retry;
   writes never retry blindly, because a retried write posts twice.
 - **Page cache.** The last page of up to four channels is kept for 45 seconds, so
-  switching back to a channel costs no request.
+  switching back to a channel costs no request. A page fetched with `oldest` or
+  `latest` is never stored: it answers a different question, and handing it back
+  as the channel's last page would be a lie.
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
 - **Mark all read is the expensive one.** There is no Slack endpoint for it:

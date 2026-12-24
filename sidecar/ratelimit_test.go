@@ -26,7 +26,7 @@ func TestHistoryWaitsOutOneRateLimit(t *testing.T) {
 
 	a := newAPI(srv.URL+"/api", "t", "d=c")
 	start := time.Now()
-	page, err := a.history(context.Background(), "C1", "", 0)
+	page, err := a.history(context.Background(), "C1", "", 0, "", "")
 	if err != nil {
 		t.Fatalf("history: %v", err)
 	}

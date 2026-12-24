@@ -203,7 +203,7 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 }
 
 // history returns one page, newest first from Slack, oldest first to the UI.
-func (m *manager) history(teamID, channelID, cursor string, limit int) (historyPayload, error) {
+func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, latest string) (historyPayload, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return historyPayload{}, errNoSuchWorkspace
@@ -216,14 +216,15 @@ func (m *manager) history(teamID, channelID, cursor string, limit int) (historyP
 	}
 	// A page we fetched moments ago is served from memory: switching back to a
 	// channel must not cost a request, and Slack counts them.
-	if cursor == "" {
+	plain := cursor == "" && oldest == "" && latest == ""
+	if plain {
 		if cp, ok := l.pages.get(channelID, 45*time.Second); ok {
 			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor}
 			return out, nil
 		}
 	}
 
-	page, err := l.api.history(ctx, channelID, cursor, limit)
+	page, err := l.api.history(ctx, channelID, cursor, limit, oldest, latest)
 	if err != nil {
 		return historyPayload{}, err
 	}
@@ -235,7 +236,9 @@ func (m *manager) history(teamID, channelID, cursor string, limit int) (historyP
 	}
 	sort.Slice(out.Messages, func(i, j int) bool { return out.Messages[i].TS < out.Messages[j].TS })
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
-	if cursor == "" && l.pages != nil {
+	// Only the unbounded last page is cached: a range page answers a different
+	// question and must not be handed back as if it were the channel.
+	if plain && l.pages != nil {
 		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now()})
 	}
 	return out, nil
@@ -472,6 +475,54 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	return nil
 }
 
+// diagnostics is what the UI's diagnostics screen shows: what state this
+// workspace is in, whether the socket is up, and what is actually in memory
+// against the caps. It answers from memory only, so it is safe to call when
+// something is already broken.
+func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		// Not an error: a workspace that is not connected is exactly the state a
+		// diagnostics screen needs to be able to draw.
+		return map[string]interface{}{
+			"sidecar": version, "protocol": protocolVersion,
+			"team_id": teamID, "state": "idle", "socket": false,
+			"connected": false,
+		}, nil
+	}
+	occ := map[string]interface{}{}
+	if l.cache != nil {
+		occ = l.cache.occupancy()
+	}
+	pages := 0
+	if l.pages != nil {
+		pages = l.pages.count()
+	}
+	threads := 0
+	if l.note != nil {
+		threads = len(l.note.followedThreads())
+	}
+	return map[string]interface{}{
+		"sidecar":          version,
+		"protocol":         protocolVersion,
+		"team_id":          teamID,
+		"state":            l.state,
+		"socket":           l.sock != nil,
+		"connected":        l.state == "live",
+		"user_id":          l.rec.UserID,
+		"user_name":        l.rec.UserName,
+		"cache":            occ,
+		"page_cache":       pages,
+		"followed_threads": threads,
+		"caps": map[string]interface{}{
+			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
+			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
+			"page_cache_seconds": 45, "upload_bytes": maxUploadBytes,
+			"mark_all_read": 25,
+		},
+	}, nil
+}
+
 // activity is the Activity view's data: one request for the counts, then
 // whatever this session already knows about threads it follows. It never walks
 // history, so opening Activity costs the same whether the workspace is a day or
@@ -548,7 +599,7 @@ func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 			skipped = append(skipped, it.ID)
 			continue
 		}
-		page, err := l.api.history(ctx, it.ID, "", 1)
+		page, err := l.api.history(ctx, it.ID, "", 1, "", "")
 		if err != nil {
 			failed = append(failed, map[string]interface{}{"channel_id": it.ID, "error": err.Error()})
 			continue

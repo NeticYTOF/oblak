@@ -80,6 +80,21 @@ func (c *cache) putCounts(cs counts) {
 	}
 }
 
+// occupancy is the diagnostics view of what is in memory right now. It is how a
+// reviewer checks the caps instead of taking them on faith.
+func (c *cache) occupancy() map[string]interface{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	messages := 0
+	for _, rows := range c.channels {
+		messages += len(rows)
+	}
+	return map[string]interface{}{
+		"channels": len(c.channels), "messages": messages,
+		"users": len(c.users), "counts": len(c.counts),
+	}
+}
+
 // unreadChannels lists the channels Slack said have unreads, most mentions
 // first, so a bulk action can walk them without asking Slack again.
 func (c *cache) unreadChannels() []countItem {
@@ -150,6 +165,13 @@ func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
 		return cachedPage{}, false
 	}
 	return cp, true
+}
+
+// count is how many channels have a live page cached.
+func (p *pageCache) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.pages)
 }
 
 func (p *pageCache) put(channel string, cp cachedPage) {
