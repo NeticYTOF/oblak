@@ -134,6 +134,16 @@ func (m *manager) startSocket(teamID string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	// Starting a socket for a workspace that already has one must not leave the
+	// old loop running: two reconnect loops on one session is a goroutine leak
+	// that only shows up after an hour of flapping.
+	if l.cancel != nil {
+		l.cancel()
+	}
+	if l.sock != nil {
+		l.sock.close()
+		l.sock = nil
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	l.cancel = cancel
 
@@ -144,7 +154,9 @@ func (m *manager) startSocket(teamID string) error {
 			if err != nil {
 				l.state = "reconnecting"
 				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
-				time.Sleep(backoff(attempt))
+				if !sleepCtx(ctx, backoff(attempt)) {
+					return
+				}
 				attempt++
 				continue
 			}
@@ -176,11 +188,27 @@ func (m *manager) startSocket(teamID string) error {
 
 			l.state = "reconnecting"
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
-			time.Sleep(backoff(attempt))
+			if !sleepCtx(ctx, backoff(attempt)) {
+				return
+			}
 			attempt++
 		}
 	}()
 	return nil
+}
+
+// sleepCtx waits for d, or returns false at once if the context is done. A plain
+// time.Sleep here would keep a goroutine alive for the whole backoff after a
+// disconnect, which is a leak that looks like nothing until it is thousands.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 func (m *manager) closeAll() {

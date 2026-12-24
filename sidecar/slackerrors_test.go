@@ -223,10 +223,10 @@ func TestCleanSocketCloseReconnectsWithoutExpiring(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldBase, oldBackoff := wsBase, backoffBase
-	wsBase = "ws" + strings.TrimPrefix(srv.URL, "http")
-	backoffBase = 50 * time.Millisecond
-	defer func() { wsBase, backoffBase = oldBase, oldBackoff }()
+	oldBase, oldBackoff := wsBaseNow(), backoffBaseNow()
+	setWSBase("ws" + strings.TrimPrefix(srv.URL, "http"))
+	setBackoffBase(50 * time.Millisecond)
+	defer func() { setWSBase(oldBase); setBackoffBase(oldBackoff) }()
 
 	buf := newSafeBuf()
 	m := managerWith(f, buf)

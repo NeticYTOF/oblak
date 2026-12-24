@@ -12,13 +12,32 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// wsBase is a variable only so a test can point the socket at a local server.
-var wsBase = "wss://wss-primary.slack.com"
+// wsBase is a variable only so a test can point the socket at a local server. It
+// is behind a mutex because a reconnect goroutine from one test can still be
+// reading it when the next test points it somewhere else, which the race detector
+// found once the leak test started leaving loops alive on purpose.
+var (
+	wsBaseMu  sync.RWMutex
+	wsBaseURL = "wss://wss-primary.slack.com"
+)
+
+func wsBaseNow() string {
+	wsBaseMu.RLock()
+	defer wsBaseMu.RUnlock()
+	return wsBaseURL
+}
+
+func setWSBase(u string) {
+	wsBaseMu.Lock()
+	wsBaseURL = u
+	wsBaseMu.Unlock()
+}
 
 // socketURL builds the URL the official web client opens. Which keys gate which
 // event types is undocumented; a partial set silently stopped typing frames, so
@@ -36,7 +55,7 @@ func socketURL(teamID, token string) string {
 	q.Set("lazy_channels", "1")
 	q.Set("gateway_server", teamID+"-1")
 	q.Set("batch_presence_aware", "1")
-	return wsBase + "/?" + q.Encode()
+	return wsBaseNow() + "/?" + q.Encode()
 }
 
 // frame is one websocket message. Slack wraps some frames in an envelope that
@@ -136,11 +155,18 @@ func (s *socket) close() {
 // backoff is the reconnect delay: 1s, 2s, 4s ... capped, with jitter added by
 // the caller if it wants it. Never zero: a tight reconnect loop is how a client
 // gets rate limited.
-// backoffBase is a variable so a test can shrink the wait.
-var backoffBase = time.Second
+// backoffBase is a variable so a test can shrink the wait. It is read by the
+// reconnect goroutine and written by tests, so it goes through an atomic: a
+// plain global here is a data race the moment a test restores it while a loop is
+// still backing off, which the race detector found.
+var backoffBaseNanos int64 = int64(time.Second)
+
+func setBackoffBase(d time.Duration) { atomic.StoreInt64(&backoffBaseNanos, int64(d)) }
+
+func backoffBaseNow() time.Duration { return time.Duration(atomic.LoadInt64(&backoffBaseNanos)) }
 
 func backoff(attempt int) time.Duration {
-	d := backoffBase << uint(attempt)
+	d := backoffBaseNow() << uint(attempt)
 	if d > 30*time.Second {
 		d = 30 * time.Second
 	}

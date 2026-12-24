@@ -928,9 +928,10 @@ func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = deleteSession("T1") })
 
-	oldBase, oldBackoff := wsBase, backoffBase
-	wsBase, backoffBase = "ws://127.0.0.1:1", 50*time.Millisecond
-	defer func() { wsBase, backoffBase = oldBase, oldBackoff }()
+	oldBase, oldBackoff := wsBaseNow(), backoffBaseNow()
+	setWSBase("ws://127.0.0.1:1")
+	setBackoffBase(50 * time.Millisecond)
+	defer func() { setWSBase(oldBase); setBackoffBase(oldBackoff) }()
 
 	got := m.connectAll()
 	connected := got["connected"].([]string)

@@ -65,10 +65,10 @@ func deadSocketServer() (*httptest.Server, func()) {
 		}
 		_ = conn.Close()
 	}))
-	oldBase, oldBackoff := wsBase, backoffBase
-	wsBase = "ws" + strings.TrimPrefix(srv.URL, "http")
-	backoffBase = 50 * time.Millisecond
-	return srv, func() { wsBase, backoffBase = oldBase, oldBackoff }
+	oldBase, oldBackoff := wsBaseNow(), backoffBaseNow()
+	setWSBase("ws" + strings.TrimPrefix(srv.URL, "http"))
+	setBackoffBase(50 * time.Millisecond)
+	return srv, func() { setWSBase(oldBase); setBackoffBase(oldBackoff) }
 }
 
 // waitForEvent polls the buffer for an event of the given name.
