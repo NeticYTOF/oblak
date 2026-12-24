@@ -277,6 +277,12 @@ func (a *api) history(ctx context.Context, channel, cursor string, limit int, ol
 	}
 	var out historyPage
 	err := a.callRetrying(ctx, "conversations.history", form, &out)
+	if err == nil && len(out.Messages) > limit {
+		// Slack honours limit, but the bound is ours to keep: a response that
+		// ignores it must not decide how much this process holds. Newest first,
+		// so the excess is the tail.
+		out.Messages = out.Messages[:limit]
+	}
 	return out, err
 }
 

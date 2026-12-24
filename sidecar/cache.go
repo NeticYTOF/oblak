@@ -130,6 +130,14 @@ func (c *cache) clearUnread(id string) {
 	c.counts[id] = it
 }
 
+// hasCounts says whether Slack's counts have ever been read for this session.
+// An empty table is why a sidebar drawn before connect would show no badges.
+func (c *cache) hasCounts() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.counts) > 0
+}
+
 func (c *cache) unreadFor(id string) countItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()

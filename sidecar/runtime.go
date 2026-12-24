@@ -119,6 +119,15 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	if err != nil {
 		return sidebarPayload{}, err
 	}
+	// Counts are normally primed by connect. If they are not (a sidebar drawn
+	// before connect, or after a reconnect that cleared them), fetch them here:
+	// a sidebar with no badges is worse than one extra request, and the request
+	// is the one the screen needs anyway.
+	if !l.cache.hasCounts() {
+		if cs, err := l.api.clientCounts(ctx); err == nil {
+			l.cache.putCounts(cs)
+		}
+	}
 	names := l.userNames(ctx)
 
 	out := sidebarPayload{}

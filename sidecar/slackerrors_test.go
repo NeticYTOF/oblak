@@ -246,3 +246,18 @@ func TestCleanSocketCloseReconnectsWithoutExpiring(t *testing.T) {
 		t.Fatalf("state = %q", l.state)
 	}
 }
+
+// managerWithURL is managerWith pointed at any server, for tests that build their
+// own fake instead of using the shared one.
+func managerWithURL(t *testing.T, base, userID string) *manager {
+	t.Helper()
+	m := newManager(newConn(newSafeBuf()))
+	m.sessions["T1"] = &live{
+		rec:   session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c", UserID: userID},
+		api:   newAPI(base+"/api", "xoxc-t", "d=c"),
+		cache: newCache(),
+		pages: newPageCache(),
+		state: "live",
+	}
+	return m
+}
