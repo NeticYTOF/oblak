@@ -94,14 +94,13 @@ rather than sent as something Slack would ignore.
 | typing indicator | `typing` with state start/stop | ok |
 | edit in place | `edit` | ok |
 | drafts | `drafts`, `save_draft` | ok |
-| upload progress for a big file | nothing | gap |
+| upload progress for a big file | `upload_begin` + `upload_commit`, `upload_progress` events | ok |
 | channel completion | `channels`, `directory`, `members` | ok |
 | emoji completion | `emoji` | ok |
 
-**Gap: upload progress.** `upload` is one command: ticket, bytes, complete, post.
-There is no half-way event, so a 40 MiB file shows a spinner and no bar. Doing it
-properly means splitting it into begin/bytes/commit and streaming the file, which
-is a real change to the protocol for a case the spec does not draw.
+Uploads are split: `upload_begin` takes the ticket, `upload_commit` streams the
+bytes and emits `upload_progress` per whole percent, and the old one-call
+`upload` still works because it is now a wrapper over the two.
 
 ## 10.6 emoji picker / 10.7 files
 
@@ -186,11 +185,9 @@ is missing on purpose.
 
 ## Summary
 
-Three gaps worth a decision, one worth a change:
+Three gaps worth a decision:
 
 - **login over IPC** — deliberate; the browser flow stays a CLI command.
 - **blocks passthrough** — attachments (link previews, bot cards) now arrive as
   `cards`; Slack blocks do not, because drawing them is a second renderer.
 - **mute a channel** — no documented endpoint; not guessed at.
-- **upload progress** — worth splitting `upload` into begin/commit if the UI
-  wants a bar, because the current shape cannot show one.

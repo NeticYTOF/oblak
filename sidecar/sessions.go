@@ -24,9 +24,11 @@ type live struct {
 	state  string // connecting | live | reconnecting | expired | dead
 	names  map[string]string
 
-	note   *notifier
-	kindMu sync.Mutex
-	kinds  map[string]string // channel id -> dm | mpdm, only where we know it
+	note    *notifier
+	upMu    sync.Mutex
+	uploads map[string]*pendingUpload
+	kindMu  sync.Mutex
+	kinds   map[string]string // channel id -> dm | mpdm, only where we know it
 }
 
 type manager struct {

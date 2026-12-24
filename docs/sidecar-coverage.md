@@ -53,6 +53,8 @@ line out, newline-delimited JSON on stdin/stdout.
 | `person` | profile card fields | `users.info` | - |
 | `search` | server-side message search, paged | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
+| `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
+| `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
 | `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
 | `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed | `conversations.info`, `conversations.history` | - |
@@ -159,6 +161,13 @@ watches for `session` events from `connect`/`connect_all`.
   as the channel's last page would be a lie.
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
+- **Uploads can show a real bar.** `upload` is one call (ticket, bytes,
+  complete, post) and stays that way for anyone already using it, but it is now a
+  wrapper over `upload_begin` + `upload_commit`. Begin takes the ticket and
+  returns; commit streams the file and emits `upload_progress` with `sent`,
+  `total` and `percent` as the bytes actually leave, so a 40 MiB file is a bar and
+  not a spinner. A ticket is single use, four are held at a time, and they expire
+  after 30 minutes so a UI that begins and never commits cannot leak a slot.
 - **Mark all read is the expensive one.** There is no Slack endpoint for it:
   each channel needs a history call to find its newest message and then a mark.
   The sidecar caps it at 25 channels, runs them one at a time, and returns

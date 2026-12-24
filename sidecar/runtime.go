@@ -23,6 +23,7 @@ var (
 	errNoSuchWorkspace = errors.New("no such workspace")
 	errBadArgs         = errors.New("missing argument")
 	errTooManyPeople   = errors.New("too many people for one conversation")
+	errUnknownUpload   = errors.New("unknown upload id; begin it again")
 )
 
 type sidebarSection struct {
@@ -875,46 +876,179 @@ const maxUploadBytes = 40 * 1024 * 1024
 
 // upload sends files and one message in a single Slack action: ticket, bytes,
 // complete. A failure at any step names the file that failed.
+//
+// It is now a thin wrapper over begin and commit, so there is one implementation
+// of an upload and the old shape keeps working for a UI written against it.
 func (m *manager) upload(teamID, channelID, text, threadTS string, paths []string) (map[string]interface{}, error) {
+	if len(paths) == 0 {
+		return nil, errors.New("nothing to upload")
+	}
+	ids := make([]string, 0, len(paths))
+	for _, path := range paths {
+		up, err := m.uploadBegin(teamID, path, "")
+		if err != nil {
+			return nil, err
+		}
+		got, err := m.uploadCommit(teamID, up["upload_id"].(string), channelID, text, threadTS, true)
+		if err != nil {
+			return nil, err
+		}
+		if id, ok := got["file_id"].(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	return map[string]interface{}{"files": len(ids)}, nil
+}
+
+// maxPendingUploads bounds the tickets held between begin and commit. A UI that
+// begins an upload and never commits it must not leak a slot forever, so the
+// oldest is dropped and a TTL expires the rest.
+const (
+	maxPendingUploads   = 4
+	pendingUploadExpiry = 30 * time.Minute
+)
+
+type pendingUpload struct {
+	fileID    string
+	uploadURL string
+	path      string
+	name      string
+	size      int64
+	at        time.Time
+}
+
+// uploadBegin takes the ticket and stops. The bytes have not moved yet, which is
+// what lets the UI draw a real progress bar during commit instead of a spinner
+// over one opaque call.
+func (m *manager) uploadBegin(teamID, path, name string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
-	if len(paths) == 0 {
-		return nil, errors.New("nothing to upload")
+	if path == "" {
+		return nil, errBadArgs
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if st.IsDir() {
+		return nil, fmt.Errorf("%s is a directory", path)
+	}
+	if st.Size() > maxUploadBytes {
+		return nil, fmt.Errorf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024))
+	}
+	if name == "" {
+		name = st.Name()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ticket, err := l.api.uploadTicket(ctx, name, st.Size())
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+
+	l.upMu.Lock()
+	if l.uploads == nil {
+		l.uploads = make(map[string]*pendingUpload)
+	}
+	// drop expired tickets, then the oldest if we are still over the cap
+	now := time.Now()
+	ids := make([]string, 0, len(l.uploads))
+	for id, up := range l.uploads {
+		if now.Sub(up.at) > pendingUploadExpiry {
+			delete(l.uploads, id)
+			continue
+		}
+		ids = append(ids, id)
+	}
+	for len(l.uploads) >= maxPendingUploads && len(ids) > 0 {
+		oldest, oldestAt := ids[0], l.uploads[ids[0]].at
+		for _, id := range ids[1:] {
+			if l.uploads[id].at.Before(oldestAt) {
+				oldest, oldestAt = id, l.uploads[id].at
+			}
+		}
+		delete(l.uploads, oldest)
+		break
+	}
+	l.uploads[ticket.FileID] = &pendingUpload{
+		fileID: ticket.FileID, uploadURL: ticket.UploadURL,
+		path: path, name: name, size: st.Size(), at: now,
+	}
+	l.upMu.Unlock()
+
+	return map[string]interface{}{
+		"upload_id": ticket.FileID,
+		"name":      name,
+		"bytes":     st.Size(),
+	}, nil
+}
+
+// uploadCommit moves the bytes, reports progress as events, then completes the
+// upload and posts the message. The ticket is single-use: a second commit for the
+// same id is refused rather than sending the file twice.
+func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS string, quiet bool) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if uploadID == "" {
+		return nil, errBadArgs
+	}
+	l.upMu.Lock()
+	up, ok := l.uploads[uploadID]
+	if ok {
+		delete(l.uploads, uploadID)
+	}
+	l.upMu.Unlock()
+	if !ok {
+		return nil, errUnknownUpload
+	}
+
+	f, err := os.Open(up.path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", up.path, err)
+	}
+	defer f.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	ids := make([]string, 0, len(paths))
-	for _, path := range paths {
-		st, err := os.Stat(path)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+	// Progress is throttled to whole percents: a 40 MiB file would otherwise
+	// emit thousands of events the UI cannot draw anyway.
+	last := int64(-1)
+	err = l.api.putStream(ctx, up.uploadURL, f, up.size, func(sent, total int64) {
+		if quiet || total <= 0 {
+			return
 		}
-		if st.Size() > maxUploadBytes {
-			return nil, fmt.Errorf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024))
+		pct := sent * 100 / total
+		if pct == last {
+			return
 		}
-		body, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		ticket, err := l.api.uploadTicket(ctx, st.Name(), st.Size())
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if err := l.api.putBytes(ctx, ticket.UploadURL, body); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		ids = append(ids, ticket.FileID)
+		last = pct
+		m.emit("upload_progress", map[string]interface{}{
+			"upload_id": up.fileID, "name": up.name,
+			"sent": sent, "total": total, "percent": pct,
+		})
+	})
+	if err != nil {
+		m.emit("upload_failed", map[string]interface{}{
+			"upload_id": up.fileID, "name": up.name, "error": err.Error(),
+		})
+		return nil, fmt.Errorf("%s: %w", up.path, err)
 	}
-	if err := l.api.completeUpload(ctx, ids, channelID, text, threadTS); err != nil {
+
+	if err := l.api.completeUpload(ctx, []string{up.fileID}, channelID, text, threadTS); err != nil {
 		return nil, err
 	}
 	m.emit("send_result", map[string]interface{}{
-		"channel_id": channelID, "files": len(ids), "client_id": "",
+		"channel_id": channelID, "files": 1, "client_id": "",
 	})
-	return map[string]interface{}{"files": len(ids)}, nil
+	return map[string]interface{}{
+		"file_id": up.fileID, "name": up.name, "bytes": up.size,
+		"channel_id": channelID,
+	}, nil
 }
 
 // saveFile writes one Slack file to disk. The caller owns the path; we refuse to

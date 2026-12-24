@@ -546,6 +546,58 @@ func (a *api) uploadTicket(ctx context.Context, name string, size int64) (upload
 
 // putBytes posts the file body to the URL Slack handed back. That URL is not an
 // API method and takes no token: it is a one-shot destination.
+// putStream posts the file body to the URL Slack handed back, reporting how much
+// has gone out. The body is read in chunks rather than held whole: an upload is
+// the one place where "the file fits in memory" stops being a safe assumption,
+// and progress is the only honest thing a terminal can draw for a slow network.
+func (a *api) putStream(ctx context.Context, target string, r io.Reader, size int64, progress func(sent, total int64)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, io.NopCloser(&countingReader{r: r, size: size, onRead: progress}))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.ContentLength = size
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		head, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		// The body of a failed upload is usually a short plain-text reason, not a
+		// Slack error envelope, so it is carried as the code.
+		msg := strings.TrimSpace(string(head))
+		if msg == "" {
+			msg = "upload_failed"
+		}
+		if len(msg) > 120 {
+			msg = msg[:120]
+		}
+		return &apiError{Code: msg}
+	}
+	return nil
+}
+
+// countingReader reports progress as the request body is drained, so progress
+// follows the bytes actually sent and not a timer guessing at them.
+type countingReader struct {
+	r      io.Reader
+	size   int64
+	sent   int64
+	onRead func(sent, total int64)
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.sent += int64(n)
+		if c.onRead != nil {
+			c.onRead(c.sent, c.size)
+		}
+	}
+	return n, err
+}
+
 func (a *api) putBytes(ctx context.Context, target string, body []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {

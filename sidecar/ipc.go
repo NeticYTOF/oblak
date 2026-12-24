@@ -287,6 +287,22 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "upload_begin":
+		data, err := s.m.uploadBegin(str("team_id"), str("path"), str("name"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "upload_commit":
+		data, err := s.m.uploadCommit(str("team_id"), str("upload_id"), str("channel_id"), str("text"), str("thread_ts"), false)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "save_thumb":
 		to := str("path")
 		if to == "" {
