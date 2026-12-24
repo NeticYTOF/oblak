@@ -34,6 +34,11 @@ const (
 	maxCachedPresence   = 500
 	presenceWorkers     = 5
 	sidebarPresenceWait = 5 * time.Second
+
+	// Presence changes slowly and users.getPresence is a rate-limited call, so a
+	// sidebar that is redrawn often must not ask again for the same people. One
+	// minute is short enough to be honest about someone going away.
+	presenceTTL = time.Minute
 )
 
 type sidebarSection struct {
@@ -52,7 +57,17 @@ type sidebarChannel struct {
 	Presence string `json:"presence"`
 }
 
+// sidebarMe is who this workspace is signed in as, from the session record.
+type sidebarMe struct {
+	UserID   string `json:"user_id"`
+	UserName string `json:"user_name"`
+	TeamID   string `json:"team_id"`
+	TeamName string `json:"team_name"`
+	Presence string `json:"presence"`
+}
+
 type sidebarPayload struct {
+	Me       sidebarMe        `json:"me"`
 	Sections []sidebarSection `json:"sections"`
 	Channels []sidebarChannel `json:"channels"`
 }
@@ -221,12 +236,28 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		}
 	}
 	l.fillPresence(out.Channels, people)
+	out.Me = sidebarMe{
+		UserID: l.rec.UserID, UserName: l.rec.UserName,
+		TeamID: l.rec.TeamID, TeamName: l.rec.TeamName,
+		Presence: l.ownPresence(),
+	}
 	// Slack's counts are now in hand, so the local hints have done their job.
 	// Keeping them would let a badge survive a refresh that says it is gone.
 	if l.note != nil {
 		l.note.clearHints("")
 	}
 	return out, nil
+}
+
+// ownPresence is our presence if this session already holds a fresh answer. It
+// never asks Slack: a header line is not worth a rate-limited request.
+func (l *live) ownPresence() string {
+	l.presMu.Lock()
+	defer l.presMu.Unlock()
+	if e, ok := l.pres[l.rec.UserID]; ok && e.state != "" && time.Since(e.at) < presenceTTL {
+		return e.state
+	}
+	return "unknown"
 }
 
 // fillPresence sets presence on the DM and group DM rows. Slack has no batched
@@ -298,10 +329,6 @@ func groupPresence(members []string, self string, state map[string]string) strin
 // requests end to end would hold up the command loop. A rate limit or a dead
 // session drops the rest of the batch; any other failure costs one user.
 func (l *live) presenceOf(users []string) map[string]string {
-	// Presence changes slowly and users.getPresence is a rate-limited call, so a
-	// sidebar that is redrawn often must not ask again for the same people. One
-	// minute is short enough to be honest about someone going away.
-	const presenceTTL = time.Minute
 	out := make(map[string]string, len(users))
 	ask := make([]string, 0, len(users))
 	now := time.Now()

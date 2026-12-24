@@ -148,7 +148,7 @@ connect{team_id}                       resume a stored session
 login{start|pick{team_ids[]}|cancel}   run the browser login flow
 logout{team_id}
 
-sidebar{}                              sections + counts, from cache, instant
+sidebar{}                              me + sections + counts, from cache, instant
 channels_page{section_id, cursor?, limit?}
 conversation_open{channel_id}          mark open, return cached page immediately
 history{channel_id, before?, limit}    older page
