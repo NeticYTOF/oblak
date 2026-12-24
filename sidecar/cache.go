@@ -184,6 +184,15 @@ func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
 	return cp, true
 }
 
+// drop forgets one channel's page. A message that just arrived makes the cached
+// page wrong, and a page that is wrong for 45 seconds is a message the user does
+// not see until they switch away and back.
+func (p *pageCache) drop(channel string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.pages, channel)
+}
+
 // count is how many channels have a live page cached.
 func (p *pageCache) count() int {
 	p.mu.Lock()
