@@ -1,0 +1,165 @@
+package main
+
+// One live session per workspace, and the manager that owns them.
+//
+// A session is: the stored record, the HTTP client, the socket, and a bounded
+// cache of what the UI is likely to ask for next. Nothing else. Closing it must
+// leave nothing running.
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+type live struct {
+	rec   session
+	api   *api
+	sock  *socket
+	cache *cache
+
+	cancel context.CancelFunc
+	state  string // connecting | live | reconnecting | expired | dead
+	names  map[string]string
+}
+
+type manager struct {
+	mu       sync.Mutex
+	conn     *conn
+	sessions map[string]*live
+	seq      int
+}
+
+func newManager(c *conn) *manager {
+	return &manager{conn: c, sessions: make(map[string]*live)}
+}
+
+func (m *manager) get(teamID string) *live {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sessions[teamID]
+}
+
+// connect loads a stored workspace, validates the session, opens the socket and
+// primes the sidebar. It returns as soon as the session is usable; the socket
+// runs in the background.
+func (m *manager) connect(teamID string) error {
+	records := loadAllSessions()
+	var rec session
+	found := false
+	for _, r := range records {
+		if r.TeamID == teamID {
+			rec, found = r, true
+			break
+		}
+	}
+	if !found {
+		return errNoSuchWorkspace
+	}
+
+	base := rec.APIBase
+	if base == "" {
+		base = "https://slack.com/api/"
+	}
+	l := &live{rec: rec, api: newAPI(base, rec.Token, rec.Cookie), cache: newCache(), state: "connecting"}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	info, err := l.api.authTest(ctx)
+	cancel()
+	if err != nil {
+		l.state = "expired"
+		m.emit("session", map[string]interface{}{"team_id": rec.TeamID, "state": "expired", "error": err.Error()})
+		return err
+	}
+	// auth.test is the authority on the API base and on identity.
+	if info.URL != "" {
+		l.rec.APIBase = apiBaseFrom(info.URL)
+		l.api = newAPI(l.rec.APIBase, l.rec.Token, l.rec.Cookie)
+	}
+	if info.TeamID != "" {
+		l.rec.TeamID = info.TeamID
+	}
+	l.rec.TeamName = info.Team
+	l.rec.UserID = info.UserID
+	l.rec.UserName = info.User
+
+	m.mu.Lock()
+	m.sessions[l.rec.TeamID] = l
+	m.mu.Unlock()
+
+	m.emit("session", map[string]interface{}{
+		"team_id":     l.rec.TeamID,
+		"team_name":   l.rec.TeamName,
+		"team_domain": l.rec.TeamDomain,
+		"user_id":     l.rec.UserID,
+		"user_name":   l.rec.UserName,
+		"state":       "connecting",
+	})
+	return nil
+}
+
+// startSocket connects the event socket and keeps it connected. Reconnects are
+// backed off, and every reconnect re-primes the counts, because the socket does
+// not replay what was missed.
+func (m *manager) startSocket(teamID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	l.cancel = cancel
+
+	go func() {
+		attempt := 0
+		for ctx.Err() == nil {
+			s, err := dial(ctx, l.rec.TeamID, l.rec.Token, l.rec.Cookie)
+			if err != nil {
+				l.state = "reconnecting"
+				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
+				time.Sleep(backoff(attempt))
+				attempt++
+				continue
+			}
+			attempt = 0
+			l.sock = s
+			l.state = "live"
+			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "live"})
+			if counts, err := l.api.clientCounts(ctx); err == nil {
+				l.cache.putCounts(counts)
+			}
+
+			s.onFrame = func(f frame) { m.dispatch(teamID, f) }
+			err = s.run(ctx)
+			l.sock = nil
+			if ctx.Err() != nil {
+				return
+			}
+			l.state = "reconnecting"
+			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
+			time.Sleep(backoff(attempt))
+			attempt++
+		}
+	}()
+	return nil
+}
+
+func (m *manager) closeAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, l := range m.sessions {
+		if l.cancel != nil {
+			l.cancel()
+		}
+		if l.sock != nil {
+			l.sock.close()
+		}
+	}
+	m.sessions = make(map[string]*live)
+}
+
+func (m *manager) emit(name string, data interface{}) {
+	if m.conn == nil {
+		return
+	}
+	_ = m.conn.emit(name, data)
+}

@@ -7,7 +7,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -92,8 +91,110 @@ func (c *conn) emit(name string, data interface{}) error {
 	return c.write(event{Kind: "event", Seq: seq, Event: name, Data: data})
 }
 
-// serve reads commands until stdin closes. Each command gets exactly one reply.
+// server routes commands to the session manager. One per process.
+type server struct {
+	c *conn
+	m *manager
+}
+
+func newServer(c *conn) *server {
+	return &server{c: c, m: newManager(c)}
+}
+
+func (s *server) handle(cmd command) {
+	args := map[string]interface{}{}
+	if len(cmd.Args) > 0 {
+		_ = json.Unmarshal(cmd.Args, &args)
+	}
+	str := func(k string) string {
+		v, _ := args[k].(string)
+		return v
+	}
+	num := func(k string, def int) int {
+		if v, ok := args[k].(float64); ok {
+			return int(v)
+		}
+		return def
+	}
+
+	switch cmd.Cmd {
+	case "hello":
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"protocol": protocolVersion, "sidecar": version})
+		_ = s.c.emit("hello", map[string]interface{}{"protocol": protocolVersion, "sidecar": version})
+
+	case "session":
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"sessions": loadAllSessions()})
+
+	case "connect":
+		teamID := str("team_id")
+		if err := s.m.connect(teamID); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+		if err := s.m.startSocket(teamID); err != nil {
+			_ = s.c.emit("error", map[string]string{"code": errorCode(err), "message": err.Error()})
+		}
+
+	case "sidebar":
+		payload, err := s.m.sidebar(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, payload)
+
+	case "history":
+		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, payload)
+
+	case "send":
+		data, err := s.m.send(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), str("client_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "disconnect":
+		s.m.closeAll()
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "login":
+		_ = s.c.fail(cmd.ID, "use_cli", "run oblak-sidecar.exe login; the UI never drives a sign-in")
+
+	default:
+		_ = s.c.fail(cmd.ID, "unknown_cmd", "no such command")
+	}
+}
+
+// errorCode maps an error to the code the UI shows. Slack's own code wins when
+// we have one, so the message in the UI is the one Slack would have given.
+func errorCode(err error) string {
+	var ae *apiError
+	switch {
+	case errors.As(err, &ae):
+		return ae.Code
+	case errors.Is(err, errRateLimited):
+		return "ratelimited"
+	case errors.Is(err, errSessionDead):
+		return "session_expired"
+	case errors.Is(err, errNotAJSON):
+		return "session_expired"
+	case errors.Is(err, errNoSuchWorkspace):
+		return "no_such_workspace"
+	default:
+		return "failed"
+	}
+}
+
 func serve(r io.Reader, c *conn) error {
+	s := newServer(c)
+	defer s.m.closeAll()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
 	for sc.Scan() {
@@ -103,33 +204,10 @@ func serve(r io.Reader, c *conn) error {
 		}
 		var cmd command
 		if err := json.Unmarshal(line, &cmd); err != nil {
-			// No id to answer to; say so once and keep going.
 			_ = c.emit("error", map[string]string{"code": "bad_json", "message": err.Error()})
 			continue
 		}
-		handle(c, cmd)
+		s.handle(cmd)
 	}
 	return sc.Err()
-}
-
-func handle(c *conn, cmd command) {
-	switch cmd.Cmd {
-	case "hello":
-		_ = c.reply(cmd.ID, map[string]interface{}{
-			"protocol": protocolVersion,
-			"sidecar":  version,
-		})
-		_ = c.emit("hello", map[string]interface{}{
-			"protocol": protocolVersion,
-			"sidecar":  version,
-		})
-	case "session":
-		_ = c.reply(cmd.ID, map[string]interface{}{"sessions": loadAllSessions()})
-	case "sidebar":
-		_ = c.reply(cmd.ID, map[string]interface{}{"sections": []interface{}{}, "channels": []interface{}{}})
-	case "history", "thread", "search", "send", "react", "login":
-		_ = c.fail(cmd.ID, "not_implemented", fmt.Sprintf("%s is not wired yet (Tier 0)", cmd.Cmd))
-	default:
-		_ = c.fail(cmd.ID, "unknown_cmd", "no such command")
-	}
 }

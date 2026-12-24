@@ -220,3 +220,72 @@ func (a *api) history(ctx context.Context, channel, cursor string, limit int) (h
 	err := a.call(ctx, "conversations.history", form, &out)
 	return out, err
 }
+
+// ---- client.userBoot ----
+
+type bootChannel struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	IsChannel  bool   `json:"is_channel"`
+	IsGroup    bool   `json:"is_group"`
+	IsPrivate  bool   `json:"is_private"`
+	IsIM       bool   `json:"is_im"`
+	IsMpIM     bool   `json:"is_mpim"`
+	User       string `json:"user"`
+	IsArchived bool   `json:"is_archived"`
+	IsMember   bool   `json:"is_member"`
+}
+
+type boot struct {
+	Channels []bootChannel `json:"channels"`
+	IMs      []bootChannel `json:"ims"`
+}
+
+func (a *api) clientUserBoot(ctx context.Context) (boot, error) {
+	var out boot
+	err := a.call(ctx, "client.userBoot", nil, &out)
+	return out, err
+}
+
+// ---- users.channelSections.list ----
+
+type channelSection struct {
+	ID   string `json:"channel_section_id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	Page struct {
+		ChannelIDs []string `json:"channel_ids"`
+	} `json:"channel_ids_page"`
+}
+
+type sectionsReply struct {
+	Sections []channelSection `json:"channel_sections"`
+}
+
+func (a *api) channelSections(ctx context.Context) (sectionsReply, error) {
+	var out sectionsReply
+	err := a.call(ctx, "users.channelSections.list", url.Values{"types": {"standard,direct_messages,stars,slack_connect"}}, &out)
+	return out, err
+}
+
+// ---- chat.postMessage ----
+
+type postReply struct {
+	Channel string `json:"channel"`
+	TS      string `json:"ts"`
+}
+
+// postMessage sends text. client_msg_id is ours and is what makes a retry safe:
+// Slack deduplicates on it.
+func (a *api) postMessage(ctx context.Context, channel, text, threadTS, clientMsgID string) (postReply, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("text", text)
+	form.Set("client_msg_id", clientMsgID)
+	if threadTS != "" {
+		form.Set("thread_ts", threadTS)
+	}
+	var out postReply
+	err := a.call(ctx, "chat.postMessage", form, &out)
+	return out, err
+}
