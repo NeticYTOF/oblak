@@ -145,7 +145,17 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, payload)
 
 	case "history":
-		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault), str("oldest"), str("latest"))
+		// oldest/latest are Slack's names; before/after are the spec's. Both are
+		// accepted so the UI can be written from the spec without a translation
+		// table, and neither is guessed at.
+		oldest, latest := str("oldest"), str("latest")
+		if oldest == "" {
+			oldest = str("after")
+		}
+		if latest == "" {
+			latest = str("before")
+		}
+		payload, err := s.m.history(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault), oldest, latest)
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return
@@ -153,6 +163,28 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, payload)
 
 	case "send":
+		// A composer that has attached files sends one message with them, which is
+		// what upload already does; send routes there instead of silently dropping
+		// the attachments.
+		var files []string
+		for _, key := range []string{"files", "paths"} {
+			if raw, ok := args[key].([]interface{}); ok {
+				for _, v := range raw {
+					if f, ok := v.(string); ok && f != "" {
+						files = append(files, f)
+					}
+				}
+			}
+		}
+		if len(files) > 0 {
+			data, err := s.m.upload(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), files)
+			if err != nil {
+				_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+				return
+			}
+			_ = s.c.reply(cmd.ID, data)
+			return
+		}
 		data, err := s.m.send(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), str("client_id"))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
@@ -206,6 +238,15 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, data)
 
 	case "search":
+		if str("kind") == "files" {
+			data, err := s.m.searchFiles(str("team_id"), str("query"), num("count", 20), num("page", 1))
+			if err != nil {
+				_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+				return
+			}
+			_ = s.c.reply(cmd.ID, data)
+			return
+		}
 		data, err := s.m.search(str("team_id"), str("query"), num("count", 20), num("page", 1))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
@@ -238,7 +279,11 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, data)
 
 	case "save_file":
-		data, err := s.m.saveFile(str("team_id"), str("file_id"), str("path"))
+		to := str("path")
+		if to == "" {
+			to = str("to_path")
+		}
+		data, err := s.m.saveFile(str("team_id"), str("file_id"), to)
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return
@@ -414,7 +459,11 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
-	case "channels":
+	case "channels", "channels_page":
+		// section_id is accepted and ignored: Slack has no per-section channel
+		// page, and filtering by the section the UI already has is cheaper than
+		// a second round trip.
+
 		data, err := s.m.channels(str("team_id"), str("cursor"), num("limit", 200))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
@@ -490,7 +539,7 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
-	case "prefs":
+	case "prefs", "prefs_get", "notify_settings_get":
 		data, err := s.m.prefs(str("team_id"))
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
@@ -498,7 +547,7 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
-	case "set_pref":
+	case "set_pref", "prefs_set", "notify_settings_set":
 		if err := s.m.setPref(str("team_id"), str("name"), args["value"]); err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return

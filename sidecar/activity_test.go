@@ -229,3 +229,75 @@ func TestDiagnosticsReportsStateAndCaps(t *testing.T) {
 		t.Errorf("idle = %+v", idle)
 	}
 }
+
+// The spec names commands slightly differently from the sidecar (before/after,
+// kind on search, to_path, prefs_get). The sidecar answers to both, so the UI can
+// be written from the spec without a translation table.
+func TestSpecCommandNamesAreAccepted(t *testing.T) {
+	f := newFakeSlack(t)
+	dir := t.TempDir()
+
+	// serveWith closes every session when it returns, so each pass gets its own.
+	newSrv := func() (*server, *safeBuf) {
+		b := newSafeBuf()
+		srv := newServer(newConn(b))
+		srv.m.sessions["T1"] = &live{
+			rec:   session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c", UserID: "U1"},
+			api:   newAPI(f.srv.URL+"/api", "xoxc-t", "d=c"),
+			cache: newCache(),
+			pages: newPageCache(),
+		}
+		return srv, b
+	}
+
+	srv, _ := newSrv()
+	if err := serveWith(strings.NewReader(`{"kind":"cmd","id":90,"cmd":"history","args":{"team_id":"T1","channel_id":"C1","before":"20.0"}}`), srv); err != nil {
+		t.Fatalf("serve before: %v", err)
+	}
+	if f.historyQ["latest"] != "20.0" {
+		t.Errorf("before was not sent as latest: %+v", f.historyQ)
+	}
+
+	srv, _ = newSrv()
+	if err := serveWith(strings.NewReader(`{"kind":"cmd","id":91,"cmd":"history","args":{"team_id":"T1","channel_id":"C1","after":"10.0"}}`), srv); err != nil {
+		t.Fatalf("serve after: %v", err)
+	}
+	if f.historyQ["oldest"] != "10.0" {
+		t.Errorf("after was not sent as oldest: %+v", f.historyQ)
+	}
+
+	srv, buf := newSrv()
+	toPath := strings.ReplaceAll(dir, `\`, `\\`) + `\\a.txt`
+	lines := []string{
+		`{"kind":"cmd","id":3,"cmd":"search","args":{"team_id":"T1","query":"deploy","kind":"files"}}`,
+		`{"kind":"cmd","id":4,"cmd":"prefs_get","args":{"team_id":"T1"}}`,
+		`{"kind":"cmd","id":5,"cmd":"notify_settings_get","args":{"team_id":"T1"}}`,
+		`{"kind":"cmd","id":6,"cmd":"channels_page","args":{"team_id":"T1","section_id":"S1"}}`,
+		`{"kind":"cmd","id":7,"cmd":"save_file","args":{"team_id":"T1","file_id":"F1","to_path":"` + toPath + `"}}`,
+	}
+	if err := serveWith(strings.NewReader(strings.Join(lines, "\n")), srv); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	replies := map[uint64]map[string]interface{}{}
+	sc := bufio.NewScanner(strings.NewReader(buf.String()))
+	for sc.Scan() {
+		var v map[string]interface{}
+		if err := json.Unmarshal(sc.Bytes(), &v); err != nil {
+			t.Fatalf("bad line %q", sc.Text())
+		}
+		if id, ok := v["id"].(float64); ok {
+			replies[uint64(id)] = v
+		}
+	}
+	for _, id := range []uint64{3, 4, 5, 6, 7} {
+		if ok, _ := replies[id]["ok"].(bool); !ok {
+			t.Errorf("command %d failed: %+v", id, replies[id])
+		}
+	}
+	// kind:"files" routed to file search: that answer carries a files block,
+	// while a message search answer carries matches
+	data, _ := replies[3]["data"].(map[string]interface{})
+	if _, ok := data["files"]; !ok {
+		t.Errorf("kind:files did not reach file search: %+v", data)
+	}
+}

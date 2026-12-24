@@ -118,6 +118,28 @@ DM is one notification with two reasons, not two.
 - Replying into a thread with `send` marks that thread followed locally, so the
   next reply there notifies without an explicit `follow_thread`.
 
+## Names the spec uses
+
+The spec names a few commands differently from the table above. The sidecar
+answers to both, so the UI can be written from the spec without a translation
+layer:
+
+| spec | sidecar | note |
+|---|---|---|
+| `history{channel_id, before}` | `history{channel_id, latest}` | `before` and `after` are accepted as aliases for `latest` and `oldest` |
+| `search{query, kind}` | `search{query}` / `search_files{query}` | `kind:"files"` routes to file search; anything else is message search |
+| `save_file{file_id, to_path}` | `save_file{file_id, path}` | `to_path` accepted |
+| `send{channel_id, text, files[]}` | `send{...}` / `upload{...}` | with `files[]` present, `send` goes down the upload path and posts one message |
+| `prefs_get` / `prefs_set` | `prefs` / `set_pref` | same commands, both names |
+| `notify_settings_get` / `notify_settings_set` | `prefs` / `set_pref` | notification settings are prefs; both names |
+| `channels_page{section_id, cursor}` | `channels{cursor}` | `section_id` is accepted and ignored: Slack has no per-section channel page, and the section the UI already has is enough to filter |
+
+One spec command is not on the IPC surface: `login{start}` / `login{pick}`.
+Signing in opens a browser window and writes a session record, so it is the CLI
+(`oblak-sidecar.exe login`), not a line the UI sends. The UI's login screen asks
+the user to run it, or spawns the sidecar with `login` as its argument, and then
+watches for `session` events from `connect`/`connect_all`.
+
 ## Behaviour that is not a command
 
 - **Session expiry.** A socket that dies triggers `auth.test` before any retry.
