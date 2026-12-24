@@ -1,0 +1,75 @@
+# Bugs found by reading, night of 24 dec
+
+A running log of what was found by reading the sidecar rather than by running it,
+because a compile is not a test and a test is not a reading. Each entry says what
+the code did, what it does now, and how it is proved. Everything here is fixed on
+`backend/sessions` unless it says otherwise.
+
+## fixed
+
+1. **A dead session was not terminal.** A command that learned the session was
+   dead marked the workspace expired, and the reconnect loop - which had not
+   noticed yet - set it back to `reconnecting` on its next pass. The UI dropped
+   the sign-in screen and waited on a session that was already gone.
+   Now `expired` is terminal for that session object; a fresh sign-in builds a new
+   one. Proved by `TestExpiredIsTerminalWhileTheLoopRuns`, which runs the loop
+   underneath an expiry and asserts the state never leaves `expired`.
+
+2. **Session state, socket and cancel had no lock.** Written by the reconnect
+   goroutine, read by every command that asks what a workspace is doing. Now
+   behind a mutex with accessors, and `TestStateReadableWhileTheSocketChurns`
+   reads them from four goroutines while the socket churns.
+
+3. **One goroutine leaked per connection.** `socket.run` started a watcher that
+   closed the connection when the context ended, and never stopped it when `run`
+   returned for any other reason. On a flapping link that is one goroutine per
+   attempt for the life of the session. Now the watcher also stops when `run`
+   returns.
+
+4. **A thread page ignored its own limit.** `history` was trimmed to the bound
+   after the fact; `conversations.replies` was not, so a response that ignored
+   `limit` decided how much the process held. Both are trimmed now.
+
+5. **Malformed arguments became an empty map.** A command whose args were not
+   JSON ran on defaults and failed somewhere unrelated. Now it answers
+   `bad_args`.
+
+6. **The page cache's eviction order grew forever.** Pages stayed capped at four,
+   but a channel opened and evicted repeatedly left one order entry behind each
+   time. The order slice is now compacted when it outgrows the cache.
+
+7. **The event sequence could go backwards.** `emit` took the lock to allocate
+   `seq`, released it, then took it again to write, so two concurrent emitters
+   could put seq 5 on the wire before seq 4 - exactly the gap the UI reads as
+   "reload, you missed something". Numbering and writing now happen in one
+   critical section. Proved by `TestEmitNumbersFramesInWriteOrder` and
+   `TestReplyAndEventShareOneWriter`.
+
+8. **An 11 MB binary was tracked in git.** `sidecar/sidecar.exe` was committed,
+   so every build dirtied the tree and could be committed. Removed from the
+   index; `.gitignore` covers it and stray `*.jsonl`.
+
+9. **Presence was fetched up to 50 times per sidebar.** Correct but expensive on
+   the hottest path in the client and against a rate-limited endpoint. Answers are
+   now cached for a minute, bounded at 500 people, so a redrawn sidebar asks for
+   nobody it asked about recently.
+
+10. **A doc comment claimed a check that did not exist.** It said `saveFile`
+    refuses to write outside a directory; nothing checked anything. The comment
+    now says what the code does: the path is the caller's and is used as given.
+
+## known, not fixed
+
+- **A blocked stdout stalls the socket.** `conn.write` holds the connection mutex
+  across a blocking write to the pipe. If the UI stops reading, the socket
+  goroutine blocks on its next emit, stops reading frames, and Slack eventually
+  drops the connection. This is a property of NDJSON on a pipe, not a typo; the
+  honest fixes are a bounded queue with a drop policy or a writer goroutine with
+  a deadline, and both change the protocol's failure story. Written down, not
+  papered over.
+- **`emit` can block a command.** Same cause: a command that emits while the pipe
+  is full waits. Same fix.
+- **Test-only globals** (`wsBase`, `backoffBase`) are behind a mutex and an atomic
+  respectively because a live reconnect goroutine from one test can read them
+  while the next test writes. That is fixed, but it is the shape of thing to
+  avoid adding.
