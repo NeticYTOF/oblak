@@ -51,7 +51,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `react` / `unreact` | add or remove a reaction; `already_reacted` is not an error and emits nothing | `reactions.add`, `reactions.remove` | `reactions_changed` |
 | `mark_read` | move the read cursor | `conversations.mark` | `read_state_changed` |
 | `person` | profile card fields | `users.info` | - |
-| `search` | server-side message search, paged | `search.messages` | - |
+| `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score` | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
 | `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
@@ -88,7 +88,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |
-| `search_files` | file search, paged | `search.files` | - |
+| `search_files` | file search, same `count`, `page` and `sort` as `search` | `search.files` | - |
 | `prefs` / `set_pref` | notification and UI preferences | `users.prefs.get`, `users.prefs.set` | - |
 | `own_profile` | your own profile fields | `users.profile.get` | - |
 | `permalink` | canonical link for a message | `chat.getPermalink` | - |

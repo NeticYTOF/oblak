@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,13 +48,14 @@ type fakeSlack struct {
 	srv            *httptest.Server
 	posted         map[string]string
 	historyQ       map[string]string
+	searchQ        map[string]url.Values // last form per search method
 	alreadyReacted bool
 	expired        bool
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
 	t.Helper()
-	f := &fakeSlack{posted: map[string]string{}, historyQ: map[string]string{}}
+	f := &fakeSlack{posted: map[string]string{}, historyQ: map[string]string{}, searchQ: map[string]url.Values{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/client.userBoot", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"channels":[
@@ -133,6 +135,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			"profile":{"display_name":"alice","title":"Design","email":"alice@example.com","status_emoji":":palm_tree:","status_text":"On holiday"}}}`)
 	})
 	mux.HandleFunc("/api/search.messages", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.searchQ["search.messages"] = r.Form
 		writeJSON(w, `{"ok":true,"messages":{"total":2,"matches":[
 			{"channel_id":"C1","channel_name":"general","ts":"5.0","user":"U1","text":"deploy green","permalink":"https://x/archives/C1/p5"}]}}`)
 	})
@@ -320,6 +324,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			"response_metadata":{"next_cursor":"n2"}}`)
 	})
 	mux.HandleFunc("/api/search.files", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.searchQ["search.files"] = r.Form
 		writeJSON(w, `{"ok":true,"files":{"total":1,"matches":[{"id":"F2","name":"deploy.log","mimetype":"text/plain","size":10}]}}`)
 	})
 	mux.HandleFunc("/api/reactions.get", func(w http.ResponseWriter, r *http.Request) {
@@ -586,13 +592,46 @@ func TestPersonMapsProfile(t *testing.T) {
 func TestSearchMapsResults(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
-	got, err := m.search("T1", "deploy", 20, 1)
+	got, err := m.search("T1", "deploy", 20, 1, "")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
 	rows := got["results"].([]map[string]interface{})
 	if len(rows) != 1 || rows[0]["channel_name"] != "general" {
 		t.Fatalf("results = %+v", rows)
+	}
+}
+
+// Both searches, and the kind:"files" route into the second, take the same
+// parameters. A sort Slack does not have is sent as score, never passed on.
+func TestSearchPassesSortAndPaging(t *testing.T) {
+	routes := []struct{ cmd, extra, method string }{
+		{"search", "", "search.messages"},
+		{"search", `,"kind":"files"`, "search.files"},
+		{"search_files", "", "search.files"},
+	}
+	sorts := []struct{ arg, want string }{
+		{`,"sort":"timestamp"`, "timestamp"},
+		{`,"sort":"score"`, "score"},
+		{``, "score"},
+		{`,"sort":"loudest"`, "score"},
+	}
+	for _, rt := range routes {
+		for _, so := range sorts {
+			f := newFakeSlack(t)
+			s, buf := serverWith(t, f.srv, "U1")
+			got := runLines(t, s, buf, `{"kind":"cmd","id":1,"cmd":"`+rt.cmd+`","args":{"team_id":"T1","query":"deploy","count":7,"page":3`+rt.extra+so.arg+`}}`)
+			if ok, _ := got[1]["ok"].(bool); !ok {
+				t.Fatalf("%s%s%s reply = %+v", rt.cmd, rt.extra, so.arg, got[1])
+			}
+			q := f.searchQ[rt.method]
+			if q.Get("sort") != so.want {
+				t.Errorf("%s%s%s sent sort %q, want %q", rt.cmd, rt.extra, so.arg, q.Get("sort"), so.want)
+			}
+			if q.Get("count") != "7" || q.Get("page") != "3" {
+				t.Errorf("%s%s sent count %q page %q", rt.cmd, rt.extra, q.Get("count"), q.Get("page"))
+			}
+		}
 	}
 }
 
@@ -1234,7 +1273,7 @@ func TestFilesListAndSearch(t *testing.T) {
 		t.Fatalf("files = %+v", got)
 	}
 
-	found, err := m.searchFiles("T1", "deploy", 20, 1)
+	found, err := m.searchFiles("T1", "deploy", 20, 1, "")
 	if err != nil {
 		t.Fatalf("search files: %v", err)
 	}

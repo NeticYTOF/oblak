@@ -512,7 +512,16 @@ type searchMatch struct {
 	Permalink   string `json:"permalink"`
 }
 
-func (a *api) searchMessages(ctx context.Context, query string, count, page int) ([]searchMatch, int, error) {
+// searchSort keeps to the two orders Slack's search has. Anything else is score,
+// Slack's default, rather than a value it would refuse or ignore.
+func searchSort(s string) string {
+	if s == "timestamp" {
+		return s
+	}
+	return "score"
+}
+
+func (a *api) searchMessages(ctx context.Context, query string, count, page int, sortBy string) ([]searchMatch, int, error) {
 	if count <= 0 {
 		count = 20
 	}
@@ -526,6 +535,7 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int)
 	form.Set("query", query)
 	form.Set("count", strconv.Itoa(count))
 	form.Set("page", strconv.Itoa(page))
+	form.Set("sort", searchSort(sortBy))
 	var out struct {
 		Messages struct {
 			Matches []searchMatch `json:"matches"`
@@ -1154,7 +1164,7 @@ func (a *api) filesList(ctx context.Context, channel, cursor string, limit int) 
 	return out.Files, out.Metadata.NextCursor, err
 }
 
-func (a *api) searchFiles(ctx context.Context, query string, count, page int) ([]fileRow, int, error) {
+func (a *api) searchFiles(ctx context.Context, query string, count, page int, sortBy string) ([]fileRow, int, error) {
 	if count <= 0 || count > 100 {
 		count = 20
 	}
@@ -1165,6 +1175,7 @@ func (a *api) searchFiles(ctx context.Context, query string, count, page int) ([
 	form.Set("query", query)
 	form.Set("count", strconv.Itoa(count))
 	form.Set("page", strconv.Itoa(page))
+	form.Set("sort", searchSort(sortBy))
 	var out struct {
 		Files struct {
 			Matches []fileRow `json:"matches"`

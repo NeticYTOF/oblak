@@ -117,8 +117,8 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 
 | needs | answered by | state |
 |---|---|---|
-| message search, paged | `search` | ok |
-| file search | `search{kind:"files"}` / `search_files` | ok |
+| message search, paged and sorted | `search` with `count`, `page`, `sort` | ok |
+| file search | `search{kind:"files"}` / `search_files`, same parameters | ok |
 | a result's permalink | carried in the result | ok |
 | "search isn't available on this workspace" | the Slack error code, unchanged | ok |
 

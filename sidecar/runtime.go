@@ -957,14 +957,14 @@ func (m *manager) person(teamID, userID string) (map[string]interface{}, error) 
 	}, nil
 }
 
-func (m *manager) search(teamID, query string, count, page int) (map[string]interface{}, error) {
+func (m *manager) search(teamID, query string, count, page int, sortBy string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	matches, total, err := l.api.searchMessages(ctx, query, count, page)
+	matches, total, err := l.api.searchMessages(ctx, query, count, page, sortBy)
 	if err != nil {
 		return nil, err
 	}
@@ -1890,14 +1890,14 @@ func (m *manager) files(teamID, channelID, cursor string, limit int) (map[string
 	return map[string]interface{}{"files": out, "next_cursor": next}, nil
 }
 
-func (m *manager) searchFiles(teamID, query string, count, page int) (map[string]interface{}, error) {
+func (m *manager) searchFiles(teamID, query string, count, page int, sortBy string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	rows, total, err := l.api.searchFiles(ctx, query, count, page)
+	rows, total, err := l.api.searchFiles(ctx, query, count, page, sortBy)
 	if err != nil {
 		return nil, err
 	}
