@@ -1,7 +1,8 @@
 # Spec surface by surface, against what the sidecar answers
 
 Every screen, pane, overlay and state in docs/ui-spec.md, and what answers it.
-Written 24 dec 2026, branch `backend/sessions`, 47 commands. The point of the
+Written 24 dec 2026, branch `backend/sessions`: 61 IPC commands, 66 names
+counting the aliases the spec uses. The point of the
 page is the third column: a screen that needs something nothing answers is a dead
 screen the day the UI lands.
 
