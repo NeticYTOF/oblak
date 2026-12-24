@@ -23,6 +23,10 @@ type live struct {
 	cancel context.CancelFunc
 	state  string // connecting | live | reconnecting | expired | dead
 	names  map[string]string
+
+	note   *notifier
+	kindMu sync.Mutex
+	kinds  map[string]string // channel id -> dm | mpdm, only where we know it
 }
 
 type manager struct {

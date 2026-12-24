@@ -852,6 +852,8 @@ type channelRow struct {
 	IsPrivate  bool   `json:"is_private"`
 	IsArchived bool   `json:"is_archived"`
 	IsMember   bool   `json:"is_member"`
+	IsIm       bool   `json:"is_im"`
+	IsMpim     bool   `json:"is_mpim"`
 	NumMembers int    `json:"num_members"`
 	Topic      struct {
 		Value string `json:"value"`

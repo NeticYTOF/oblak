@@ -1,0 +1,252 @@
+package main
+
+// Notification hints, built from the socket alone.
+//
+// Slack's own unread and mention counts come from client.counts, which is a
+// request. A message that arrives while the UI is open should not cost one, so
+// this file keeps the smallest state that turns a frame into "you might want to
+// look at this": a dedupe set, the threads you follow, and a per-channel count
+// of messages seen since the counts were last read from Slack.
+//
+// Nothing here is authoritative. The counts from client.counts are, and they
+// reset the hints every time the sidebar is fetched. That is deliberate: a hint
+// that can drift forever is worse than no hint.
+
+import (
+	"regexp"
+	"sort"
+	"sync"
+	"time"
+)
+
+const (
+	// notifierSeenMax bounds the dedupe set. Slack re-delivers frames after a
+	// reconnect; 512 keys covers a busy minute and costs about 40 KB.
+	notifierSeenMax = 512
+	notifierSeenCut = 128
+)
+
+var mentionRE = regexp.MustCompile(`<@([A-Z0-9]+)(?:\|[^>]*)?>`)
+
+// mentionsUser reports whether text mentions one person. Slack writes mentions
+// as <@U123> or <@U123|name>; both are handled, and the name form is why this
+// is not a plain string search.
+func mentionsUser(text, userID string) bool {
+	if userID == "" {
+		return false
+	}
+	for _, m := range mentionRE.FindAllStringSubmatch(text, -1) {
+		if len(m) > 1 && m[1] == userID {
+			return true
+		}
+	}
+	return false
+}
+
+type unreadHint struct {
+	Count   int
+	Mention bool
+	LastTS  string
+}
+
+type notifier struct {
+	mu      sync.Mutex
+	seen    map[string]struct{}
+	order   []string
+	hints   map[string]*unreadHint
+	follows map[string]bool
+}
+
+func newNotifier() *notifier {
+	return &notifier{
+		seen:    make(map[string]struct{}, notifierSeenMax),
+		hints:   make(map[string]*unreadHint),
+		follows: make(map[string]bool),
+	}
+}
+
+// firstTime records key and reports whether it is new. It is the whole dedupe
+// story: a frame delivered twice notifies once.
+func (n *notifier) firstTime(key string) bool {
+	if n == nil {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if _, ok := n.seen[key]; ok {
+		return false
+	}
+	n.seen[key] = struct{}{}
+	n.order = append(n.order, key)
+	if len(n.order) > notifierSeenMax {
+		for _, k := range n.order[:notifierSeenCut] {
+			delete(n.seen, k)
+		}
+		n.order = append([]string(nil), n.order[notifierSeenCut:]...)
+	}
+	return true
+}
+
+// bump counts one message into a channel's hint and reports the new total.
+func (n *notifier) bump(channel, ts string, mention bool) unreadHint {
+	if n == nil {
+		return unreadHint{}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	h := n.hints[channel]
+	if h == nil {
+		h = &unreadHint{}
+		n.hints[channel] = h
+	}
+	h.Count++
+	if mention {
+		h.Mention = true
+	}
+	if ts > h.LastTS {
+		h.LastTS = ts
+	}
+	return *h
+}
+
+// clearHints drops every hint for one channel, or all of them when channel is
+// empty. Called when Slack's own counts arrive and when a channel is read.
+func (n *notifier) clearHints(channel string) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if channel == "" {
+		n.hints = make(map[string]*unreadHint)
+		return
+	}
+	delete(n.hints, channel)
+}
+
+// hintRows is the sorted hint table, for a UI that wants to paint badges before
+// the next counts request comes back.
+func (n *notifier) hintRows() ([]map[string]interface{}, int, bool) {
+	if n == nil {
+		return nil, 0, false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	rows := make([]map[string]interface{}, 0, len(n.hints))
+	total := 0
+	anyMention := false
+	for channel, h := range n.hints {
+		rows = append(rows, map[string]interface{}{
+			"channel_id": channel, "count": h.Count,
+			"mention": h.Mention, "last_ts": h.LastTS,
+		})
+		total += h.Count
+		if h.Mention {
+			anyMention = true
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := rows[i]["last_ts"].(string), rows[j]["last_ts"].(string)
+		return a > b
+	})
+	return rows, total, anyMention
+}
+
+func (n *notifier) follow(key string, on bool) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if on {
+		n.follows[key] = true
+		return
+	}
+	delete(n.follows, key)
+}
+
+func (n *notifier) followed(key string) bool {
+	if n == nil {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.follows[key]
+}
+
+func threadKey(channel, rootTS string) string { return channel + "|" + rootTS }
+
+// note turns one arrived message into a notify event, or into nothing.
+//
+// The reasons are explicit so the UI never has to guess why a message was worth
+// surfacing, and so a notification can be drawn differently for a mention than
+// for a DM. Own messages are dropped before any of it: your own post is not
+// news, and counting it would put a badge on the channel you are looking at.
+func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
+	l := m.get(teamID)
+	if l == nil || channel == "" || ts == "" {
+		return
+	}
+	if user != "" && user == l.rec.UserID {
+		return
+	}
+	m.mu.Lock()
+	if l.note == nil {
+		l.note = newNotifier()
+	}
+	n := l.note
+	m.mu.Unlock()
+
+	mention := mentionsUser(text, l.rec.UserID)
+	hint := n.bump(channel, ts, mention)
+
+	reasons := make([]string, 0, 3)
+	if mention {
+		reasons = append(reasons, "mention")
+	}
+	if kind := l.channelKind(channel); kind != "" {
+		reasons = append(reasons, kind)
+	}
+	if threadTS != "" && n.followed(threadKey(channel, threadTS)) {
+		reasons = append(reasons, "thread_reply")
+	}
+	if len(reasons) == 0 {
+		return
+	}
+	// One dedupe key per message, not per reason: a mention inside a DM is one
+	// notification with two reasons, never two notifications.
+	if !n.firstTime(channel + "|" + ts) {
+		return
+	}
+	m.emit("notify", map[string]interface{}{
+		"channel_id":  channel,
+		"ts":          ts,
+		"user_id":     user,
+		"text":        text,
+		"thread_ts":   threadTS,
+		"reasons":     reasons,
+		"unread_hint": hint.Count,
+		"at":          time.Now().Unix(),
+	})
+}
+
+// channelKind says dm or mpdm for a conversation we know to be one, and nothing
+// otherwise. It is fed by open_dm and channel_info, so an unknown "G..." id is
+// not guessed into a notification.
+func (l *live) channelKind(channel string) string {
+	l.kindMu.Lock()
+	defer l.kindMu.Unlock()
+	return l.kinds[channel]
+}
+
+func (l *live) setChannelKind(channel, kind string) {
+	if channel == "" || kind == "" {
+		return
+	}
+	l.kindMu.Lock()
+	defer l.kindMu.Unlock()
+	if l.kinds == nil {
+		l.kinds = make(map[string]string)
+	}
+	l.kinds[channel] = kind
+}

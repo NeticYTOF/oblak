@@ -90,6 +90,30 @@ Socket frames mapped to UI events: `message` (with `message_changed` and
 `message_deleted` subtypes), `reaction_added`/`reaction_removed`,
 `presence_change`, `user_typing`. Unknown frame types are dropped.
 
+## Notifications
+
+`notify` is emitted for a message that arrived on the socket and is worth
+surfacing, with the reason stated: `mention` (the text contains `<@you>`),
+`dm` (the channel is a DM or group DM the sidecar has opened or been told about
+by `channel_info`), `thread_reply` (a reply in a thread you follow). One
+message is one event, carrying every reason that applies, so a mention inside a
+DM is one notification with two reasons, not two.
+
+- Your own messages never notify and never count. Neither does a message with no
+  reason: ordinary channel chatter is left to the channel view.
+- A `G...` channel id is not guessed into a DM. Only ids confirmed by `open_dm`
+  or `channel_info` (`is_im` / `is_mpim`) count, because guessing there is how a
+  private channel turns into a notification for no reason.
+- The payload carries `unread_hint`, a count of messages seen in that channel
+  since Slack's own counts were last read. It is a hint, not truth: `sidebar`
+  resets every hint when `client.counts` comes back, and `mark_read` resets the
+  one channel. A badge that can drift forever is worse than no badge.
+- Frames are deduped by channel and timestamp in a bounded set (512 keys), so a
+  frame Slack re-delivers after a reconnect notifies once. Slack does not replay
+  what a dead socket missed, so nothing here tries to reconstruct it.
+- Replying into a thread with `send` marks that thread followed locally, so the
+  next reply there notifies without an explicit `follow_thread`.
+
 ## Behaviour that is not a command
 
 - **Session expiry.** A socket that dies triggers `auth.test` before any retry.

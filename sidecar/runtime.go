@@ -154,6 +154,11 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			out.Sections = append(out.Sections, sidebarSection{Name: "Direct messages", ChannelIDs: dms})
 		}
 	}
+	// Slack's counts are now in hand, so the local hints have done their job.
+	// Keeping them would let a badge survive a refresh that says it is gone.
+	if l.note != nil {
+		l.note.clearHints("")
+	}
 	return out, nil
 }
 
@@ -261,6 +266,18 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string) (map[
 		})
 		return nil, err
 	}
+	// Replying into a thread makes you a participant, so later replies there
+	// notify. The follow is kept locally; Slack already treats you as a
+	// participant and does not need the subscription call for this.
+	if threadTS != "" {
+		m.mu.Lock()
+		if l.note == nil {
+			l.note = newNotifier()
+		}
+		note := l.note
+		m.mu.Unlock()
+		note.follow(threadKey(rep.Channel, threadTS), true)
+	}
 	m.emit("send_result", map[string]interface{}{
 		"client_id":  clientID,
 		"channel_id": rep.Channel,
@@ -319,6 +336,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 			"text":       base.Text,
 			"thread_ts":  base.ThreadTS,
 		})
+		m.note(teamID, channel, base.TS, base.User, base.Text, base.ThreadTS)
 	case "message_changed":
 		m.emit("message_changed", map[string]interface{}{"channel_id": channel, "ts": base.TS})
 	case "message_deleted":
@@ -446,6 +464,9 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	defer cancel()
 	if err := l.api.markRead(ctx, channelID, ts); err != nil {
 		return err
+	}
+	if l.note != nil {
+		l.note.clearHints(channelID)
 	}
 	m.emit("read_state_changed", map[string]interface{}{"channel_id": channelID, "latest": ts})
 	return nil
@@ -676,6 +697,13 @@ func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error 
 	if err := l.api.threadFollow(ctx, channelID, rootTS, on); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	if l.note == nil {
+		l.note = newNotifier()
+	}
+	note := l.note
+	m.mu.Unlock()
+	note.follow(threadKey(channelID, rootTS), on)
 	m.emit("thread_upsert", map[string]interface{}{
 		"channel_id": channelID, "root_ts": rootTS, "subscribed": on,
 	})
@@ -1062,6 +1090,7 @@ func (m *manager) openDM(teamID string, userIDs []string) (map[string]interface{
 	if len(clean) > 1 {
 		kind = "mpdm"
 	}
+	l.setChannelKind(ch.ID, kind)
 	m.emit("channel_upsert", map[string]interface{}{
 		"id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
 	})
@@ -1080,6 +1109,12 @@ func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{},
 	c, err := l.api.conversationInfo(ctx, channelID)
 	if err != nil {
 		return nil, err
+	}
+	switch {
+	case c.IsIm:
+		l.setChannelKind(channelID, "dm")
+	case c.IsMpim:
+		l.setChannelKind(channelID, "mpdm")
 	}
 	return map[string]interface{}{
 		"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
