@@ -284,14 +284,16 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 		return
 	}
 	m.emit("notify", map[string]interface{}{
-		"channel_id":  channel,
-		"ts":          ts,
-		"user_id":     user,
-		"text":        text,
-		"thread_ts":   threadTS,
-		"reasons":     reasons,
-		"unread_hint": hint.Count,
-		"at":          time.Now().Unix(),
+		"channel_id":   channel,
+		"channel_name": l.channelName(channel),
+		"ts":           ts,
+		"user_id":      user,
+		"user_name":    l.userName(user),
+		"text":         text,
+		"thread_ts":    threadTS,
+		"reasons":      reasons,
+		"unread_hint":  hint.Count,
+		"at":           time.Now().Unix(),
 	})
 }
 

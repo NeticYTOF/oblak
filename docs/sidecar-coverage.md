@@ -115,6 +115,10 @@ DM is one notification with two reasons, not two.
 - A `G...` channel id is not guessed into a DM. Only ids confirmed by `open_dm`
   or `channel_info` (`is_im` / `is_mpim`) count, because guessing there is how a
   private channel turns into a notification for no reason.
+- The payload carries `channel_name` and `user_name` when this session already
+  knows them: the channel as of the last `sidebar` (a DM by the person's name),
+  the sender from `person` / `people` or that same `sidebar`. Unknown is an empty
+  string, never a request, so show the id or ask `people` for it.
 - The payload carries `unread_hint`, a count of messages seen in that channel
   since Slack's own counts were last read. It is a hint, not truth: `sidebar`
   resets every hint when `client.counts` comes back, and `mark_read` resets the

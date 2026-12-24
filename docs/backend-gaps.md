@@ -173,6 +173,7 @@ returns, and says so.
 | needs | answered by | state |
 |---|---|---|
 | mention, dm, thread reply, as events | `notify` with reasons | ok |
+| who and where, for the toast | `notify.user_name`, `notify.channel_name`, empty when not known yet | ok |
 | unread hint for a badge | `notify.unread_hint`, reset by `sidebar` | ok |
 | dnd state | `dnd` | ok |
 | snooze, unsnooze | `snooze`, `unsnooze` | ok |

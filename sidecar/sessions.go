@@ -27,11 +27,13 @@ type live struct {
 	cancel context.CancelFunc
 	state  string // connecting | live | reconnecting | expired | dead
 	sock   *socket
-	names  map[string]string
 
-	// chNames is what the last sidebar's boot called each conversation, a DM by
-	// the person's name. nil until a boot has been fetched.
+	// nameMu guards names and chNames: commands fill them, the socket reads them.
+	// names is user id to name from users.list. chNames is what the last
+	// sidebar's boot called each conversation, a DM by the person's name. Both are
+	// nil until fetched.
 	nameMu  sync.Mutex
+	names   map[string]string
 	chNames map[string]string
 
 	note    *notifier

@@ -268,6 +268,19 @@ func (l *live) channelName(id string) string {
 	return l.chNames[id]
 }
 
+// userName is a person's name from the users cache, or from the sidebar's own
+// list, or empty when neither knows them. It never asks Slack.
+func (l *live) userName(id string) string {
+	if row, _ := l.cache.user(id); row != nil {
+		if name, _ := row["display_name"].(string); name != "" {
+			return name
+		}
+	}
+	l.nameMu.Lock()
+	defer l.nameMu.Unlock()
+	return l.names[id]
+}
+
 // ownPresence is our presence if this session already holds a fresh answer. It
 // never asks Slack: a header line is not worth a rate-limited request.
 func (l *live) ownPresence() string {
@@ -424,10 +437,19 @@ func boolToInt(b bool) int {
 // userNames resolves DM names once per session. One paged call, capped, and a
 // failure is not fatal: a DM shows its id rather than not showing at all.
 func (l *live) userNames(ctx context.Context) map[string]string {
-	if l.names != nil {
-		return l.names
+	l.nameMu.Lock()
+	known := l.names
+	l.nameMu.Unlock()
+	if known != nil {
+		return known
 	}
-	l.names = map[string]string{}
+	// Filled before it is shared: the socket reads this map to name a sender.
+	names := map[string]string{}
+	defer func() {
+		l.nameMu.Lock()
+		l.names = names
+		l.nameMu.Unlock()
+	}()
 	var page struct {
 		Members []struct {
 			ID       string `json:"id"`
@@ -439,7 +461,7 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 		} `json:"members"`
 	}
 	if err := l.api.call(ctx, "users.list", url.Values{"limit": {"200"}}, &page); err != nil {
-		return l.names
+		return names
 	}
 	for _, u := range page.Members {
 		n := u.Profile.DisplayName
@@ -449,9 +471,9 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 		if n == "" {
 			n = u.Name
 		}
-		l.names[u.ID] = n
+		names[u.ID] = n
 	}
-	return l.names
+	return names
 }
 
 // history returns one page, newest first from Slack, oldest first to the UI.
