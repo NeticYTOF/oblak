@@ -25,6 +25,9 @@ const (
 	// reconnect; 512 keys covers a busy minute and costs about 40 KB.
 	notifierSeenMax = 512
 	notifierSeenCut = 128
+
+	// maxThreadTimes bounds how many threads keep the time of their newest reply.
+	maxThreadTimes = 512
 )
 
 var mentionRE = regexp.MustCompile(`<@([A-Z0-9]+)(?:\|[^>]*)?>`)
@@ -56,6 +59,9 @@ type notifier struct {
 	order   []string
 	hints   map[string]*unreadHint
 	follows map[string]bool
+	// lastReply is the newest ts dispatched per thread, followed or not, so a
+	// thread followed later still knows about the reply that made you follow it.
+	lastReply map[string]string
 }
 
 func newNotifier() *notifier {
@@ -63,6 +69,8 @@ func newNotifier() *notifier {
 		seen:    make(map[string]struct{}, notifierSeenMax),
 		hints:   make(map[string]*unreadHint),
 		follows: make(map[string]bool),
+
+		lastReply: make(map[string]string),
 	}
 }
 
@@ -175,6 +183,28 @@ func (n *notifier) followed(key string) bool {
 	return n.follows[key]
 }
 
+// sawReply records a dispatched reply as its thread's newest. When the table is
+// full the oldest thread nobody follows makes room.
+func (n *notifier) sawReply(channel, rootTS, ts string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	key := threadKey(channel, rootTS)
+	if ts <= n.lastReply[key] {
+		return
+	}
+	n.lastReply[key] = ts
+	if len(n.lastReply) <= maxThreadTimes {
+		return
+	}
+	oldest := ""
+	for k, v := range n.lastReply {
+		if !n.follows[k] && (oldest == "" || v < n.lastReply[oldest]) {
+			oldest = k
+		}
+	}
+	delete(n.lastReply, oldest)
+}
+
 func threadKey(channel, rootTS string) string { return channel + "|" + rootTS }
 
 // followedThreads lists the threads this session follows, oldest key first so
@@ -186,8 +216,10 @@ func (n *notifier) followedThreads() []map[string]interface{} {
 	}
 	n.mu.Lock()
 	keys := make([]string, 0, len(n.follows))
+	last := make(map[string]string, len(n.follows))
 	for k := range n.follows {
 		keys = append(keys, k)
+		last[k] = n.lastReply[k]
 	}
 	n.mu.Unlock()
 	sort.Strings(keys)
@@ -197,7 +229,9 @@ func (n *notifier) followedThreads() []map[string]interface{} {
 		if !ok {
 			continue
 		}
-		out = append(out, map[string]interface{}{"channel_id": channel, "root_ts": root})
+		out = append(out, map[string]interface{}{
+			"channel_id": channel, "root_ts": root, "last_ts": last[k],
+		})
 	}
 	return out
 }
@@ -213,15 +247,20 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 	if l == nil || channel == "" || ts == "" {
 		return
 	}
-	if user != "" && user == l.rec.UserID {
-		return
-	}
 	m.mu.Lock()
 	if l.note == nil {
 		l.note = newNotifier()
 	}
 	n := l.note
 	m.mu.Unlock()
+
+	// Your own reply is not news, but it is still the newest one in its thread.
+	if threadTS != "" {
+		n.sawReply(channel, threadTS, ts)
+	}
+	if user != "" && user == l.rec.UserID {
+		return
+	}
 
 	mention := mentionsUser(text, l.rec.UserID)
 	hint := n.bump(channel, ts, mention)

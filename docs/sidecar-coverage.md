@@ -84,7 +84,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
 | `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
 | `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle | - | - |
-| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed | `client.counts` | - |
+| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
 | `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |

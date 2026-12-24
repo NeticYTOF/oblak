@@ -143,7 +143,7 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 | needs | answered by | state |
 |---|---|---|
 | unread channels with mention counts | `activity` | ok |
-| followed threads | `activity` (`threads`) | ok |
+| followed threads, with channel name and time of the last reply | `activity` (`threads`: `channel_name`, `last_ts`, both empty when not known yet) | ok |
 | expand a channel's unreads | `history{oldest:last_read}` | ok |
 | mark one read | `mark_read` | ok |
 | mark all read | `mark_all_read`, capped at 25, reports skips | ok |

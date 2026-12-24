@@ -29,6 +29,11 @@ type live struct {
 	sock   *socket
 	names  map[string]string
 
+	// chNames is what the last sidebar's boot called each conversation, a DM by
+	// the person's name. nil until a boot has been fetched.
+	nameMu  sync.Mutex
+	chNames map[string]string
+
 	note    *notifier
 	presMu  sync.Mutex
 	pres    map[string]presenceEntry

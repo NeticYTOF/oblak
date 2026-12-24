@@ -159,12 +159,20 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	out := sidebarPayload{}
 	seen := make(map[string]bool, len(boot.Channels)+len(boot.IMs))
 	people := map[string][]string{} // DM or group DM id -> who is in it
+	chNames := map[string]string{}  // the names worth keeping, see channelName
 
 	add := func(c bootChannel) {
 		if c.IsArchived || seen[c.ID] || c.ID == "" {
 			return
 		}
 		seen[c.ID] = true
+		known := c.Name
+		if c.IsIM {
+			known = names[c.User]
+		}
+		if known != "" && len(chNames) < maxCachedChannelIDs {
+			chNames[c.ID] = known
+		}
 		kind := "channel"
 		name := c.Name
 		switch {
@@ -202,6 +210,9 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	for _, c := range boot.IMs {
 		add(c)
 	}
+	l.nameMu.Lock()
+	l.chNames = chNames
+	l.nameMu.Unlock()
 
 	// Sections come from Slack when it answers; the fallback keeps the sidebar
 	// usable on a workspace where that endpoint is unavailable.
@@ -247,6 +258,14 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		l.note.clearHints("")
 	}
 	return out, nil
+}
+
+// channelName is what the last boot called a conversation, or empty when no boot
+// has been fetched or it did not name this one. It never asks Slack.
+func (l *live) channelName(id string) string {
+	l.nameMu.Lock()
+	defer l.nameMu.Unlock()
+	return l.chNames[id]
 }
 
 // ownPresence is our presence if this session already holds a fresh answer. It
@@ -939,6 +958,9 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 	threads := []map[string]interface{}{}
 	if l.note != nil {
 		threads = l.note.followedThreads()
+	}
+	for _, row := range threads {
+		row["channel_name"] = l.channelName(row["channel_id"].(string))
 	}
 	return map[string]interface{}{
 		"channels":        rows,
