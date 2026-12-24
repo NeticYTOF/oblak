@@ -116,6 +116,7 @@ func newServer(c *conn) *server {
 // noticed wherever it happens, not only at connect.
 func (s *server) failErr(id uint64, teamID string, err error) {
 	s.markSessionDead(teamID, err)
+	s.m.noteError(teamID, err)
 	_ = s.c.fail(id, errorCode(err), err.Error())
 }
 

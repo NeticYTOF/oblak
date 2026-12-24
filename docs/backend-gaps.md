@@ -181,6 +181,7 @@ returns, and says so.
 | notification prefs | `prefs`, `set_pref` (aliases `notify_settings_get/set`) | ok |
 | custom status | `set_status` | ok |
 | diagnostics | `diagnostics` | ok |
+| the last thing Slack refused, per workspace | `diagnostics` (`last_error`, absent when nothing has failed) | ok |
 
 **Gap: muting a channel.** Slack's web client stores channel mutes somewhere the
 documented API does not expose; `users.prefs.set` takes a named preference, and

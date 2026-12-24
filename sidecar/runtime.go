@@ -870,11 +870,15 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	if l == nil {
 		// Not an error: a workspace that is not connected is exactly the state a
 		// diagnostics screen needs to be able to draw.
-		return map[string]interface{}{
+		out := map[string]interface{}{
 			"sidecar": version, "protocol": protocolVersion,
 			"team_id": teamID, "state": "idle", "socket": false,
 			"connected": false,
-		}, nil
+		}
+		if e, ok := m.lastErrorFor(teamID); ok {
+			out["last_error"] = e
+		}
+		return out, nil
 	}
 	occ := map[string]interface{}{}
 	if l.cache != nil {
@@ -888,7 +892,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	if l.note != nil {
 		threads = len(l.note.followedThreads())
 	}
-	return map[string]interface{}{
+	out := map[string]interface{}{
 		"sidecar":          version,
 		"protocol":         protocolVersion,
 		"team_id":          teamID,
@@ -906,7 +910,11 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"page_cache_seconds": 45, "upload_bytes": maxUploadBytes,
 			"mark_all_read": 25,
 		},
-	}, nil
+	}
+	if e, ok := m.lastErrorFor(teamID); ok {
+		out["last_error"] = e
+	}
+	return out, nil
 }
 
 // conversationOpen is the one call the conversation screen makes when a channel
@@ -1846,6 +1854,7 @@ func (m *manager) connectAll() map[string]interface{} {
 			continue
 		}
 		if err := m.connect(rec.TeamID); err != nil {
+			m.noteError(rec.TeamID, err)
 			failed[rec.TeamID] = err.Error()
 			continue
 		}
