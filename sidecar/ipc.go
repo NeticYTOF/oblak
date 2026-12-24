@@ -414,6 +414,14 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "channels":
+		data, err := s.m.channels(str("team_id"), str("cursor"), num("limit", 200))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

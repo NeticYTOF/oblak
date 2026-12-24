@@ -29,6 +29,19 @@ against a local fake Slack server, not a real account.
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |
 | `bookmarks` | channel bookmarks | `bookmarks.list` | - |
 | `follow_thread` | follow or unfollow a thread | `subscriptions.thread.add` / `.remove` | `thread_upsert` |
+| `channels` | channel directory, paged | `conversations.list` | - |
+| `directory` | people directory, paged, filtered locally | `users.list` | - |
+| `members` | channel members, paged | `conversations.members` | - |
+| `join` / `leave` | join or leave a channel | `conversations.join`, `conversations.leave` | `channel_upsert` |
+| `create_channel` | create a public or private channel | `conversations.create` | `channel_upsert` |
+| `rename_channel` / `set_topic` | rename, set topic | `conversations.rename`, `conversations.setTopic` | `channel_upsert` |
+| `drafts` | Slack cloud drafts, `available:false` when the workspace has none | `drafts.list` | - |
+| `save_draft` | write one cloud draft | `drafts.create` | - |
+| `emoji` | workspace emoji table | `emoji.list` | - |
+| `presence` | presence for up to 50 named users | `users.getPresence` | - |
+| `dnd` | do-not-disturb state | `dnd.info` | - |
+| `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
+| `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
 | `disconnect` | close every socket and drop the live sessions | - | - |
 
 Socket frames mapped to UI events: `message` (with `message_changed` and
@@ -52,10 +65,8 @@ Socket frames mapped to UI events: `message` (with `message_changed` and
 
 ## Not implemented here
 
-- Paging the people directory beyond the first 200 (`users.list` cursor).
-- `conversations.members`, channel join/leave/create, user groups.
-- Cloud drafts (`drafts.list` / `drafts.create`).
-- Presence setting, status setting, do-not-disturb.
+- User groups (`usergroups.*`), though they are a small addition.
 - Scheduled messages, reminders, canvases, lists, Slack AI, huddles.
-- Multi-workspace socket fan-out (the manager holds one socket per workspace,
-  but nothing drives several at once yet).
+- Notification preferences (`users.prefs.get`/`set`), beyond snooze.
+- Channel archive, invites, and member add/remove.
+- Message permalinks built locally (search results carry Slack's own permalink).

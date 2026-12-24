@@ -803,3 +803,42 @@ func (a *api) dndInfo(ctx context.Context) (dndInfo, error) {
 	err := a.call(ctx, "dnd.info", nil, &out)
 	return out, err
 }
+
+// ---- conversations.list ----
+
+type channelRow struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	IsChannel  bool   `json:"is_channel"`
+	IsPrivate  bool   `json:"is_private"`
+	IsArchived bool   `json:"is_archived"`
+	IsMember   bool   `json:"is_member"`
+	NumMembers int    `json:"num_members"`
+	Topic      struct {
+		Value string `json:"value"`
+	} `json:"topic"`
+	Purpose struct {
+		Value string `json:"value"`
+	} `json:"purpose"`
+}
+
+func (a *api) conversationsPage(ctx context.Context, cursor string, limit int) ([]channelRow, string, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	form := url.Values{}
+	form.Set("limit", strconv.Itoa(limit))
+	form.Set("exclude_archived", "true")
+	form.Set("types", "public_channel,private_channel")
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out struct {
+		Channels []channelRow `json:"channels"`
+		Metadata struct {
+			NextCursor string `json:"next_cursor"`
+		} `json:"response_metadata"`
+	}
+	err := a.call(ctx, "conversations.list", form, &out)
+	return out.Channels, out.Metadata.NextCursor, err
+}

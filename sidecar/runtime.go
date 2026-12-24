@@ -981,3 +981,27 @@ func (m *manager) dnd(teamID string) (map[string]interface{}, error) {
 		"snooze_remaining": info.SnoozeRemaining, "next_end": info.NextEndTs,
 	}, nil
 }
+
+// channels pages the channel directory. It is what the channel browser and the
+// quick switcher read when a name is not in the sidebar.
+func (m *manager) channels(teamID, cursor string, limit int) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows, next, err := l.api.conversationsPage(ctx, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]interface{}, 0, len(rows))
+	for _, c := range rows {
+		out = append(out, map[string]interface{}{
+			"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
+			"archived": c.IsArchived, "members": c.NumMembers,
+			"topic": c.Topic.Value, "purpose": c.Purpose.Value,
+		})
+	}
+	return map[string]interface{}{"channels": out, "next_cursor": next}, nil
+}

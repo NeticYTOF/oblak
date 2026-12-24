@@ -252,6 +252,12 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/dnd.info", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"dnd_enabled":true,"snooze_enabled":false,"next_dnd_end_ts":1700000000}`)
 	})
+	mux.HandleFunc("/api/conversations.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"channels":[
+			{"id":"C1","name":"general","is_channel":true,"is_member":true,"num_members":48,"topic":{"value":"all hands"}},
+			{"id":"C5","name":"secret","is_private":true,"is_member":false,"num_members":3}],
+			"response_metadata":{"next_cursor":"more"}}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -864,4 +870,26 @@ func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
 		t.Fatalf("connected = %+v failed=%+v", connected, got["failed"])
 	}
 	m.closeAll()
+}
+
+func TestChannelsPageMapsRows(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	got, err := m.channels("T1", "", 200)
+	if err != nil {
+		t.Fatalf("channels: %v", err)
+	}
+	rows := got["channels"].([]map[string]interface{})
+	if len(rows) != 2 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if rows[0]["name"] != "general" || rows[0]["topic"] != "all hands" || rows[0]["members"] != 48 {
+		t.Errorf("row = %+v", rows[0])
+	}
+	if rows[1]["private"] != true || rows[1]["member"] != false {
+		t.Errorf("private row = %+v", rows[1])
+	}
+	if got["next_cursor"] != "more" {
+		t.Errorf("cursor = %v", got["next_cursor"])
+	}
 }
