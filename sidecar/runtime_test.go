@@ -930,7 +930,7 @@ func TestEmojiPresenceAndDnd(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
 
-	emoji, err := m.emoji("T1")
+	emoji, err := m.emoji("T1", false)
 	if err != nil {
 		t.Fatalf("emoji: %v", err)
 	}

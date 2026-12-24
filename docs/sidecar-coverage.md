@@ -71,7 +71,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `rename_channel` / `set_topic` | rename, set topic | `conversations.rename`, `conversations.setTopic` | `channel_upsert` |
 | `drafts` | Slack cloud drafts, `available:false` when the workspace has none | `drafts.list` | - |
 | `save_draft` | write one cloud draft | `drafts.create` | - |
-| `emoji` | workspace emoji table | `emoji.list` | - |
+| `emoji` | workspace emoji table, kept on the session for 10 minutes; `refresh:true` fetches it again, and a refresh that fails is an error that leaves the previous table in place; a table that has expired is still served if the refetch fails, unless the session is dead | `emoji.list` | - |
 | `presence` | presence for up to 50 named users | `users.getPresence` | - |
 | `dnd` | do-not-disturb state | `dnd.info` | - |
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |

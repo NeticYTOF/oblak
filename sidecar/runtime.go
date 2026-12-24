@@ -1214,8 +1214,6 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 	}, nil
 }
 
-// saveFile writes one Slack file to disk. The caller owns the path; we refuse to
-// write outside it and we never guess one.
 // saveThumb fetches a file's thumbnail instead of the file.
 //
 // The message list already carries thumbnail urls, but those urls need the
@@ -1263,6 +1261,9 @@ func (m *manager) saveThumb(teamID, fileID, dest string) (map[string]interface{}
 	return map[string]interface{}{"path": dest, "bytes": len(body), "available": true, "name": info.Name}, nil
 }
 
+// saveFile writes one Slack file to disk at the path the caller named. The path
+// is the caller's choice and is used as given: the sidecar never invents one, and
+// the only process that can ask is the UI it is spawned by.
 func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
@@ -1636,19 +1637,34 @@ func (m *manager) connectAll() map[string]interface{} {
 	return map[string]interface{}{"connected": connected, "failed": failed}
 }
 
-// emoji returns the workspace emoji table, custom ones included. It is fetched
-// once per session and cached by the caller.
-func (m *manager) emoji(teamID string) (map[string]interface{}, error) {
+// emojiTTL is how long a session serves its emoji table before asking again.
+const emojiTTL = 10 * time.Minute
+
+// emoji returns the workspace emoji table, custom ones included. The picker opens
+// constantly, so the session keeps one table for emojiTTL; refresh asks Slack
+// anyway. A failed fetch never replaces the table already held.
+func (m *manager) emoji(teamID string, refresh bool) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	l.emojiMu.Lock()
+	defer l.emojiMu.Unlock()
+	if !refresh && l.emojis != nil && time.Since(l.emojiAt) < emojiTTL {
+		return map[string]interface{}{"emoji": l.emojis}, nil
+	}
 	table, err := l.api.emojiList(ctx)
 	if err != nil {
-		return nil, err
+		// An old table beats an empty picker. A caller that asked for a refresh is
+		// told it failed, and a dead session is never papered over.
+		if refresh || l.emojis == nil || errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+			return nil, err
+		}
+		return map[string]interface{}{"emoji": l.emojis}, nil
 	}
+	l.emojis, l.emojiAt = table, time.Now()
 	return map[string]interface{}{"emoji": table}, nil
 }
 

@@ -488,7 +488,8 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, s.m.connectAll())
 
 	case "emoji":
-		data, err := s.m.emoji(str("team_id"))
+		refresh, _ := args["refresh"].(bool)
+		data, err := s.m.emoji(str("team_id"), refresh)
 		if err != nil {
 			s.failErr(cmd.ID, str("team_id"), err)
 			return

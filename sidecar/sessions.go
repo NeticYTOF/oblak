@@ -32,6 +32,9 @@ type live struct {
 	note    *notifier
 	presMu  sync.Mutex
 	pres    map[string]presenceEntry
+	emojiMu sync.Mutex
+	emojis  map[string]string // the one emoji table this session keeps
+	emojiAt time.Time
 	upMu    sync.Mutex
 	uploads map[string]*pendingUpload
 	kindMu  sync.Mutex
