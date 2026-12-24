@@ -290,6 +290,9 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/search.files", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"files":{"total":1,"matches":[{"id":"F2","name":"deploy.log","mimetype":"text/plain","size":10}]}}`)
 	})
+	mux.HandleFunc("/api/reactions.get", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"message":{"reactions":[{"name":"tada","count":2,"users":["U1","U9"]}]}}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -1023,5 +1026,22 @@ func TestFilesListAndSearch(t *testing.T) {
 	}
 	if n := len(found["files"].([]map[string]interface{})); n != 1 {
 		t.Fatalf("search files = %+v", found)
+	}
+}
+
+func TestReactionsForResolvesNames(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	got, err := m.reactionsFor("T1", "C1", "1.0")
+	if err != nil {
+		t.Fatalf("reactions: %v", err)
+	}
+	rows := got["reactions"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["name"] != "tada" || rows[0]["count"] != 2 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	users := rows[0]["users"].([]string)
+	if len(users) != 2 || users[1] != "alice" {
+		t.Errorf("users = %+v (want the cached display name for U9)", users)
 	}
 }

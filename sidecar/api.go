@@ -1046,3 +1046,25 @@ func (a *api) searchFiles(ctx context.Context, query string, count, page int) ([
 	err := a.call(ctx, "search.files", form, &out)
 	return out.Files.Matches, out.Files.Total, err
 }
+
+// ---- reactions.get ----
+
+type reactionRow struct {
+	Name  string   `json:"name"`
+	Count int      `json:"count"`
+	Users []string `json:"users"`
+}
+
+func (a *api) reactionsGet(ctx context.Context, channel, ts string) ([]reactionRow, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("timestamp", ts)
+	form.Set("full", "true")
+	var out struct {
+		Message struct {
+			Reactions []reactionRow `json:"reactions"`
+		} `json:"message"`
+	}
+	err := a.call(ctx, "reactions.get", form, &out)
+	return out.Message.Reactions, err
+}

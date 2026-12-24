@@ -1192,3 +1192,32 @@ func (m *manager) searchFiles(teamID, query string, count, page int) (map[string
 	}
 	return map[string]interface{}{"query": query, "total": total, "files": out}, nil
 }
+
+// reactionsFor answers "who reacted with what", with names resolved from the
+// session's user cache so the overlay does not need a second round trip per user.
+func (m *manager) reactionsFor(teamID, channelID, ts string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	rows, err := l.api.reactionsGet(ctx, channelID, ts)
+	if err != nil {
+		return nil, err
+	}
+	names := l.userNames(ctx)
+	out := make([]map[string]interface{}, 0, len(rows))
+	for _, r := range rows {
+		people := make([]string, 0, len(r.Users))
+		for _, u := range r.Users {
+			if n, ok := names[u]; ok {
+				people = append(people, n)
+			} else {
+				people = append(people, u)
+			}
+		}
+		out = append(out, map[string]interface{}{"name": r.Name, "count": r.Count, "users": people})
+	}
+	return map[string]interface{}{"channel_id": channelID, "ts": ts, "reactions": out}, nil
+}
