@@ -218,8 +218,47 @@ func (a *api) history(ctx context.Context, channel, cursor string, limit int) (h
 		form.Set("cursor", cursor)
 	}
 	var out historyPage
-	err := a.call(ctx, "conversations.history", form, &out)
+	err := a.callRetrying(ctx, "conversations.history", form, &out)
 	return out, err
+}
+
+// callRetrying waits out one rate limit and tries again. Only reads use it: a
+// write retried blindly is how a message gets posted twice.
+func (a *api) callRetrying(ctx context.Context, method string, form url.Values, out interface{}) error {
+	err := a.call(ctx, method, form, out)
+	if err == nil || !errors.Is(err, errRateLimited) {
+		return err
+	}
+	wait := retryAfterSeconds(err)
+	if wait > 30 {
+		wait = 30
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Duration(wait) * time.Second):
+	}
+	return a.call(ctx, method, form, out)
+}
+
+// retryAfterSeconds reads the wait out of a rate-limit error.
+func retryAfterSeconds(err error) int {
+	msg := err.Error()
+	i := strings.LastIndex(msg, "retry_after=")
+	if i < 0 {
+		return 5
+	}
+	n := 0
+	for _, c := range msg[i+len("retry_after="):] {
+		if c < '0' || c > '9' {
+			break
+		}
+		n = n*10 + int(c-'0')
+	}
+	if n <= 0 {
+		return 5
+	}
+	return n
 }
 
 // ---- client.userBoot ----
@@ -308,7 +347,7 @@ func (a *api) replies(ctx context.Context, channel, ts, cursor string, limit int
 		form.Set("cursor", cursor)
 	}
 	var out historyPage
-	err := a.call(ctx, "conversations.replies", form, &out)
+	err := a.callRetrying(ctx, "conversations.replies", form, &out)
 	return out, err
 }
 
