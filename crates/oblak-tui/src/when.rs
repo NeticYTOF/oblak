@@ -139,6 +139,48 @@ pub fn parse(words: &str, now: DateTime<Local>) -> Option<i64> {
     on(day, time).filter(|at| *at > now.timestamp())
 }
 
+/// The start of a day that has been: `yesterday`, `monday`, `3 weeks ago`,
+/// `1 december`, `2026-12-01`.
+pub fn past(words: &str, now: DateTime<Local>) -> Option<i64> {
+    let words = words.trim().to_lowercase();
+    let words = words.strip_prefix("on ").unwrap_or(&words);
+    let words = words.strip_prefix("last ").unwrap_or(words);
+    let today = now.date_naive();
+    let back = |days: i64| today.checked_sub_days(Days::new(u64::try_from(days).ok()?));
+    let day = match words {
+        "today" => today,
+        "yesterday" => back(1)?,
+        "week" => back(7)?,
+        "month" => back(30)?,
+        _ => {
+            let ago = words.strip_suffix(" ago").unwrap_or(words);
+            let dated = || {
+                let whole = ["%Y-%m-%d", "%d %B %Y", "%B %d %Y"].into_iter().find_map(|form| NaiveDate::parse_from_str(words, form).ok());
+                // a day with no year is the last one there was
+                whole.or_else(|| {
+                    (0..2).find_map(|years| {
+                        let dated = format!("{words} {}", today.year() - years);
+                        let day = ["%d %B %Y", "%B %d %Y"].into_iter().find_map(|form| NaiveDate::parse_from_str(&dated, form).ok());
+                        day.filter(|day| *day <= today)
+                    })
+                })
+            };
+            if let Some(length) = length(ago) {
+                back(length / 86400)?
+            } else if let Ok(day) = words.parse::<chrono::Weekday>() {
+                let gone = (today.weekday().num_days_from_monday() + 7 - day.num_days_from_monday()) % 7;
+                back(if gone == 0 { 7 } else { i64::from(gone) })?
+            } else {
+                dated()?
+            }
+        }
+    };
+    if day > today {
+        return None;
+    }
+    Local.from_local_datetime(&day.and_time(NaiveTime::MIN)).earliest().map(|at| at.timestamp()).filter(|at| *at > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +204,23 @@ mod tests {
         }
         assert_eq!(soon_from(local(parse("monday", now).unwrap()), now), "Monday at 09:00");
         assert_eq!(soon_from(local(parse("in 1h", now).unwrap()), now), "at 15:30");
+    }
+
+    #[test]
+    fn a_day_that_has_been_is_found_by_what_it_is_called() {
+        // a thursday
+        let now = Local.with_ymd_and_hms(2026, 12, 24, 14, 30, 0).unwrap();
+        for (words, year, month, day) in [
+            ("today", 2026, 12, 24), ("Yesterday", 2026, 12, 23), ("monday", 2026, 12, 21), ("last friday", 2026, 12, 18),
+            ("thursday", 2026, 12, 17), ("3 weeks ago", 2026, 12, 3), ("2 days", 2026, 12, 22), ("2025-12-31", 2025, 12, 31),
+            ("1 december", 2026, 12, 1), ("dec 1", 2026, 12, 1), ("30 dec", 2025, 12, 30), ("on 4 march 2024", 2024, 3, 4),
+        ] {
+            let want = Local.with_ymd_and_hms(year, month, day, 0, 0, 0).unwrap();
+            assert_eq!(past(words, now).map(local), Some(want), "{words}");
+        }
+        for words in ["", "2027-01-01", "tomorrow", "soon", "31 february", "99999 weeks", "é"] {
+            assert_eq!(past(words, now), None, "{words}");
+        }
     }
 
     #[test]

@@ -265,7 +265,7 @@ fn effects(app: &mut App, wire: &mut Wire, title: &mut String) -> std::io::Resul
             }
         }
     }
-    let news = app.mention_total();
+    let news = app.mention_total() + app.waiting_elsewhere().mention;
     let place = app.open_row().map(|row| format!("{} - ", row.title())).unwrap_or_default();
     let now = format!("{}{place}{}", if news > 0 { format!("({news}) ") } else { String::new() }, app.team);
     let now: String = now.chars().filter(|c| !c.is_control()).collect();

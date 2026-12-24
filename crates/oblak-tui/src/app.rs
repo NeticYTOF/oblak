@@ -110,6 +110,11 @@ pub struct Row {
     /// Who the other one is, in a conversation of two.
     pub user_id: Option<String>,
     pub last_read: String,
+    /// What is to make a noise in it, where that was set: everything, mentions
+    /// or nothing.
+    pub notify: String,
+    /// The last message that was counted, so none is counted twice.
+    pub(crate) latest: String,
 }
 
 impl Row {
@@ -204,6 +209,7 @@ pub enum Hit {
     /// One of the names that would finish a word.
     Choice(usize),
     More,
+    Teams,
     Me,
     SignIn,
     CloseThread,
@@ -311,15 +317,33 @@ pub struct SignIn {
     pub said: Vec<String>,
 }
 
+/// What is waiting in a workspace that is not open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub unread: bool,
+    pub mention: u32,
+    /// Slack no longer takes its session.
+    pub expired: bool,
+}
+
 /// How many channels are kept besides the open one, and how many pictures.
 const HELD: usize = 8;
 const PICTURES: usize = 48;
+/// How many emoji are remembered to have been used.
+const RECENT: usize = 12;
 
 pub struct App {
     pub team: String,
     pub team_id: String,
     /// The workspaces there is a session for: id and name.
     pub teams: Vec<(String, String)>,
+    /// What is waiting in the others, by id.
+    pub elsewhere: HashMap<String, Elsewhere>,
+    /// The channel that was open in each of them.
+    pub last_in: HashMap<String, String>,
+    /// On the way to another workspace: what the one before still says is not
+    /// about this one.
+    pub(crate) moving: bool,
     pub sign_in: Option<SignIn>,
     /// Our own user id.
     pub me: String,
@@ -329,6 +353,13 @@ pub struct App {
     pub emoji_alias: HashMap<String, String>,
     /// Groups of people: id and handle.
     pub groups: Vec<(String, String)>,
+    /// The groups we are in, and the words that count as a mention of us.
+    pub my_groups: Vec<String>,
+    pub keywords: Vec<String>,
+    /// What makes a noise where nothing else was set.
+    pub notify: String,
+    /// The emoji last reacted with, the newest first.
+    pub recent: Vec<String>,
     /// The slash commands apps have added: name, and what it does.
     pub commands: Vec<(String, String)>,
     /// What is only asked for when it is first wanted, and has been.
@@ -421,12 +452,19 @@ impl App {
             team: team.to_string(),
             team_id: String::new(),
             teams: Vec::new(),
+            elsewhere: HashMap::new(),
+            last_in: HashMap::new(),
+            moving: false,
             sign_in: None,
             me: String::new(),
             people: HashMap::new(),
             own_emoji: Vec::new(),
             emoji_alias: HashMap::new(),
             groups: Vec::new(),
+            my_groups: Vec::new(),
+            keywords: Vec::new(),
+            notify: String::new(),
+            recent: Vec::new(),
             commands: Vec::new(),
             wanted: HashSet::new(),
             looked_up: HashSet::new(),
@@ -737,6 +775,13 @@ impl App {
         let team = std::mem::take(&mut self.team);
         let was = std::mem::replace(self, Self::new(&team));
         self.last_open = here.or(was.last_open);
+        self.team_id = was.team_id;
+        self.last_in = was.last_in;
+        if let Some(here) = self.last_open.clone().filter(|_| !self.team_id.is_empty()) {
+            self.last_in.insert(self.team_id.clone(), here);
+        }
+        self.elsewhere = was.elsewhere;
+        self.recent = was.recent;
         self.teams = was.teams;
         self.drafts = was.drafts;
         self.folded = was.folded;
@@ -877,6 +922,28 @@ impl App {
 
     pub fn mention_total(&self) -> u32 {
         self.rows.iter().map(|r| r.mention).sum()
+    }
+
+    /// What is waiting in all of the other workspaces.
+    pub fn waiting_elsewhere(&self) -> Elsewhere {
+        let others = self.elsewhere.iter().filter(|(id, _)| **id != self.team_id).map(|(_, one)| one);
+        others.fold(Elsewhere::default(), |all, one| Elsewhere {
+            unread: all.unread || one.unread,
+            mention: all.mention + one.mention,
+            expired: false,
+        })
+    }
+
+    /// Whether something is half written in a channel, or in a thread of it.
+    pub fn has_draft(&self, channel: &str) -> bool {
+        self.drafts.keys().any(|key| key.split(':').next() == Some(channel))
+    }
+
+    /// An emoji that was just used is the first one offered the next time.
+    pub(crate) fn used(&mut self, name: &str) {
+        self.recent.retain(|had| had != name);
+        self.recent.insert(0, name.to_owned());
+        self.recent.truncate(RECENT);
     }
 
     /// What a user id is called. An id nobody has told us about is itself.

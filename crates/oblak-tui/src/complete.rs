@@ -3,7 +3,7 @@
 //! at people and places.
 
 use crate::app::{App, At, Due, OverlayKind};
-use crate::cards::{Do, Show, about_when, web};
+use crate::cards::{Then, Do, Show, about_when, web};
 use crate::draft::Draft;
 use crate::emoji;
 use crate::looks::Look;
@@ -44,14 +44,18 @@ const LOCAL: &[(&str, &str, &str)] = &[
     ("away", "", "set yourself away"),
     ("collapse", "", "fold every section of the sidebar"),
     ("create", "name", "make a channel"),
+    ("date", "yesterday, or 2026-12-01", "go back to a day"),
     ("dm", "@somebody message", "write to somebody"),
     ("dnd", "1h, or off", "pause notifications"),
+    ("drafts", "", "what you have not sent yet"),
     ("expand", "", "unfold every section"),
     ("invite", "@somebody", "add people to this channel"),
     ("join", "#channel", "go into a channel"),
+    ("keywords", "ferry, release notes", "words that count as a mention"),
     ("leave", "", "leave this channel"),
     ("msg", "#channel message", "say something somewhere else"),
     ("mute", "", "mute this channel, or unmute it"),
+    ("notify", "everything, mentions or nothing", "what makes a noise here"),
     ("open", "#channel", "go to a channel"),
     ("remind", "what in 2h", "have Slack remind you"),
     ("rename", "a-new-name", "rename this channel"),
@@ -539,6 +543,28 @@ impl App {
                     return Err("it needs a name: /create garden-club".into());
                 }
                 self.ask_and("create", json!({"name": crate::cards::channel_name(rest)}), format!("made #{}", crate::cards::channel_name(rest)));
+            }
+            "date" => {
+                if rest.is_empty() {
+                    self.run(Do::Write(Then::Date));
+                } else {
+                    self.jump_to_day(when::past(rest, now).ok_or(crate::cards::DAY)?)?;
+                }
+            }
+            "drafts" => self.show_card(Show::Drafts),
+            "keywords" => match rest {
+                "" => self.run(Do::Write(Then::Keywords)),
+                _ => self.set_keywords(rest),
+            },
+            "notify" => {
+                let channel = here()?;
+                match rest {
+                    "" => self.show_card(Show::Notify(channel.id)),
+                    "everything" | "mentions" | "nothing" | "default" => {
+                        self.ask_and("notify", json!({"channel_id": channel.id, "name": rest}), format!("{}: {rest}", channel.title()));
+                    }
+                    _ => return Err("say how much: /notify everything, mentions, nothing or default".into()),
+                }
             }
             "dnd" => {
                 let rest = rest.strip_prefix("for ").unwrap_or(rest);

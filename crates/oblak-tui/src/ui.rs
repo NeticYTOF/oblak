@@ -270,6 +270,14 @@ fn rail(buf: &mut Buffer, app: &App, area: Rect) {
 
     let foot = area.bottom().saturating_sub(6);
     app.mark(tile, Hit::More);
+    let others = app.waiting_elsewhere();
+    if others.mention > 0 || others.unread {
+        // on the corner of this workspace: it is another one that wants something
+        let mark = if others.mention > 0 { pill(app, others.mention) } else { Span::styled(" \u{25cf} ", theme.style(Token::Danger)) };
+        let at = Rect { x: tile.right() - 1, y: tile.y, width: width(&mark.content) as u16, height: 1 };
+        paint::write(buf, at.x, at.y, area.right(), &[mark]);
+        app.mark(at, Hit::Teams);
+    }
     let more = area.y + 4 + Tab::ALL.len() as u16 * 3;
     if more + 2 <= foot {
         centre(buf, more, "  \u{2026}  ", theme.style(Token::Muted));

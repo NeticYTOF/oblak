@@ -112,6 +112,9 @@ pub enum Do {
     Forget(At),
     ReadAll,
     Team(String),
+    /// Where something is half written, by the key it is kept under.
+    Draft(String),
+    DropDraft(String),
     SignIn,
     Pictures,
     Scenery,
@@ -145,7 +148,10 @@ pub enum Show {
     Scheduled,
     Reminders,
     Search,
+    SearchIn(String),
     SearchFiles,
+    Drafts,
+    Notify(String),
     Channels,
     People,
     Teams,
@@ -167,6 +173,8 @@ pub enum Then {
     Remind,
     RemindAt(At),
     Status,
+    Date,
+    Keywords,
     Profile(&'static str),
 }
 
@@ -409,7 +417,14 @@ impl App {
             }
             Source::Emoji(at) => {
                 let own: Vec<String> = self.own_emoji.iter().chain(self.emoji_alias.keys()).cloned().collect();
-                emoji::search(open.query.text(), &own, 60)
+                let mut found = emoji::search(open.query.text(), &own, 60);
+                if open.query.text().trim().is_empty() {
+                    // the ones that are used are the ones that are wanted
+                    found.retain(|found| !self.recent.contains(&found.name));
+                    let used = self.recent.iter().map(|name| emoji::Found { name: name.clone(), glyph: emoji::glyph(name) });
+                    found.splice(0..0, used);
+                }
+                found
                     .into_iter()
                     .map(|found| {
                         let glyph = found.glyph.or_else(|| self.glyph(&found.name));
@@ -506,6 +521,8 @@ impl App {
                 self.remind_at(&at, due);
             }
             Then::Status => self.write_status(written),
+            Then::Date => self.jump_to_day(when::past(written, now).ok_or(DAY)?)?,
+            Then::Keywords => self.set_keywords(written),
             Then::Profile(field) => {
                 self.ask_and("set_profile", json!({"name": field, "text": written}), "your profile is changed");
             }
@@ -527,6 +544,41 @@ impl App {
     pub(crate) fn set_status(&mut self, emoji: &str, words: &str, until: i64) {
         let said = if words.is_empty() && emoji.is_empty() { "your status is cleared" } else { "your status is set" };
         self.ask_and("set_status", json!({"emoji": emoji, "text": words, "at": until}), said);
+    }
+
+    pub(crate) fn set_keywords(&mut self, words: &str) {
+        let said = if words.is_empty() { "no words of yours count as a mention" } else { "those count as a mention now" };
+        self.ask_and("set_keywords", json!({"text": words}), said);
+    }
+
+    /// The workspace after this one, round and round.
+    pub fn next_team(&mut self) {
+        let at = self.teams.iter().position(|(id, _)| *id == self.team_id).unwrap_or(0);
+        match self.teams.get((at + 1) % self.teams.len().max(1)).filter(|(id, _)| *id != self.team_id) {
+            Some((id, _)) => self.run(Do::Team(id.clone())),
+            None => self.status = "there is no other workspace. ctrl p, Workspaces signs in to one".into(),
+        }
+    }
+
+    /// What is half written in this workspace, wherever that is.
+    fn drafts_card(&mut self) {
+        self.keep_drafts();
+        let mut items: Vec<(String, Item)> = self
+            .drafts
+            .iter()
+            .filter_map(|(key, text)| {
+                let (channel, root) = key.split_once(':').map_or((key.as_str(), None), |(channel, root)| (channel, Some(root)));
+                let place = self.rows[self.row_of(channel)?].title();
+                let line = item("\u{270e}", place.clone(), Do::Draft(key.clone())).about(text.split_whitespace().collect::<Vec<_>>().join(" "));
+                let line = if root.is_some() { line.note("in a thread") } else { line };
+                Some((place, line.drop(Do::Without(Do::DropDraft(key.clone()).into()))))
+            })
+            .collect();
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        self.list("Drafts", items.into_iter().map(|(_, item)| item).collect());
+        if let Some(open) = &mut self.overlay {
+            open.card.none = "nothing half written".into();
+        }
     }
 
     pub(crate) fn upload(&mut self, paths: &[String]) -> Result<(), String> {
@@ -572,6 +624,9 @@ impl App {
         let name = had.map_or(name, |had| had.name.as_str()).to_owned();
         let me = self.me.clone();
         self.change(at, |message| message.react(&name, &me, !ours));
+        if !ours {
+            self.used(&name);
+        }
         let others = emoji::others(&name);
         let cmd = if ours { "unreact" } else { "react" };
         self.ask(cmd, json!({"channel_id": at.channel, "ts": at.ts, "emoji": name, "others": others}));
@@ -655,12 +710,34 @@ impl App {
             }
             Do::Team(team) => {
                 self.forget();
-                self.last_open = None;
+                self.last_open = self.last_in.get(&team).cloned();
                 self.team_id.clone_from(&team);
+                self.moving = self.live;
                 if let Some((_, name)) = self.teams.iter().find(|(id, _)| *id == team) {
                     self.team.clone_from(name);
                 }
                 self.ask("connect", json!({"team_id": team}));
+            }
+            Do::Draft(key) => match key.split_once(':') {
+                Some((channel, root)) => {
+                    if self.open_id() != Some(channel) {
+                        self.go(channel);
+                    }
+                    self.open_root(root);
+                }
+                None => {
+                    if self.open_id() == Some(&key) { self.close_thread() } else { self.go(&key) }
+                    self.focus = crate::app::Focus::Composer;
+                }
+            },
+            Do::DropDraft(key) => {
+                self.drafts.remove(&key);
+                let here = self.open_id().map(str::to_owned).unwrap_or_default();
+                if key == here {
+                    self.draft.take();
+                } else if self.thread.as_ref().is_some_and(|root| key == format!("{here}:{root}")) {
+                    self.reply_draft.take();
+                }
             }
             Do::SignIn => {
                 self.sign_in = Some(SignIn { open: true, said: Vec::new() });
@@ -724,6 +801,8 @@ impl App {
             Then::Remind => ("Remind me", "water the plants tomorrow at 9", None),
             Then::RemindAt(_) => ("Remind me about this", "in 2h, at 17:00, tomorrow 9am", None),
             Then::Status => ("Status", ":palm_tree: away for a while in 3h", None),
+            Then::Date => ("Go back to a day", "yesterday, monday, 3 weeks ago, 2026-12-01", None),
+            Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords.join(", "))),
             Then::Profile("title") => ("What you do", "your title", self.people.get(&self.me).map(|me| me.title.clone())),
             Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown.clone())),
         };
@@ -831,6 +910,29 @@ impl App {
                 let hint = "words, from:@name, in:#channel, before:2026-01-01";
                 self.searched("Search messages", hint, "nothing found", "search", json!({"kind": "messages"}), false);
             }
+            Show::SearchIn(channel) => {
+                let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
+                let who = row.user_id.as_ref().and_then(|id| self.people.get(id)).map(|person| person.handle.clone());
+                let place = who.filter(|who| !who.is_empty()).map_or_else(|| format!("in:#{} ", row.name), |who| format!("in:@{who} "));
+                self.show_card(Show::Search);
+                self.edit_query(|query| query.push_str(&place));
+            }
+            Show::Drafts => self.drafts_card(),
+            Show::Notify(channel) => {
+                let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
+                let now = if row.notify.is_empty() { "default" } else { row.notify.as_str() };
+                let items = [
+                    ("everything", "Every message"), ("mentions", "Only what is meant for you"),
+                    ("nothing", "Nothing"), ("default", "What goes for every other channel"),
+                ]
+                .into_iter()
+                .map(|(name, words)| {
+                    let does = Do::Ask("notify", json!({"channel_id": channel, "name": name}), format!("{}: {}", row.title(), words.to_lowercase()));
+                    item(if name == now { "\u{25cf}" } else { "\u{25cb}" }, words, does)
+                })
+                .collect();
+                self.list("What makes a noise here", items);
+            }
             Show::SearchFiles => self.searched("Search files", "a name or what is in it", "nothing found", "search", json!({"kind": "files"}), false),
             Show::Channels => self.searched("Channels", "find a channel", "no channel by that name", "directory", json!({"kind": "channels"}), true),
             Show::People => self.searched("People", "find somebody", "nobody by that name", "directory", json!({"kind": "users"}), true),
@@ -842,7 +944,15 @@ impl App {
                         let here = *id == self.team_id;
                         let out = Do::Sure("Sign out of it here?", Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
                         let does = if here { Do::Nothing } else { Do::Team(id.clone()) };
-                        item(if here { "\u{25cf}" } else { "\u{25cb}" }, name.clone(), does).note(if here { "open" } else { "" }).drop(out)
+                        let there = self.elsewhere.get(id).copied().unwrap_or_default();
+                        let note = match there {
+                            _ if here => "open".to_owned(),
+                            _ if there.expired => "signed out by slack".to_owned(),
+                            _ if there.mention > 0 => format!("{} for you", there.mention),
+                            _ if there.unread => "something new".to_owned(),
+                            _ => String::new(),
+                        };
+                        item(if here { "\u{25cf}" } else { "\u{25cb}" }, name.clone(), does).note(note).drop(out)
                     })
                     .collect();
                 items.push(item("+", "Sign in to another\u{2026}", Do::SignIn));
@@ -891,6 +1001,7 @@ impl App {
             item("\u{21b3}", "Threads", Do::Show(Show::Threads)),
             item("@", "Mentions & reactions", Do::Show(Show::Activity)),
             item("\u{25c7}", "Later", Do::Show(Show::Later)).note("saved messages"),
+            item("\u{270e}", "Drafts", Do::Show(Show::Drafts)),
             item("\u{25d4}", "Scheduled messages", Do::Show(Show::Scheduled)),
             item("\u{25d4}", "Reminders", Do::Show(Show::Reminders)),
             item("+", "Remind me\u{2026}", Do::Write(Then::Remind)),
@@ -903,6 +1014,7 @@ impl App {
         if self.open_channel.is_some() {
             items.push(item("\u{2191}", "Upload a file\u{2026}", Do::Write(Then::Upload)).note("ctrl o"));
             items.push(item("\u{25d4}", "Send this later\u{2026}", Do::Write(Then::Schedule)));
+            items.push(item("\u{25d4}", "Go back to a day\u{2026}", Do::Write(Then::Date)));
         }
         items.extend([
             item("\u{263a}", "Set a status", Do::Show(Show::Status)),
@@ -912,9 +1024,10 @@ impl App {
                 Do::Ask("set_presence", json!({"state": if away { "auto" } else { "away" }}), if away { "you are active" } else { "you are away" }.into()),
             ),
             item("\u{25a0}", "Pause notifications", Do::Show(Show::Snooze)),
+            item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords.join(", ")),
             item("@", "Your profile", Do::Show(Show::Person(self.me.clone()))),
             item("\u{2713}", "Mark everything read", Do::ReadAll),
-            item("\u{25a3}", "Workspaces", Do::Show(Show::Teams)).note(self.team.clone()),
+            item("\u{25a3}", "Workspaces", Do::Show(Show::Teams)).note("f6"),
             item("\u{25d0}", "Theme", Do::Themes).note("ctrl t"),
             item("\u{25d1}", if self.theme.scenery { "Turn the scenery off" } else { "Turn the scenery on" }, Do::Scenery).note("f3"),
             item("\u{25a6}", if self.show_pictures { "Hide pictures" } else { "Show pictures" }, Do::Pictures),
@@ -948,6 +1061,9 @@ impl App {
             items.push(item("+", "Add somebody\u{2026}", Do::Show(Show::Invite(id()))));
         }
         let starred = self.row_of(channel).is_some_and(|at| self.sections.iter().any(|s| s.kind == "stars" && s.rows.contains(&at)));
+        if row.kind != RowKind::GroupDm {
+            items.push(item("\u{2315}", "Search in it", Do::Show(Show::SearchIn(id()))));
+        }
         let with = |key: &str, on: bool| json!({"channel_id": channel, key: on});
         items.extend([
             item("\u{25c6}", "Pinned messages", Do::Show(Show::Pins(id()))),
@@ -955,6 +1071,7 @@ impl App {
             item("\u{25a4}", "Files", Do::Show(Show::Files(Some(id())))),
             item("\u{2605}", if starred { "Take the star off" } else { "Star it" }, Do::Ask("star", with("on", !starred), if starred { "no longer starred" } else { "starred" }.into())),
             item("\u{25a0}", if row.muted { "Unmute it" } else { "Mute it" }, Do::Ask("mute", with("on", !row.muted), if row.muted { "unmuted" } else { "muted" }.into())),
+            item("\u{25a0}", "What makes a noise here\u{2026}", Do::Show(Show::Notify(id()))).note(row.notify.clone()),
             item("\u{25be}", "Move to a section\u{2026}", Do::Show(Show::Sections(id()))),
             item("\u{25a2}", "Copy its link", Do::Copy(self.slack_url(channel), "copied the link")),
             item("\u{2197}", "Open it in Slack", Do::Open(self.slack_url(channel))).note("huddles, canvases"),
@@ -1128,6 +1245,7 @@ impl App {
     }
 }
 
+pub(crate) const DAY: &str = "say which day: yesterday, monday, 3 weeks ago, 2026-12-01";
 const WHEN: &str = "say when: in 2h, at 17:00, tomorrow 9am, monday 10:30";
 
 pub(crate) fn web(url: &str) -> bool {

@@ -4,7 +4,7 @@
 //! defensive: a reply with a missing field leaves the UI as it was rather than
 //! panicking, because the sidecar is a separate process with its own bugs.
 
-use crate::app::{App, Ask, At, Due, Effect, Person, Picture, Presence, Row, RowKind, Section, SignIn, Stop};
+use crate::app::{App, Ask, At, Due, Effect, Elsewhere, Person, Picture, Presence, Row, RowKind, Section, SignIn, Stop};
 use base64::Engine;
 use oblak_protocol::{Event, Line, Reply, SessionState, WireError};
 use oblak_store::{DEFAULT_CAP, HARD_CAP, Message, Sending};
@@ -35,6 +35,7 @@ struct WireChannel {
     member_count: Option<u32>,
     is_member: Option<bool>,
     last_read: String,
+    notify: String,
 }
 
 impl WireChannel {
@@ -58,6 +59,8 @@ impl WireChannel {
             member_count: self.member_count,
             user_id: self.user_id,
             last_read: self.last_read,
+            notify: self.notify,
+            latest: String::new(),
         }
     }
 }
@@ -80,6 +83,9 @@ struct SidebarPayload {
     channels: Vec<WireChannel>,
     #[serde(default)]
     threads: Value,
+    keywords: Option<Vec<String>>,
+    groups: Option<Vec<String>>,
+    notify: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -170,8 +176,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
         Line::Reply(Reply { id, ok: true, data, .. }) => {
             let nothing = Value::Null;
             let data = data.as_ref().unwrap_or(&nothing);
-            let ask = app.pending.remove(id).unwrap_or_else(|| Ask { cmd: shape(data), ..Ask::default() });
-            answered(app, &ask, data);
+            // what was asked before a workspace was left is about that one
+            let guess = (!app.live).then(|| Ask { cmd: shape(data), ..Ask::default() });
+            if let Some(ask) = app.pending.remove(id).or(guess) {
+                answered(app, &ask, data);
+            }
         }
         Line::Reply(Reply { id, error, .. }) => {
             if let Some(ask) = app.pending.remove(id) {
@@ -184,7 +193,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 refused(app, ask, &error);
             }
         }
-        Line::Event(Event { event, data, .. }) => heard(app, event, data),
+        Line::Event(Event { event, data, .. }) => {
+            if app.moving {
+                match event.as_str() {
+                    "session" if text(data, "team_id") == app.team_id => app.moving = false,
+                    "login" | "error" | "elsewhere" => {}
+                    _ => return,
+                }
+            }
+            heard(app, event, data);
+        }
         Line::Cmd(_) => {}
     }
 }
@@ -213,7 +231,11 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             }
         }
         "session" | "login" | "logout" => sessions(app, ask.cmd, data),
-        "connect" => app.ask("sidebar", json!({})),
+        "connect" => {
+            app.moving = false;
+            app.ask("sidebar", json!({}));
+        }
+        "set_keywords" => app.keywords = list(data, "keywords"),
         "sidebar" => {
             if let Ok(payload) = serde_json::from_value::<SidebarPayload>(data.clone()) {
                 sidebar(app, payload);
@@ -339,7 +361,7 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             }
             app.ask("sidebar", json!({}));
         }
-        "mute" | "star" | "move" | "delete_section" => app.ask("sidebar", json!({})),
+        "mute" | "notify" | "star" | "move" | "delete_section" => app.ask("sidebar", json!({})),
         _ => app.fill_card(ask, data),
     }
 }
@@ -418,7 +440,10 @@ fn refused(app: &mut App, mut ask: Ask, error: &WireError) {
             let said = app.sign_in.take().map(|sign_in| sign_in.said).unwrap_or_default();
             app.sign_in = Some(SignIn { open: false, said });
         }
-        "connect" => app.state = if error.fatal { SessionState::Expired } else { SessionState::Dead },
+        "connect" => {
+            app.moving = false;
+            app.state = if error.fatal { SessionState::Expired } else { SessionState::Dead };
+        }
         // nobody asked for these by name, so nobody is told
         "typing" | "thumb" | "emoji" | "usergroups" | "commands" | "mark_read" | "mark_thread" => return,
         "directory" if ask.card == 0 => return,
@@ -435,6 +460,7 @@ fn refused(app: &mut App, mut ask: Ask, error: &WireError) {
 }
 
 fn sessions(app: &mut App, cmd: &str, data: &Value) {
+    let before = std::mem::take(&mut app.teams);
     app.teams = data
         .get("sessions")
         .and_then(Value::as_array)
@@ -449,15 +475,25 @@ fn sessions(app: &mut App, cmd: &str, data: &Value) {
     if cmd == "logout" {
         app.forget();
     }
+    if cmd == "login" && !open.is_empty() {
+        // the one that was signed in to is the one to go to, and one that had
+        // ended is picked up again
+        app.sign_in = None;
+        let new = app.teams.iter().find(|team| !before.contains(team)).map(|(id, _)| id.clone());
+        let ended = matches!(app.state, SessionState::Expired | SessionState::Dead).then(|| app.team_id.clone());
+        if let Some(team) = new.or(ended) {
+            app.run(crate::cards::Do::Team(team));
+        }
+        return;
+    }
     // the one that was open last time is asked for by whoever started us
     let first = app.teams.iter().find(|(id, _)| *id == app.team_id).or(app.teams.first()).cloned();
     match first {
-        Some((id, name)) if cmd != "login" || open.is_empty() => {
+        Some((id, name)) => {
             app.sign_in = None;
             app.team = name;
             app.ask("connect", json!({"team_id": id}));
         }
-        Some(_) => app.sign_in = None,
         None => app.sign_in = Some(SignIn::default()),
     }
 }
@@ -485,6 +521,15 @@ fn sidebar(app: &mut App, payload: SidebarPayload) {
             name: s.name,
         })
         .collect();
+    if let Some(words) = payload.keywords {
+        app.keywords = words;
+    }
+    if let Some(groups) = payload.groups {
+        app.my_groups = groups;
+    }
+    if let Some(notify) = payload.notify {
+        app.notify = notify;
+    }
     app.threads_unread = payload.threads.get("unread").and_then(Value::as_bool).unwrap_or(false);
     app.open_channel = open.and_then(|id| app.row_of(&id));
     app.rebuild_order();
@@ -515,6 +560,7 @@ fn upsert(app: &mut App, channel: &Value) -> Option<String> {
             let had = &app.rows[at];
             (row.unread, row.mention, row.muted) = (had.unread, had.mention, had.muted);
             row.presence = had.presence;
+            (row.notify, row.latest) = (had.notify.clone(), had.latest.clone());
             if row.last_read.is_empty() {
                 row.last_read.clone_from(&had.last_read);
             }
@@ -646,6 +692,7 @@ fn heard(app: &mut App, event: &str, data: &Value) {
             upsert(app, data);
         }
         "channel_gone" => gone(app, &at.channel),
+        "elsewhere" => elsewhere(app, data),
         "stale" => match text(data, "what") {
             "sidebar" => app.ask("sidebar", json!({})),
             "emoji" if app.wanted.contains("emoji") => app.ask("emoji", json!({})),
@@ -653,6 +700,23 @@ fn heard(app: &mut App, event: &str, data: &Value) {
         },
         "error" => app.status = text(data, "message").to_owned(),
         _ => {}
+    }
+}
+
+/// How much is waiting in a workspace that is not open.
+fn elsewhere(app: &mut App, data: &Value) {
+    let team = text(data, "team_id").to_owned();
+    let now = Elsewhere {
+        unread: data.get("unread").and_then(Value::as_bool).unwrap_or(false),
+        mention: data.get("mention").and_then(Value::as_u64).unwrap_or(0) as u32,
+        expired: text(data, "state") == "expired",
+    };
+    let had = app.elsewhere.insert(team.clone(), now);
+    let more = had.is_some_and(|had| now.mention > had.mention);
+    if more && team != app.team_id && app.snooze <= chrono::Utc::now().timestamp() {
+        app.effects.push(Effect::Bell);
+        let name = app.teams.iter().find(|(id, _)| *id == team).map_or("another workspace", |(_, name)| name);
+        app.status = format!("something for you in {name}, f6 goes there");
     }
 }
 
@@ -674,9 +738,16 @@ fn session(app: &mut App, data: &Value) {
         "dead" => SessionState::Dead,
         _ => SessionState::Connecting,
     };
-    if app.state == SessionState::Live && was == SessionState::Reconnecting {
+    if app.state != SessionState::Expired {
+        app.elsewhere.remove(&app.team_id);
+    }
+    // a page that was read before the socket was there can miss what came between
+    let early = was == SessionState::Connecting && (app.loaded || app.paging);
+    if app.state == SessionState::Live && (was == SessionState::Reconnecting || early) {
         // what was said in the gap was not heard
-        app.ask("sidebar", json!({}));
+        if !early {
+            app.ask("sidebar", json!({}));
+        }
         app.reload();
         if let (Some(channel), Some(root)) = (app.open_id().map(str::to_owned), app.thread.clone()) {
             app.ask("thread", json!({"channel_id": channel, "root_ts": root}));
@@ -765,6 +836,11 @@ fn arrive(app: &mut App, message: Message, live: bool) {
     if let Some(row) = app.row_of(&message.channel_id) {
         let direct = !app.rows[row].is_channel();
         let row = &mut app.rows[row];
+        let key = |ts: &str| ts.parse::<f64>().unwrap_or(0.0);
+        if key(&message.ts) <= key(&row.latest) {
+            return; // it has been counted
+        }
+        row.latest.clone_from(&message.ts);
         if ours {
             (row.unread, row.mention) = (0, 0);
             row.last_read.clone_from(&message.ts);
@@ -784,7 +860,9 @@ fn arrive(app: &mut App, message: Message, live: bool) {
     if seen {
         app.later(READ, Due::Read);
     }
-    if !ours && (pinged || app.row_of(&message.channel_id).is_some_and(|row| !app.rows[row].is_channel())) {
+    let row = app.row_of(&message.channel_id).map(|row| &app.rows[row]);
+    let all = row.is_some_and(|row| !row.is_channel() || told(app, row) == "everything");
+    if !ours && (pinged || all) {
         ring(app, &message);
     }
 }
@@ -792,12 +870,28 @@ fn arrive(app: &mut App, message: Message, live: bool) {
 fn meant_for_us(app: &App, message: &Message) -> bool {
     !app.me.is_empty() && message.text.contains(&format!("<@{}", app.me))
         || ["<!here", "<!channel", "<!everyone"].iter().any(|all| message.text.contains(all))
+        || app.my_groups.iter().any(|group| message.text.contains(&format!("<!subteam^{group}")))
+        || app.keywords.iter().any(|word| has_word(&message.text, word))
+}
+
+/// What is to make a noise in a channel.
+fn told<'a>(app: &'a App, row: &'a Row) -> &'a str {
+    if row.notify.is_empty() { &app.notify } else { &row.notify }
+}
+
+/// Whether a word is in a text by itself, however it is written.
+fn has_word(text: &str, word: &str) -> bool {
+    let (text, word) = (text.to_lowercase(), word.to_lowercase());
+    let ends = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    !word.is_empty()
+        && text.match_indices(&word).any(|(at, _)| ends(text[..at].chars().next_back()) && ends(text[at + word.len()..].chars().next()))
 }
 
 /// Make a noise about a message, unless it is already being looked at or
 /// somebody has asked for quiet.
 fn ring(app: &mut App, message: &Message) {
-    let muted = app.row_of(&message.channel_id).is_some_and(|row| app.rows[row].muted);
+    let row = app.row_of(&message.channel_id).map(|row| &app.rows[row]);
+    let muted = row.is_some_and(|row| row.muted || told(app, row) == "nothing");
     let looking = app.focused && app.open_id() == Some(&message.channel_id);
     if muted || looking || app.snooze > chrono::Utc::now().timestamp() {
         return;
@@ -877,7 +971,10 @@ fn history(app: &mut App, ask: &Ask, payload: HistoryPayload) {
 
     let at = |ts: &str| app.messages.iter().position(|message| message.ts == ts);
     if text(&ask.args, "show") == "yes" {
-        app.msg_cursor = at(around).unwrap_or(0);
+        // a day has no message of its own: what was said first from then on
+        let wanted: f64 = around.parse().unwrap_or(0.0);
+        let near = app.messages.iter().position(|message| message.order_key() >= wanted);
+        app.msg_cursor = at(around).or(near).unwrap_or(app.messages.len().saturating_sub(1));
         app.focus = crate::app::Focus::Main;
         app.follow.set(true);
         return;
@@ -995,9 +1092,11 @@ impl App {
             return;
         }
         self.page();
+        let under = crate::theme::colour_text(self.theme.ground(crate::theme::Token::Bg));
+        let under = under.trim_start_matches('#');
         for (id, url, width, height) in self.missing.take() {
             if self.show_pictures && self.sought.insert(id.clone()) {
-                self.ask("thumb", json!({"id": id, "url": url, "width": width, "height": height}));
+                self.ask("thumb", json!({"id": id, "url": url, "width": width, "height": height, "under": under}));
             }
         }
     }
@@ -1081,6 +1180,14 @@ impl App {
         if let Some(root) = thread {
             self.open_root(root);
         }
+    }
+
+    /// Go to what was said on a day in the open channel.
+    pub fn jump_to_day(&mut self, midnight: i64) -> Result<(), String> {
+        let Some(channel) = self.open_id().map(str::to_owned) else { return Err("no channel is open".into()) };
+        self.paging = true;
+        self.ask("history", json!({"channel_id": channel, "around": format!("{midnight}.000000"), "show": "yes"}));
+        Ok(())
     }
 
     pub fn copy(&mut self, text: String, said: &str) {
@@ -1189,6 +1296,131 @@ mod tests {
         assert_eq!(asked(&app), ["history"], "one page of one channel, and nothing else");
         answer(&mut app, "history", json!({"channel_id": "C1", "messages": [{"ts": "1.0", "text": "x"}]}));
         assert!(app.outbox.is_empty() && app.loaded);
+    }
+
+    fn hear(app: &mut App, event: &str, data: Value) {
+        apply_line(app, &serde_json::from_value(json!({"kind": "event", "seq": 1, "event": event, "data": data})).unwrap());
+    }
+
+    fn two_teams() -> App {
+        let mut app = crate::fixture::app();
+        app.live = true;
+        app.team_id = "T1".into();
+        app.teams = vec![("T1".into(), "one".into()), ("T2".into(), "two".into())];
+        app.state = SessionState::Live;
+        app
+    }
+
+    #[test]
+    fn going_to_another_workspace_leaves_the_first_one_behind_and_comes_back_to_it() {
+        let mut app = two_teams();
+        let here = app.open_id().unwrap().to_owned();
+        app.sent(7, Ask { cmd: "sidebar", ..Ask::default() });
+        app.next_team();
+        assert_eq!((app.team_id.as_str(), app.team.as_str(), app.outbox[0].cmd), ("T2", "two", "connect"));
+        // what the first one still had to say
+        hear(&mut app, "session", json!({"team_id": "T1", "team_name": "one", "state": "live"}));
+        hear(&mut app, "message_new", json!({"channel_id": here, "ts": "9999999999.1", "user_id": "U1", "text": "x"}));
+        apply_line(&mut app, &line(r#"{"kind":"reply","id":7,"ok":true,"data":{"sections":[],"channels":[{"id":"C1","name":"a"}]}}"#));
+        assert_eq!((app.team_id.as_str(), app.rows.len(), app.messages.len()), ("T2", 0, 0));
+        hear(&mut app, "session", json!({"team_id": "T2", "team_name": "two", "state": "live"}));
+        assert_eq!(app.state, SessionState::Live);
+        app.next_team();
+        assert_eq!((app.team_id.as_str(), app.last_open.as_deref()), ("T1", Some(here.as_str())));
+        app.teams.truncate(1);
+        app.outbox.clear();
+        app.next_team();
+        assert!(app.outbox.is_empty() && !app.status.is_empty());
+    }
+
+    #[test]
+    fn what_waits_in_another_workspace_is_counted_and_rung_for_once() {
+        let mut app = two_teams();
+        let count = |unread: bool, mention: u32| json!({"team_id": "T2", "unread": unread, "mention": mention});
+        hear(&mut app, "elsewhere", count(true, 1));
+        assert!(app.effects.is_empty(), "what was there before is not news");
+        hear(&mut app, "elsewhere", count(true, 2));
+        assert_eq!(app.effects, [Effect::Bell]);
+        assert!(app.status.contains("two"));
+        assert_eq!(app.waiting_elsewhere().mention, 2);
+        hear(&mut app, "elsewhere", count(false, 0));
+        assert_eq!((app.effects.len(), app.waiting_elsewhere()), (1, Elsewhere::default()));
+        hear(&mut app, "elsewhere", count(true, 3));
+        hear(&mut app, "session", json!({"team_id": "T2", "state": "live"}));
+        assert_eq!(app.waiting_elsewhere(), Elsewhere::default(), "the open one is not elsewhere");
+    }
+
+    #[test]
+    fn signing_in_goes_to_what_was_signed_in_to() {
+        let two = json!([{"team_id": "T1", "team_name": "one"}, {"team_id": "T2", "team_name": "two"}]);
+        let mut app = two_teams();
+        app.teams.truncate(1);
+        app.ask("login", json!({}));
+        answer(&mut app, "login", json!({"sessions": two, "open": "T1"}));
+        assert_eq!((app.team_id.as_str(), app.outbox[0].cmd), ("T2", "connect"));
+        // and one that had ended is picked up again
+        let mut app = two_teams();
+        app.state = SessionState::Expired;
+        app.ask("login", json!({}));
+        answer(&mut app, "login", json!({"sessions": two, "open": "T1"}));
+        assert_eq!((app.team_id.as_str(), app.outbox[0].cmd, app.outbox[0].args["team_id"].as_str()), ("T1", "connect", Some("T1")));
+    }
+
+    #[test]
+    fn words_and_groups_of_ours_are_mentions_and_a_channel_makes_the_noise_it_was_told_to() {
+        let mut app = two_teams();
+        app.keywords = vec!["ferry".into(), "release notes".into()];
+        app.my_groups = vec!["S1".into()];
+        let mut ts = 0;
+        let mut say = |app: &mut App, text: &str| {
+            ts += 1;
+            app.effects.clear();
+            hear(app, "message_new", json!({"channel_id": "C1", "ts": format!("999999999{ts}.1"), "user_id": "U1", "text": text}));
+            !app.effects.is_empty()
+        };
+        for (text, meant) in [
+            ("the FERRY, late again", true), ("ferryman", false), ("Release notes?", true), ("release the notes", false),
+            ("<!subteam^S1> hi", true), ("<!subteam^S2> hi", false), ("éferry", false),
+        ] {
+            assert_eq!(say(&mut app, text), meant, "{text}");
+        }
+        let row = app.row_of("C1").unwrap();
+        app.rows[row].notify = "everything".into();
+        assert!(say(&mut app, "hello"));
+        app.rows[row].notify = "nothing".into();
+        assert!(!say(&mut app, "ferry"));
+        app.rows[row].notify.clear();
+        app.notify = "everything".into();
+        assert!(say(&mut app, "hello"));
+    }
+
+    #[test]
+    fn a_message_heard_twice_is_counted_once() {
+        let mut app = two_teams();
+        let row = app.row_of("C1").unwrap();
+        let had = app.rows[row].unread;
+        for _ in 0..2 {
+            hear(&mut app, "message_new", json!({"channel_id": "C1", "ts": "9999999999.1", "user_id": "U1", "text": "x"}));
+        }
+        assert_eq!(app.rows[row].unread, had + 1);
+    }
+
+    #[test]
+    fn a_page_from_before_the_socket_is_read_again_when_it_is_there() {
+        let mut app = two_teams();
+        app.state = SessionState::Connecting;
+        hear(&mut app, "session", json!({"team_id": "T1", "state": "live"}));
+        assert_eq!(app.outbox.iter().map(|ask| ask.cmd).collect::<Vec<_>>(), ["history"]);
+    }
+
+    #[test]
+    fn a_day_leads_to_what_was_said_first_on_it() {
+        let mut app = two_teams();
+        app.jump_to_day(500).unwrap();
+        answer(&mut app, "history", json!({"channel_id": "C2", "messages": [
+            {"ts": "400.0", "text": "a"}, {"ts": "600.0", "text": "b"}, {"ts": "700.0", "text": "c"}], "has_newer": true}));
+        assert_eq!(app.messages[app.msg_cursor].text, "b");
+        assert!(app.newer && app.focus == crate::app::Focus::Main);
     }
 
     #[test]

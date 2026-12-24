@@ -142,7 +142,8 @@ fn place(buf: &mut Buffer, app: &App, line: Rect, at: usize, here: bool) {
         name = name.add_modifier(Modifier::BOLD);
     }
     let badge = (row.mention > 0 && !row.muted).then(|| pill(app, row.mention));
-    let room = slab.width as usize - 4 - badge.as_ref().map_or(0, |badge| width(&badge.content) + 1);
+    let half = !open && app.has_draft(&row.id);
+    let room = slab.width as usize - 4 - if half { 2 } else { 0 } - badge.as_ref().map_or(0, |badge| width(&badge.content) + 1);
     let mut said = vec![Span::styled(format!("{glyph} "), mark), Span::styled(fit(&row.name, room), name)];
     // what somebody is doing, beside who they are
     let status = row.user_id.as_ref().and_then(|id| app.people.get(id)).and_then(|person| app.glyph(&person.emoji));
@@ -150,6 +151,9 @@ fn place(buf: &mut Buffer, app: &App, line: Rect, at: usize, here: bool) {
         && width(&row.name) + 3 <= room
     {
         said.push(Span::styled(format!(" {status}"), name));
+    }
+    if half {
+        said.push(Span::styled(" \u{270e}", name));
     }
     paint::write(buf, slab.x + 1, line.y, slab.right(), &said);
     if let Some(mut badge) = badge {

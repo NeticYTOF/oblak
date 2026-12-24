@@ -15,6 +15,8 @@ struct State {
     drafts: BTreeMap<String, String>,
     folded: BTreeSet<String>,
     pictures: bool,
+    /// The emoji last reacted with.
+    recent: Vec<String>,
 }
 
 pub struct Kept {
@@ -43,6 +45,8 @@ impl Kept {
 
     fn give(&mut self, app: &mut App) {
         app.team_id.clone_from(&self.state.team);
+        app.last_in = self.state.channels.clone().into_iter().collect();
+        app.recent.clone_from(&self.state.recent);
         app.last_open = self.state.channels.get(&self.state.team).cloned();
         app.drafts = self.state.drafts.clone().into_iter().collect();
         app.folded = self.state.folded.iter().cloned().collect();
@@ -61,6 +65,7 @@ impl Kept {
         }
         now.drafts = app.drafts.clone().into_iter().collect();
         now.folded = app.folded.iter().cloned().collect();
+        now.recent.clone_from(&app.recent);
         now.pictures = app.show_pictures;
         if now == self.state {
             return;
@@ -91,12 +96,14 @@ mod tests {
         app.team_id = "T1".into();
         app.draft.push_str("half a thought");
         app.fold(0);
+        app.recent = vec!["tada".into()];
         app.keep_drafts();
         kept.save(&app);
 
         let mut next = App::new("x");
         Kept::read(Some(path.clone())).give(&mut next);
         assert_eq!((next.team_id.as_str(), next.last_open.as_deref()), ("T1", Some("C2")));
+        assert_eq!((next.last_in["T1"].as_str(), next.recent[0].as_str()), ("C2", "tada"));
         assert_eq!(next.drafts["C2"], "half a thought");
         assert!(next.folded.contains("Starred"));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();

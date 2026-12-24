@@ -30,6 +30,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("alt \u{2191} \u{2193}", "next unread, either way"),
             ("alt \u{2190} \u{2192}", "back, and forward again"),
             ("f5", "fetch it all again"),
+            ("f6", "the next workspace"),
             ("f2  ctrl t", "next theme, try them on"),
             ("f3", "scenery on or off"),
             ("f1", "this"),
@@ -108,6 +109,7 @@ pub fn handle(app: &mut App, key: KeyEvent) {
         KeyCode::F(1) => app.open_overlay(OverlayKind::Help),
         KeyCode::F(4) => channel_card(app),
         KeyCode::F(5) => refresh(app),
+        KeyCode::F(6) => app.next_team(),
         KeyCode::Char('b') if ctrl => {
             app.focus = if app.focus == Focus::Sidebar { Focus::Composer } else { Focus::Sidebar };
         }
@@ -410,9 +412,9 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
         KeyCode::Char('e') if !typed => app.write(|draft| draft.end()),
         KeyCode::Char('c') if !typed && app.writing().is_empty() => app.status = "ctrl q quits".into(),
         KeyCode::Char('c') if !typed => {
-            app.editing = None;
             app.complete = None;
-            app.draft_mut().take();
+            // letting go of a change is not letting go of what was there before it
+            if app.editing.is_some() { app.stop_editing() } else { drop(app.draft_mut().take()) }
         }
         KeyCode::Char(c) if typed => app.write(|draft| draft.push(c)),
         _ => app.write(|draft| {
@@ -556,6 +558,7 @@ pub fn click(app: &mut App, x: u16, y: u16) {
             app.take_choice();
         }
         Some(Hit::More) => app.show_card(Show::Everything),
+        Some(Hit::Teams) => app.show_card(Show::Teams),
         Some(Hit::Me) => app.show_card(Show::Person(app.me.clone())),
         Some(Hit::CloseThread) => app.close_thread(),
         Some(Hit::Composer) => app.focus = Focus::Composer,
@@ -757,6 +760,73 @@ mod tests {
         app.msg_cursor = 0;
         handle(&mut app, key(KeyCode::Char('e')));
         assert!(app.editing.is_none());
+    }
+
+    #[test]
+    fn letting_go_of_a_change_keeps_what_was_there_before_it() {
+        let mut app = fixture::app();
+        say(&mut app, "half a thought");
+        handle(&mut app, with(KeyCode::Up, KeyModifiers::CONTROL));
+        assert!(app.editing.is_some());
+        handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.editing.is_none());
+        assert_eq!(app.draft.text(), "half a thought");
+        handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.draft.is_empty());
+    }
+
+    #[test]
+    fn drafts_are_listed_gone_to_and_thrown_away() {
+        let mut app = fixture::app();
+        say(&mut app, "here");
+        app.drafts.insert("C1".into(), "over\nthere".into());
+        app.drafts.insert("C1:1.0".into(), "in a thread".into());
+        app.drafts.insert("C_OF_ANOTHER_TEAM".into(), "elsewhere".into());
+        app.show_card(Show::Drafts);
+        let items = app.shown_items();
+        assert_eq!(items.len(), 3);
+        let at = |app: &App, about: &str| app.shown_items().iter().position(|item| item.about == about).unwrap();
+        app.point_overlay(at(&app, "here"));
+        app.drop_item();
+        assert!(app.draft.is_empty() && !app.has_draft("C2") && app.shown_items().len() == 2);
+        app.point_overlay(at(&app, "in a thread"));
+        app.choose_item();
+        assert_eq!((app.open_id(), app.reply_draft.text(), app.draft.text()), (Some("C1"), "in a thread", "over\nthere"));
+    }
+
+    #[test]
+    fn an_emoji_that_was_used_is_offered_first() {
+        let mut app = fixture::app();
+        app.used("rocket");
+        app.used("bird");
+        app.used("rocket");
+        app.show_card(Show::Emoji(At { channel: "C2".into(), ts: app.messages[0].ts.clone() }));
+        let names: Vec<String> = app.shown_items().into_iter().map(|item| item.name).collect();
+        assert_eq!(names[..2], [":rocket:", ":bird:"]);
+        assert_eq!(names.iter().filter(|name| *name == ":rocket:").count(), 1);
+    }
+
+    #[test]
+    fn the_new_commands_ask_for_what_they_say() {
+        let mut app = fixture::app();
+        for (words, cmd, key, want) in [
+            ("/notify nothing", "notify", "name", "nothing"),
+            ("/keywords ferry, notes", "set_keywords", "text", "ferry, notes"),
+            ("/date 2020-01-02", "history", "show", "yes"),
+        ] {
+            say(&mut app, words);
+            app.complete = None;
+            app.send(false);
+            let ask = app.outbox.last().unwrap();
+            assert_eq!((ask.cmd, ask.args[key].as_str()), (cmd, Some(want)), "{words}");
+            app.focus = Focus::Composer;
+        }
+        say(&mut app, "/notify loudly");
+        app.complete = None;
+        app.send(false);
+        assert!(app.status.starts_with("say how much"));
+        app.show_card(Show::SearchIn("C1".into()));
+        assert_eq!(app.overlay.as_ref().unwrap().query.text(), "in:#pxl ");
     }
 
     #[test]
