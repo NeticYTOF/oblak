@@ -31,6 +31,7 @@ var (
 // long the sidebar will wait for it.
 const (
 	sidebarPresenceMax  = 50
+	maxCachedPresence   = 500
 	presenceWorkers     = 5
 	sidebarPresenceWait = 5 * time.Second
 )
@@ -297,6 +298,30 @@ func groupPresence(members []string, self string, state map[string]string) strin
 // requests end to end would hold up the command loop. A rate limit or a dead
 // session drops the rest of the batch; any other failure costs one user.
 func (l *live) presenceOf(users []string) map[string]string {
+	// Presence changes slowly and users.getPresence is a rate-limited call, so a
+	// sidebar that is redrawn often must not ask again for the same people. One
+	// minute is short enough to be honest about someone going away.
+	const presenceTTL = time.Minute
+	out := make(map[string]string, len(users))
+	ask := make([]string, 0, len(users))
+	now := time.Now()
+	l.presMu.Lock()
+	if l.pres == nil {
+		l.pres = make(map[string]presenceEntry)
+	}
+	for _, u := range users {
+		if e, ok := l.pres[u]; ok && now.Sub(e.at) < presenceTTL {
+			out[u] = e.state
+			continue
+		}
+		ask = append(ask, u)
+	}
+	l.presMu.Unlock()
+	if len(ask) == 0 {
+		return out
+	}
+	users = ask
+
 	ctx, cancel := context.WithTimeout(context.Background(), sidebarPresenceWait)
 	defer cancel()
 
@@ -308,7 +333,6 @@ func (l *live) presenceOf(users []string) map[string]string {
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	out := make(map[string]string, len(users))
 	for i := 0; i < presenceWorkers; i++ {
 		wg.Add(1)
 		go func() {
@@ -328,6 +352,15 @@ func (l *live) presenceOf(users []string) map[string]string {
 				mu.Lock()
 				out[u] = info.Presence
 				mu.Unlock()
+				l.presMu.Lock()
+				if len(l.pres) >= maxCachedPresence {
+					for k := range l.pres {
+						delete(l.pres, k)
+						break
+					}
+				}
+				l.pres[u] = presenceEntry{state: info.Presence, at: time.Now()}
+				l.presMu.Unlock()
 			}
 		}()
 	}

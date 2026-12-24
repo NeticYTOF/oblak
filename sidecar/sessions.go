@@ -30,6 +30,8 @@ type live struct {
 	names  map[string]string
 
 	note    *notifier
+	presMu  sync.Mutex
+	pres    map[string]presenceEntry
 	upMu    sync.Mutex
 	uploads map[string]*pendingUpload
 	kindMu  sync.Mutex
@@ -77,6 +79,13 @@ func (l *live) setCancel(c context.CancelFunc) {
 	l.stMu.Lock()
 	l.cancel = c
 	l.stMu.Unlock()
+}
+
+// presenceEntry is one cached presence answer. Bounded, and old enough to expire
+// on its own so a person who goes away is not shown active for the whole session.
+type presenceEntry struct {
+	state string
+	at    time.Time
 }
 
 type manager struct {
