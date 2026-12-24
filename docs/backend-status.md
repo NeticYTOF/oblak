@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-98 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+100 tests, `go test ./...` green, and `go test -race ./...` clean on Windows with Go 1.27, also green from a fresh
 clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
@@ -82,6 +82,15 @@ Two real bugs came out of writing them, both fixed rather than the test loosened
 What is not measured here: per-frame UI cost and idle RSS, because those belong
 to the Rust side and its own fixtures. What a Go test can honestly measure is
 allocation counts and heap after GC, and that is what these assert.
+
+- **A hard reconnect cycle leaks nothing.** Five reconnects with close codes, a
+  mid-session expiry, ten page loads and a disconnect, then the goroutine count
+  has to come back to where it started, and nothing may dial again after the
+  disconnect. This test found three real problems, all fixed: starting a socket
+  on a workspace that already had one left the old reconnect loop running;
+  `time.Sleep` in the backoff ignored cancellation, so a disconnected workspace
+  kept a goroutine alive for up to 30 seconds; and the two test-mutable socket
+  globals were read by a live reconnect goroutine, which `-race` caught.
 
 ## Written, compiles, unproven
 
