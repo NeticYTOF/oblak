@@ -10,7 +10,8 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-74 tests, `go test ./...` green on Windows with Go 1.27. The fake covers every
+80 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
 
@@ -35,6 +36,8 @@ functions:
   wait one out and retry, writes never retry. Reconnect backs off 1s to 30s and
   re-primes counts. A login page instead of JSON is treated as an expired
   session, not a parse bug.
+- **Fresh clone.** A clone of `backend/sessions` into an empty folder builds and
+  passes the whole suite, so the branch carries everything it needs.
 - **The line protocol.** One end-to-end test drives the real loop with real JSON
   lines through the real router into the fake Slack, and asserts the replies and
   the events. That is the test that catches a wiring mistake between the UI's
