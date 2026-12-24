@@ -80,9 +80,9 @@ dies rather than growing a buffer. Full definition in [protocol.md](protocol.md)
 | State | Owner | Disk |
 |---|---|---|
 | Session (token, cookie, team, user) | sidecar | `%LOCALAPPDATA%\oblak\session\<team>.json`, DPAPI-encrypted |
-| Messages, channels, users, threads | UI | SQLite at `%LOCALAPPDATA%\oblak\store.db` |
-| Drafts | UI | same DB, `drafts` table |
-| Read cursors, sidebar collapse, pane widths, last open | UI | same DB, `ui_state` |
+| Messages, channels, users, threads | UI | memory only, a window of each |
+| Drafts | UI | `%APPDATA%\oblak\state.json` |
+| Sidebar folds, last open channel, pictures on or off | UI | same file. Read cursors are Slack's |
 | Decoded images | UI | memory only, LRU with a byte budget |
 | Downloaded files | UI | `%LOCALAPPDATA%\oblak\files\` on explicit save only |
 | Logs | both | `%LOCALAPPDATA%\oblak\log\`, rotated, capped |
@@ -98,8 +98,8 @@ has a named place in the code where it is enforced, and a test that fails if it
 is removed.
 
 1. **The UI never holds a whole conversation.** The store keeps a bounded window
-   per channel (default 200 messages, configurable, hard cap 2000) and pages from
-   SQLite. Older rows are evicted, not kept.
+   per channel (default 200 messages, hard cap 2000) and asks for
+   the next page when it is scrolled to. Older rows are evicted, not kept.
 2. **The sidecar never returns more than one page.** Every list response carries
    at most the page size asked for. A response bigger than the page is a bug.
 3. **Nothing decodes off screen.** Images are decoded only for rows in the

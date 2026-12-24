@@ -35,9 +35,10 @@ one lives, and how a test catches it.
 - Workspace list, sidebar sections, unread counts, the open channel's first page.
 - Nothing else. No user directory, no channel directory, no emoji table beyond
   the cached one.
-- Enforced in `crates/oblak/src/boot.rs`, which is a fixed list of commands.
-- Test: `test_boot_commands` asserts the exact command sequence on a fake
-  sidecar.
+- The commands are hello, session, connect, sidebar and one history page, each
+  asked for by the answer to the one before.
+- Enforced in `crates/oblak-tui/src/apply.rs`, from `App::begin`.
+- Test: `test_boot_commands` in the same file asserts the exact sequence.
 
 ### 5. No polling
 

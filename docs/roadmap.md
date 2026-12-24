@@ -2,6 +2,11 @@
 
 Four tiers. Each one is usable when it is finished; none of them is a demo.
 
+Where it stands (24 December 2026): the surfaces of all four are built and run
+against `--demo`. No tier is done by its own test yet, because nothing has been run
+against real Slack. Still open: several workspaces live at once, cloud drafts, a
+diagnostics screen, custom emoji as pictures, and the memory numbers.
+
 ## Tier 0 - it runs and he can use it
 
 - sidecar: session, `auth.test`, unread counts, channel list, history, websocket,
