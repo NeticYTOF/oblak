@@ -52,7 +52,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `mark_read` | move the read cursor | `conversations.mark` | `read_state_changed` |
 | `person` | profile card fields, always asked fresh; the answer replaces what `people` has cached | `users.info` | - |
 | `people` | `person` fields for up to 50 `user_ids` at once, as `people[]` in the order asked, duplicates dropped; whoever this session has already resolved costs no request and is not refreshed until a `person` call or a new session; ids Slack does not know are absent; more than 50 is `bad_args`; any other failure fails the whole reply and keeps what was resolved, so asking again only fetches the rest | `users.info` per person not cached, 5 at a time | - |
-| `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score` | `search.messages` | - |
+| `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score`; each result has `thread_ts`, the root of the thread it replies to, empty for a top-level message | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
 | `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
@@ -89,7 +89,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |
-| `search_files` | file search, same `count`, `page` and `sort` as `search` | `search.files` | - |
+| `search_files` | file search, same `count`, `page` and `sort` as `search`; `thread_ts` is the thread of the newest share Slack listed, empty when that was top level or Slack listed none | `search.files` | - |
 | `prefs` / `set_pref` | notification and UI preferences | `users.prefs.get`, `users.prefs.set` | - |
 | `own_profile` | your own profile fields | `users.profile.get` | - |
 | `permalink` | canonical link for a message | `chat.getPermalink` | - |

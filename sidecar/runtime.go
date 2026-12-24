@@ -1099,6 +1099,7 @@ func (m *manager) search(teamID, query string, count, page int, sortBy string) (
 			"user_id":      mm.User,
 			"text":         mm.Text,
 			"permalink":    mm.Permalink,
+			"thread_ts":    mm.thread(),
 		})
 	}
 	return map[string]interface{}{"query": query, "total": total, "results": rows, "page": page}, nil
@@ -2047,6 +2048,7 @@ func (m *manager) searchFiles(teamID, query string, count, page int, sortBy stri
 		}
 		out = append(out, map[string]interface{}{
 			"id": f.ID, "name": name, "mimetype": f.Mimetype, "bytes": f.Size, "permalink": f.Permalink,
+			"thread_ts": f.thread(),
 		})
 	}
 	return map[string]interface{}{"query": query, "total": total, "files": out}, nil

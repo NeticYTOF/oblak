@@ -120,6 +120,7 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 | message search, paged and sorted | `search` with `count`, `page`, `sort` | ok |
 | file search | `search{kind:"files"}` / `search_files`, same parameters | ok |
 | a result's permalink | carried in the result | ok |
+| the thread a result replies to | `thread_ts` in the result | ok |
 | "search isn't available on this workspace" | the Slack error code, unchanged | ok |
 
 ## 10.9 people / 10.10 DMs

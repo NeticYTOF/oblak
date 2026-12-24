@@ -515,6 +515,23 @@ type searchMatch struct {
 	Username    string `json:"username"`
 	Text        string `json:"text"`
 	Permalink   string `json:"permalink"`
+	ThreadTS    string `json:"thread_ts"`
+}
+
+// thread is the root of the thread this match replies to, empty for a top-level
+// message. A match without the field still says so in its permalink. A root
+// names itself as its thread, and is not a reply.
+func (s searchMatch) thread() string {
+	ts := s.ThreadTS
+	if ts == "" {
+		if u, err := url.Parse(s.Permalink); err == nil {
+			ts = u.Query().Get("thread_ts")
+		}
+	}
+	if ts == s.TS {
+		return ""
+	}
+	return ts
 }
 
 // searchSort keeps to the two orders Slack's search has. Anything else is score,
@@ -1145,6 +1162,36 @@ type fileRow struct {
 	User      string `json:"user"`
 	Created   int64  `json:"created"`
 	Permalink string `json:"permalink"`
+	// Raw, so a shape we did not expect costs one file its thread and not the
+	// whole page.
+	Shares json.RawMessage `json:"shares"`
+}
+
+// thread is the thread the file was last shared into, empty when that share was
+// a top-level message or Slack did not say.
+func (f fileRow) thread() string {
+	type share struct {
+		TS       string `json:"ts"`
+		ThreadTS string `json:"thread_ts"`
+	}
+	var kinds map[string]map[string][]share // public | private -> channel -> shares
+	if json.Unmarshal(f.Shares, &kinds) != nil {
+		return ""
+	}
+	var last share
+	for _, channels := range kinds {
+		for _, shares := range channels {
+			for _, s := range shares {
+				if s.TS > last.TS {
+					last = s
+				}
+			}
+		}
+	}
+	if last.ThreadTS == last.TS {
+		return ""
+	}
+	return last.ThreadTS
 }
 
 func (a *api) filesList(ctx context.Context, channel, cursor string, limit int) ([]fileRow, string, error) {
