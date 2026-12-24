@@ -4,18 +4,25 @@
 //! MAX_LINE_BYTES is fatal. See docs/memory.md rules 6 and 7.
 
 use oblak_protocol::{Line, MAX_LINE_BYTES};
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Sender, SyncSender};
 use std::thread;
 
 pub const QUEUE_DEPTH: usize = 4096;
+
+/// Everything that can happen, in one queue. A sidecar's lines carry its number.
+pub enum Input {
+    Term(ratatui::crossterm::event::Event),
+    Line(u64, Line),
+    /// The sidecar is no more, and what it said last.
+    Gone(u64, String),
+}
 
 #[derive(Debug)]
 pub enum IpcError {
     FrameTooLarge(usize),
     BadJson(String),
-    Closed,
 }
 
 impl std::fmt::Display for IpcError {
@@ -23,7 +30,6 @@ impl std::fmt::Display for IpcError {
         match self {
             IpcError::FrameTooLarge(n) => write!(f, "frame of {} bytes is over the limit", n),
             IpcError::BadJson(e) => write!(f, "bad json: {}", e),
-            IpcError::Closed => write!(f, "sidecar closed"),
         }
     }
 }
@@ -36,64 +42,101 @@ pub fn parse_line(line: &str) -> Result<Line, IpcError> {
     serde_json::from_str(line).map_err(|e| IpcError::BadJson(e.to_string()))
 }
 
+/// One line, however long somebody makes it: past the limit it is not read on.
+fn next_line(from: &mut impl BufRead, into: &mut Vec<u8>) -> std::io::Result<usize> {
+    into.clear();
+    from.take(MAX_LINE_BYTES as u64 + 1).read_until(b'\n', into)
+}
+
 pub struct Ipc {
-    #[allow(dead_code)]
     child: Child,
-    stdin: ChildStdin,
-    pub rx: Receiver<Line>,
+    lines: Sender<String>,
     next_id: u64,
 }
 
 impl Ipc {
-    pub fn spawn(path: &str) -> std::io::Result<Self> {
+    pub fn spawn(path: &str, demo: bool, turn: u64, tx: SyncSender<Input>) -> std::io::Result<Self> {
         let mut child = Command::new(path)
+            .args(demo.then_some("demo"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            // what it complains about would land in the middle of the screen
+            .stderr(Stdio::piped())
             .spawn()?;
-        let stdin = child.stdin.take().expect("piped");
+        let mut stdin = child.stdin.take().expect("piped");
         let stdout = child.stdout.take().expect("piped");
-        let (tx, rx): (SyncSender<Line>, Receiver<Line>) = std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        let stderr = child.stderr.take().expect("piped");
 
+        // a full pipe holds up a thread and never the interface
+        let (lines, waiting) = std::sync::mpsc::channel::<String>();
         thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            let mut buf = String::new();
-            loop {
-                buf.clear();
-                match reader.read_line(&mut buf) {
-                    Ok(0) => break,
-                    Ok(_) => match parse_line(buf.trim_end()) {
-                        Ok(line) => {
-                            // A full queue means the UI is behind. Dropping the
-                            // line is the documented behaviour; the sidecar
-                            // coalesces and the channel is marked stale.
-                            if tx.try_send(line).is_err() {
-                                // dropped
-                            }
-                        }
-                        Err(_) => break,
-                    },
-                    Err(_) => break,
+            for line in waiting {
+                if stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush()).is_err() {
+                    return;
                 }
             }
         });
-
-        Ok(Self { child, stdin, rx, next_id: 1 })
+        let complaints = thread::spawn(move || {
+            let mut last = String::new();
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                last = line;
+            }
+            last
+        });
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::new();
+            let mut why = String::new();
+            // the queue is bounded, and a sidecar that is ahead of it waits
+            while let Ok(1..) = next_line(&mut reader, &mut buf) {
+                match parse_line(String::from_utf8_lossy(&buf).trim_end()) {
+                    Ok(line) => {
+                        if tx.send(Input::Line(turn, line)).is_err() {
+                            return;
+                        }
+                    }
+                    Err(IpcError::BadJson(_)) => {}
+                    Err(wrong @ IpcError::FrameTooLarge(_)) => {
+                        why = wrong.to_string();
+                        break;
+                    }
+                }
+            }
+            drop(reader);
+            if why.is_empty() {
+                why = complaints.join().unwrap_or_default();
+            }
+            let why = if why.is_empty() { why } else { format!(": {why}") };
+            let _ = tx.send(Input::Gone(turn, why));
+        });
+        Ok(Self { child, lines, next_id: 1 })
     }
 
-    pub fn send(&mut self, cmd: &str, args: serde_json::Value) -> std::io::Result<u64> {
+    /// Ask for something. The answer has the number this gives back.
+    pub fn send(&mut self, cmd: &str, args: &serde_json::Value) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        let line = Line::Cmd(oblak_protocol::Command { id, cmd: cmd.to_string(), args });
-        let mut text = serde_json::to_string(&line).map_err(std::io::Error::other)?;
-        text.push('\n');
-        self.stdin.write_all(text.as_bytes())?;
-        self.stdin.flush()?;
-        Ok(id)
+        let line = Line::Cmd(oblak_protocol::Command { id, cmd: cmd.to_string(), args: args.clone() });
+        if let Ok(mut text) = serde_json::to_string(&line) {
+            text.push('\n');
+            // when it is gone there is an Input::Gone on its way
+            let _ = self.lines.send(text);
+        }
+        id
     }
+}
 
-    #[allow(dead_code)]
-    pub fn stop(&mut self) {
+impl Drop for Ipc {
+    fn drop(&mut self) {
+        // it leaves by itself when its input closes, and is not waited for long
+        let (closed, _) = std::sync::mpsc::channel();
+        self.lines = closed;
+        for _ in 0..20 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            thread::sleep(std::time::Duration::from_millis(15));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -119,5 +162,13 @@ mod tests {
             Err(IpcError::FrameTooLarge(_)) => {}
             _ => panic!("expected a frame limit error"),
         }
+    }
+
+    #[test]
+    fn a_line_with_no_end_is_not_read_for_ever() {
+        let mut from = std::io::BufReader::new(std::io::repeat(b'x'));
+        let mut buf = Vec::new();
+        assert_eq!(next_line(&mut from, &mut buf).unwrap(), MAX_LINE_BYTES + 1);
+        assert!(matches!(parse_line(std::str::from_utf8(&buf).unwrap()), Err(IpcError::FrameTooLarge(_))));
     }
 }

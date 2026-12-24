@@ -20,6 +20,14 @@ oblak-protocol = { path = "crates/oblak-protocol" }
 oblak-store = { path = "crates/oblak-store" }
 oblak-tui = { path = "crates/oblak-tui" }
 
+# the scenery is painted a dot at a time, and an unoptimised build cannot keep up
+[profile.dev.package.oblak-tui]
+opt-level = 2
+[profile.dev.package.ratatui]
+opt-level = 2
+[profile.dev.package.ratatui-core]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "thin"

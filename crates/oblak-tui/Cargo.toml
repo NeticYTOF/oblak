@@ -1,13 +1,19 @@
 [package]
 name = "oblak-tui"
 version.workspace = true
-edition.workspace = true
+# the theme modules come from janem, which is written in this edition
+edition = "2024"
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+emojis = "0.9"
 ratatui.workspace = true
 oblak-store.workspace = true
 oblak-protocol.workspace = true
+toml = "0.9"
+unicode-segmentation = "1"
 unicode-width = "0.2"
 serde.workspace = true
 serde_json.workspace = true

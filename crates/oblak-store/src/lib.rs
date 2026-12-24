@@ -7,7 +7,7 @@
 pub mod message;
 pub mod window;
 
-pub use message::Message;
+pub use message::{FileRef, Message, Reaction, Sending};
 pub use window::{ChannelWindow, DEFAULT_CAP, HARD_CAP};
 
 use std::collections::HashMap;
