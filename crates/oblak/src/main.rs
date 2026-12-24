@@ -16,12 +16,15 @@ fn main() -> std::io::Result<()> {
     let use_fixture = args.iter().any(|a| a == "--fixture");
     let sidecar = sidecar_path(&args);
 
+    let mut app = match arg_value(&args, "--fake") {
+        Some(path) => app_from_fake(&path)?,
+        None => fixture::app(),
+    };
+
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
         let size = args.get(spec + 1).cloned().unwrap_or_else(|| "100x30".into());
-        return dump_frame(&size);
+        return dump_frame(&size, &app);
     }
-
-    let mut app = fixture::app();
     if !use_fixture {
         match ipc::Ipc::spawn(&sidecar) {
             Ok(mut conn) => {
@@ -69,7 +72,28 @@ fn run(
 
 /// Render one frame to stdout with ratatui's test backend, so a layout can be
 /// checked without a terminal. This is the proof a change draws correctly.
-fn dump_frame(size: &str) -> std::io::Result<()> {
+fn arg_value(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+/// Build the UI state from a file of protocol lines, exactly as the sidecar
+/// would send them. This is how the UI is tested end to end without Slack.
+fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
+    let text = std::fs::read_to_string(path)?;
+    let mut app = oblak_tui::App::new("oblak");
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        match ipc::parse_line(line) {
+            Ok(parsed) => oblak_tui::apply_line(&mut app, &parsed),
+            Err(e) => app.status = format!("bad line in {}: {}", path, e),
+        }
+    }
+    Ok(app)
+}
+
+fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
     let (w, h) = size
         .split_once('x')
         .and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?)))
@@ -77,9 +101,8 @@ fn dump_frame(size: &str) -> std::io::Result<()> {
     let backend = ratatui::backend::TestBackend::new(w, h);
     let mut terminal =
         ratatui::Terminal::new(backend).map_err(std::io::Error::other)?;
-    let app = fixture::app();
     terminal
-        .draw(|f| ui::draw(f, &app))
+        .draw(|f| ui::draw(f, app))
         .map_err(std::io::Error::other)?;
     let buffer = terminal.backend().buffer();
     for y in 0..h {

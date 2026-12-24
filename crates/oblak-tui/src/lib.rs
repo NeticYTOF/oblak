@@ -4,6 +4,7 @@
 //! draws what it is given, and it is given `App`.
 
 pub mod app;
+pub mod apply;
 pub mod fixture;
 pub mod keymap;
 pub mod palette;
@@ -11,4 +12,5 @@ pub mod text;
 pub mod ui;
 
 pub use app::App;
+pub use apply::apply_line;
 pub use keymap::{handle, Action};
