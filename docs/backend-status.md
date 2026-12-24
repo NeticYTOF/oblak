@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-88 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+94 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
 clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
@@ -32,6 +32,12 @@ functions:
 - **Notifications.** Reasons (mention, dm, thread_reply), own messages ignored,
   one notification per message, dedupe across re-delivered frames, hints reset
   by the sidebar and by mark read, bounded dedupe set.
+- **Slack's own error shapes.** A fake that answers like a real workspace on a
+  bad day: 429 with `Retry-After` on a read (waits once, then data) and on a write
+  (no retry, because a retried write posts twice), `invalid_auth` arriving
+  mid-session (one `session` event, `session_expired` after), `channel_not_found`
+  and `not_in_channel` (that channel's problem only), and a socket closed with a
+  close code (reconnects, does not expire).
 - **Failure behaviour.** 429 with `Retry-After` surfaces as `ratelimited`, reads
   wait one out and retry, writes never retry. Reconnect backs off 1s to 30s and
   re-primes counts. A login page instead of JSON is treated as an expired
