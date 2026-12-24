@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -97,6 +100,31 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/search.messages", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"messages":{"total":2,"matches":[
 			{"channel_id":"C1","channel_name":"general","ts":"5.0","user":"U1","text":"deploy green","permalink":"https://x/archives/C1/p5"}]}}`)
+	})
+	mux.HandleFunc("/api/files.getUploadURLExternal", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"upload_url":"http://`+r.Host+`/upload","file_id":"F1"}`)
+	})
+	mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.posted["uploaded_bytes"] = string(rune(len(body)))
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("/api/files.completeUploadExternal", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["complete_channel"] = r.Form.Get("channel_id")
+		f.posted["complete_files"] = r.Form.Get("files")
+		f.posted["complete_comment"] = r.Form.Get("initial_comment")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/files.info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"file":{"id":"F1","name":"a.txt","size":5,"url_private_download":"http://`+r.Host+`/files/F1"}}`)
+	})
+	mux.HandleFunc("/files/F1", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") == "" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte("hello"))
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -358,5 +386,68 @@ func TestTypingWithoutSocketIsNotAnError(t *testing.T) {
 	m := managerWith(f, &bytes.Buffer{})
 	if err := m.typing("T1", "C1", "", true); err != nil {
 		t.Fatalf("typing should be best effort: %v", err)
+	}
+}
+
+func TestUploadSendsBytesThenCompletes(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := m.upload("T1", "C1", "here it is", "", []string{path})
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	if data["files"] != 1 {
+		t.Errorf("data = %+v", data)
+	}
+	if f.posted["complete_channel"] != "C1" || !strings.Contains(f.posted["complete_files"], "F1") {
+		t.Errorf("complete = %+v", f.posted)
+	}
+	if f.posted["complete_comment"] != "here it is" {
+		t.Errorf("comment = %q", f.posted["complete_comment"])
+	}
+	evs := events(t, buf)
+	if len(evs) != 1 || evs[0]["event"] != "send_result" {
+		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestUploadRejectsAMissingFile(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	if _, err := m.upload("T1", "C1", "", "", []string{"/nope/missing.txt"}); err == nil {
+		t.Fatal("want an error for a missing file")
+	}
+}
+
+func TestSaveFileWritesBytes(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+
+	dest := filepath.Join(t.TempDir(), "saved.txt")
+	got, err := m.saveFile("T1", "F1", dest)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if got["bytes"] != 5 {
+		t.Errorf("bytes = %v", got["bytes"])
+	}
+	body, err := os.ReadFile(dest)
+	if err != nil || string(body) != "hello" {
+		t.Fatalf("file = %q err=%v", body, err)
+	}
+}
+
+func TestSaveFileRefusesWithoutADestination(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	if _, err := m.saveFile("T1", "F1", ""); err == nil {
+		t.Fatal("want an error without a destination")
 	}
 }

@@ -4,6 +4,7 @@ package main
 // file. Every assumption about endpoint shapes lives here; the UI never sees one.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -424,4 +425,103 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int)
 	}
 	err := a.call(ctx, "search.messages", form, &out)
 	return out.Messages.Matches, out.Messages.Total, err
+}
+
+// ---- files ----
+
+type uploadTicket struct {
+	UploadURL string `json:"upload_url"`
+	FileID    string `json:"file_id"`
+}
+
+func (a *api) uploadTicket(ctx context.Context, name string, size int64) (uploadTicket, error) {
+	form := url.Values{}
+	form.Set("filename", name)
+	form.Set("length", strconv.FormatInt(size, 10))
+	var out uploadTicket
+	err := a.call(ctx, "files.getUploadURLExternal", form, &out)
+	return out, err
+}
+
+// putBytes posts the file body to the URL Slack handed back. That URL is not an
+// API method and takes no token: it is a one-shot destination.
+func (a *api) putBytes(ctx context.Context, target string, body []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("upload failed with status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func (a *api) completeUpload(ctx context.Context, fileIDs []string, channel, text, threadTS string) error {
+	form := url.Values{}
+	list := make([]map[string]string, 0, len(fileIDs))
+	for _, id := range fileIDs {
+		list = append(list, map[string]string{"id": id})
+	}
+	files, _ := json.Marshal(list)
+	form.Set("files", string(files))
+	if channel != "" {
+		form.Set("channel_id", channel)
+	}
+	if text != "" {
+		form.Set("initial_comment", text)
+	}
+	if threadTS != "" {
+		form.Set("thread_ts", threadTS)
+	}
+	return a.call(ctx, "files.completeUploadExternal", form, nil)
+}
+
+type fileInfo struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Mimetype   string `json:"mimetype"`
+	Size       int64  `json:"size"`
+	URLPrivate string `json:"url_private_download"`
+}
+
+func (a *api) filesInfo(ctx context.Context, fileID string) (fileInfo, error) {
+	form := url.Values{}
+	form.Set("file", fileID)
+	var out struct {
+		File fileInfo `json:"file"`
+	}
+	err := a.call(ctx, "files.info", form, &out)
+	return out.File, err
+}
+
+// downloadFile fetches a private file. Slack's file URLs need the session cookie,
+// not the token, which is why this lives next to the API client.
+func (a *api) downloadFile(ctx context.Context, target string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Cookie", a.cookie)
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download failed with status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("file is larger than the %d byte limit", limit)
+	}
+	return body, nil
 }

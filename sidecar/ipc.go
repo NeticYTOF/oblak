@@ -221,6 +221,30 @@ func (s *server) handle(cmd command) {
 		_ = s.m.typing(str("team_id"), str("channel_id"), str("thread_ts"), start)
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
+	case "upload":
+		var paths []string
+		if raw, ok := args["paths"].([]interface{}); ok {
+			for _, v := range raw {
+				if s, ok := v.(string); ok {
+					paths = append(paths, s)
+				}
+			}
+		}
+		data, err := s.m.upload(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), paths)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "save_file":
+		data, err := s.m.saveFile(str("team_id"), str("file_id"), str("path"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

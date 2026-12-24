@@ -10,7 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -504,4 +507,85 @@ func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
 		frame["stop"] = true
 	}
 	return l.sock.sendJSON(frame)
+}
+
+// maxUploadBytes bounds one upload. Slack allows more; a terminal client should
+// not hold a gigabyte in memory to send it.
+const maxUploadBytes = 40 * 1024 * 1024
+
+// upload sends files and one message in a single Slack action: ticket, bytes,
+// complete. A failure at any step names the file that failed.
+func (m *manager) upload(teamID, channelID, text, threadTS string, paths []string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if len(paths) == 0 {
+		return nil, errors.New("nothing to upload")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	ids := make([]string, 0, len(paths))
+	for _, path := range paths {
+		st, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if st.Size() > maxUploadBytes {
+			return nil, fmt.Errorf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024))
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		ticket, err := l.api.uploadTicket(ctx, st.Name(), st.Size())
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if err := l.api.putBytes(ctx, ticket.UploadURL, body); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		ids = append(ids, ticket.FileID)
+	}
+	if err := l.api.completeUpload(ctx, ids, channelID, text, threadTS); err != nil {
+		return nil, err
+	}
+	m.emit("send_result", map[string]interface{}{
+		"channel_id": channelID, "files": len(ids), "client_id": "",
+	})
+	return map[string]interface{}{"files": len(ids)}, nil
+}
+
+// saveFile writes one Slack file to disk. The caller owns the path; we refuse to
+// write outside it and we never guess one.
+func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if fileID == "" || dest == "" {
+		return nil, errors.New("save needs a file and a destination")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	info, err := l.api.filesInfo(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	if info.URLPrivate == "" {
+		return nil, errors.New("slack returned no download url for this file")
+	}
+	body, err := l.api.downloadFile(ctx, info.URLPrivate, maxUploadBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(dest, body, 0o644); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"path": dest, "bytes": len(body), "name": info.Name}, nil
 }
