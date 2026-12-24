@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-80 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
+85 tests, `go test ./...` green on Windows with Go 1.27, also green from a fresh
 clone of the branch with nothing but the repo on disk. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
@@ -36,6 +36,8 @@ functions:
   wait one out and retry, writes never retry. Reconnect backs off 1s to 30s and
   re-primes counts. A login page instead of JSON is treated as an expired
   session, not a parse bug.
+- **Cards, not blocks.** Link previews and bot cards arrive as `cards` with title,
+  link, text, service and image, capped at four; Slack blocks are dropped.
 - **Fresh clone.** A clone of `backend/sessions` into an empty folder builds and
   passes the whole suite, so the branch carries everything it needs.
 - **The line protocol.** One end-to-end test drives the real loop with real JSON
@@ -115,5 +117,6 @@ go test ./...
 ```
 
 The sidecar is spawned by the UI with no arguments and speaks NDJSON on stdin and
-stdout. docs/sidecar-coverage.md has the command table and the shape of every
-reply.
+stdout. docs/sidecar-coverage.md has the command table and the shape of every reply.
+docs/backend-gaps.md walks every screen in the spec against what answers it, and
+names the four things nothing answers with the reason.
