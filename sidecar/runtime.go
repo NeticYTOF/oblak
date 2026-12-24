@@ -1221,3 +1221,53 @@ func (m *manager) reactionsFor(teamID, channelID, ts string) (map[string]interfa
 	}
 	return map[string]interface{}{"channel_id": channelID, "ts": ts, "reactions": out}, nil
 }
+
+func (m *manager) archiveChannel(teamID, channelID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.archiveChannel(ctx, channelID); err != nil {
+		return err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "archived": true})
+	return nil
+}
+
+// invite adds people to a channel. The list is bounded: an invite of hundreds is
+// a mistake or an attack, not a feature.
+func (m *manager) invite(teamID, channelID string, users []string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if len(users) == 0 {
+		return nil, errors.New("nobody to invite")
+	}
+	if len(users) > 50 {
+		return nil, errors.New("invite at most 50 people at a time")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := l.api.inviteToChannel(ctx, channelID, users); err != nil {
+		return nil, err
+	}
+	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "added": users})
+	return map[string]interface{}{"invited": len(users)}, nil
+}
+
+func (m *manager) kick(teamID, channelID, userID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.kickFromChannel(ctx, channelID, userID); err != nil {
+		return err
+	}
+	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "removed": []string{userID}})
+	return nil
+}

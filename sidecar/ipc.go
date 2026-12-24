@@ -501,6 +501,36 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "archive_channel":
+		if err := s.m.archiveChannel(str("team_id"), str("channel_id")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "invite":
+		var users []string
+		if raw, ok := args["users"].([]interface{}); ok {
+			for _, v := range raw {
+				if u, ok := v.(string); ok {
+					users = append(users, u)
+				}
+			}
+		}
+		data, err := s.m.invite(str("team_id"), str("channel_id"), users)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "kick":
+		if err := s.m.kick(str("team_id"), str("channel_id"), str("user_id")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

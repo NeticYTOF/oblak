@@ -1068,3 +1068,25 @@ func (a *api) reactionsGet(ctx context.Context, channel, ts string) ([]reactionR
 	err := a.call(ctx, "reactions.get", form, &out)
 	return out.Message.Reactions, err
 }
+
+// ---- channel lifecycle ----
+
+func (a *api) archiveChannel(ctx context.Context, channel string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	return a.call(ctx, "conversations.archive", form, nil)
+}
+
+func (a *api) inviteToChannel(ctx context.Context, channel string, users []string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("users", strings.Join(users, ","))
+	return a.call(ctx, "conversations.invite", form, nil)
+}
+
+func (a *api) kickFromChannel(ctx context.Context, channel, user string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("user", user)
+	return a.call(ctx, "conversations.kick", form, nil)
+}

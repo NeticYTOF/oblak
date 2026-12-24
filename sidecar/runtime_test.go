@@ -293,6 +293,21 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/reactions.get", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"message":{"reactions":[{"name":"tada","count":2,"users":["U1","U9"]}]}}`)
 	})
+	mux.HandleFunc("/api/conversations.archive", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["archived"] = r.Form.Get("channel")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/conversations.invite", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["invited"] = r.Form.Get("users")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/conversations.kick", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["kicked"] = r.Form.Get("user")
+		writeJSON(w, `{"ok":true}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -1043,5 +1058,31 @@ func TestReactionsForResolvesNames(t *testing.T) {
 	users := rows[0]["users"].([]string)
 	if len(users) != 2 || users[1] != "alice" {
 		t.Errorf("users = %+v (want the cached display name for U9)", users)
+	}
+}
+
+func TestArchiveInviteKick(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWith(f, buf)
+
+	if err := m.archiveChannel("T1", "C1"); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if _, err := m.invite("T1", "C1", []string{"U1", "U2"}); err != nil {
+		t.Fatalf("invite: %v", err)
+	}
+	if _, err := m.invite("T1", "C1", nil); err == nil {
+		t.Fatal("want an error inviting nobody")
+	}
+	if err := m.kick("T1", "C1", "U2"); err != nil {
+		t.Fatalf("kick: %v", err)
+	}
+	if f.posted["archived"] != "C1" || f.posted["invited"] != "U1,U2" || f.posted["kicked"] != "U2" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	evs := events(t, buf)
+	if len(evs) != 3 || evs[1]["event"] != "members_changed" {
+		t.Fatalf("events = %+v", evs)
 	}
 }
