@@ -758,3 +758,48 @@ func (a *api) setTopic(ctx context.Context, channel, topic string) error {
 	form.Set("topic", topic)
 	return a.call(ctx, "conversations.setTopic", form, nil)
 }
+
+// ---- emoji and presence ----
+
+func (a *api) emojiList(ctx context.Context) (map[string]string, error) {
+	var out struct {
+		Emoji map[string]string `json:"emoji"`
+	}
+	err := a.call(ctx, "emoji.list", nil, &out)
+	if out.Emoji == nil {
+		out.Emoji = map[string]string{}
+	}
+	return out.Emoji, err
+}
+
+type presenceInfo struct {
+	Presence        string `json:"presence"`
+	Online          bool   `json:"online"`
+	AutoAway        bool   `json:"auto_away"`
+	ManualAway      bool   `json:"manual_away"`
+	ConnectionCount int    `json:"connection_count"`
+	LastActivity    int64  `json:"last_activity"`
+}
+
+func (a *api) userPresence(ctx context.Context, user string) (presenceInfo, error) {
+	form := url.Values{}
+	form.Set("user", user)
+	var out presenceInfo
+	err := a.call(ctx, "users.getPresence", form, &out)
+	return out, err
+}
+
+type dndInfo struct {
+	DndEnabled      bool  `json:"dnd_enabled"`
+	NextStartTs     int64 `json:"next_dnd_start_ts"`
+	NextEndTs       int64 `json:"next_dnd_end_ts"`
+	SnoozeEnabled   bool  `json:"snooze_enabled"`
+	SnoozeEndtime   int64 `json:"snooze_endtime"`
+	SnoozeRemaining int   `json:"snooze_remaining"`
+}
+
+func (a *api) dndInfo(ctx context.Context) (dndInfo, error) {
+	var out dndInfo
+	err := a.call(ctx, "dnd.info", nil, &out)
+	return out, err
+}

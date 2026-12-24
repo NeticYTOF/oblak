@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // safeBuf is a bytes.Buffer that can be written by the sidecar while the test
@@ -236,6 +237,20 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		_ = r.ParseForm()
 		f.posted["topic"] = r.Form.Get("topic")
 		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/emoji.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"emoji":{"shipit":"https://x/shipit.png","tada":":tada:"}}`)
+	})
+	mux.HandleFunc("/api/users.getPresence", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		state := "away"
+		if r.Form.Get("user") == "U1" {
+			state = "active"
+		}
+		writeJSON(w, `{"ok":true,"presence":"`+state+`","online":true}`)
+	})
+	mux.HandleFunc("/api/dnd.info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"dnd_enabled":true,"snooze_enabled":false,"next_dnd_end_ts":1700000000}`)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -781,4 +796,72 @@ func TestChannelCreateRenameTopic(t *testing.T) {
 	if evs := events(t, buf); len(evs) != 3 {
 		t.Fatalf("events = %d, want 3", len(evs))
 	}
+}
+
+func TestEmojiPresenceAndDnd(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+
+	emoji, err := m.emoji("T1")
+	if err != nil {
+		t.Fatalf("emoji: %v", err)
+	}
+	table := emoji["emoji"].(map[string]string)
+	if table["shipit"] == "" {
+		t.Errorf("emoji = %+v", table)
+	}
+
+	got, err := m.presence("T1", []string{"U1", "U2"})
+	if err != nil {
+		t.Fatalf("presence: %v", err)
+	}
+	states := got["presence"].(map[string]string)
+	if states["U1"] != "active" || states["U2"] != "away" {
+		t.Errorf("presence = %+v", states)
+	}
+
+	dnd, err := m.dnd("T1")
+	if err != nil {
+		t.Fatalf("dnd: %v", err)
+	}
+	if dnd["enabled"] != true {
+		t.Errorf("dnd = %+v", dnd)
+	}
+}
+
+func TestPresenceIsBounded(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	users := make([]string, 200)
+	for i := range users {
+		users[i] = "U1"
+	}
+	got, err := m.presence("T1", users)
+	if err != nil {
+		t.Fatalf("presence: %v", err)
+	}
+	if n := len(got["presence"].(map[string]string)); n != 1 {
+		t.Errorf("distinct users = %d, want 1", n)
+	}
+}
+
+func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	m.sessions = map[string]*live{}
+	if err := saveSession(session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c", APIBase: f.srv.URL + "/api/"}); err != nil {
+		t.Skip("session storage is windows-only:", err)
+	}
+	t.Cleanup(func() { _ = deleteSession("T1") })
+
+	oldBase, oldBackoff := wsBase, backoffBase
+	wsBase, backoffBase = "ws://127.0.0.1:1", 50*time.Millisecond
+	defer func() { wsBase, backoffBase = oldBase, oldBackoff }()
+
+	got := m.connectAll()
+	connected := got["connected"].([]string)
+	if len(connected) != 1 || connected[0] != "T1" {
+		t.Fatalf("connected = %+v failed=%+v", connected, got["failed"])
+	}
+	m.closeAll()
 }

@@ -379,6 +379,41 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
+	case "connect_all":
+		_ = s.c.reply(cmd.ID, s.m.connectAll())
+
+	case "emoji":
+		data, err := s.m.emoji(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "presence":
+		var users []string
+		if raw, ok := args["users"].([]interface{}); ok {
+			for _, v := range raw {
+				if u, ok := v.(string); ok {
+					users = append(users, u)
+				}
+			}
+		}
+		data, err := s.m.presence(str("team_id"), users)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "dnd":
+		data, err := s.m.dnd(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

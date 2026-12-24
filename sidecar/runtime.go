@@ -896,3 +896,88 @@ func (m *manager) setTopic(teamID, channelID, topic string) error {
 	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "topic": topic})
 	return nil
 }
+
+// maxLiveSockets bounds how many workspaces hold a socket at once. Each one is a
+// goroutine, a TLS connection and a cache; five is plenty for one person.
+const maxLiveSockets = 5
+
+// connectAll connects every stored workspace, up to the socket cap, and starts
+// each one's socket. This is what the client calls at startup.
+func (m *manager) connectAll() map[string]interface{} {
+	records := loadAllSessions()
+	connected := make([]string, 0, len(records))
+	failed := map[string]string{}
+	for _, rec := range records {
+		if len(connected) >= maxLiveSockets {
+			failed[rec.TeamID] = "over the socket cap"
+			continue
+		}
+		if err := m.connect(rec.TeamID); err != nil {
+			failed[rec.TeamID] = err.Error()
+			continue
+		}
+		if err := m.startSocket(rec.TeamID); err != nil {
+			failed[rec.TeamID] = err.Error()
+			continue
+		}
+		connected = append(connected, rec.TeamID)
+	}
+	return map[string]interface{}{"connected": connected, "failed": failed}
+}
+
+// emoji returns the workspace emoji table, custom ones included. It is fetched
+// once per session and cached by the caller.
+func (m *manager) emoji(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	table, err := l.api.emojiList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"emoji": table}, nil
+}
+
+// presence reports presence for a bounded set of users. The UI asks only about
+// people it is drawing, never the whole workspace.
+func (m *manager) presence(teamID string, users []string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if len(users) > 50 {
+		users = users[:50]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out := make(map[string]string, len(users))
+	for _, u := range users {
+		info, err := l.api.userPresence(ctx, u)
+		if err != nil {
+			continue
+		}
+		out[u] = info.Presence
+	}
+	return map[string]interface{}{"presence": out}, nil
+}
+
+// dnd reports the account's do-not-disturb state, which the status line shows.
+func (m *manager) dnd(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	info, err := l.api.dndInfo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"enabled": info.DndEnabled, "snooze": info.SnoozeEnabled,
+		"snooze_remaining": info.SnoozeRemaining, "next_end": info.NextEndTs,
+	}, nil
+}
