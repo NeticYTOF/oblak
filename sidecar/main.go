@@ -21,6 +21,28 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "status" {
+		// Prints what is stored, never a secret: no token, no cookie.
+		records := loadAllSessions()
+		if len(records) == 0 {
+			fmt.Println("no workspaces stored. run: oblak-sidecar.exe login")
+			return
+		}
+		for _, r := range records {
+			fmt.Printf("%s\t%s\t@%s\t%s\n", r.TeamID, r.TeamName, r.UserName, r.APIBase)
+		}
+		return
+	}
+
+	if len(os.Args) > 2 && os.Args[1] == "logout" {
+		if err := deleteSession(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "logout:", err)
+			os.Exit(1)
+		}
+		fmt.Println("forgot", os.Args[2])
+		return
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "selftest" {
 		// Proves the session encryption round-trips on this machine without
 		// touching any account.

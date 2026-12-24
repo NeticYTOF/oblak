@@ -42,6 +42,9 @@ against a local fake Slack server, not a real account.
 | `dnd` | do-not-disturb state | `dnd.info` | - |
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
+| `open_dm` | open or create the DM with a person | `conversations.open` | `channel_upsert` |
+| `channel_info` | one channel's name, topic, purpose, member count | `conversations.info` | - |
+| `usergroups` | user groups and their members | `usergroups.list` | - |
 | `disconnect` | close every socket and drop the live sessions | - | - |
 
 Socket frames mapped to UI events: `message` (with `message_changed` and
@@ -63,9 +66,18 @@ Socket frames mapped to UI events: `message` (with `message_changed` and
 - **Bounded memory.** Four channels of 200 messages, 2000 users, all counts, one
   session per workspace. Uploads are capped at 40 MiB in memory.
 
+## Command line
+
+| Command | Does |
+|---|---|
+| `oblak-sidecar.exe` | the IPC loop the UI spawns |
+| `oblak-sidecar.exe login` | the browser sign-in described in docs/backend.md |
+| `oblak-sidecar.exe status` | stored workspaces, no secrets printed |
+| `oblak-sidecar.exe logout <TEAM_ID>` | forget one workspace's session |
+| `oblak-sidecar.exe selftest` | prove DPAPI round-trips on this machine |
+
 ## Not implemented here
 
-- User groups (`usergroups.*`), though they are a small addition.
 - Scheduled messages, reminders, canvases, lists, Slack AI, huddles.
 - Notification preferences (`users.prefs.get`/`set`), beyond snooze.
 - Channel archive, invites, and member add/remove.
