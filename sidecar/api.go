@@ -375,13 +375,17 @@ type postReply struct {
 
 // postMessage sends text. client_msg_id is ours and is what makes a retry safe:
 // Slack deduplicates on it.
-func (a *api) postMessage(ctx context.Context, channel, text, threadTS, clientMsgID string) (postReply, error) {
+func (a *api) postMessage(ctx context.Context, channel, text, threadTS, clientMsgID string, broadcast bool) (postReply, error) {
 	form := url.Values{}
 	form.Set("channel", channel)
 	form.Set("text", text)
 	form.Set("client_msg_id", clientMsgID)
 	if threadTS != "" {
 		form.Set("thread_ts", threadTS)
+	}
+	if broadcast && threadTS != "" {
+		// Only meaningful as a reply: Slack ignores it on a top-level message.
+		form.Set("reply_broadcast", "true")
 	}
 	var out postReply
 	err := a.call(ctx, "chat.postMessage", form, &out)

@@ -178,3 +178,26 @@ func TestToWireMessageCapsCards(t *testing.T) {
 		t.Errorf("cards kept = %d", n)
 	}
 }
+
+// A reply can be broadcast to its channel; a top-level message cannot, and the
+// flag is dropped rather than sent as something Slack ignores.
+func TestSendBroadcastsAThreadReply(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	if _, err := m.send("T1", "C1", "also to the channel", "70.0", "cid-b", true); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if f.posted["reply_broadcast"] != "true" {
+		t.Errorf("broadcast not sent: %+v", f.posted)
+	}
+
+	delete(f.posted, "reply_broadcast")
+	if _, err := m.send("T1", "C1", "top level", "", "cid-c", true); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if _, ok := f.posted["reply_broadcast"]; ok {
+		t.Error("broadcast was sent on a top-level message")
+	}
+}

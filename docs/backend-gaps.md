@@ -78,12 +78,10 @@ rendering on the UI side, so they are dropped rather than half-shipped.
 | reply in thread | `send` with `thread_ts` | ok |
 | follow / unfollow | `follow_thread`, `thread_upsert` | ok |
 | replies notify | `notify` with reason `thread_reply` | ok |
-| broadcast a reply to the channel | `send` posts with `thread_ts` only | gap |
+| broadcast a reply to the channel | `send` with `broadcast:true` | ok |
 
-**Gap: `reply_broadcast`.** Slack accepts `reply_broadcast=true` on
-`chat.postMessage`; the sidecar does not send it, so a reply stays in its thread.
-Small, deliberate: nothing in the spec asks for the checkbox, and a broadcast is
-the kind of thing that should be an explicit key, not a default.
+Broadcast is a flag on `send`, and it is dropped on a top-level message
+rather than sent as something Slack would ignore.
 
 ## 10.5 the composer
 

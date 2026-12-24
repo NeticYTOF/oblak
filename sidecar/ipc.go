@@ -185,7 +185,8 @@ func (s *server) handle(cmd command) {
 			_ = s.c.reply(cmd.ID, data)
 			return
 		}
-		data, err := s.m.send(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), str("client_id"))
+		broadcast, _ := args["broadcast"].(bool)
+		data, err := s.m.send(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), str("client_id"), broadcast)
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return

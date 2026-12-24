@@ -424,7 +424,7 @@ func TestSendPostsClientIDAndEmitsResult(t *testing.T) {
 	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
-	data, err := m.send("T1", "C1", "hello there", "", "")
+	data, err := m.send("T1", "C1", "hello there", "", "", false)
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -446,7 +446,7 @@ func TestSendPostsClientIDAndEmitsResult(t *testing.T) {
 func TestSendRefusesEmptyText(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
-	if _, err := m.send("T1", "C1", "   ", "", ""); err == nil {
+	if _, err := m.send("T1", "C1", "   ", "", "", false); err == nil {
 		t.Fatal("want an error for empty text")
 	}
 }

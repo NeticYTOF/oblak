@@ -45,7 +45,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `sidebar` | sections, channels, badges, DM names | `client.userBoot`, `client.counts`, `users.channelSections.list` (fallback when unavailable), `users.list` | - |
 | `history` | one page of a channel, oldest first, clamped 50/200; `oldest`/`latest` take Slack ts bounds so the UI can load only what is after a read cursor | `conversations.history` | - |
 | `thread` | one thread page, root first | `conversations.replies` | - |
-| `send` | post a message, idempotent by `client_msg_id` | `chat.postMessage` | `send_result` |
+| `send` | post a message, idempotent by `client_msg_id`; `thread_ts` replies, `broadcast:true` also posts it to the channel, `files[]` goes down the upload path | `chat.postMessage` | `send_result` |
 | `edit` | edit one of your messages | `chat.update` | `message_changed` |
 | `delete` | delete one of your messages | `chat.delete` | `message_deleted` |
 | `react` / `unreact` | add or remove a reaction; `already_reacted` is not an error and emits nothing | `reactions.add`, `reactions.remove` | `reactions_changed` |

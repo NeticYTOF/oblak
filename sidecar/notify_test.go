@@ -265,7 +265,7 @@ func TestSendingIntoAThreadFollowsIt(t *testing.T) {
 	buf := newSafeBuf()
 	m := managerWithUser(f, buf, "U1")
 
-	if _, err := m.send("T1", "C1", "my answer", "60.0", "cid-1"); err != nil {
+	if _, err := m.send("T1", "C1", "my answer", "60.0", "cid-1", false); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	dispatchMsg(m, "C1", "60.1", "U2", "thanks", "60.0")

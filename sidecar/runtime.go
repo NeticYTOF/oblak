@@ -359,7 +359,7 @@ func toWireMessage(msg slackMessage) wireMessage {
 
 // send posts a message. The client id is the UI's if it sent one, otherwise
 // generated here, and it is what makes a retry safe.
-func (m *manager) send(teamID, channelID, text, threadTS, clientID string) (map[string]interface{}, error) {
+func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broadcast bool) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace
@@ -373,7 +373,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string) (map[
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	rep, err := l.api.postMessage(ctx, channelID, text, threadTS, clientID)
+	rep, err := l.api.postMessage(ctx, channelID, text, threadTS, clientID, broadcast)
 	if err != nil {
 		m.emit("send_result", map[string]interface{}{
 			"client_id":  clientID,
