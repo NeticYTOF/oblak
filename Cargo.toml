@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/oblak",
+    "crates/oblak-protocol",
+    "crates/oblak-store",
+    "crates/oblak-tui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ratatui = "0.30"
+oblak-protocol = { path = "crates/oblak-protocol" }
+oblak-store = { path = "crates/oblak-store" }
+oblak-tui = { path = "crates/oblak-tui" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

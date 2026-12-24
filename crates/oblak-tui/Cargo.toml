@@ -1,0 +1,11 @@
+[package]
+name = "oblak-tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ratatui.workspace = true
+oblak-store.workspace = true
+oblak-protocol.workspace = true
+unicode-width = "0.2"

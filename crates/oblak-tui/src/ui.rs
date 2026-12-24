@@ -1,0 +1,357 @@
+//! The frame. Everything here is drawn from `App`; nothing here fetches, decodes
+//! or allocates per row beyond building the line it draws.
+
+use crate::app::{App, Focus, Presence, RowKind};
+use crate::palette::{self, glyph};
+use crate::text::{fit, pad};
+use oblak_protocol::SessionState;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+use ratatui::Frame;
+
+const RAIL_W: u16 = 3;
+const SIDEBAR_W: u16 = 28;
+const SIDEBAR_MIN_W: u16 = 18;
+
+pub fn draw(f: &mut Frame, app: &App) {
+    let area = f.area();
+    if area.width < 20 || area.height < 6 {
+        let p = Paragraph::new("oblak needs a bigger window")
+            .style(Style::default().fg(palette::DIM).bg(palette::GROUND));
+        f.render_widget(p, area);
+        return;
+    }
+
+    let [body, status] =
+        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+
+    let sidebar_w = sidebar_width(area.width);
+    let [rail, side, main] = Layout::horizontal([
+        Constraint::Length(RAIL_W),
+        Constraint::Length(sidebar_w),
+        Constraint::Min(0),
+    ])
+    .areas(body);
+
+    draw_rail(f, rail, app);
+    if sidebar_w > 0 {
+        draw_sidebar(f, side, app);
+    }
+    draw_main(f, main, app);
+    draw_status(f, status, app);
+}
+
+fn sidebar_width(total: u16) -> u16 {
+    if total < 80 {
+        0
+    } else if total < 100 {
+        SIDEBAR_MIN_W
+    } else {
+        SIDEBAR_W
+    }
+}
+
+fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(Span::styled(
+        " ▎",
+        Style::default().fg(palette::ACCENT),
+    )));
+    lines.push(Line::from(Span::styled(
+        format!(" {} ", initial(&app.team)),
+        Style::default().fg(palette::TEXT).bg(palette::RAISED),
+    )));
+    let p = Paragraph::new(lines).style(Style::default().bg(palette::GROUND));
+    f.render_widget(p, area);
+}
+
+fn initial(s: &str) -> String {
+    s.chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "?".to_string())
+}
+
+fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(vec![
+        Span::styled("  ", Style::default()),
+        Span::styled(
+            fit(&app.team, area.width as usize - 3),
+            Style::default().fg(palette::TEXT),
+        ),
+    ]));
+
+    let mut flat = 0usize;
+    for section in &app.sections {
+        let mark = if section.collapsed {
+            glyph::COLLAPSED
+        } else {
+            glyph::EXPANDED
+        };
+        lines.push(Line::from(Span::styled(
+            format!(" {} {}", mark, section.name),
+            Style::default().fg(palette::DIM),
+        )));
+        if section.collapsed {
+            continue;
+        }
+        for row_index in &section.rows {
+            let Some(row) = app.rows.get(*row_index) else {
+                continue;
+            };
+            let selected = app.focus == Focus::Sidebar && flat == app.cursor;
+            let is_open = app.open_channel == Some(*row_index);
+            let bg = if selected || is_open {
+                palette::RAISED
+            } else {
+                palette::PANEL
+            };
+            let edge = if selected || is_open {
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            } else {
+                Span::raw(" ")
+            };
+            let kind = match row.kind {
+                RowKind::Channel => glyph::CHANNEL,
+                RowKind::Private => glyph::PRIVATE,
+                RowKind::Dm => glyph::PERSON,
+                RowKind::GroupDm => glyph::GROUP_DM,
+            };
+            let presence = match row.presence {
+                Presence::Active => glyph::ACTIVE,
+                Presence::Away => glyph::AWAY,
+                Presence::Dnd => glyph::DND,
+                Presence::Unknown => " ",
+            };
+            let lead = if row.kind == RowKind::Dm {
+                format!(" {} ", presence)
+            } else {
+                format!(" {} ", kind)
+            };
+            let name_style = if row.mention > 0 {
+                Style::default()
+                    .fg(palette::TEXT)
+                    .bg(bg)
+                    .add_modifier(Modifier::BOLD)
+            } else if row.unread > 0 {
+                Style::default().fg(palette::TEXT).bg(bg)
+            } else {
+                Style::default().fg(palette::DIM).bg(bg)
+            };
+            let badge = if row.mention > 0 {
+                format!("{} ", row.mention)
+            } else if row.unread > 0 {
+                format!("{} ", glyph::DOT)
+            } else if row.muted {
+                format!("{} ", glyph::MUTED)
+            } else {
+                " ".to_string()
+            };
+            let badge_w = crate::text::width(&badge);
+            let name_w = (area.width as usize)
+                .saturating_sub(3 + crate::text::width(&lead) + badge_w);
+            lines.push(Line::from(vec![
+                edge,
+                Span::styled(lead, Style::default().fg(palette::FAINT).bg(bg)),
+                Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
+                Span::styled(
+                    badge,
+                    Style::default().fg(palette::MENTION).bg(bg),
+                ),
+            ]));
+            flat += 1;
+        }
+    }
+
+    let p = Paragraph::new(lines).style(Style::default().bg(palette::PANEL));
+    f.render_widget(p, area);
+}
+
+fn draw_main(f: &mut Frame, area: Rect, app: &App) {
+    let [header, list, composer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(3),
+    ])
+    .areas(area);
+
+    draw_header(f, header, app);
+    draw_messages(f, list, app);
+    draw_composer(f, composer, app);
+}
+
+fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+    let row = app.open_channel.and_then(|i| app.rows.get(i));
+    let (left, right) = match row {
+        Some(r) => {
+            let mark = match r.kind {
+                RowKind::Channel => glyph::CHANNEL,
+                RowKind::Private => glyph::PRIVATE,
+                RowKind::Dm => glyph::PERSON,
+                RowKind::GroupDm => glyph::GROUP_DM,
+            };
+            let left = format!(" {}{} ", mark, r.name);
+            let right = if r.mention > 0 {
+                format!("{} {} ", glyph::UNREAD, r.mention)
+            } else {
+                " ".to_string()
+            };
+            (left, right)
+        }
+        None => (" pick a channel ".to_string(), " ".to_string()),
+    };
+    let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
+    let line = Line::from(vec![
+        Span::styled(pad(&fit(&left, left_w), left_w), Style::default().fg(palette::TEXT)),
+        Span::styled(right, Style::default().fg(palette::MENTION)),
+    ]);
+    f.render_widget(
+        Paragraph::new(line).style(Style::default().bg(palette::GROUND)),
+        area,
+    );
+}
+
+fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
+    let height = area.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+
+    if app.messages.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "  nothing here yet. say something.",
+            Style::default().fg(palette::FAINT),
+        )));
+    } else {
+        let first = app.messages.len().saturating_sub(height);
+        for (i, m) in app.messages.iter().enumerate().skip(first) {
+            let selected = i == app.msg_cursor;
+            let bg = if selected { palette::RAISED } else { palette::PANEL };
+            let edge = if selected {
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            } else {
+                Span::raw(" ")
+            };
+            let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
+            let author = format!(" {} ", fit(&who, 12));
+            let stamp = time_of(&m.ts);
+            let text_w = (area.width as usize)
+                .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
+            lines.push(Line::from(vec![
+                edge,
+                Span::styled(author, Style::default().fg(palette::TEXT).bg(bg)),
+                Span::styled(
+                    pad(&fit(&m.text, text_w), text_w),
+                    Style::default().fg(palette::TEXT).bg(bg),
+                ),
+                Span::styled(
+                    format!(" {} ", stamp),
+                    Style::default().fg(palette::DIM).bg(bg),
+                ),
+            ]));
+        }
+    }
+
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        area,
+    );
+}
+
+fn time_of(ts: &str) -> String {
+    let secs: u64 = ts
+        .split('.')
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    // Skeleton: no chrono dependency yet, so print the raw epoch hour:minute in
+    // UTC and mark it as such. Replaced by a real local-time formatter in Tier 0.
+    let h = (secs / 3600) % 24;
+    let m = (secs / 60) % 60;
+    format!("{:02}:{:02}", h, m)
+}
+
+fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
+    let [rule, input, help] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            "─".repeat(area.width as usize),
+            Style::default().fg(palette::LINE),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        rule,
+    );
+
+    let target = app
+        .open_channel
+        .and_then(|i| app.rows.get(i))
+        .map(|r| r.name.clone())
+        .unwrap_or_else(|| "nowhere".to_string());
+    let label = format!("{} Message #{}  ", glyph::FOCUS, target);
+    let label_w = crate::text::width(&label);
+    let (text, style) = if app.draft.is_empty() {
+        (
+            pad("", area.width as usize - label_w),
+            Style::default().fg(palette::FAINT),
+        )
+    } else {
+        (
+            fit(&app.draft, area.width as usize - label_w),
+            Style::default().fg(palette::TEXT),
+        )
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(label, Style::default().fg(palette::ACCENT)),
+            Span::styled(text, style),
+        ]))
+        .style(Style::default().bg(palette::GROUND)),
+        input,
+    );
+
+    let hint = app
+        .typing
+        .clone()
+        .unwrap_or_else(|| "⏎ send · ⇧⏎ newline · ctrl+o attach".to_string());
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" {}", fit(&hint, area.width as usize - 1)),
+            Style::default().fg(palette::FAINT),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        help,
+    );
+}
+
+fn draw_status(f: &mut Frame, area: Rect, app: &App) {
+    let (mark, colour, word) = match app.state {
+        SessionState::Live => (glyph::ACTIVE, palette::OK, "live".to_string()),
+        SessionState::Connecting => (glyph::SYNCING, palette::WARN, "connecting".to_string()),
+        SessionState::Reconnecting => (glyph::WARN, palette::WARN, "reconnecting".to_string()),
+        SessionState::Expired => (glyph::WARN, palette::DANGER, "session expired".to_string()),
+        SessionState::Dead => (glyph::FAILED, palette::DANGER, "disconnected".to_string()),
+    };
+    let left = format!(" {} {} · {} ", mark, word, app.team);
+    let right = format!(" {} unread ", app.unread_total());
+    let centre = app.status.clone();
+    let left_w = crate::text::width(&left);
+    let right_w = crate::text::width(&right);
+    let centre_w = (area.width as usize).saturating_sub(left_w + right_w);
+    let line = Line::from(vec![
+        Span::styled(left, Style::default().fg(colour)),
+        Span::styled(
+            pad(&fit(&centre, centre_w), centre_w),
+            Style::default().fg(palette::DIM),
+        ),
+        Span::styled(right, Style::default().fg(palette::DIM)),
+    ]);
+    f.render_widget(Paragraph::new(line).style(Style::default().bg(palette::GROUND)), area);
+}

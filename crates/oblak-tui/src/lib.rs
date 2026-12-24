@@ -1,0 +1,14 @@
+//! The terminal interface: state, palette, painting, keys.
+//!
+//! Nothing in this crate talks to Slack, reads a file or spawns a process. It
+//! draws what it is given, and it is given `App`.
+
+pub mod app;
+pub mod fixture;
+pub mod keymap;
+pub mod palette;
+pub mod text;
+pub mod ui;
+
+pub use app::App;
+pub use keymap::{handle, Action};

@@ -1,0 +1,17 @@
+[package]
+name = "oblak"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "oblak"
+path = "src/main.rs"
+
+[dependencies]
+ratatui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+oblak-protocol.workspace = true
+oblak-store.workspace = true
+oblak-tui.workspace = true

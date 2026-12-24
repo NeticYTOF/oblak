@@ -1,0 +1,144 @@
+//! The UI's state. One struct, owned by the event loop, borrowed by the painter.
+
+use oblak_protocol::SessionState;
+use oblak_store::Message;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Sidebar,
+    Main,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowKind {
+    Channel,
+    Private,
+    Dm,
+    GroupDm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Active,
+    Away,
+    Dnd,
+    Unknown,
+}
+
+#[derive(Debug, Clone)]
+pub struct Row {
+    pub id: String,
+    pub name: String,
+    pub kind: RowKind,
+    pub unread: u32,
+    pub mention: u32,
+    pub muted: bool,
+    pub presence: Presence,
+    pub member: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Section {
+    pub name: String,
+    pub rows: Vec<usize>,
+    pub collapsed: bool,
+}
+
+pub struct App {
+    pub team: String,
+    pub state: SessionState,
+    pub sections: Vec<Section>,
+    pub rows: Vec<Row>,
+    /// Flat order the cursor walks: section, then its rows.
+    pub order: Vec<usize>,
+    pub cursor: usize,
+    pub focus: Focus,
+    pub open_channel: Option<usize>,
+    pub messages: Vec<Message>,
+    pub msg_cursor: usize,
+    pub draft: String,
+    pub status: String,
+    pub thread_open: bool,
+    pub typing: Option<String>,
+    pub quit: bool,
+}
+
+impl App {
+    pub fn new(team: &str) -> Self {
+        Self {
+            team: team.to_string(),
+            state: SessionState::Connecting,
+            sections: Vec::new(),
+            rows: Vec::new(),
+            order: Vec::new(),
+            cursor: 0,
+            focus: Focus::Main,
+            open_channel: None,
+            messages: Vec::new(),
+            msg_cursor: 0,
+            draft: String::new(),
+            status: String::new(),
+            thread_open: false,
+            typing: None,
+            quit: false,
+        }
+    }
+
+    /// Recompute the flat cursor order after sections or rows change.
+    pub fn rebuild_order(&mut self) {
+        self.order.clear();
+        for s in &self.sections {
+            if s.collapsed {
+                continue;
+            }
+            self.order.extend(s.rows.iter().copied());
+        }
+        if self.cursor >= self.order.len() {
+            self.cursor = self.order.len().saturating_sub(1);
+        }
+    }
+
+    pub fn current_row(&self) -> Option<&Row> {
+        self.order.get(self.cursor).and_then(|i| self.rows.get(*i))
+    }
+
+    pub fn open(&mut self, row_index: usize) {
+        self.open_channel = Some(row_index);
+        self.focus = Focus::Main;
+        self.msg_cursor = self.messages.len().saturating_sub(1);
+    }
+
+    pub fn move_cursor(&mut self, delta: isize) {
+        if self.order.is_empty() {
+            return;
+        }
+        let len = self.order.len() as isize;
+        let mut c = self.cursor as isize + delta;
+        if c < 0 {
+            c = 0;
+        }
+        if c >= len {
+            c = len - 1;
+        }
+        self.cursor = c as usize;
+    }
+
+    pub fn move_message(&mut self, delta: isize) {
+        if self.messages.is_empty() {
+            return;
+        }
+        let len = self.messages.len() as isize;
+        let mut c = self.msg_cursor as isize + delta;
+        if c < 0 {
+            c = 0;
+        }
+        if c >= len {
+            c = len - 1;
+        }
+        self.msg_cursor = c as usize;
+    }
+
+    pub fn unread_total(&self) -> u32 {
+        self.rows.iter().map(|r| r.unread + r.mention).sum()
+    }
+}
