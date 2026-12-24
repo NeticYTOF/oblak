@@ -44,8 +44,15 @@ func (l *live) stateNow() string {
 
 func (l *live) setState(s string) {
 	l.stMu.Lock()
+	defer l.stMu.Unlock()
+	// expired is terminal for this live object. A command that learns the session
+	// is dead must not be undone by a reconnect loop that has not noticed yet,
+	// and a loop must not resurrect a session the user is about to sign into
+	// again. A fresh sign-in builds a new live, so nothing needs this to reopen.
+	if l.state == "expired" && s != "expired" {
+		return
+	}
 	l.state = s
-	l.stMu.Unlock()
 }
 
 func (l *live) sockNow() *socket {
