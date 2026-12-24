@@ -141,3 +141,40 @@ func TestSaveThumbWritesTheThumbnail(t *testing.T) {
 		t.Errorf("empty file err = %v", err)
 	}
 }
+
+// A link preview or a bot card has to reach the UI as something drawable, or the
+// message is a blank row with a timestamp.
+func TestToWireMessageKeepsCards(t *testing.T) {
+	msg := slackMessage{TS: "12.1", User: "U2", Text: ""}
+	msg.Attachments = []slackAttachment{
+		{Title: "a post", TitleLink: "https://x/p", Text: "the body", ServiceName: "github"},
+		{Fallback: "only a fallback"},
+		{FromURL: "https://y/q", ThumbURL: "https://y/t.png"},
+	}
+	w := toWireMessage(msg)
+	if len(w.Cards) != 3 {
+		t.Fatalf("cards = %+v", w.Cards)
+	}
+	if w.Cards[0].Title != "a post" || w.Cards[0].Link != "https://x/p" || w.Cards[0].Service != "github" {
+		t.Errorf("first card = %+v", w.Cards[0])
+	}
+	// nothing drawable falls back to the one field Slack always sends
+	if w.Cards[1].Text != "only a fallback" {
+		t.Errorf("fallback card = %+v", w.Cards[1])
+	}
+	// from_url becomes the link when there is no title link, and the thumb the image
+	if w.Cards[2].Link != "https://y/q" || w.Cards[2].Image != "https://y/t.png" {
+		t.Errorf("third card = %+v", w.Cards[2])
+	}
+}
+
+// A bot that posts a pile of cards must not turn one row into a page.
+func TestToWireMessageCapsCards(t *testing.T) {
+	msg := slackMessage{TS: "13.1"}
+	for i := 0; i < 20; i++ {
+		msg.Attachments = append(msg.Attachments, slackAttachment{Title: "card"})
+	}
+	if n := len(toWireMessage(msg).Cards); n != 4 {
+		t.Errorf("cards kept = %d", n)
+	}
+}

@@ -164,6 +164,10 @@ watches for `session` events from `connect`/`connect_all`.
   The sidecar caps it at 25 channels, runs them one at a time, and returns
   `marked`, `skipped` and `failed` so the UI can say what actually happened
   instead of claiming everything was read.
+- **Cards, not blocks.** A message's `attachments` (link previews, bot cards)
+  arrive as `cards` with title, link, text, service and image, capped at four per
+  message. Slack `blocks` are dropped: they are a layout schema with buttons and
+  inputs, and drawing them belongs to the UI, not to a protocol field.
 - **A message row is complete.** `history` and `thread` return the same message
   shape, and it carries what a row draws without a second request: `edited_ts`,
   `reactions` (name, count, users), `files` (name, mime, size, thumbnail url),

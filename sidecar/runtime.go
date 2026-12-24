@@ -62,6 +62,20 @@ type wireMessage struct {
 	EditedTS    string         `json:"edited_ts,omitempty"`
 	Reactions   []wireReaction `json:"reactions,omitempty"`
 	Files       []wireFile     `json:"files,omitempty"`
+	// Cards: link previews and bot attachments, capped. A message with none
+	// carries no field at all.
+	Cards []wireCard `json:"cards,omitempty"`
+}
+
+// wireCard is a link preview or a bot card, already flattened. Anything Slack
+// only means for a GUI (fields, buttons, colours) is dropped rather than shipped
+// to a UI that cannot draw it.
+type wireCard struct {
+	Title   string `json:"title,omitempty"`
+	Link    string `json:"link,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Service string `json:"service,omitempty"`
+	Image   string `json:"image,omitempty"`
 }
 
 // wireReaction keeps the names resolved, because a row of raw user ids is not
@@ -297,6 +311,34 @@ func toWireMessage(msg slackMessage) wireMessage {
 		w.Reactions = make([]wireReaction, 0, len(msg.Reactions))
 		for _, r := range msg.Reactions {
 			w.Reactions = append(w.Reactions, wireReaction{Name: r.Name, Count: r.Count, Users: r.Users})
+		}
+	}
+	if len(msg.Attachments) > 0 {
+		// Four is enough for any real message and stops a bot that posts twenty
+		// cards from bloating one row in the store.
+		n := len(msg.Attachments)
+		if n > 4 {
+			n = 4
+		}
+		w.Cards = make([]wireCard, 0, n)
+		for _, a := range msg.Attachments[:n] {
+			c := wireCard{
+				Title: a.Title, Link: a.TitleLink, Text: a.Text,
+				Service: a.ServiceName,
+			}
+			if c.Link == "" {
+				c.Link = a.FromURL
+			}
+			if a.ImageURL != "" {
+				c.Image = a.ImageURL
+			} else {
+				c.Image = a.ThumbURL
+			}
+			if c.Title == "" && c.Text == "" && c.Image == "" {
+				// nothing drawable: fall back to the one field Slack always sends
+				c.Text = a.Fallback
+			}
+			w.Cards = append(w.Cards, c)
 		}
 	}
 	if len(msg.Files) > 0 {

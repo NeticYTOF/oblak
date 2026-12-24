@@ -60,15 +60,15 @@ locally costs nothing and a second round trip costs a request.
 | image preview | `save_thumb` to a path, then the UI decodes | ok |
 | pinned count in the header | `pins` | ok |
 | unread divider | `history{oldest:last_read}` + `last_read` from counts | ok |
-| link unfurls and bot blocks | nothing | gap |
+| link previews and bot cards | `cards` on the message (title, link, text, service, image), capped at 4 | ok |
+| block-built bot messages | `text` only | gap |
 
-**Gap: `attachments[]` and `blocks[]` are not passed through.** A message that is
-a link preview, or a bot message built from blocks, arrives as its `text` (often
-empty) and loses the card. Passing the raw payloads through would let the UI draw
-what it can and is the honest fix, but it also means shipping Slack's block
-schema into the protocol, and the spec puts rendering on the UI side. Named here
-so it is a decision, not an accident. Until then those messages draw as text or
-as nothing.
+**Gap: `blocks[]`.** A message built from Slack blocks arrives as its `text`
+(which Slack fills with a plain fallback) and loses its layout. Attachments, which
+cover link previews and most bot cards, are passed through as `cards` with only
+the fields a terminal can draw. Blocks are a nested layout schema with buttons,
+inputs and select menus; drawing them is a second renderer and the spec puts
+rendering on the UI side, so they are dropped rather than half-shipped.
 
 ## 10.4 threads
 
@@ -190,8 +190,8 @@ is missing on purpose.
 Three gaps worth a decision, one worth a change:
 
 - **login over IPC** — deliberate; the browser flow stays a CLI command.
-- **attachments and blocks passthrough** — a decision to make, not a bug. Cheap
-  to add if the UI wants link previews and bot cards.
+- **blocks passthrough** — attachments (link previews, bot cards) now arrive as
+  `cards`; Slack blocks do not, because drawing them is a second renderer.
 - **mute a channel** — no documented endpoint; not guessed at.
 - **upload progress** — worth splitting `upload` into begin/commit if the UI
   wants a bar, because the current shape cannot show one.

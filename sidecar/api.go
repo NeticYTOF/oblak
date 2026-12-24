@@ -196,8 +196,9 @@ type slackMessage struct {
 	Edited      *struct {
 		TS string `json:"ts"`
 	} `json:"edited"`
-	Reactions []slackReaction `json:"reactions"`
-	Files     []slackFile     `json:"files"`
+	Reactions   []slackReaction   `json:"reactions"`
+	Attachments []slackAttachment `json:"attachments"`
+	Files       []slackFile       `json:"files"`
 	// A message from an app carries bot_id and sometimes no user, which is why
 	// the UI needs both rather than a guessed user id.
 	Username   string `json:"username"`
@@ -212,6 +213,22 @@ type slackReaction struct {
 	Name  string   `json:"name"`
 	Count int      `json:"count"`
 	Users []string `json:"users"`
+}
+
+// slackAttachment is a link preview or a bot's card. Only the fields a terminal
+// can draw are kept: the title, its link, the body text, the small image and
+// where it came from. The rest of Slack's attachment schema (fields, actions,
+// colours, blocks inside attachments) is not passed through, because drawing it
+// would be a second renderer.
+type slackAttachment struct {
+	Fallback    string `json:"fallback"`
+	Title       string `json:"title"`
+	TitleLink   string `json:"title_link"`
+	Text        string `json:"text"`
+	FromURL     string `json:"from_url"`
+	ServiceName string `json:"service_name"`
+	ImageURL    string `json:"image_url"`
+	ThumbURL    string `json:"thumb_url"`
 }
 
 // slackFile is the subset of a file the message list draws: what it is called,
