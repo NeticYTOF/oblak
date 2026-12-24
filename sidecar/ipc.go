@@ -282,6 +282,61 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
+	case "directory":
+		data, err := s.m.directory(str("team_id"), str("cursor"), num("limit", 200), str("query"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "members":
+		data, err := s.m.members(str("team_id"), str("channel_id"), str("cursor"), num("limit", 200))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "join":
+		if err := s.m.joinChannel(str("team_id"), str("channel_id")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "leave":
+		if err := s.m.leaveChannel(str("team_id"), str("channel_id")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "set_presence":
+		if err := s.m.setPresence(str("team_id"), str("state")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "set_status":
+		var expires int64
+		if v, ok := args["expires_at"].(float64); ok {
+			expires = int64(v)
+		}
+		if err := s.m.setStatus(str("team_id"), str("text"), str("emoji"), expires); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "snooze":
+		if err := s.m.snooze(str("team_id"), num("minutes", 0)); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

@@ -589,3 +589,109 @@ func (a *api) threadFollow(ctx context.Context, channel, ts string, on bool) err
 	}
 	return a.call(ctx, method, form, nil)
 }
+
+// ---- directories ----
+
+type member struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	RealName string `json:"real_name"`
+	Deleted  bool   `json:"deleted"`
+	IsBot    bool   `json:"is_bot"`
+	Profile  struct {
+		DisplayName string `json:"display_name"`
+		Title       string `json:"title"`
+	} `json:"profile"`
+}
+
+// usersPage is one page of the people directory. The cursor is Slack's; the
+// caller never sees it.
+func (a *api) usersPage(ctx context.Context, cursor string, limit int) ([]member, string, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 200
+	}
+	form := url.Values{}
+	form.Set("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out struct {
+		Members  []member `json:"members"`
+		Metadata struct {
+			NextCursor string `json:"next_cursor"`
+		} `json:"response_metadata"`
+	}
+	err := a.call(ctx, "users.list", form, &out)
+	return out.Members, out.Metadata.NextCursor, err
+}
+
+func (a *api) conversationMembers(ctx context.Context, channel, cursor string, limit int) ([]string, string, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 200
+	}
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out struct {
+		Members  []string `json:"members"`
+		Metadata struct {
+			NextCursor string `json:"next_cursor"`
+		} `json:"response_metadata"`
+	}
+	err := a.call(ctx, "conversations.members", form, &out)
+	return out.Members, out.Metadata.NextCursor, err
+}
+
+func (a *api) joinChannel(ctx context.Context, channel string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	return a.call(ctx, "conversations.join", form, nil)
+}
+
+func (a *api) leaveChannel(ctx context.Context, channel string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	return a.call(ctx, "conversations.leave", form, nil)
+}
+
+// ---- presence, status, do not disturb ----
+
+func (a *api) setPresence(ctx context.Context, state string) error {
+	form := url.Values{}
+	form.Set("presence", state)
+	return a.call(ctx, "users.setPresence", form, nil)
+}
+
+// setStatus writes the custom status. Slack wants the whole profile object, so
+// the caller passes the three fields it owns and nothing else is touched.
+func (a *api) setStatus(ctx context.Context, text, emoji string, expiresAt int64) error {
+	profile := map[string]interface{}{
+		"status_text":  text,
+		"status_emoji": emoji,
+	}
+	if expiresAt > 0 {
+		profile["status_expiration"] = expiresAt
+	} else {
+		profile["status_expiration"] = 0
+	}
+	body, err := json.Marshal(map[string]interface{}{"profile": profile})
+	if err != nil {
+		return err
+	}
+	form := url.Values{}
+	form.Set("profile", string(body))
+	return a.call(ctx, "users.profile.set", form, nil)
+}
+
+func (a *api) snooze(ctx context.Context, minutes int) error {
+	form := url.Values{}
+	form.Set("num_minutes", strconv.Itoa(minutes))
+	return a.call(ctx, "dnd.setSnooze", form, nil)
+}
+
+func (a *api) endSnooze(ctx context.Context) error {
+	return a.call(ctx, "dnd.endSnooze", nil, nil)
+}

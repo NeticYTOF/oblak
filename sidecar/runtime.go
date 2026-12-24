@@ -683,3 +683,132 @@ func (m *manager) workspaces() []map[string]interface{} {
 	}
 	return out
 }
+
+// directory pages people, and filters locally when a query is given: Slack has
+// no cheap server-side people search on a web session.
+func (m *manager) directory(teamID, cursor string, limit int, query string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	people, next, err := l.api.usersPage(ctx, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	rows := make([]map[string]interface{}, 0, len(people))
+	for _, p := range people {
+		name := p.Profile.DisplayName
+		if name == "" {
+			name = p.RealName
+		}
+		if name == "" {
+			name = p.Name
+		}
+		if q != "" && !strings.Contains(strings.ToLower(name), q) && !strings.Contains(strings.ToLower(p.Name), q) {
+			continue
+		}
+		rows = append(rows, map[string]interface{}{
+			"id": p.ID, "name": p.Name, "display_name": name,
+			"title": p.Profile.Title, "is_bot": p.IsBot, "deleted": p.Deleted,
+		})
+	}
+	return map[string]interface{}{"people": rows, "next_cursor": next}, nil
+}
+
+func (m *manager) members(teamID, channelID, cursor string, limit int) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ids, next, err := l.api.conversationMembers(ctx, channelID, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"channel_id": channelID, "members": ids, "next_cursor": next}, nil
+}
+
+// joinChannel joins and tells the UI, which then needs a sidebar refresh.
+func (m *manager) joinChannel(teamID, channelID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.joinChannel(ctx, channelID); err != nil {
+		return err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": true})
+	return nil
+}
+
+func (m *manager) leaveChannel(teamID, channelID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.leaveChannel(ctx, channelID); err != nil {
+		return err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": false})
+	return nil
+}
+
+func (m *manager) setPresence(teamID, state string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	if state != "active" && state != "away" {
+		return errors.New("presence is active or away")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.setPresence(ctx, state); err != nil {
+		return err
+	}
+	m.emit("presence_changed", map[string]interface{}{"user_id": l.rec.UserID, "presence": state})
+	return nil
+}
+
+func (m *manager) setStatus(teamID, text, emoji string, expiresAt int64) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.setStatus(ctx, text, emoji, expiresAt); err != nil {
+		return err
+	}
+	m.emit("user_upsert", map[string]interface{}{
+		"id": l.rec.UserID, "status_text": text, "status_emoji": emoji, "status_expires": expiresAt,
+	})
+	return nil
+}
+
+func (m *manager) snooze(teamID string, minutes int) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if minutes > 0 {
+		if err := l.api.snooze(ctx, minutes); err != nil {
+			return err
+		}
+	} else if err := l.api.endSnooze(ctx); err != nil {
+		return err
+	}
+	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.state, "snooze_minutes": minutes})
+	return nil
+}

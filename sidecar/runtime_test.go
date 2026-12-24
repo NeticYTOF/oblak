@@ -160,6 +160,38 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		}
 		writeJSON(w, `{"ok":true,"team_id":"T1","team":"hackclub","user_id":"U1","user":"aarav","url":"https://hackclub.slack.com/"}`)
 	})
+	mux.HandleFunc("/api/conversations.members", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"members":["U1","U2"],"response_metadata":{"next_cursor":""}}`)
+	})
+	mux.HandleFunc("/api/conversations.join", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["joined"] = r.Form.Get("channel")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/conversations.leave", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["left"] = r.Form.Get("channel")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/users.setPresence", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["presence"] = r.Form.Get("presence")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/users.profile.set", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["profile"] = r.Form.Get("profile")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/dnd.setSnooze", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["snooze"] = r.Form.Get("num_minutes")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/dnd.endSnooze", func(w http.ResponseWriter, r *http.Request) {
+		f.posted["snooze"] = "ended"
+		writeJSON(w, `{"ok":true}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -581,5 +613,79 @@ func TestConnectWithNoStoredWorkspaceFails(t *testing.T) {
 	m.sessions = map[string]*live{}
 	if err := m.connect("NOPE"); err == nil {
 		t.Fatal("want an error for an unknown workspace")
+	}
+}
+
+func TestDirectoryPagesAndFilters(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, &bytes.Buffer{})
+	got, err := m.directory("T1", "", 200, "ali")
+	if err != nil {
+		t.Fatalf("directory: %v", err)
+	}
+	rows := got["people"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["display_name"] != "alice" {
+		t.Fatalf("people = %+v", rows)
+	}
+	if _, err := m.directory("T1", "", 200, "zzz"); err != nil {
+		t.Fatalf("directory: %v", err)
+	}
+}
+
+func TestMembersJoinLeave(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+
+	got, err := m.members("T1", "C1", "", 200)
+	if err != nil {
+		t.Fatalf("members: %v", err)
+	}
+	if ids := got["members"].([]string); len(ids) != 2 {
+		t.Fatalf("members = %+v", ids)
+	}
+	if err := m.joinChannel("T1", "C9"); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	if err := m.leaveChannel("T1", "C9"); err != nil {
+		t.Fatalf("leave: %v", err)
+	}
+	if f.posted["joined"] != "C9" || f.posted["left"] != "C9" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	evs := events(t, buf)
+	if len(evs) != 2 || evs[0]["event"] != "channel_upsert" {
+		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestPresenceStatusSnooze(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := &bytes.Buffer{}
+	m := managerWith(f, buf)
+
+	if err := m.setPresence("T1", "away"); err != nil {
+		t.Fatalf("presence: %v", err)
+	}
+	if err := m.setPresence("T1", "sleeping"); err == nil {
+		t.Fatal("want an error for an invalid presence")
+	}
+	if err := m.setStatus("T1", "On holiday", ":palm_tree:", 0); err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if err := m.snooze("T1", 30); err != nil {
+		t.Fatalf("snooze: %v", err)
+	}
+	if err := m.snooze("T1", 0); err != nil {
+		t.Fatalf("end snooze: %v", err)
+	}
+	if f.posted["presence"] != "away" || f.posted["snooze"] != "ended" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	if !strings.Contains(f.posted["profile"], "On holiday") {
+		t.Errorf("profile = %q", f.posted["profile"])
+	}
+	if evs := events(t, buf); len(evs) != 4 {
+		t.Fatalf("events = %d, want 4: %+v", len(evs), evs)
 	}
 }
