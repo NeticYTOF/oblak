@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -222,4 +223,134 @@ func heapAfterGC() uint64 {
 	var st runtime.MemStats
 	runtime.ReadMemStats(&st)
 	return st.HeapAlloc
+}
+
+// dmWorkspace is a workspace of n DMs (D000 with U000, and so on), one channel
+// and one group DM. presence answers users.getPresence.
+func dmWorkspace(t *testing.T, n int, presence http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	return muxServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("/api/client.userBoot", func(w http.ResponseWriter, r *http.Request) {
+			ims := make([]string, n)
+			for i := range ims {
+				ims[i] = fmt.Sprintf(`{"id":"D%03d","is_im":true,"user":"U%03d"}`, i, i)
+			}
+			writeJSON(w, `{"ok":true,"channels":[
+				{"id":"C1","name":"general","is_channel":true},
+				{"id":"G1","name":"mpdm-me--a--b-1","is_mpim":true,"members":["U1","UA","UB"]},
+				{"id":"G2","name":"mpdm-me--c--d-1","is_mpim":true}
+			],"ims":[`+strings.Join(ims, ",")+`]}`)
+		})
+		mux.HandleFunc("/api/client.counts", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"ok":true}`)
+		})
+		mux.HandleFunc("/api/users.list", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"ok":true,"members":[]}`)
+		})
+		mux.HandleFunc("/api/users.channelSections.list", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"ok":false,"error":"unknown_method"}`)
+		})
+		mux.HandleFunc("/api/users.getPresence", presence)
+	})
+}
+
+// sidebarPresence runs the sidebar command and returns presence by channel id.
+func sidebarPresence(t *testing.T, srv *httptest.Server) map[string]string {
+	t.Helper()
+	s, buf := serverWith(t, srv, "U1")
+	got := runLines(t, s, buf, `{"kind":"cmd","id":1,"cmd":"sidebar","args":{"team_id":"T1"}}`)
+	data, ok := got[1]["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("sidebar reply = %+v", got[1])
+	}
+	out := map[string]string{}
+	for _, row := range data["channels"].([]interface{}) {
+		c := row.(map[string]interface{})
+		out[c["id"].(string)] = c["presence"].(string)
+	}
+	return out
+}
+
+// DM rows carry the person's presence. A group is active when anyone else in it
+// is; a group Slack sent no members for, and a channel, stay unknown.
+func TestSidebarFillsDMPresence(t *testing.T) {
+	srv := dmWorkspace(t, 2, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		switch r.Form.Get("user") {
+		case "U000", "UB":
+			writeJSON(w, `{"ok":true,"presence":"active"}`)
+		case "U1":
+			t.Error("asked for our own presence to fill a group row")
+			writeJSON(w, `{"ok":true,"presence":"active"}`)
+		default:
+			writeJSON(w, `{"ok":true,"presence":"away"}`)
+		}
+	})
+	got := sidebarPresence(t, srv)
+	want := map[string]string{"D000": "active", "D001": "away", "G1": "active", "G2": "unknown", "C1": "unknown"}
+	for id, p := range want {
+		if got[id] != p {
+			t.Errorf("%s presence = %q, want %q", id, got[id], p)
+		}
+	}
+}
+
+// Sixty DMs cost fifty requests, and the rows past the cap say unknown.
+func TestSidebarPresenceIsCappedAtFifty(t *testing.T) {
+	var hits int32
+	srv := dmWorkspace(t, 60, func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		writeJSON(w, `{"ok":true,"presence":"active"}`)
+	})
+	got := sidebarPresence(t, srv)
+	if n := atomic.LoadInt32(&hits); n != 50 {
+		t.Errorf("presence requests = %d, want 50", n)
+	}
+	for i := 0; i < 60; i++ {
+		want := "active"
+		if i >= 50 {
+			want = "unknown"
+		}
+		if id := fmt.Sprintf("D%03d", i); got[id] != want {
+			t.Errorf("%s presence = %q, want %q", id, got[id], want)
+		}
+	}
+}
+
+// Presence is decoration: with the endpoint refusing, every row is still there.
+func TestSidebarSurvivesAPresenceFailure(t *testing.T) {
+	var hits int32
+	srv := dmWorkspace(t, 3, func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		writeJSON(w, `{"ok":false,"error":"missing_scope"}`)
+	})
+	got := sidebarPresence(t, srv)
+	if atomic.LoadInt32(&hits) == 0 {
+		t.Error("presence was never asked for")
+	}
+	if len(got) != 6 {
+		t.Fatalf("rows = %+v", got)
+	}
+	for id, p := range got {
+		if p != "unknown" {
+			t.Errorf("%s presence = %q, want unknown", id, p)
+		}
+	}
+}
+
+// Once Slack says slow down, the rest of the batch is dropped, not sent.
+func TestSidebarPresenceStopsOnARateLimit(t *testing.T) {
+	var hits int32
+	srv := dmWorkspace(t, 50, func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	got := sidebarPresence(t, srv)
+	if n := atomic.LoadInt32(&hits); n < 1 || n > presenceWorkers {
+		t.Errorf("presence requests after a 429 = %d, want 1 to %d", n, presenceWorkers)
+	}
+	if got["D000"] != "unknown" {
+		t.Errorf("D000 presence = %q", got["D000"])
+	}
 }

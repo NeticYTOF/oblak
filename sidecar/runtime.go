@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +25,14 @@ var (
 	errBadArgs         = errors.New("missing argument")
 	errTooManyPeople   = errors.New("too many people for one conversation")
 	errUnknownUpload   = errors.New("unknown upload id; begin it again")
+)
+
+// The sidebar's presence lookup: how many people, how many at a time, and how
+// long the sidebar will wait for it.
+const (
+	sidebarPresenceMax  = 50
+	presenceWorkers     = 5
+	sidebarPresenceWait = 5 * time.Second
 )
 
 type sidebarSection struct {
@@ -107,6 +116,7 @@ type historyPayload struct {
 
 // sidebar builds the whole sidebar in two calls plus one optional one. Slack's
 // own web client does the same: boot for the directory, counts for the badges.
+// Presence for the DM rows is a bounded extra on top, see fillPresence.
 func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	l := m.get(teamID)
 	if l == nil {
@@ -132,6 +142,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 
 	out := sidebarPayload{}
 	seen := make(map[string]bool, len(boot.Channels)+len(boot.IMs))
+	people := map[string][]string{} // DM or group DM id -> who is in it
 
 	add := func(c bootChannel) {
 		if c.IsArchived || seen[c.ID] || c.ID == "" {
@@ -143,6 +154,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		switch {
 		case c.IsIM:
 			kind = "dm"
+			people[c.ID] = []string{c.User}
 			if n, ok := names[c.User]; ok {
 				name = n
 			} else {
@@ -150,6 +162,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			}
 		case c.IsMpIM:
 			kind = "group_dm"
+			people[c.ID] = c.Members
 			if name == "" {
 				name = "group"
 			}
@@ -206,12 +219,120 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			out.Sections = append(out.Sections, sidebarSection{Name: "Direct messages", ChannelIDs: dms})
 		}
 	}
+	l.fillPresence(out.Channels, people)
 	// Slack's counts are now in hand, so the local hints have done their job.
 	// Keeping them would let a badge survive a refresh that says it is gone.
 	if l.note != nil {
 		l.note.clearHints("")
 	}
 	return out, nil
+}
+
+// fillPresence sets presence on the DM and group DM rows. Slack has no batched
+// endpoint, so this is one users.getPresence per person, capped: DMs first, then
+// group members with whatever is left. It is best effort. A row whose people are
+// past the cap, or whose request failed, stays "unknown".
+func (l *live) fillPresence(rows []sidebarChannel, people map[string][]string) {
+	var users []string
+	picked := map[string]bool{}
+	for _, kind := range []string{"dm", "group_dm"} {
+		for _, row := range rows {
+			if row.Kind != kind {
+				continue
+			}
+			for _, u := range people[row.ID] {
+				// Our own presence says nothing about a group.
+				if u == "" || picked[u] || (kind == "group_dm" && u == l.rec.UserID) {
+					continue
+				}
+				if len(users) < sidebarPresenceMax {
+					picked[u] = true
+					users = append(users, u)
+				}
+			}
+		}
+	}
+	if len(users) == 0 {
+		return
+	}
+
+	state := l.presenceOf(users)
+	for i := range rows {
+		switch rows[i].Kind {
+		case "dm":
+			if p := state[people[rows[i].ID][0]]; p != "" {
+				rows[i].Presence = p
+			}
+		case "group_dm":
+			rows[i].Presence = groupPresence(people[rows[i].ID], l.rec.UserID, state)
+		}
+	}
+}
+
+// groupPresence is active when anyone else in the group is, away when everyone
+// else is known to be, and unknown otherwise.
+func groupPresence(members []string, self string, state map[string]string) string {
+	out := "unknown"
+	missing := false
+	for _, u := range members {
+		if u == self {
+			continue
+		}
+		switch state[u] {
+		case "active":
+			return "active"
+		case "":
+			missing = true
+		default:
+			out = "away"
+		}
+	}
+	if missing {
+		return "unknown"
+	}
+	return out
+}
+
+// presenceOf asks for each user's presence, a few at a time, because fifty
+// requests end to end would hold up the command loop. A rate limit or a dead
+// session drops the rest of the batch; any other failure costs one user.
+func (l *live) presenceOf(users []string) map[string]string {
+	ctx, cancel := context.WithTimeout(context.Background(), sidebarPresenceWait)
+	defer cancel()
+
+	queue := make(chan string, len(users))
+	for _, u := range users {
+		queue <- u
+	}
+	close(queue)
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	out := make(map[string]string, len(users))
+	for i := 0; i < presenceWorkers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for u := range queue {
+				if ctx.Err() != nil {
+					return
+				}
+				info, err := l.api.userPresence(ctx, u)
+				if errors.Is(err, errRateLimited) || errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+					cancel()
+					return
+				}
+				if err != nil {
+					continue
+				}
+				mu.Lock()
+				out[u] = info.Presence
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 func boolToInt(b bool) int {

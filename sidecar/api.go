@@ -338,6 +338,8 @@ type bootChannel struct {
 	User       string `json:"user"`
 	IsArchived bool   `json:"is_archived"`
 	IsMember   bool   `json:"is_member"`
+	// Members is read for group DMs only, and only when boot includes it.
+	Members []string `json:"members"`
 }
 
 type boot struct {

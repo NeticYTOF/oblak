@@ -37,7 +37,7 @@ for the same reason. Recorded here rather than half-built.
 | channels, kinds, DM names | `sidebar` (`client.userBoot` + `users.list`) | ok |
 | unread and mention badges | `sidebar` (`client.counts`) | ok |
 | muted | `sidebar` (`is_muted` from counts) | ok |
-| presence dot on DM rows | `presence` for the visible range, `presence_changed` after | ok |
+| presence dot on DM rows | `sidebar` for the first 50 people, `presence` for rows it left `unknown`, `presence_changed` after | ok |
 | paged channel browser | `channels` / `channels_page` | ok |
 | per-section channel paging | `section_id` accepted and ignored | ui |
 | workspace rail across workspaces | `connect_all`, one socket per workspace | ok |
