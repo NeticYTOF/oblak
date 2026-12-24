@@ -628,6 +628,9 @@ func (m *manager) dispatch(teamID string, f frame) {
 	switch base.Type {
 	case "message":
 		if base.Subtype == "message_changed" || base.Subtype == "message_deleted" {
+			if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
+				l.pages.drop(channel)
+			}
 			m.emit("message_changed", map[string]interface{}{
 				"channel_id": channel, "ts": base.TS, "subtype": base.Subtype,
 			})
@@ -643,10 +646,20 @@ func (m *manager) dispatch(teamID string, f frame) {
 			"text":       base.Text,
 			"thread_ts":  base.ThreadTS,
 		})
+		// The cached page for this channel is now stale by exactly one message.
+		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
+			l.pages.drop(channel)
+		}
 		m.note(teamID, channel, base.TS, base.User, base.Text, base.ThreadTS)
 	case "message_changed":
+		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
+			l.pages.drop(channel)
+		}
 		m.emit("message_changed", map[string]interface{}{"channel_id": channel, "ts": base.TS})
 	case "message_deleted":
+		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
+			l.pages.drop(channel)
+		}
 		m.emit("message_deleted", map[string]interface{}{"channel_id": channel, "ts": base.TS})
 	case "reaction_added", "reaction_removed":
 		m.emit("reactions_changed", map[string]interface{}{
