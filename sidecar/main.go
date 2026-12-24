@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -15,7 +16,7 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "login" {
 		timeout := 10 * time.Minute
-		if err := runLogin(timeout); err != nil {
+		if err := runLogin(context.Background(), timeout, func(line string) { fmt.Println(line) }); err != nil {
 			fmt.Fprintln(os.Stderr, "login:", err)
 			os.Exit(1)
 		}
@@ -43,7 +44,18 @@ func main() {
 		return
 	}
 	c := newConn(os.Stdout)
-	if err := serve(os.Stdin, c); err != nil {
+	k := newClient(c)
+	if len(os.Args) > 1 && os.Args[1] == "demo" {
+		fake, err := startDemo(true)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "demo:", err)
+			os.Exit(1)
+		}
+		defer fake.close()
+		fake.wire(k)
+	}
+	_ = c.emit("hello", obj{"protocol": protocolVersion, "sidecar": version})
+	if err := serve(os.Stdin, c, k); err != nil {
 		fmt.Fprintln(os.Stderr, "oblak-sidecar:", err)
 		os.Exit(1)
 	}

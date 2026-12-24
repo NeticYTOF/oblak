@@ -1,0 +1,430 @@
+package main
+
+// What the UI asks for, handed to the workspace that is open. One workspace is
+// live at a time; the others are saved sessions and nothing more.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"regexp"
+	"sync"
+	"time"
+)
+
+const (
+	// docs/memory.md rule 8: this side does not grow with the workspace
+	maxCachedUsers = 2000
+	// how long a page waits for the names in it before it goes without them
+	nameWait = 1500 * time.Millisecond
+	patience = 60 * time.Second
+)
+
+// args is every argument any command takes. One that a command has no use for
+// is left alone.
+type args struct {
+	TeamID    string   `json:"team_id"`
+	ChannelID string   `json:"channel_id"`
+	TS        string   `json:"ts"`
+	RootTS    string   `json:"root_ts"`
+	ThreadTS  string   `json:"thread_ts"`
+	Around    string   `json:"around"`
+	Before    string   `json:"before"`
+	Cursor    string   `json:"cursor"`
+	Limit     int      `json:"limit"`
+	Page      int      `json:"page"`
+	Text      string   `json:"text"`
+	Emoji     string   `json:"emoji"`
+	Others    []string `json:"others"`
+	Query     string   `json:"query"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	UserID    string   `json:"user_id"`
+	Users     []string `json:"users"`
+	Paths     []string `json:"paths"`
+	ToPath    string   `json:"to_path"`
+	FileID    string   `json:"file_id"`
+	URL       string   `json:"url"`
+	ID        string   `json:"id"`
+	To        string   `json:"to"`
+	ClientID  string   `json:"client_id"`
+	State     string   `json:"state"`
+	Minutes   int      `json:"minutes"`
+	At        int64    `json:"at"`
+	Width     int      `json:"width"`
+	Height    int      `json:"height"`
+	On        bool     `json:"on"`
+	Private   bool     `json:"private"`
+	Broadcast bool     `json:"broadcast"`
+}
+
+type obj = map[string]interface{}
+
+var errNoSession = &apiError{Code: "no_session"}
+
+type client struct {
+	out    *conn
+	wsBase string
+	// load is where the saved sessions come from; the demo has its own
+	load func() []session
+
+	mu          sync.Mutex
+	open        *workspace
+	cancelLogin context.CancelFunc
+}
+
+func newClient(out *conn) *client {
+	return &client{out: out, wsBase: wsBase, load: loadAllSessions}
+}
+
+func (k *client) current() *workspace {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.open
+}
+
+// swap puts a workspace in the open one's place and shuts the old one.
+func (k *client) swap(w *workspace) {
+	k.mu.Lock()
+	old := k.open
+	k.open = w
+	k.mu.Unlock()
+	if old != nil {
+		old.cancel()
+	}
+}
+
+func (k *client) stop() {
+	k.swap(nil)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.cancelLogin != nil {
+		k.cancelLogin()
+	}
+}
+
+func (k *client) handle(cmd command) {
+	var in args
+	if len(cmd.Args) > 0 {
+		if err := json.Unmarshal(cmd.Args, &in); err != nil {
+			_ = k.out.fail(cmd.ID, "bad_args", err.Error())
+			return
+		}
+	}
+	data, err := k.run(cmd.Cmd, in)
+	if err != nil {
+		if errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+			if w := k.current(); w != nil {
+				_ = k.out.emit("session", w.who.public("expired"))
+			}
+		}
+		_ = k.out.failWith(cmd.ID, err)
+		return
+	}
+	if data == nil {
+		data = obj{}
+	}
+	if err := k.out.reply(cmd.ID, data); err != nil {
+		_ = k.out.fail(cmd.ID, "too_large", err.Error())
+	}
+}
+
+func (k *client) run(name string, in args) (interface{}, error) {
+	switch name {
+	case "hello":
+		return obj{"protocol": protocolVersion, "sidecar": version}, nil
+	case "session":
+		return k.sessions(), nil
+	case "connect":
+		return k.connect(in.TeamID)
+	case "login":
+		return k.login()
+	case "login_cancel":
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if k.cancelLogin != nil {
+			k.cancelLogin()
+		}
+		return nil, nil
+	case "logout":
+		return k.logout(in.TeamID)
+	}
+	do, ok := commands[name]
+	if !ok {
+		return nil, &apiError{Code: "unknown_cmd"}
+	}
+	w := k.current()
+	if w == nil {
+		return nil, errNoSession
+	}
+	ctx := w.ctx
+	if !slow[name] {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, patience)
+		defer cancel()
+	}
+	return do(w, ctx, in)
+}
+
+func (k *client) sessions() obj {
+	list := []wireSession{}
+	for _, s := range k.load() {
+		list = append(list, s.public(""))
+	}
+	open := ""
+	if w := k.current(); w != nil {
+		open = w.who.TeamID
+	}
+	return obj{"sessions": list, "open": open}
+}
+
+func (k *client) connect(team string) (interface{}, error) {
+	var who session
+	for _, s := range k.load() {
+		if team == "" || s.TeamID == team {
+			who = s
+			break
+		}
+	}
+	if who.TeamID == "" {
+		return nil, errNoSession
+	}
+	w := newWorkspace(who, k.out, k.wsBase)
+	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
+	_, err := w.api.authTest(ctx)
+	cancel()
+	if errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+		w.cancel()
+		_ = k.out.emit("session", who.public("expired"))
+		return nil, err
+	}
+	k.swap(w)
+	_ = k.out.emit("session", who.public("connecting"))
+	// no answer is not a dead session: the socket keeps trying
+	go w.listen()
+	return who.public("connecting"), nil
+}
+
+func (k *client) login() (interface{}, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	k.mu.Lock()
+	if k.cancelLogin != nil {
+		k.mu.Unlock()
+		cancel()
+		return nil, &apiError{Code: "login_already_open"}
+	}
+	k.cancelLogin = cancel
+	k.mu.Unlock()
+	defer func() {
+		cancel()
+		k.mu.Lock()
+		k.cancelLogin = nil
+		k.mu.Unlock()
+	}()
+	err := runLogin(ctx, 10*time.Minute, func(line string) {
+		_ = k.out.emit("login", obj{"text": line})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return k.sessions(), nil
+}
+
+// logout forgets the session here. Slack still counts it as signed in until it
+// is ended from Slack's own account page.
+func (k *client) logout(team string) (interface{}, error) {
+	w := k.current()
+	if team == "" && w != nil {
+		team = w.who.TeamID
+	}
+	if team == "" {
+		return nil, errNoSession
+	}
+	if w != nil && w.who.TeamID == team {
+		k.swap(nil)
+	}
+	if err := deleteSession(team); err != nil {
+		return nil, err
+	}
+	return k.sessions(), nil
+}
+
+// workspace is one signed-in session: its web api, its socket, and the people
+// it has met.
+type workspace struct {
+	api    *api
+	who    session
+	out    *conn
+	wsBase string
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	mu      sync.Mutex
+	users   map[string]wireUser
+	asking  map[string]chan struct{}
+	watched []string // whose presence is wanted
+	sock    *socket
+	lookups chan struct{}
+}
+
+func newWorkspace(who session, out *conn, base string) *workspace {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &workspace{
+		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out, wsBase: base,
+		ctx: ctx, cancel: cancel,
+		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
+	}
+}
+
+func (w *workspace) call(ctx context.Context, method string, form url.Values, out interface{}) error {
+	return w.api.call(ctx, method, form, out)
+}
+
+// form builds a request from pairs. A pair with nothing in it is left out.
+func form(pairs ...string) url.Values {
+	v := url.Values{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			v.Set(pairs[i], pairs[i+1])
+		}
+	}
+	return v
+}
+
+// ---- people ----
+
+var mention = regexp.MustCompile(`<@([UW][A-Z0-9]+)`)
+
+// meet keeps a user and tells the UI about them.
+func (w *workspace) meet(u wireUser) {
+	if u.ID == "" {
+		return
+	}
+	w.mu.Lock()
+	if _, had := w.users[u.ID]; !had && len(w.users) >= maxCachedUsers {
+		for id := range w.users {
+			delete(w.users, id)
+			break
+		}
+	}
+	w.users[u.ID] = u
+	w.mu.Unlock()
+	_ = w.out.emit("user_upsert", obj{"user": u})
+}
+
+func (w *workspace) user(id string) (wireUser, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	u, ok := w.users[id]
+	return u, ok
+}
+
+// know looks up everybody in ids who has not been met. It waits a moment for
+// the answers; the ones that take longer arrive by themselves.
+func (w *workspace) know(ids ...string) {
+	var waits []chan struct{}
+	w.mu.Lock()
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := w.users[id]; ok {
+			continue
+		}
+		done, already := w.asking[id]
+		if !already {
+			done = make(chan struct{})
+			w.asking[id] = done
+			go w.look(id, done)
+		}
+		waits = append(waits, done)
+	}
+	w.mu.Unlock()
+	if len(waits) == 0 {
+		return
+	}
+	late := time.NewTimer(nameWait)
+	defer late.Stop()
+	for _, done := range waits {
+		select {
+		case <-done:
+		case <-late.C:
+			return
+		case <-w.ctx.Done():
+			return
+		}
+	}
+}
+
+func (w *workspace) look(id string, done chan struct{}) {
+	defer func() {
+		w.mu.Lock()
+		delete(w.asking, id)
+		w.mu.Unlock()
+		close(done)
+	}()
+	select {
+	case w.lookups <- struct{}{}:
+	case <-w.ctx.Done():
+		return
+	}
+	defer func() { <-w.lookups }()
+	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
+	defer cancel()
+	for range 3 {
+		u, err := w.fetchUser(ctx, id)
+		var limited *rateLimit
+		if errors.As(err, &limited) {
+			select {
+			case <-time.After(time.Duration(limited.seconds) * time.Second):
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		if err == nil {
+			w.meet(u)
+		}
+		return
+	}
+}
+
+func (w *workspace) fetchUser(ctx context.Context, id string) (wireUser, error) {
+	var got struct {
+		User slackUser `json:"user"`
+	}
+	err := w.call(ctx, "users.info", form("user", id), &got)
+	return got.User.wire(), err
+}
+
+// people is everybody a page of messages names.
+func people(messages []wireMessage) []string {
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, m := range messages {
+		add(m.UserID)
+		for _, found := range mention.FindAllStringSubmatch(m.Text, -1) {
+			add(found[1])
+		}
+		for i, id := range m.ReplyUsers {
+			if i < 3 {
+				add(id)
+			}
+		}
+		for _, r := range m.Reactions {
+			for i, id := range r.Users {
+				if i < 6 {
+					add(id)
+				}
+			}
+		}
+	}
+	return ids
+}

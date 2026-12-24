@@ -12,7 +12,7 @@ import (
 )
 
 func TestSocketURLCarriesTheClientFingerprint(t *testing.T) {
-	u := socketURL("T123", "xoxc-abc")
+	u := socketURL(wsBase, "T123", "xoxc-abc")
 	for _, want := range []string{
 		"token=xoxc-abc", "flannel=3", "lazy_channels=1", "gateway_server=T123-1",
 		"batch_presence_aware=1", "slack_client=desktop", "no_query_on_subscribe=1",

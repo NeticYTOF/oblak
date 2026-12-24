@@ -305,22 +305,22 @@ func (s *loginSession) capture(ctx context.Context) ([]session, error) {
 //
 // It never types a credential and never reads another browser's profile. If
 // nothing is signed in within the timeout it says so and cleans up.
-func runLogin(timeout time.Duration) error {
+func runLogin(ctx0 context.Context, timeout time.Duration, say func(string)) error {
 	s, err := startLogin()
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 
-	fmt.Println("a browser window is open. sign in to slack there, normally.")
-	fmt.Println("sso, 2fa and workspace choice all happen on slack's own page.")
-	fmt.Println("nothing is typed for you and your own browser profile is not touched.")
-	fmt.Println("waiting for a signed-in workspace...")
+	say("a browser window is open. sign in to slack there, normally.")
+	say("sso, 2fa and workspace choice all happen on slack's own page.")
+	say("nothing is typed for you and your own browser profile is not touched.")
+	say("waiting for a signed-in workspace...")
 
 	deadline := time.Now().Add(timeout)
 	var found []session
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	for time.Now().Before(deadline) && ctx0.Err() == nil {
+		ctx, cancel := context.WithTimeout(ctx0, 10*time.Second)
 		got, err := s.capture(ctx)
 		cancel()
 		if err == nil {
@@ -336,11 +336,11 @@ func runLogin(timeout time.Duration) error {
 	saved := 0
 	for _, candidate := range found {
 		a := newAPI("https://slack.com/api/", candidate.Token, candidate.Cookie)
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(ctx0, 20*time.Second)
 		info, err := a.authTest(ctx)
 		cancel()
 		if err != nil {
-			fmt.Printf("  %s: %v\n", candidate.TeamName, err)
+			say(fmt.Sprintf("  %s: %v", candidate.TeamName, err))
 			continue
 		}
 		candidate.APIBase = apiBaseFrom(info.URL)
@@ -349,15 +349,15 @@ func runLogin(timeout time.Duration) error {
 		candidate.UserID = info.UserID
 		candidate.UserName = info.User
 		if err := saveSession(candidate); err != nil {
-			fmt.Printf("  %s: could not save: %v\n", candidate.TeamName, err)
+			say(fmt.Sprintf("  %s: could not save: %v", candidate.TeamName, err))
 			continue
 		}
-		fmt.Printf("  saved %s (%s) as @%s\n", candidate.TeamName, candidate.TeamID, candidate.UserName)
+		say(fmt.Sprintf("  saved %s (%s) as @%s", candidate.TeamName, candidate.TeamID, candidate.UserName))
 		saved++
 	}
 	if saved == 0 {
 		return errors.New("no workspace validated; nothing was saved")
 	}
-	fmt.Printf("%d workspace(s) saved. the browser is being closed and its profile deleted.\n", saved)
+	say(fmt.Sprintf("%d workspace(s) saved. the browser is being closed and its profile deleted.", saved))
 	return nil
 }

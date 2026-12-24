@@ -1,0 +1,233 @@
+package main
+
+// The socket's frames as protocol events, and the loop that keeps it open.
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+	"strings"
+	"time"
+)
+
+// listen keeps a socket open until the workspace is closed. A gap is not
+// pretended away: the UI hears "reconnecting" and then "live", and asks again
+// for what it has on screen.
+func (w *workspace) listen() {
+	for attempt := 0; w.ctx.Err() == nil; attempt++ {
+		began := time.Now()
+		sock, err := dial(w.ctx, w.wsBase, w.who.TeamID, w.who.Token, w.who.Cookie)
+		if err == nil {
+			sock.onFrame = w.frame
+			w.mu.Lock()
+			w.sock = sock
+			w.mu.Unlock()
+			ctx, cancel := context.WithCancel(w.ctx)
+			err = sock.run(ctx)
+			cancel()
+			w.mu.Lock()
+			w.sock = nil
+			w.mu.Unlock()
+		}
+		if w.ctx.Err() != nil {
+			return
+		}
+		if time.Since(began) > time.Minute {
+			attempt = 0
+		}
+		_ = w.out.emit("session", w.who.public("reconnecting"))
+		wait := backoff(min(attempt, 5)) + time.Duration(rand.IntN(500))*time.Millisecond
+		select {
+		case <-time.After(wait):
+		case <-w.ctx.Done():
+		}
+	}
+}
+
+func (w *workspace) say(v obj) error {
+	w.mu.Lock()
+	sock := w.sock
+	w.mu.Unlock()
+	if sock == nil {
+		return &apiError{Code: "offline"}
+	}
+	return sock.send(v)
+}
+
+// watch asks for the presence of these people from now on.
+func (w *workspace) watch(ids []string) {
+	w.mu.Lock()
+	w.watched = ids
+	w.mu.Unlock()
+	if len(ids) > 0 {
+		_ = w.say(obj{"type": "presence_sub", "ids": ids})
+	}
+}
+
+// slackEvent is every field of every frame that is read.
+type slackEvent struct {
+	Channel   json.RawMessage `json:"channel"` // an id, or a whole channel
+	ChannelID string          `json:"channel_id"`
+	TS        string          `json:"ts"`
+	ThreadTS  string          `json:"thread_ts"`
+	DeletedTS string          `json:"deleted_ts"`
+	User      json.RawMessage `json:"user"` // an id, or a whole user
+	Users     []string        `json:"users"`
+	Presence  string          `json:"presence"`
+	Reaction  string          `json:"reaction"`
+	Item      struct {
+		Type    string `json:"type"`
+		Channel string `json:"channel"`
+		TS      string `json:"ts"`
+		Message *struct {
+			TS string `json:"ts"`
+		} `json:"message"`
+	} `json:"item"`
+	Message  json.RawMessage `json:"message"`
+	Mentions int             `json:"mention_count_display"`
+	Unread   int             `json:"unread_count_display"`
+	Name     string          `json:"name"`
+	Status   struct {
+		SnoozeOn bool  `json:"snooze_enabled"`
+		SnoozeTo int64 `json:"snooze_endtime"`
+	} `json:"dnd_status"`
+}
+
+func idOf(raw json.RawMessage) string {
+	var id string
+	if json.Unmarshal(raw, &id) == nil {
+		return id
+	}
+	var whole struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(raw, &whole)
+	return whole.ID
+}
+
+func (w *workspace) frame(f frame) {
+	body := f.raw
+	if len(f.Payload) > 0 {
+		body = f.Payload
+	}
+	var e slackEvent
+	if json.Unmarshal(body, &e) != nil {
+		return
+	}
+	channel := idOf(e.Channel)
+	emit := func(name string, data obj) { _ = w.out.emit(name, data) }
+	switch f.Type {
+	case "hello":
+		_ = w.out.emit("session", w.who.public("live"))
+		w.mu.Lock()
+		ids := w.watched
+		w.mu.Unlock()
+		// not from here: a frame's handler must not wait on a write
+		go w.watch(ids)
+	case "message":
+		w.message(channel, body, e)
+	case "reaction_added", "reaction_removed":
+		if e.Item.Type != "message" {
+			return
+		}
+		user := idOf(e.User)
+		go w.know(user)
+		emit("reaction", obj{
+			"channel_id": e.Item.Channel, "ts": e.Item.TS, "name": e.Reaction, "user_id": user,
+			"on": f.Type == "reaction_added",
+		})
+	case "user_typing":
+		user := idOf(e.User)
+		go func() {
+			w.know(user)
+			emit("typing_start", obj{"channel_id": channel, "thread_ts": e.ThreadTS, "user_id": user})
+		}()
+	case "presence_change":
+		ids := e.Users
+		if id := idOf(e.User); id != "" {
+			ids = append(ids, id)
+		}
+		for _, id := range ids {
+			emit("presence", obj{"user_id": id, "presence": e.Presence})
+		}
+	case "manual_presence_change":
+		emit("presence", obj{"user_id": w.who.UserID, "presence": e.Presence})
+	case "dnd_updated":
+		until := int64(0)
+		if e.Status.SnoozeOn {
+			until = e.Status.SnoozeTo
+		}
+		emit("snooze", obj{"until": until})
+	case "channel_marked", "im_marked", "group_marked", "mpim_marked":
+		emit("read", obj{"channel_id": channel, "last_read": e.TS, "unread": e.Unread, "mention": e.Mentions})
+	case "channel_joined", "group_joined", "mpim_joined", "im_open", "mpim_open", "im_created",
+		"channel_unarchive", "group_unarchive", "channel_rename", "group_rename":
+		go w.refresh(channel)
+	case "channel_left", "group_left", "im_close", "mpim_close", "group_close", "channel_archive",
+		"group_archive", "channel_deleted", "group_deleted":
+		emit("channel_gone", obj{"channel_id": channel})
+	case "user_change", "user_profile_changed", "user_status_changed":
+		var u slackUser
+		if json.Unmarshal(e.User, &u) == nil {
+			w.meet(u.wire())
+		}
+	case "pin_added", "pin_removed":
+		ts := e.Item.TS
+		if e.Item.Message != nil {
+			ts = e.Item.Message.TS
+		}
+		if e.ChannelID == "" {
+			e.ChannelID = channel
+		}
+		emit("pinned", obj{"channel_id": e.ChannelID, "ts": ts, "on": f.Type == "pin_added"})
+	case "emoji_changed":
+		emit("stale", obj{"what": "emoji"})
+	case "pref_change":
+		if strings.Contains(e.Name, "muted") || e.Name == "all_notifications_prefs" {
+			emit("stale", obj{"what": "sidebar"})
+		}
+	case "star_added", "star_removed":
+		emit("stale", obj{"what": "sidebar"})
+	default:
+		if strings.HasPrefix(f.Type, "channel_section") {
+			emit("stale", obj{"what": "sidebar"})
+		}
+	}
+}
+
+func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) {
+	var m slackMessage
+	if json.Unmarshal(body, &m) != nil || channel == "" {
+		return
+	}
+	name := "message_new"
+	switch m.Subtype {
+	case "message_deleted":
+		_ = w.out.emit("message_deleted", obj{"channel_id": channel, "ts": e.DeletedTS})
+		return
+	case "message_changed", "message_replied":
+		name = "message_changed"
+		m = slackMessage{}
+		if json.Unmarshal(e.Message, &m) != nil {
+			return
+		}
+	case "channel_topic", "channel_purpose", "group_topic", "group_purpose", "channel_name", "group_name":
+		go w.refresh(channel)
+	}
+	if m.TS == "" {
+		return
+	}
+	out := m.wire(channel)
+	// the words do not wait for the name of who said them, and the order holds
+	go w.know(people([]wireMessage{out})...)
+	_ = w.out.emit(name, out)
+}
+
+// refresh reads one channel again and hands it to the UI.
+func (w *workspace) refresh(channel string) {
+	ctx, cancel := context.WithTimeout(w.ctx, patience)
+	defer cancel()
+	if ch, err := w.channel(ctx, channel); err == nil {
+		_ = w.out.emit("channel_upsert", ch)
+	}
+}

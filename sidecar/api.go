@@ -25,10 +25,9 @@ const (
 )
 
 var (
-	errRateLimited  = errors.New("ratelimited")
-	errSessionDead  = errors.New("session dead")
-	errNotAJSON     = errors.New("slack returned non-json")
-	errNotInChannel = errors.New("not_in_channel")
+	errRateLimited = errors.New("ratelimited")
+	errSessionDead = errors.New("session dead")
+	errNotAJSON    = errors.New("slack returned non-json")
 )
 
 // api is one workspace session. Not safe to copy; make one per session.
@@ -59,6 +58,11 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.Code }
 
+type rateLimit struct{ seconds uint64 }
+
+func (e *rateLimit) Error() string { return fmt.Sprintf("ratelimited retry_after=%d", e.seconds) }
+func (e *rateLimit) Unwrap() error { return errRateLimited }
+
 // call posts a form to one method and decodes the JSON into out.
 //
 // The envelope is {ok:true,...} or {ok:false,error:"code"}. A 429 is not an
@@ -88,7 +92,8 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 		if wait == "" {
 			wait = "30"
 		}
-		return fmt.Errorf("%w retry_after=%s", errRateLimited, wait)
+		seconds, _ := strconv.ParseUint(wait, 10, 32)
+		return &rateLimit{seconds}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
@@ -171,6 +176,10 @@ type counts struct {
 	Channels []countItem `json:"channels"`
 	IMs      []countItem `json:"ims"`
 	MPIMs    []countItem `json:"mpims"`
+	Threads  struct {
+		HasUnreads   bool `json:"has_unreads"`
+		MentionCount int  `json:"mention_count"`
+	} `json:"threads"`
 }
 
 func (a *api) clientCounts(ctx context.Context) (counts, error) {
@@ -181,20 +190,6 @@ func (a *api) clientCounts(ctx context.Context) (counts, error) {
 
 // ---- conversations.history ----
 
-type slackMessage struct {
-	Type       string `json:"type"`
-	Subtype    string `json:"subtype"`
-	TS         string `json:"ts"`
-	ThreadTS   string `json:"thread_ts"`
-	User       string `json:"user"`
-	BotID      string `json:"bot_id"`
-	Text       string `json:"text"`
-	ReplyCount int    `json:"reply_count"`
-	Edited     *struct {
-		TS string `json:"ts"`
-	} `json:"edited"`
-}
-
 type historyPage struct {
 	Messages         []slackMessage `json:"messages"`
 	HasMore          bool           `json:"has_more"`
@@ -203,20 +198,20 @@ type historyPage struct {
 	} `json:"response_metadata"`
 }
 
-func (a *api) history(ctx context.Context, channel, cursor string, limit int) (historyPage, error) {
-	if limit <= 0 {
-		limit = historyDefault
-	}
-	if limit > historyMax {
-		limit = historyMax
-	}
-	form := url.Values{}
-	form.Set("channel", channel)
-	form.Set("limit", strconv.Itoa(limit))
-	if cursor != "" {
-		form.Set("cursor", cursor)
+// history reads one page. `before` is a ts: what comes back is older than it.
+func (a *api) history(ctx context.Context, channel, before string, limit int) (historyPage, error) {
+	form := url.Values{"channel": {channel}, "limit": {strconv.Itoa(clampPage(limit))}}
+	if before != "" {
+		form.Set("latest", before)
 	}
 	var out historyPage
 	err := a.call(ctx, "conversations.history", form, &out)
 	return out, err
+}
+
+func clampPage(limit int) int {
+	if limit <= 0 {
+		return historyDefault
+	}
+	return min(limit, historyMax)
 }

@@ -7,7 +7,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -92,10 +91,40 @@ func (c *conn) emit(name string, data interface{}) error {
 	return c.write(event{Kind: "event", Seq: seq, Event: name, Data: data})
 }
 
-// serve reads commands until stdin closes. Each command gets exactly one reply.
-func serve(r io.Reader, c *conn) error {
+func (c *conn) failWith(id uint64, err error) error {
+	w := &wireError{Code: "failed", Message: err.Error()}
+	var limited *rateLimit
+	var said *apiError
+	switch {
+	case errors.As(err, &limited):
+		w.Code, w.RetryAfter = "ratelimited", limited.seconds
+	case errors.Is(err, errSessionDead), errors.Is(err, errNotAJSON):
+		w.Code, w.Fatal = "session_expired", true
+	case errors.As(err, &said):
+		w.Code = said.Code
+	}
+	return c.write(reply{Kind: "reply", ID: id, Error: w})
+}
+
+// serve reads commands until stdin closes. Each command gets exactly one reply,
+// and a slow one does not hold up the next.
+func serve(r io.Reader, c *conn, k *client) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
+	var running sync.WaitGroup
+	defer running.Wait()
+	defer k.stop()
+	// writes keep the order they were asked for in, and nothing else has to
+	writes := make(chan command, 256)
+	defer close(writes)
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		for cmd := range writes {
+			k.handle(cmd)
+		}
+	}()
+	reads := make(chan struct{}, 8)
 	for sc.Scan() {
 		line := sc.Bytes()
 		if len(line) == 0 {
@@ -107,29 +136,17 @@ func serve(r io.Reader, c *conn) error {
 			_ = c.emit("error", map[string]string{"code": "bad_json", "message": err.Error()})
 			continue
 		}
-		handle(c, cmd)
+		if ordered[cmd.Cmd] {
+			writes <- cmd
+			continue
+		}
+		reads <- struct{}{}
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			defer func() { <-reads }()
+			k.handle(cmd)
+		}()
 	}
 	return sc.Err()
-}
-
-func handle(c *conn, cmd command) {
-	switch cmd.Cmd {
-	case "hello":
-		_ = c.reply(cmd.ID, map[string]interface{}{
-			"protocol": protocolVersion,
-			"sidecar":  version,
-		})
-		_ = c.emit("hello", map[string]interface{}{
-			"protocol": protocolVersion,
-			"sidecar":  version,
-		})
-	case "session":
-		_ = c.reply(cmd.ID, map[string]interface{}{"sessions": loadAllSessions()})
-	case "sidebar":
-		_ = c.reply(cmd.ID, map[string]interface{}{"sections": []interface{}{}, "channels": []interface{}{}})
-	case "history", "thread", "search", "send", "react", "login":
-		_ = c.fail(cmd.ID, "not_implemented", fmt.Sprintf("%s is not wired yet (Tier 0)", cmd.Cmd))
-	default:
-		_ = c.fail(cmd.ID, "unknown_cmd", "no such command")
-	}
 }

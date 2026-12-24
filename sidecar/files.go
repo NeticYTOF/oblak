@@ -1,0 +1,289 @@
+package main
+
+// Files, both ways. The session's cookie goes to Slack's own hosts and nowhere
+// else, a file is never written over another, and a picture reaches the UI as
+// a few colours and not as a file for it to read.
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+const (
+	maxUpload     = 1 << 30
+	maxThumbBytes = 6 << 20
+	maxThumbSide  = 4096
+)
+
+// trusted reports whether a link is one the session may be shown to.
+func (w *workspace) trusted(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if u.Scheme == "https" && (host == "slack.com" || strings.HasSuffix(host, ".slack.com")) {
+		return true
+	}
+	home, err := url.Parse(w.api.base)
+	return err == nil && u.Scheme == home.Scheme && u.Host == home.Host
+}
+
+// fetch opens a file of the workspace's. Its body is the caller's to close.
+func (w *workspace) fetch(ctx context.Context, link string) (*http.Response, error) {
+	if !w.trusted(link) {
+		return nil, &apiError{Code: "not_a_slack_file"}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Cookie", w.api.cookie)
+	req.Header.Set("Authorization", "Bearer "+w.api.token)
+	req.Header.Set("User-Agent", "Mozilla/5.0 oblak/0.1")
+	hc := &http.Client{CheckRedirect: func(to *http.Request, via []*http.Request) error {
+		if len(via) > 5 {
+			return errors.New("too many redirects")
+		}
+		if !w.trusted(to.URL.String()) {
+			to.Header.Del("Cookie")
+			to.Header.Del("Authorization")
+		}
+		return nil
+	}}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("the file came back as %s", resp.Status)
+	}
+	return resp, nil
+}
+
+func (w *workspace) fileInfo(ctx context.Context, id string) (wireFile, error) {
+	var got struct {
+		File slackFile `json:"file"`
+	}
+	err := w.call(ctx, "files.info", form("file", id), &got)
+	return got.File.wire(), err
+}
+
+// plainName is a file name with nothing in it that a path could be made of.
+func plainName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return '_'
+		}
+		return r
+	}, name)
+	name = strings.Trim(name, ". ")
+	if r := []rune(name); len(r) > 120 {
+		ext := []rune(filepath.Ext(name))
+		if len(ext) > 12 {
+			ext = nil
+		}
+		name = string(r[:120-len(ext)]) + string(ext)
+	}
+	stem, _, _ := strings.Cut(strings.ToUpper(name), ".")
+	switch stem {
+	case "":
+		return "file"
+	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return "_" + name
+	}
+	return name
+}
+
+// place makes a new file for name in dir, numbered when the name is taken.
+func place(dir, name string) (*os.File, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for n := range 1000 {
+		try := name
+		if n > 0 {
+			try = fmt.Sprintf("%s (%d)%s", stem, n, ext)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, try), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil || !os.IsExist(err) {
+			return f, err
+		}
+	}
+	return nil, errors.New("too many files with that name")
+}
+
+func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) {
+	file, err := w.fileInfo(ctx, in.FileID)
+	if err != nil {
+		return nil, err
+	}
+	if file.URL == "" {
+		return nil, &apiError{Code: "file_has_no_download"}
+	}
+	dir := in.ToPath
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		dir = filepath.Join(home, "Downloads")
+	}
+	resp, err := w.fetch(ctx, file.URL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	// a session Slack does not know gets a sign-in page and a 200
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") && !strings.Contains(file.Mimetype, "html") {
+		return nil, errNotAJSON
+	}
+	out, err := place(dir, plainName(file.Name))
+	if err != nil {
+		return nil, err
+	}
+	_, err = io.Copy(out, resp.Body)
+	if shut := out.Close(); err == nil {
+		err = shut
+	}
+	if err != nil {
+		_ = os.Remove(out.Name()) // half of a file is not a file
+		return nil, err
+	}
+	return obj{"path": out.Name()}, nil
+}
+
+// upload sends files into a channel or a thread, all under one message.
+func (w *workspace) upload(ctx context.Context, in args) (interface{}, error) {
+	var ids []string
+	for _, path := range in.Paths {
+		id, err := w.uploadOne(ctx, path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		ids = append(ids, fmt.Sprintf(`{"id":%q}`, id))
+	}
+	if len(ids) == 0 {
+		return nil, &apiError{Code: "no_files"}
+	}
+	return done(w.call(ctx, "files.completeUploadExternal", form("files", "["+strings.Join(ids, ",")+"]",
+		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil))
+}
+
+func (w *workspace) uploadOne(ctx context.Context, path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	about, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case !about.Mode().IsRegular():
+		return "", errors.New("not a file")
+	case about.Size() == 0:
+		return "", errors.New("the file is empty")
+	case about.Size() > maxUpload:
+		return "", errors.New("over a gigabyte")
+	}
+	var got struct {
+		URL string `json:"upload_url"`
+		ID  string `json:"file_id"`
+	}
+	err = w.call(ctx, "files.getUploadURLExternal", form("filename", filepath.Base(path),
+		"length", strconv.FormatInt(about.Size(), 10)), &got)
+	if err != nil {
+		return "", err
+	}
+	if !w.trusted(got.URL) {
+		return "", &apiError{Code: "not_a_slack_upload"}
+	}
+	// the link is the permission: nothing of the session goes with the bytes
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, got.URL, f)
+	if err != nil {
+		return "", err
+	}
+	req.ContentLength = about.Size()
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("slack answered the upload with %s", resp.Status)
+	}
+	return got.ID, nil
+}
+
+// thumb is a picture as rows of rgb, no larger than width by height.
+func (w *workspace) thumb(ctx context.Context, in args) (interface{}, error) {
+	resp, err := w.fetch(ctx, in.URL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	limited := io.LimitReader(resp.Body, maxThumbBytes)
+	var head strings.Builder
+	about, _, err := image.DecodeConfig(io.TeeReader(limited, &head))
+	if err != nil {
+		return nil, &apiError{Code: "not_a_picture"}
+	}
+	if about.Width > maxThumbSide || about.Height > maxThumbSide {
+		return nil, &apiError{Code: "picture_too_large"}
+	}
+	src, _, err := image.Decode(io.MultiReader(strings.NewReader(head.String()), limited))
+	if err != nil {
+		return nil, &apiError{Code: "not_a_picture"}
+	}
+	wide, tall, rgb := shrink(src, min(max(in.Width, 1), 200), min(max(in.Height, 1), 200))
+	return obj{"id": in.ID, "width": wide, "height": tall, "rgb": base64.StdEncoding.EncodeToString(rgb)}, nil
+}
+
+// shrink averages a picture down to fit a box, keeping its shape.
+func shrink(src image.Image, boxW, boxH int) (int, int, []byte) {
+	b := src.Bounds()
+	if b.Empty() {
+		return 0, 0, nil
+	}
+	wide, tall := boxW, max(1, boxW*b.Dy()/b.Dx())
+	if tall > boxH {
+		wide, tall = max(1, boxH*b.Dx()/b.Dy()), boxH
+	}
+	out := make([]byte, 0, wide*tall*3)
+	for y := range tall {
+		for x := range wide {
+			x0, x1 := b.Min.X+x*b.Dx()/wide, b.Min.X+(x+1)*b.Dx()/wide
+			y0, y1 := b.Min.Y+y*b.Dy()/tall, b.Min.Y+(y+1)*b.Dy()/tall
+			var r, g, bl, n uint64
+			for py := y0; py < max(y1, y0+1); py++ {
+				for px := x0; px < max(x1, x0+1); px++ {
+					cr, cg, cb, _ := src.At(px, py).RGBA()
+					r, g, bl, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), n+1
+				}
+			}
+			out = append(out, byte(r/n>>8), byte(g/n>>8), byte(bl/n>>8))
+		}
+	}
+	return wide, tall, out
+}

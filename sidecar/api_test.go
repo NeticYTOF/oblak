@@ -79,11 +79,11 @@ func TestCallRejectsHTML(t *testing.T) {
 }
 
 func TestHistoryPagesAndClampsLimit(t *testing.T) {
-	var gotLimit, gotCursor string
+	var gotLimit, gotBefore string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		gotLimit = r.Form.Get("limit")
-		gotCursor = r.Form.Get("cursor")
+		gotBefore = r.Form.Get("latest")
 		w.Header().Set("Content-Type", "application/json")
 		page := struct {
 			historyPage
@@ -108,11 +108,11 @@ func TestHistoryPagesAndClampsLimit(t *testing.T) {
 		t.Errorf("unexpected page: %+v", got)
 	}
 
-	if _, err := a.history(context.Background(), "C1", "cur", 0); err != nil {
+	if _, err := a.history(context.Background(), "C1", "9.9", 0); err != nil {
 		t.Fatalf("history: %v", err)
 	}
-	if gotLimit != "50" || gotCursor != "cur" {
-		t.Errorf("limit=%q cursor=%q", gotLimit, gotCursor)
+	if gotLimit != "50" || gotBefore != "9.9" {
+		t.Errorf("limit=%q latest=%q", gotLimit, gotBefore)
 	}
 }
 
