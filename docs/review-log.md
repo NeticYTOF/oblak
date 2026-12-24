@@ -58,6 +58,23 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     refuses to write outside a directory; nothing checked anything. The comment
     now says what the code does: the path is the caller's and is used as given.
 
+11. **A cached page went stale for 45 seconds.** The page cache kept the last
+    page of a channel for 45 seconds and nothing dropped it when a message
+    arrived, so a message you had just been told about was missing from the page
+    you reloaded. A `message`, `message_changed` or `message_deleted` frame now
+    drops that channel's page. Proved by
+    `TestAnArrivingMessageDropsTheCachedPage` and `TestUntouchedChannelKeepsItsPage`.
+
+## process note, 24 dec
+
+Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
+another session's uncommitted work into a commit whose message did not describe
+it. From now on, one worktree per writer. This branch's review work is done in
+`C:\Github Code etc v2\oblak-instinct` on `backend/instinct-review` and merged
+into `backend/sessions` when verified; Claude Code works in
+`C:\Github Code etc v2\oblak-backend` and commits the moment a change tests
+clean, so its tree is never left dirty for someone else to sweep up.
+
 ## known, not fixed
 
 - **A blocked stdout stalls the socket.** `conn.write` holds the connection mutex
