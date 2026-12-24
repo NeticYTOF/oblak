@@ -16,12 +16,17 @@ import (
 type live struct {
 	rec   session
 	api   *api
-	sock  *socket
 	cache *cache
 	pages *pageCache
 
+	// stMu guards state, sock and cancel: the reconnect goroutine writes them
+	// while commands read them, and before this the two raced - a session could
+	// be marked expired by a failed command and then flipped back to live by the
+	// loop that had not noticed yet.
+	stMu   sync.RWMutex
 	cancel context.CancelFunc
 	state  string // connecting | live | reconnecting | expired | dead
+	sock   *socket
 	names  map[string]string
 
 	note    *notifier
@@ -29,6 +34,42 @@ type live struct {
 	uploads map[string]*pendingUpload
 	kindMu  sync.Mutex
 	kinds   map[string]string // channel id -> dm | mpdm, only where we know it
+}
+
+func (l *live) stateNow() string {
+	l.stMu.RLock()
+	defer l.stMu.RUnlock()
+	return l.state
+}
+
+func (l *live) setState(s string) {
+	l.stMu.Lock()
+	l.state = s
+	l.stMu.Unlock()
+}
+
+func (l *live) sockNow() *socket {
+	l.stMu.RLock()
+	defer l.stMu.RUnlock()
+	return l.sock
+}
+
+func (l *live) setSock(s *socket) {
+	l.stMu.Lock()
+	l.sock = s
+	l.stMu.Unlock()
+}
+
+func (l *live) cancelFn() context.CancelFunc {
+	l.stMu.RLock()
+	defer l.stMu.RUnlock()
+	return l.cancel
+}
+
+func (l *live) setCancel(c context.CancelFunc) {
+	l.stMu.Lock()
+	l.cancel = c
+	l.stMu.Unlock()
 }
 
 type manager struct {
@@ -47,10 +88,10 @@ func newManager(c *conn) *manager {
 // retries does not produce a stream of identical events.
 func (m *manager) markExpired(teamID string, err error) {
 	l := m.get(teamID)
-	if l == nil || l.state == "expired" {
+	if l == nil || l.stateNow() == "expired" {
 		return
 	}
-	l.state = "expired"
+	l.setState("expired")
 	m.emit("session", map[string]interface{}{
 		"team_id": teamID, "state": "expired", "error": err.Error(),
 	})
@@ -95,7 +136,7 @@ func (m *manager) connect(teamID string) error {
 	info, err := l.api.authTest(ctx)
 	cancel()
 	if err != nil {
-		l.state = "expired"
+		l.setState("expired")
 		m.emit("session", map[string]interface{}{"team_id": rec.TeamID, "state": "expired", "error": err.Error()})
 		return err
 	}
@@ -137,22 +178,22 @@ func (m *manager) startSocket(teamID string) error {
 	// Starting a socket for a workspace that already has one must not leave the
 	// old loop running: two reconnect loops on one session is a goroutine leak
 	// that only shows up after an hour of flapping.
-	if l.cancel != nil {
-		l.cancel()
+	if c := l.cancelFn(); c != nil {
+		c()
 	}
-	if l.sock != nil {
-		l.sock.close()
-		l.sock = nil
+	if s := l.sockNow(); s != nil {
+		s.close()
+		l.setSock(nil)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	l.cancel = cancel
+	l.setCancel(cancel)
 
 	go func() {
 		attempt := 0
 		for ctx.Err() == nil {
 			s, err := dial(ctx, l.rec.TeamID, l.rec.Token, l.rec.Cookie)
 			if err != nil {
-				l.state = "reconnecting"
+				l.setState("reconnecting")
 				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
 				if !sleepCtx(ctx, backoff(attempt)) {
 					return
@@ -161,8 +202,8 @@ func (m *manager) startSocket(teamID string) error {
 				continue
 			}
 			attempt = 0
-			l.sock = s
-			l.state = "live"
+			l.setSock(s)
+			l.setState("live")
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "live"})
 			if counts, err := l.api.clientCounts(ctx); err == nil {
 				l.cache.putCounts(counts)
@@ -170,7 +211,7 @@ func (m *manager) startSocket(teamID string) error {
 
 			s.onFrame = func(f frame) { m.dispatch(teamID, f) }
 			err = s.run(ctx)
-			l.sock = nil
+			l.setSock(nil)
 			if ctx.Err() != nil {
 				return
 			}
@@ -181,12 +222,12 @@ func (m *manager) startSocket(teamID string) error {
 			_, authErr := l.api.authTest(ctx2)
 			cancel2()
 			if authErr != nil && errors.Is(authErr, errSessionDead) {
-				l.state = "expired"
+				l.setState("expired")
 				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "expired", "error": authErr.Error()})
 				return
 			}
 
-			l.state = "reconnecting"
+			l.setState("reconnecting")
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
 			if !sleepCtx(ctx, backoff(attempt)) {
 				return
@@ -215,11 +256,11 @@ func (m *manager) closeAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, l := range m.sessions {
-		if l.cancel != nil {
-			l.cancel()
+		if c := l.cancelFn(); c != nil {
+			c()
 		}
-		if l.sock != nil {
-			l.sock.close()
+		if s := l.sockNow(); s != nil {
+			s.close()
 		}
 	}
 	m.sessions = make(map[string]*live)

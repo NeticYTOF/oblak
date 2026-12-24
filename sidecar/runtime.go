@@ -747,9 +747,9 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		"sidecar":          version,
 		"protocol":         protocolVersion,
 		"team_id":          teamID,
-		"state":            l.state,
-		"socket":           l.sock != nil,
-		"connected":        l.state == "live",
+		"state":            l.stateNow(),
+		"socket":           l.sockNow() != nil,
+		"connected":        l.stateNow() == "live",
 		"user_id":          l.rec.UserID,
 		"user_name":        l.rec.UserName,
 		"cache":            occ,
@@ -919,7 +919,7 @@ func (m *manager) unsnooze(teamID string) error {
 	if err := l.api.endSnooze(ctx); err != nil {
 		return err
 	}
-	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.state, "snooze_minutes": 0})
+	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.stateNow(), "snooze_minutes": 0})
 	return nil
 }
 
@@ -986,7 +986,7 @@ func (m *manager) search(teamID, query string, count, page int, sortBy string) (
 // not the API, and only while the socket is up.
 func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
 	l := m.get(teamID)
-	if l == nil || l.sock == nil {
+	if l == nil || l.sockNow() == nil {
 		return nil // not an error: typing is best effort
 	}
 	frame := map[string]interface{}{"type": "typing", "channel": channelID}
@@ -997,7 +997,7 @@ func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
 		frame["type"] = "typing"
 		frame["stop"] = true
 	}
-	return l.sock.sendJSON(frame)
+	return l.sockNow().sendJSON(frame)
 }
 
 // maxUploadBytes bounds one upload. Slack allows more; a terminal client should
@@ -1349,7 +1349,7 @@ func (m *manager) workspaces() []map[string]interface{} {
 	for _, r := range records {
 		state := "idle"
 		if l := m.get(r.TeamID); l != nil {
-			state = l.state
+			state = l.stateNow()
 		}
 		out = append(out, map[string]interface{}{
 			"team_id":     r.TeamID,
@@ -1487,7 +1487,7 @@ func (m *manager) snooze(teamID string, minutes int) error {
 	} else if err := l.api.endSnooze(ctx); err != nil {
 		return err
 	}
-	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.state, "snooze_minutes": minutes})
+	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.stateNow(), "snooze_minutes": minutes})
 	return nil
 }
 
