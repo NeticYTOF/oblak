@@ -695,3 +695,66 @@ func (a *api) snooze(ctx context.Context, minutes int) error {
 func (a *api) endSnooze(ctx context.Context) error {
 	return a.call(ctx, "dnd.endSnooze", nil, nil)
 }
+
+// ---- cloud drafts ----
+
+type draft struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id"`
+	ThreadTS  string `json:"thread_ts"`
+	Text      string `json:"text"`
+	Created   int64  `json:"date_created"`
+}
+
+func (a *api) draftsList(ctx context.Context) ([]draft, error) {
+	var out struct {
+		Drafts []draft `json:"drafts"`
+	}
+	err := a.call(ctx, "drafts.list", nil, &out)
+	return out.Drafts, err
+}
+
+func (a *api) draftCreate(ctx context.Context, channel, text, threadTS string) (draft, error) {
+	form := url.Values{}
+	form.Set("channel_id", channel)
+	form.Set("text", text)
+	if threadTS != "" {
+		form.Set("thread_ts", threadTS)
+	}
+	var out struct {
+		Draft draft `json:"draft"`
+	}
+	err := a.call(ctx, "drafts.create", form, &out)
+	return out.Draft, err
+}
+
+// ---- channel management ----
+
+func (a *api) createChannel(ctx context.Context, name string, private bool) (string, error) {
+	form := url.Values{}
+	form.Set("name", name)
+	if private {
+		form.Set("is_private", "true")
+	}
+	var out struct {
+		Channel struct {
+			ID string `json:"id"`
+		} `json:"channel"`
+	}
+	err := a.call(ctx, "conversations.create", form, &out)
+	return out.Channel.ID, err
+}
+
+func (a *api) renameChannel(ctx context.Context, channel, name string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("name", name)
+	return a.call(ctx, "conversations.rename", form, nil)
+}
+
+func (a *api) setTopic(ctx context.Context, channel, topic string) error {
+	form := url.Values{}
+	form.Set("channel", channel)
+	form.Set("topic", topic)
+	return a.call(ctx, "conversations.setTopic", form, nil)
+}

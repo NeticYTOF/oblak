@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -13,7 +12,7 @@ import (
 // have caught a wiring mistake between the UI's commands and Slack.
 func TestServeEndToEnd(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	c := newConn(buf)
 	s := newServer(c)
 	s.m.sessions["T1"] = &live{

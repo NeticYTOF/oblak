@@ -17,7 +17,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const wsBase = "wss://wss-primary.slack.com"
+// wsBase is a variable only so a test can point the socket at a local server.
+var wsBase = "wss://wss-primary.slack.com"
 
 // socketURL builds the URL the official web client opens. Which keys gate which
 // event types is undocumented; a partial set silently stopped typing frames, so
@@ -135,8 +136,11 @@ func (s *socket) close() {
 // backoff is the reconnect delay: 1s, 2s, 4s ... capped, with jitter added by
 // the caller if it wants it. Never zero: a tight reconnect loop is how a client
 // gets rate limited.
+// backoffBase is a variable so a test can shrink the wait.
+var backoffBase = time.Second
+
 func backoff(attempt int) time.Duration {
-	d := time.Second << uint(attempt)
+	d := backoffBase << uint(attempt)
 	if d > 30*time.Second {
 		d = 30 * time.Second
 	}

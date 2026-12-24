@@ -10,8 +10,30 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
+
+// safeBuf is a bytes.Buffer that can be written by the sidecar while the test
+// reads it. The real UI reads a pipe, so this only exists for tests.
+type safeBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func newSafeBuf() *safeBuf { return &safeBuf{} }
+
+func (s *safeBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *safeBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
 
 // fakeSlack answers the handful of methods the runtime uses. Each handler is
 // overridable per test so a failure case is one line.
@@ -192,6 +214,29 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		f.posted["snooze"] = "ended"
 		writeJSON(w, `{"ok":true}`)
 	})
+	mux.HandleFunc("/api/drafts.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"drafts":[{"id":"D1","channel_id":"C1","text":"unfinished thought","date_created":1700000000}]}`)
+	})
+	mux.HandleFunc("/api/drafts.create", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["draft_text"] = r.Form.Get("text")
+		writeJSON(w, `{"ok":true,"draft":{"id":"D2","channel_id":"C1","text":"saved"}}`)
+	})
+	mux.HandleFunc("/api/conversations.create", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["created"] = r.Form.Get("name")
+		writeJSON(w, `{"ok":true,"channel":{"id":"C99"}}`)
+	})
+	mux.HandleFunc("/api/conversations.rename", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["renamed"] = r.Form.Get("name")
+		writeJSON(w, `{"ok":true}`)
+	})
+	mux.HandleFunc("/api/conversations.setTopic", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["topic"] = r.Form.Get("topic")
+		writeJSON(w, `{"ok":true}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -203,7 +248,7 @@ func writeJSON(w http.ResponseWriter, body string) {
 }
 
 // managerWith returns a manager holding one live session pointed at the fake.
-func managerWith(f *fakeSlack, buf *bytes.Buffer) *manager {
+func managerWith(f *fakeSlack, buf *safeBuf) *manager {
 	c := newConn(buf)
 	m := newManager(c)
 	m.sessions["T1"] = &live{
@@ -215,7 +260,7 @@ func managerWith(f *fakeSlack, buf *bytes.Buffer) *manager {
 	return m
 }
 
-func events(t *testing.T, buf *bytes.Buffer) []map[string]interface{} {
+func events(t *testing.T, buf *safeBuf) []map[string]interface{} {
 	t.Helper()
 	var out []map[string]interface{}
 	sc := bufio.NewScanner(strings.NewReader(buf.String()))
@@ -231,7 +276,7 @@ func events(t *testing.T, buf *bytes.Buffer) []map[string]interface{} {
 
 func TestSidebarBuildsSectionsAndBadges(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 	m.sessions["T1"].cache.putCounts(counts{
 		Channels: []countItem{{ID: "C1", HasUnreads: true, MentionCount: 2}},
@@ -268,7 +313,7 @@ func TestSidebarBuildsSectionsAndBadges(t *testing.T) {
 
 func TestHistorySortsOldestFirstAndKeepsCursor(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 
 	got, err := m.history("T1", "C1", "", 999)
 	if err != nil {
@@ -287,7 +332,7 @@ func TestHistorySortsOldestFirstAndKeepsCursor(t *testing.T) {
 
 func TestSendPostsClientIDAndEmitsResult(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	data, err := m.send("T1", "C1", "hello there", "", "")
@@ -311,7 +356,7 @@ func TestSendPostsClientIDAndEmitsResult(t *testing.T) {
 
 func TestSendRefusesEmptyText(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	if _, err := m.send("T1", "C1", "   ", "", ""); err == nil {
 		t.Fatal("want an error for empty text")
 	}
@@ -319,7 +364,7 @@ func TestSendRefusesEmptyText(t *testing.T) {
 
 func TestDispatchMapsFrames(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	m.dispatch("T1", frame{Type: "message", raw: []byte(`{"type":"message","channel":"C1","ts":"3.0","user":"U1","text":"hi"}`)})
@@ -355,7 +400,7 @@ func TestErrorCodesAreTheUIsVocabulary(t *testing.T) {
 
 func TestThreadMapsRootAndReplies(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	got, err := m.thread("T1", "C1", "1.0", "", 0)
 	if err != nil {
 		t.Fatalf("thread: %v", err)
@@ -370,7 +415,7 @@ func TestThreadMapsRootAndReplies(t *testing.T) {
 
 func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	if err := m.react("T1", "C1", "1.0", "tada", false); err != nil {
@@ -398,7 +443,7 @@ func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 
 func TestEditDeleteMarkReadEmitEvents(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	if err := m.editMessage("T1", "C1", "1.0", "fixed"); err != nil {
@@ -424,7 +469,7 @@ func TestEditDeleteMarkReadEmitEvents(t *testing.T) {
 
 func TestPersonMapsProfile(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	p, err := m.person("T1", "U9")
 	if err != nil {
 		t.Fatalf("person: %v", err)
@@ -436,7 +481,7 @@ func TestPersonMapsProfile(t *testing.T) {
 
 func TestSearchMapsResults(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	got, err := m.search("T1", "deploy", 20, 1)
 	if err != nil {
 		t.Fatalf("search: %v", err)
@@ -449,7 +494,7 @@ func TestSearchMapsResults(t *testing.T) {
 
 func TestTypingWithoutSocketIsNotAnError(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	if err := m.typing("T1", "C1", "", true); err != nil {
 		t.Fatalf("typing should be best effort: %v", err)
 	}
@@ -457,7 +502,7 @@ func TestTypingWithoutSocketIsNotAnError(t *testing.T) {
 
 func TestUploadSendsBytesThenCompletes(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	dir := t.TempDir()
@@ -486,7 +531,7 @@ func TestUploadSendsBytesThenCompletes(t *testing.T) {
 
 func TestUploadRejectsAMissingFile(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	if _, err := m.upload("T1", "C1", "", "", []string{"/nope/missing.txt"}); err == nil {
 		t.Fatal("want an error for a missing file")
 	}
@@ -494,7 +539,7 @@ func TestUploadRejectsAMissingFile(t *testing.T) {
 
 func TestSaveFileWritesBytes(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 
 	dest := filepath.Join(t.TempDir(), "saved.txt")
 	got, err := m.saveFile("T1", "F1", dest)
@@ -512,7 +557,7 @@ func TestSaveFileWritesBytes(t *testing.T) {
 
 func TestSaveFileRefusesWithoutADestination(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	if _, err := m.saveFile("T1", "F1", ""); err == nil {
 		t.Fatal("want an error without a destination")
 	}
@@ -520,7 +565,7 @@ func TestSaveFileRefusesWithoutADestination(t *testing.T) {
 
 func TestPinsListMapsMessages(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	got, err := m.pins("T1", "C1")
 	if err != nil {
 		t.Fatalf("pins: %v", err)
@@ -533,7 +578,7 @@ func TestPinsListMapsMessages(t *testing.T) {
 
 func TestPinAndUnpinPostTheTimestamp(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	if err := m.pin("T1", "C1", "2.0", true); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
@@ -547,7 +592,7 @@ func TestPinAndUnpinPostTheTimestamp(t *testing.T) {
 
 func TestBookmarksMap(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	got, err := m.bookmarks("T1", "C1")
 	if err != nil {
 		t.Fatalf("bookmarks: %v", err)
@@ -560,7 +605,7 @@ func TestBookmarksMap(t *testing.T) {
 
 func TestFollowThreadEmitsUpsert(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 	if err := m.followThread("T1", "C1", "1.0", true); err != nil {
 		t.Fatalf("follow: %v", err)
@@ -579,7 +624,7 @@ func TestFollowThreadEmitsUpsert(t *testing.T) {
 
 func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 	m.sessions = map[string]*live{}
 
@@ -609,7 +654,7 @@ func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
 
 func TestConnectWithNoStoredWorkspaceFails(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	m.sessions = map[string]*live{}
 	if err := m.connect("NOPE"); err == nil {
 		t.Fatal("want an error for an unknown workspace")
@@ -618,7 +663,7 @@ func TestConnectWithNoStoredWorkspaceFails(t *testing.T) {
 
 func TestDirectoryPagesAndFilters(t *testing.T) {
 	f := newFakeSlack(t)
-	m := managerWith(f, &bytes.Buffer{})
+	m := managerWith(f, newSafeBuf())
 	got, err := m.directory("T1", "", 200, "ali")
 	if err != nil {
 		t.Fatalf("directory: %v", err)
@@ -634,7 +679,7 @@ func TestDirectoryPagesAndFilters(t *testing.T) {
 
 func TestMembersJoinLeave(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	got, err := m.members("T1", "C1", "", 200)
@@ -661,7 +706,7 @@ func TestMembersJoinLeave(t *testing.T) {
 
 func TestPresenceStatusSnooze(t *testing.T) {
 	f := newFakeSlack(t)
-	buf := &bytes.Buffer{}
+	buf := newSafeBuf()
 	m := managerWith(f, buf)
 
 	if err := m.setPresence("T1", "away"); err != nil {
@@ -687,5 +732,53 @@ func TestPresenceStatusSnooze(t *testing.T) {
 	}
 	if evs := events(t, buf); len(evs) != 4 {
 		t.Fatalf("events = %d, want 4: %+v", len(evs), evs)
+	}
+}
+
+func TestDraftsListAndSave(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	got, err := m.drafts("T1")
+	if err != nil {
+		t.Fatalf("drafts: %v", err)
+	}
+	rows := got["drafts"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["text"] != "unfinished thought" || got["available"] != true {
+		t.Fatalf("drafts = %+v", got)
+	}
+	if _, err := m.saveDraft("T1", "C1", "saved", ""); err != nil {
+		t.Fatalf("save draft: %v", err)
+	}
+	if f.posted["draft_text"] != "saved" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+}
+
+func TestChannelCreateRenameTopic(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWith(f, buf)
+
+	if _, err := m.createChannel("T1", "New Channel", false); err == nil {
+		t.Fatal("want an error for a name with spaces")
+	}
+	got, err := m.createChannel("T1", "new-channel", false)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if got["id"] != "C99" {
+		t.Errorf("created = %+v", got)
+	}
+	if err := m.renameChannel("T1", "C99", "renamed"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if err := m.setTopic("T1", "C99", "a topic"); err != nil {
+		t.Fatalf("topic: %v", err)
+	}
+	if f.posted["created"] != "new-channel" || f.posted["renamed"] != "renamed" || f.posted["topic"] != "a topic" {
+		t.Errorf("posted = %+v", f.posted)
+	}
+	if evs := events(t, buf); len(evs) != 3 {
+		t.Fatalf("events = %d, want 3", len(evs))
 	}
 }

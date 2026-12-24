@@ -337,6 +337,48 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
+	case "drafts":
+		data, err := s.m.drafts(str("team_id"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "save_draft":
+		data, err := s.m.saveDraft(str("team_id"), str("channel_id"), str("text"), str("thread_ts"))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "create_channel":
+		private := false
+		if v, ok := args["private"].(bool); ok {
+			private = v
+		}
+		data, err := s.m.createChannel(str("team_id"), str("name"), private)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "rename_channel":
+		if err := s.m.renameChannel(str("team_id"), str("channel_id"), str("name")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
+	case "set_topic":
+		if err := s.m.setTopic(str("team_id"), str("channel_id"), str("topic")); err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

@@ -812,3 +812,87 @@ func (m *manager) snooze(teamID string, minutes int) error {
 	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.state, "snooze_minutes": minutes})
 	return nil
 }
+
+// drafts returns Slack's cloud drafts. A workspace without them answers with an
+// error and the UI keeps its own drafts; that is not a failure to report loudly.
+func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	items, err := l.api.draftsList(ctx)
+	if err != nil {
+		return map[string]interface{}{"drafts": []interface{}{}, "available": false}, nil
+	}
+	rows := make([]map[string]interface{}, 0, len(items))
+	for _, d := range items {
+		rows = append(rows, map[string]interface{}{
+			"id": d.ID, "channel_id": d.ChannelID, "thread_ts": d.ThreadTS,
+			"text": d.Text, "created": d.Created,
+		})
+	}
+	return map[string]interface{}{"drafts": rows, "available": true}, nil
+}
+
+func (m *manager) saveDraft(teamID, channelID, text, threadTS string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	d, err := l.api.draftCreate(ctx, channelID, text, threadTS)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"id": d.ID, "channel_id": d.ChannelID, "thread_ts": d.ThreadTS}, nil
+}
+
+func (m *manager) createChannel(teamID, name string, private bool) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	name = strings.TrimSpace(strings.ToLower(name))
+	if name == "" || strings.ContainsAny(name, " \t#") {
+		return nil, errors.New("channel names are lowercase, with no spaces or #")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	id, err := l.api.createChannel(ctx, name, private)
+	if err != nil {
+		return nil, err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": id, "name": name, "is_member": true})
+	return map[string]interface{}{"id": id, "name": name}, nil
+}
+
+func (m *manager) renameChannel(teamID, channelID, name string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.renameChannel(ctx, channelID, strings.ToLower(strings.TrimSpace(name))); err != nil {
+		return err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "name": name})
+	return nil
+}
+
+func (m *manager) setTopic(teamID, channelID, topic string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.setTopic(ctx, channelID, topic); err != nil {
+		return err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "topic": topic})
+	return nil
+}
