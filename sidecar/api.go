@@ -183,17 +183,49 @@ func (a *api) clientCounts(ctx context.Context) (counts, error) {
 // ---- conversations.history ----
 
 type slackMessage struct {
-	Type       string `json:"type"`
-	Subtype    string `json:"subtype"`
-	TS         string `json:"ts"`
-	ThreadTS   string `json:"thread_ts"`
-	User       string `json:"user"`
-	BotID      string `json:"bot_id"`
-	Text       string `json:"text"`
-	ReplyCount int    `json:"reply_count"`
-	Edited     *struct {
+	Type        string   `json:"type"`
+	Subtype     string   `json:"subtype"`
+	TS          string   `json:"ts"`
+	ThreadTS    string   `json:"thread_ts"`
+	User        string   `json:"user"`
+	BotID       string   `json:"bot_id"`
+	Text        string   `json:"text"`
+	ReplyCount  int      `json:"reply_count"`
+	LatestReply string   `json:"latest_reply"`
+	ReplyUsers  []string `json:"reply_users"`
+	Edited      *struct {
 		TS string `json:"ts"`
 	} `json:"edited"`
+	Reactions []slackReaction `json:"reactions"`
+	Files     []slackFile     `json:"files"`
+	// A message from an app carries bot_id and sometimes no user, which is why
+	// the UI needs both rather than a guessed user id.
+	Username   string `json:"username"`
+	BotProfile *struct {
+		Name string `json:"name"`
+	} `json:"bot_profile"`
+}
+
+// slackReaction is a reaction as it arrives inside a message: name, count and
+// who, which is enough to draw the row without a reactions.get call.
+type slackReaction struct {
+	Name  string   `json:"name"`
+	Count int      `json:"count"`
+	Users []string `json:"users"`
+}
+
+// slackFile is the subset of a file the message list draws: what it is called,
+// what it is, how big, and where the thumbnail is.
+type slackFile struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Mimetype string `json:"mimetype"`
+	Size     int64  `json:"size"`
+	Mode     string `json:"mode"`
+	Thumb    string `json:"thumb_360"`
+	Thumb64  string `json:"thumb_64"`
+	URL      string `json:"url_private"`
 }
 
 type historyPage struct {

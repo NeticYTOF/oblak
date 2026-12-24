@@ -46,13 +46,41 @@ type sidebarPayload struct {
 	Channels []sidebarChannel `json:"channels"`
 }
 
+// wireMessage is what the UI gets for one message. Everything a message row
+// draws is in here: the message list must not need a second request per row to
+// know that something was edited, reacted to, or had a file attached.
 type wireMessage struct {
-	TS         string `json:"ts"`
-	UserID     string `json:"user_id,omitempty"`
-	Text       string `json:"text"`
-	ThreadTS   string `json:"thread_ts,omitempty"`
-	ReplyCount int    `json:"reply_count,omitempty"`
-	Subtype    string `json:"subtype,omitempty"`
+	TS          string         `json:"ts"`
+	UserID      string         `json:"user_id,omitempty"`
+	UserName    string         `json:"user_name,omitempty"`
+	Text        string         `json:"text"`
+	ThreadTS    string         `json:"thread_ts,omitempty"`
+	ReplyCount  int            `json:"reply_count,omitempty"`
+	ReplyUsers  []string       `json:"reply_users,omitempty"`
+	LatestReply string         `json:"latest_reply,omitempty"`
+	Subtype     string         `json:"subtype,omitempty"`
+	EditedTS    string         `json:"edited_ts,omitempty"`
+	Reactions   []wireReaction `json:"reactions,omitempty"`
+	Files       []wireFile     `json:"files,omitempty"`
+}
+
+// wireReaction keeps the names resolved, because a row of raw user ids is not
+// what the screen shows.
+type wireReaction struct {
+	Name  string   `json:"name"`
+	Count int      `json:"count"`
+	Users []string `json:"users"`
+}
+
+// wireFile is the file as the message list needs it: no bytes, just enough to
+// draw a chip or ask for the thumbnail.
+type wireFile struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Mimetype string `json:"mimetype"`
+	Size     int64  `json:"size"`
+	Thumb    string `json:"thumb,omitempty"`
+	URL      string `json:"url,omitempty"`
 }
 
 type historyPayload struct {
@@ -231,8 +259,7 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	out := historyPayload{ChannelID: channelID, NextCursor: page.ResponseMetadata.NextCursor}
 	out.Messages = make([]wireMessage, 0, len(page.Messages))
 	for _, msg := range page.Messages {
-		w := wireMessage{TS: msg.TS, UserID: msg.User, Text: msg.Text, ThreadTS: msg.ThreadTS, ReplyCount: msg.ReplyCount, Subtype: msg.Subtype}
-		out.Messages = append(out.Messages, w)
+		out.Messages = append(out.Messages, toWireMessage(msg))
 	}
 	sort.Slice(out.Messages, func(i, j int) bool { return out.Messages[i].TS < out.Messages[j].TS })
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
@@ -242,6 +269,50 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now()})
 	}
 	return out, nil
+}
+
+// toWireMessage is the one place a Slack message becomes a UI message. Names are
+// left to the UI's user table: the sidecar does not spend a request per row
+// resolving them, and the sidebar has already given it the names it shows.
+func toWireMessage(msg slackMessage) wireMessage {
+	w := wireMessage{
+		TS:          msg.TS,
+		UserID:      msg.User,
+		Text:        msg.Text,
+		ThreadTS:    msg.ThreadTS,
+		ReplyCount:  msg.ReplyCount,
+		ReplyUsers:  msg.ReplyUsers,
+		LatestReply: msg.LatestReply,
+		Subtype:     msg.Subtype,
+	}
+	if msg.Edited != nil {
+		w.EditedTS = msg.Edited.TS
+	}
+	if msg.BotID != "" && w.UserID == "" {
+		// An app message with no user: the UI still needs something to show, and
+		// the bot id is honest about what it is.
+		w.UserID = msg.BotID
+	}
+	if len(msg.Reactions) > 0 {
+		w.Reactions = make([]wireReaction, 0, len(msg.Reactions))
+		for _, r := range msg.Reactions {
+			w.Reactions = append(w.Reactions, wireReaction{Name: r.Name, Count: r.Count, Users: r.Users})
+		}
+	}
+	if len(msg.Files) > 0 {
+		w.Files = make([]wireFile, 0, len(msg.Files))
+		for _, f := range msg.Files {
+			thumb := f.Thumb
+			if thumb == "" {
+				thumb = f.Thumb64
+			}
+			w.Files = append(w.Files, wireFile{
+				ID: f.ID, Name: f.Name, Mimetype: f.Mimetype, Size: f.Size,
+				Thumb: thumb, URL: f.URL,
+			})
+		}
+	}
+	return w
 }
 
 // send posts a message. The client id is the UI's if it sent one, otherwise
@@ -385,10 +456,7 @@ func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (t
 	out := threadPayload{ChannelID: channelID, RootTS: rootTS, NextCursor: page.ResponseMetadata.NextCursor}
 	out.Replies = make([]wireMessage, 0, len(page.Messages))
 	for _, msg := range page.Messages {
-		out.Replies = append(out.Replies, wireMessage{
-			TS: msg.TS, UserID: msg.User, Text: msg.Text, ThreadTS: msg.ThreadTS,
-			ReplyCount: msg.ReplyCount, Subtype: msg.Subtype,
-		})
+		out.Replies = append(out.Replies, toWireMessage(msg))
 	}
 	sort.Slice(out.Replies, func(i, j int) bool { return out.Replies[i].TS < out.Replies[j].TS })
 	return out, nil

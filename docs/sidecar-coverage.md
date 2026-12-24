@@ -162,6 +162,11 @@ watches for `session` events from `connect`/`connect_all`.
   The sidecar caps it at 25 channels, runs them one at a time, and returns
   `marked`, `skipped` and `failed` so the UI can say what actually happened
   instead of claiming everything was read.
+- **A message row is complete.** `history` and `thread` return the same message
+  shape, and it carries what a row draws without a second request: `edited_ts`,
+  `reactions` (name, count, users), `files` (name, mime, size, thumbnail url),
+  `reply_count`, `reply_users`, `latest_reply`. An app message with no user id
+  falls back to its bot id rather than an empty column.
 - **Bounded memory.** Four channels of 200 messages, 2000 users, all counts, one
   session per workspace. Uploads are capped at 40 MiB in memory.
 
