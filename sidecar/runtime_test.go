@@ -552,7 +552,8 @@ func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
 	m.sessions = map[string]*live{}
 
 	// A stored record for T1, with no API base yet: auth.test supplies it.
-	if err := saveSession(session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c"}); err != nil {
+	// Point the stored record at the fake: a test must never reach slack.com.
+	if err := saveSession(session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c", APIBase: f.srv.URL + "/api/"}); err != nil {
 		t.Skip("session storage is windows-only:", err)
 	}
 	t.Cleanup(func() { _ = deleteSession("T1") })
