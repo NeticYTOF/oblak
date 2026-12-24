@@ -1,0 +1,1147 @@
+# oblak - Slack in the terminal: UI specification
+
+This document is the whole interface. Someone builds it from this and nothing
+else, without asking questions. If something here is wrong, the fix belongs in
+this file first, then in the code.
+
+Read with it: [architecture.md](architecture.md) (the two processes and the
+memory boundaries), [backend.md](backend.md) (what Slack actually is),
+[protocol.md](protocol.md) (every command and event the UI can use).
+
+## 1. What oblak is
+
+A Slack client that runs in a terminal, on Windows first, that a person can use
+all day instead of the desktop app. Not a viewer, not a dashboard, not a bot
+console. Channels, DMs, threads, search, files, reactions, edits, presence,
+typing, notifications and the settings that matter, all keyboard-driven, in about
+a tenth of the memory the real client takes.
+
+### The constraints, stated once
+
+- **Terminal only.** A character grid, a keyboard, and optionally a mouse.
+  Nothing renders outside it. No webview, no images in chrome.
+- **Low memory is a requirement, not a goal.** Idle with one channel open: under
+  40 MiB resident for the UI process. The whole thing (UI + sidecar) under
+  70 MiB idle. A busy channel with images on screen: under 120 MiB.
+- **Fast.** Key to paint under 16 ms at 200x60. Switching channels under 100 ms
+  when the channel has been seen before, under 400 ms cold. Scrolling never
+  blocks on the network.
+- **Lazy by construction.** Only what is on screen is rendered, decoded or
+  fetched. History loads on demand. Images load on demand and are culled.
+  Nothing loads a whole workspace.
+- **One window.** Multiple workspaces live in one window behind a rail, like
+  Slack, not in multiple processes or tabs.
+- **Slack-shaped, not Slack-pixel-perfect.** The layout, the ordering, the
+  vocabulary and the behaviour follow Slack, because that is what his hands know.
+  A terminal cannot reproduce Slack's pixels and this spec does not pretend to.
+
+## 2. The two halves
+
+The UI talks only to the sidecar, over the protocol in
+[protocol.md](protocol.md). It never opens a socket to Slack, never holds a
+token, and never sees a Slack field name.
+
+What that means for whoever builds the UI:
+
+- Everything you can draw comes from the entities in protocol.md section 1.
+- Everything you can do is a command in section 2.
+- Everything that happens to you is an event in section 1.
+- If a screen needs a field that is not in the protocol, the screen is not built
+  yet; do not invent local state that will disagree with the server.
+
+## 3. What is achievable, what is not, and what is ours
+
+The limit is the web session, not an API key. This section is the line between
+"build it" and "say why not". Screens later cite it.
+
+### 3.1 What the session gives us
+
+Everything a normal user can do in the Slack web client: read and send messages,
+threads, DMs and group DMs, reactions, edits and deletes within the window Slack
+allows, files up and down, search, pins, bookmarks, read state, presence,
+typing, drafts, profiles, channel join and leave, user groups, notification
+preferences and do-not-disturb. That is the product.
+
+### 3.2 Not built, and why
+
+| Surface | Why | What the UI does |
+|---|---|---|
+| **Huddles** | Audio and screen share are outside what a terminal client can host, and he does not want them. | Nothing. A huddle already running shows as a system line in the channel. No join button, no stub screen. |
+| **Slack AI** | A hosted entitlement behind Slack's own product, with no session contract. | No summaries, no recaps, no "ask Slack AI". Never label our own search as Slack AI. |
+| **Workflow Builder, app modals, shortcuts** | No verified contract for invoking or answering an app from a web session. A button that does nothing is worse than no button. | App messages render their text and files. Interactive blocks show a single dim line: `app buttons can't be pressed from oblak`. |
+| **Calls, screen share, clips recording** | Same as huddles. | Nothing. |
+| **Admin and compliance screens** | Workspace-plan and role gated; not a client's job. | Not present. |
+| **Notification banners from the OS** | A terminal cannot draw them. | Terminal bell, window title, and an optional toast line in the UI. Section 10.14. |
+
+### 3.3 Ours by design
+
+These are local, and the UI says so where it could confuse:
+
+- Drafts (synced to Slack's cloud drafts only if the workspace has them; otherwise
+  local, and the draft list says `on this device`).
+- Pane widths, collapsed sections, last open channel, scroll position.
+- The image cache and its budget.
+- The keymap and the theme choice.
+- Notification rules beyond what Slack exposes.
+
+## 4. The terminal as a design surface
+
+### 4.1 What the screen is made of
+
+A character grid. No gradients, no shadows, no rounded corners, no images in
+chrome. The design comes from alignment, spacing, colour weight and one accent
+per job.
+
+- **Slack's dark palette, not a new one.** He knows Slack's colours; matching
+  them is one less thing to learn.
+- **Two weights of text.** Normal and dim. No italics anywhere (terminals
+  disagree about them). Bold is allowed for one thing only: an unread channel
+  name.
+- **Borders only for overlays.** Panes are separated by a one-column gutter of
+  the ground colour. A box means "this is modal".
+- **Alignment is the design.** Every list row has the same column plan: name
+  left, badge right. Every message row: gutter, body, timestamp right.
+- **No emoji in chrome.** Emoji are double width and break alignment. Chrome
+  uses single-width glyphs (4.3). Emoji appear inside message text, reactions and
+  the picker, where width is measured with a real East Asian width table.
+
+### 4.2 Palette
+
+Truecolor, with a 256-colour fallback. Colours are Slack's own brand and dark
+theme values so the client feels like Slack, not like a generic TUI.
+
+| Token | Hex | 256 | Used for |
+|---|---|---|---|
+| `ground` | `#1a1d21` | 234 | Window background, gutters, rail |
+| `panel` | `#222529` | 235 | Sidebar and message pane background |
+| `raised` | `#2c2d30` | 236 | Selected row, overlay background |
+| `line` | `#35373b` | 237 | Overlay borders, dividers |
+| `text` | `#d1d2d3` | 252 | Primary text |
+| `dim` | `#9b9c9e` | 246 | Timestamps, metadata, secondary |
+| `faint` | `#6b6d70` | 241 | Placeholders, disabled |
+| `accent` | `#36c5f0` | 81 | Focus ring, active channel, links |
+| `mention` | `#e01e5a` | 197 | Mention badges, unread DM badge |
+| `ok` | `#2eb67d` | 78 | Connected, sent, presence active |
+| `warn` | `#ecb22e` | 214 | Reconnecting, rate limited |
+| `danger` | `#e01e5a` | 197 | Errors, destructive confirmation |
+| `badge_bg` | `#cd2553` | 161 | Unread count pill background |
+| `badge_fg` | `#ffffff` | 231 | Text on a pill |
+
+Rules:
+
+- A channel with unreads: name in `text` bold, badge in `mention`. A channel with
+  no unreads: name in `dim`. The open channel: name in `text` with a `raised`
+  row background. Focused pane: its selected row gets `accent` on the left edge
+  (one column, a `▌` glyph).
+- Sender names are never coloured by identity. Own name `accent`, others `text`.
+- Colour never carries meaning alone. Every state that uses colour also has a
+  glyph or a word.
+
+### 4.3 Glyphs
+
+Single width only. The allowed set for chrome:
+
+```
+● active      ○ away       ◌ dnd          ? unknown presence
+# channel     ⌗ private    @ person       ⊞ group dm
+★ starred     ⚑ pinned     ⌦ muted        ▸ collapsed    ▾ expanded
+⊙ unread      • unread dot ⬤ mention dot  ⟳ syncing
+✓ sent        ✓✓ read      ⚠ warning      ✕ failed
+│ quote       ─ divider    ▌ focus edge   ⋯ more
+↑ older       ↓ newer      ⏎ send         ⌫ delete
+```
+
+Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
+
+### 4.4 Spacing and rhythm
+
+- One blank column of `ground` between panes.
+- List rows are one line, no inner padding, starting at the pane's first column.
+- Message rows: a two-column gutter for the avatar/initial, then the body. Grouped
+  messages (same sender within 5 minutes) reuse the gutter with spaces and show
+  no name, exactly like Slack.
+- One blank line between message groups, never between messages in a group.
+- The composer sits at the bottom of the message pane with a one-line `line`
+  divider above it.
+
+### 4.5 Time and dates
+
+- Timestamps in the message gutter: `14:32` today, `Tue 14:32` this week,
+  `12/18` older, `12/18/25` across years. Right-aligned.
+- Day dividers: `Today`, `Yesterday`, `Tuesday, 23 December`.
+- Everything in the machine's local timezone. Slack sends epoch seconds; the UI
+  formats. Never trust a server-rendered time string.
+
+### 4.6 Width and Unicode
+
+- Every width decision goes through one function that knows East Asian width and
+  combining marks. No `chars().count()` anywhere in layout code.
+- Truncation is by display width with `…`, never mid-grapheme.
+- CJK and emoji in a message body must not shift the timestamp column.
+
+## 5. The frame
+
+### 5.1 Regions
+
+```
+┌──┬────────────────┬─────────────────────────────────────────────┬───────────┐
+│  │                │  # general            ⊙ 3   ⚑ 2   ⋯         │  Thread   │
+│R │  Sidebar       ├─────────────────────────────────────────────┤  in       │
+│a │  (sections,    │                                             │  #general │
+│i │   channels,    │  Messages                                   │           │
+│l │   DMs)         │                                             │           │
+│  │                │                                             │           │
+│  │                ├─────────────────────────────────────────────┤           │
+│  │                │  ▸ Message #general                         │           │
+│  │                └─────────────────────────────────────────────┴───────────┘
+└──┴────────────────┴─────────────────────────────────────────────────────────┘
+   ▲ status line: connection, typing, unread total, rate limit            ▲
+```
+
+- **Rail** (3 columns): one glyph per workspace, the active one marked with a
+  `▌` edge and its initial. `1`-`9` jump. A workspace with any mention shows a
+  dot above its glyph.
+- **Sidebar** (default 28, min 18, max 40): sections in Slack's own order, each
+  with its channels; then DMs.
+- **Main**: channel header, message list, composer.
+- **Thread pane** (default 45% of the main width, min 30 columns, max 60%): opens
+  on `t` or Enter on a message with replies; closes on `Esc` or `t`.
+- **Status line** (one line, `ground`): left is mode and connection; centre is
+  what is happening (typing, syncing, rate limit); right is unread totals.
+
+### 5.2 What collapses, in order
+
+At narrow widths the frame gives up things in this order, and never in another
+order:
+
+1. Below 120 columns: the thread pane opens *over* the main pane instead of
+   beside it, and closes back to it.
+2. Below 100 columns: the sidebar collapses to 18 columns and channel names
+   truncate; section headers lose their counts.
+3. Below 80 columns: the sidebar hides entirely; `Ctrl+B` toggles it back over
+   the main pane.
+4. Below 60 columns: the rail collapses to 1 column with the active workspace
+   only; timestamps move from the gutter to a dim suffix on the first line of a
+   group.
+5. Below 40 columns: the channel header drops the topic, badges become counts
+   without labels, and the composer shows one line with a `↵` marker. Nothing
+   else is removed, because everything left is load-bearing.
+
+Below 20x6 the app draws one line: `oblak needs a bigger window`.
+
+### 5.3 Focus
+
+Two focusable panes: sidebar and main. The thread pane is never a separate focus;
+typing there means the composer is in thread mode, and the header says which.
+
+- `Ctrl+B` focuses the sidebar; `Esc` or `Tab` returns to main.
+- Inside the sidebar, `↑`/`↓` move, `→`/`←` expand/collapse a section or move
+  between sections and their channels.
+- Inside main, `j`/`k` move the message selection; the selection is a `raised`
+  row with a `▌` edge, and it is what `r`, `e`, `⌫` and `t` act on.
+- The focused pane's border edge is `accent`; the other is `faint`.
+
+### 5.4 Resizing
+
+`Ctrl+Shift+←`/`→` resize the sidebar, `Ctrl+Shift+↑`/`↓` resize the thread pane,
+in two-column steps, persisted. There is no mouse drag; a terminal mouse drag on
+a divider is a source of bugs for no gain.
+
+## 6. How state is announced, once
+
+One vocabulary, used everywhere, so the user learns it once.
+
+| State | Where it appears | Words |
+|---|---|---|
+| connecting | status line left | `connecting to <team>…` |
+| live | status line left | `● <team>` in `ok` |
+| reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` |
+| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` |
+| rate limited | status line centre | `slack is rate limiting us, retrying in 12s` |
+| syncing a channel | channel header right | `⟳` |
+| loading older | top of message list | `↑ loading older…` then nothing |
+| no more history | top of message list, once | `start of channel` |
+| sending | message row, right | `✓` dim |
+| send failed | message row, right | `✕ failed, press Enter to retry` in `danger` |
+| someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` |
+| offline | status line left | `⚠ no network` |
+| empty channel | message area centre | `nothing here yet. say something.` |
+| no results | results pane centre | `no results for "<query>"` |
+| not a member | message area centre | `you're not in this channel. press ↵ to join.` |
+
+Rules:
+
+- A state is announced once per transition, not per frame. A status that persists
+  is not re-printed.
+- Anything that can be fixed by an action shows the action's key.
+- Nothing is announced in a toast if it belongs in the status line, and nothing
+  is announced twice in two places.
+
+## 7. Overlays, dialogs, toasts
+
+### 7.1 Overlay rules
+
+- An overlay is a centred box, `raised` background, `line` border, one column of
+  inner padding, never wider than 80% of the window and never taller than 80%.
+- Only one overlay at a time. Opening another replaces it.
+- `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
+  inside.
+- The area outside is dimmed by drawing it in `dim`; there is no blur, no shadow.
+- A list overlay (switcher, search, picker) has a query line at the top, results
+  below, and a footer with `↑↓ move · ⏎ choose · esc close`.
+
+### 7.2 The overlay types
+
+| Overlay | Opened by | Contents |
+|---|---|---|
+| Quick switcher | `Ctrl+K` | Channels and DMs, fuzzy, most recent first, unread marked |
+| Search | `Ctrl+F` | Query line, filters, results by kind |
+| Emoji picker | `:` in composer, `r` on a message | Recent, then by category, fuzzy by name |
+| Reaction detail | `R` on a message | Who reacted with what, paged |
+| Message actions | `⋯` or `Ctrl+Enter` on a message | The action list for that message |
+| File picker | `Ctrl+O` in composer | Local paths, drag-and-drop paths, recent |
+| Confirm | destructive actions | What will happen, `y` / `n` |
+| Channel browser | `Ctrl+Shift+L` | All channels, paged, join on Enter |
+| Person card | `Enter` on a name | Profile, status, DM button, presence |
+| Settings | `Ctrl+,` | The settings list (10.15) |
+| Help | `?` | Keymap, paged |
+
+### 7.3 Confirmations
+
+Only for things that cannot be undone or that other people will see:
+
+- Deleting a message (others see it gone). `delete this message? y/n`, with the
+  first line of the message quoted in `dim`.
+- Leaving a channel. `leave #general? y/n`.
+- Deleting a draft. No confirmation; undo for 5 seconds instead.
+
+Everything else is immediate and undoable by doing the opposite.
+
+### 7.4 Toasts
+
+One line, bottom right, over the status line, `raised` background, 3 seconds,
+never more than one at a time. Used only for results that have no other home:
+`copied link`, `saved to C:\Users\…\Downloads\x.png`, `reconnected`. Errors go in
+the status line or the message row, not in a toast.
+
+## 8. Keys
+
+### 8.1 Priority
+
+1. Overlay keys, when an overlay is open.
+2. Composer keys, when the composer has focus.
+3. Pane keys.
+4. Global keys.
+
+`Esc` always means "back one level": overlay -> close, thread -> close, sidebar
+focus -> main, otherwise nothing. `q` never quits from a screen where it could be
+typing; quitting is `Ctrl+Q` anywhere, with a confirm only if a draft is
+non-empty.
+
+### 8.2 Global
+
+```
+Ctrl+Q        quit (confirms if a draft has text)
+Ctrl+K        quick switcher
+Ctrl+F        search
+Ctrl+,        settings
+Ctrl+B        focus/toggle sidebar
+Ctrl+Shift+L  channel browser
+Ctrl+O        attach file (in composer)
+1..9          switch workspace
+Ctrl+Tab      next workspace
+?             help
+Esc           back
+```
+
+### 8.3 Sidebar
+
+```
+↑ ↓ / k j     move
+→ ←           expand section / collapse, or into a section
+Enter         open channel
+Alt+↑ Alt+↓   next/previous unread channel
+m             mark read
+Shift+Esc     mark all read in this section (confirm)
+```
+
+### 8.4 Message list
+
+```
+j k ↑ ↓       move selection
+g g / G       first / last loaded
+Ctrl+U Ctrl+D page up/down
+Enter         open thread (or person card on a name)
+t             thread
+r             react (picker)
+R             reaction detail
+e             edit own message
+⌫             delete own message (confirm)
+p             pin/unpin
+l             copy permalink
+o             open the first file/attachment
+y             copy message text
+Space         expand a collapsed attachment or long message
+```
+
+### 8.5 Composer
+
+```
+Enter         send
+Shift+Enter   newline
+Alt+Enter     send to thread (when in main, quotes the selection)
+Ctrl+E        edit last message
+:             emoji picker
+@             mention completion
+#             channel completion
+Ctrl+O        attach
+↑             edit the last message you sent (Slack's behaviour)
+Esc           leave composer, keep the draft
+Tab           accept completion
+```
+
+### 8.6 Forbidden
+
+- No key that only works with a mouse.
+- No key that does something destructive without either a confirm or an undo.
+- No key that changes meaning between the sidebar and the message list.
+
+## 9. The performance contract
+
+The numbers are the product. A screen that is right but slow is wrong. Each rule
+names where it is enforced and how a test catches it.
+
+### 9.1 Budgets
+
+| Budget | Value | Enforced in | Test |
+|---|---|---|---|
+| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle` in CI on a fixed fixture |
+| Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
+| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
+| Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
+| Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
+| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
+| Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
+| Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
+| Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
+| History page | 50 default, 200 max | sidecar | `test_page_cap` |
+
+### 9.2 The boundaries
+
+1. **Render only the visible rows.** The message list is a virtual list: it asks
+   the store for the rows in `[first_visible - 1, last_visible + 1]` and builds
+   nothing else. There is no "format every message then draw some".
+2. **Decode only visible images.** An image is decoded when its row enters the
+   visible range and evicted when it leaves by more than one screen. Metadata
+   (dimensions, mime, blurhash) may be held for the whole window; pixels may not.
+3. **Never fetch to fill a list.** A list shows what it has and offers `load
+   more`. Nothing prefetches the next page of anything.
+4. **No polling loop.** Timers are: websocket ping (sidecar), reconnect backoff,
+   typing expiry, and a 60 s unread refresh after a reconnect. A `sleep(100ms)`
+   redraw loop is a bug.
+5. **Paint allocates per frame, not per message.** The frame buffer is reused;
+   text is written into it. No `format!` inside the draw path for anything that
+   repeats per row.
+6. **The store is the only source of truth for the screen.** A redraw reads the
+   store; it never asks the network. If data is missing, the row shows a skeleton
+   and the store schedules a fetch.
+7. **The sidecar's memory does not grow with the workspace.** Its caches are
+   fixed-size maps with eviction, named in one struct, not scattered globals.
+
+### 9.3 What a reviewer should check
+
+- `rg "read_to_string|collect::<Vec" src/` in the message path: any whole-channel
+  collect is a bug.
+- `rg "sleep\(" `: every hit must be one of the four allowed timers.
+- The frame loop must be the only caller of the paint functions.
+
+## 10. The screens
+
+Each screen gives layout, states, keys and data. Data names the protocol fields
+and commands; nothing else may be read.
+
+### 10.1 Boot, login, workspaces
+
+**Layout**
+
+```
+                    oblak
+                    ─────
+        signing you in to hackclub
+              ⟳ checking session
+
+        or, with no session:
+
+        add a workspace
+        ───────────────
+        ↵  sign in with a browser
+        q  quit
+```
+
+After login, a workspace picker, because a person can be in several:
+
+```
+        workspaces found                    3
+        ─────────────────────────────────────
+        ▌ hackclub          aarav      ✓
+          netic             aarav
+          ysws              aarav
+        ␣ toggle   ↵ add selected   esc cancel
+```
+
+**States**
+
+- `no session`: the two-line menu above.
+- `signing in`: a line saying a browser window opened, and `esc cancel`. The
+  sidecar opens the window; the UI never draws a login form and never sees a
+  password.
+- `validating`: `checking session…` per workspace, one line each.
+- `expired`: `session expired. press ↵ to sign in again.` A full pane, not a
+  toast, because nothing else works.
+- `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`.
+- `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
+  again.`
+
+**Keys**: `↵` sign in / add selected, `␣` toggle, `Esc` cancel, `r` retry, `q`
+quit.
+
+**Data**: `login{start}`, `login{pick}`, `SessionState`, `Session`. The browser
+window is the sidecar's business; the UI only reports what the sidecar says.
+
+### 10.2 The shell: rail, sidebar, header
+
+**Sidebar layout**, in Slack's order:
+
+```
+▌ H  hackclub                     ⚙
+────────────────────────────────────
+  Threads                       4
+  Mentions                      3
+  Drafts & sent
+────────────────────────────────────
+▾ Priority
+    # pxl
+    # general                    ⊙
+    @ aarav mehta                •  2
+▾ Channels
+    # announcements
+    # help
+    ⌗ leadership
+  ▸ More (12)
+────────────────────────────────────
+  Direct messages                +
+    ● alice                      •  1
+    ○ bob
+    ⊞ design team
+```
+
+- A section header is `▾`/`▸` plus its name, `dim`; collapsed sections keep their
+  unread total on the right.
+- A channel row: one-column glyph, name, and on the right either a mention pill
+  (`mention` on `badge_bg`) or a `•` for unreads with no mention, or `⌦` when
+  muted.
+- The open channel's row is `raised` with an `accent` edge.
+- A DM row shows presence (`●` active, `○` away, `◌` dnd, `?` unknown) and the
+  other person's display name.
+- `More (12)` is a row, not a truncation: it opens the channel browser filtered to
+  that section. Nothing is hidden silently.
+
+**Header** (one line): `# general` in `text`, the topic in `dim` truncated, then
+on the right: member count, `⚑ n` when pinned, `⊙ n` when unread mentions, `⋯`.
+In a DM: presence glyph, name, status emoji and text. In a thread: `# general ›
+thread` and a `✕` hint.
+
+**States**
+
+- `loading sidebar`: sections drawn from cache, a `⟳` in the header. Never a
+  spinner over the whole pane.
+- `no unreads`: no badges anywhere; the words "Threads/Mentions" keep their
+  counts at 0 in `faint`.
+- `offline`: badges freeze, a `⚠` appears in the status line; the sidebar does not
+  empty.
+- `channel not a member`: the row is `dim`, Enter offers join.
+- `archived`: `⌦` and the name in `faint`; Enter opens read-only.
+
+**Keys**: as 8.3.
+
+**Data**: `sidebar{}`, `channels_page{section_id, cursor}`, `Channel`, `Unread`,
+`User`, `directory{kind:"channels"|"users"}`, `conversation_open`.
+
+### 10.3 The conversation
+
+**Layout**
+
+```
+# general                                       48 members  ⚑ 2  ⊙ 3  ⋯
+──────────────────────────────────────────────────────────────────────────
+  Today
+  ────────────────────────────────────────────────────────────────────
+  ▌ A  alice  14:32
+     morning all
+     ↳ 4 replies  last reply 2h ago                    (thread summary row)
+  ▌ B  bob  14:35
+     the deploy is green :tada:
+     ┌──────────────────────────────────────────────┐
+     │ screenshot.png   1920x1080 · 412 KB          │
+     └──────────────────────────────────────────────┘
+     ❤ 3   🚀 2   +
+  ▌ C  carol  14:36
+     @aarav can you look at #pxl?
+  ────────────────────────────────────────────────────────────────────
+  ▌ Message #general
+```
+
+Rules that matter:
+
+- **Grouping.** Same sender within 5 minutes: one header, following lines aligned
+  under the body. A different day, a different sender, or more than 5 minutes
+  starts a new group with name and time.
+- **The gutter.** Two columns: the sender's initial in a `raised` cell, or the
+  avatar's first letter. No image avatars in the message list; avatars are a
+  person-card thing (10.9). This is a deliberate memory and alignment decision.
+- **Body.** Slack mrkdwn rendered: `*bold*`, `_italic_` as plain (no italics in
+  terminals), `` `code` ``, fenced blocks with a `│` edge and a dim language
+  label, `>` quotes with a `│` edge, links as `text (domain)` with the URL
+  underneath in `dim` when it differs, `<@U123>` as `@name`, `<#C123|general>` as
+  `#general`, emoji shortcodes as the emoji when the terminal width allows and as
+  `:name:` otherwise.
+- **Threads.** A message with replies shows a thread summary row under it: `↳ 4
+  replies  last reply 2h ago`, `accent` when unread. Enter opens it.
+- **Reactions.** One line under the body: each reaction as `emoji count`, ours in
+  `accent`, others `dim`, then `+`.
+- **Edits and deletes.** `(edited)` in `dim` after the time. A deleted message
+  becomes `this message was deleted` in `faint` and stays in place.
+- **System messages** (`X joined`, `X set the topic`): one centred line in `dim`,
+  no gutter, no timestamp on the right.
+- **Unread divider.** A `line` rule with `new` in `accent` where the read cursor
+  was. It does not move while the channel is open; it clears when the channel is
+  closed or marked read.
+- **Selection.** The selected row is `raised` with a `▌` `accent` edge in the
+  gutter. Scrolling with the mouse wheel moves the view, not the selection.
+
+**States**
+
+- `cold open`: header and composer drawn immediately; the list shows the cached
+  page if there is one, else `⟳ loading` in the middle for up to 400 ms, then
+  the first page.
+- `empty`: `nothing here yet. say something.`
+- `not a member`: `you're not in this channel. press ↵ to join.` with the header
+  still visible.
+- `archived`: header says `archived`, composer is replaced by `this channel is
+  archived.`
+- `loading older`: `↑ loading older…` at the top; if it fails, `couldn't load
+  older messages. r to retry.`
+- `start of channel`: `start of channel` once, then nothing.
+- `reconnecting`: a `warn` line above the composer: `⚠ reconnecting, messages may
+  be behind`. The list keeps what it has.
+- `stale`: after a reconnect the list jumps to the newest message, and the
+  divider is recomputed. Scroll position is not preserved across a reconnect.
+- `error`: `slack said: <code>. r to retry.` in `danger` above the composer.
+
+**Keys**: as 8.4.
+
+**Data**: `conversation_open{channel_id}`, `history{channel_id, before}`,
+`HistoryPage`, `MessageNew`, `MessageChanged`, `MessageDeleted`,
+`ReactionsChanged`, `ReadStateChanged`, `TypingStart`, `Channel`, `Unread`.
+
+### 10.4 Threads
+
+**Layout**: a right pane, same row anatomy as the main list, with a header that
+names the root and a composer at its foot.
+
+```
+  Thread  in  # general                                    ✕
+  ────────────────────────────────────────────────────────────
+  ▌ A  alice  14:32
+     morning all
+  ── 4 replies ────────────────────────────────────────────────
+  ▌ B  bob  14:35
+     @alice same
+  ▌ C  carol  14:36
+     shipping it now
+  ────────────────────────────────────────────────────────────
+  ▌ Reply…
+```
+
+- The root is always drawn at the top, even when scrolled down, in a `raised`
+  band so it is never lost.
+- Replies page upward like the main list; the same grouping rules apply.
+- Following state: `following` / `not following` in the thread header, toggled
+  with `f`. Threads you were mentioned in are followed by default, as in Slack.
+- New replies while open append at the bottom if you are at the bottom; otherwise
+  a `↓ 3 new replies` line appears above the composer and Enter jumps.
+
+**States**: `no replies` shows only the root and `no replies yet` in `faint`.
+`root deleted` shows the root as deleted and keeps replies. `closed` returns focus
+to the main list with the root selected.
+
+**Keys**: `t` or `Esc` close, `f` follow/unfollow, `j`/`k` move, `r` react, `e`
+edit own, `⌫` delete own, `Enter` in composer sends to the thread.
+
+**Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `ThreadUpsert`,
+`subscribe_thread`, `send{thread_ts}`, `TypingStart{thread_ts}`.
+
+### 10.5 The composer
+
+**Layout**
+
+```
+──────────────────────────────────────────────────────────────────────
+  ▌ Message #general                                        :  @  #  ⏎
+    ┌────────────────────────────────────────────────────────────────┐
+    │ typing here                                                    │
+    └────────────────────────────────────────────────────────────────┘
+    0/4000        Ctrl+O attach · ⏎ send · ⇧⏎ newline
+```
+
+- One line tall until the text wraps, then grows to at most 8 lines, then
+  scrolls internally with a `↑ 3 more lines` marker.
+- A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
+  drop it.
+- Attachment chips on their own line above the input: `screenshot.png 412 KB ✕`.
+- The character count appears only past 3500 of Slack's 4000.
+- Formatting is Slack's own syntax typed directly: `*bold*`, `_italic_`,
+  `` `code` ``, `>` quote, ```` ``` ```` blocks, `:emoji:`. There is no toolbar;
+  a terminal toolbar is slower than typing the marker. A `format help` line is in
+  `?`.
+
+**Completion**: typing `@`, `#` or `:` opens an inline completion list above the
+composer (max 8 rows), filtered by what follows, `Tab`/`↑↓` to move, `Enter` to
+accept, `Esc` to dismiss. Completion reads only users/channels/emoji already in
+the store, and schedules a directory page when the filter has no match.
+
+**States**
+
+- `empty`: placeholder `Message #general`, `dim`.
+- `draft restored`: the text is there and a `dim` line says `draft restored`.
+- `sending`: the input clears at once, the message appears as pending in the list.
+- `send failed`: the message row shows `✕ failed`, the text is put back in the
+  composer if the composer is empty, and the status line says why.
+- `rate limited`: the message stays pending with `queued, slack is rate limiting
+  us`; it sends when the window clears.
+- `too long`: the count turns `danger` and Enter refuses with a status line line.
+- `uploading`: per-file progress `⇡ 42%` on the chip; cancel with `Esc` on the
+  chip.
+- `editing`: the composer replaces the target message in place, header says
+  `Editing`, `Esc` cancels, `Enter` saves.
+- `not a member / archived / read-only`: the composer is replaced by one line
+  saying why, and the reason is a key: `↵ join to post`.
+
+**Keys**: as 8.5. `Ctrl+J` also inserts a newline for terminals that swallow
+`Shift+Enter`.
+
+**Data**: `send{channel_id, text, thread_ts?, files[], client_id}`, `SendResult`,
+`upload_begin`/`upload_finish`, `edit`, `Draft` (store), `directory{kind:"users"}`,
+`directory{kind:"channels"}`, emoji from the store's emoji table.
+
+### 10.6 The emoji picker
+
+**Layout**: an overlay, 40 columns, 12 rows: a query line, then results as a grid
+of 4 columns of `emoji  name`, then a footer with `↑↓ · ⏎ · esc`. Recent emoji
+first, then the ones this workspace uses most, then categories by name search.
+
+- Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
+  same overlay; the header says `React` or `Insert`.
+- Typing a name filters by substring across the emoji table already loaded;
+  custom workspace emoji come from `emoji.list` and are marked `:name:` with a
+  `⌗` glyph.
+- Skin tones: `1`-`6` on a highlighted emoji pick a tone; the choice is
+  remembered for the session.
+- Reacting to a message that already has that reaction removes it.
+
+**States**: `no match` -> `no emoji called "xyz"`. `custom emoji unavailable` ->
+they simply are not listed, with no error.
+
+**Data**: the store's emoji table (loaded once per session, cached), `react`,
+`unreact`, `ReactionsChanged`.
+
+### 10.7 Files, attachments, images
+
+**Layout in a message**: an attachment card, 3 lines max:
+
+```
+  ┌──────────────────────────────────────────────┐
+  │ ▤ screenshot.png          1920x1080 · 412 KB │
+  │ [ image preview when the row is visible ]    │
+  └──────────────────────────────────────────────┘
+```
+
+- Images: a preview block of the visible width and up to 10 rows, drawn with
+  half-block glyphs when the terminal supports them, otherwise a grey block with
+  the filename. Decoded only when visible, evicted when not (9.2).
+- Files that are not images: one line, name, size, `⏎ open` which saves to disk
+  and prints the path.
+- `o` opens the first attachment; `Enter` on a card opens it.
+- Saving is explicit. Nothing downloads because it scrolled past.
+
+**Upload**: `Ctrl+O` opens a path picker (a text line with completion over the
+filesystem, plus `recent` from the store). Paths can be pasted or typed. Multiple
+files are allowed; each becomes a chip. Images pasted as a path are read and
+uploaded as-is; no clipboard image capture in v1.
+
+**States**: `remote` (no bytes), `downloading` (`⇣ 42%`), `saved` (`✓ path`),
+`failed` (`✕ failed, ⏎ retry`), `too big` (Slack's own limit, said plainly),
+`unsupported preview` (`no preview in a terminal`).
+
+**Data**: `FileRef`, `save_file{file_id, to_path}`, `upload_begin`,
+`upload_finish`, `FileShared`.
+
+### 10.8 Search
+
+**Layout**: full-pane, replacing the message list, with the sidebar still there.
+
+```
+  search  deploy green                          messages ▾   in:anywhere
+  ─────────────────────────────────────────────────────────────────────
+  # general                                          alice · 2h ago
+  the deploy is green, shipping it
+  # pxl                                              bob · yesterday
+  …deploy green… rollback done
+  ─────────────────────────────────────────────────────────────────────
+  12 results · ⏎ open · ↑↓ move · tab filters · esc close
+```
+
+- Kinds: `messages`, `files`, `people`, `channels`. `Tab` cycles; the header says
+  which.
+- Filters are typed into the query as Slack syntax (`in:#general`, `from:@alice`,
+  `before:2026-12-01`) and shown as chips under the query line when recognised.
+- Results are server-side, paged 20 at a time, loaded on `↓` past the last row.
+  The query is not re-run on every keystroke: it runs on `Enter`, and a change to
+  the query after results clears them.
+- `Enter` opens the result in place (channel + message selected), and `Esc`
+  returns to where you were, not to the top.
+
+**States**: `idle` (`type to search`), `searching` (`⟳` in the header, results
+from the previous query dimmed), `no results`, `rate limited` (status line),
+`error` (`slack said: <code>`).
+
+**Data**: `search{query, kind, cursor}`, results as `Message` plus its channel.
+
+### 10.9 People, profiles, presence
+
+**Person card**, an overlay on `Enter` over a name or in a DM header:
+
+```
+  ┌────────────────────────────────────────┐
+  │  ▌ A  Alice Chen                       │
+  │       she/her · Design                 │
+  │       ● active · 🌴 On holiday         │
+  │       alice@example.com                │
+  │       local 14:32                      │
+  │  ────────────────────────────────────  │
+  │  ⏎ message   @ mention   esc close     │
+  └────────────────────────────────────────┘
+```
+
+- Fields come from `person{user_id}`. A field the workspace does not expose is
+  absent, not blank.
+- Presence: `●` active, `○` away, `◌` do not disturb, `?` unknown.
+- `Enter` opens (or creates) the DM; `@` inserts a mention into the composer.
+
+**Data**: `person{user_id}`, `User`, `UserUpsert`, `PresenceChanged`,
+`conversations.open`.
+
+### 10.10 DMs and group DMs
+
+- DMs live in the sidebar's Direct messages section, ordered by recency, presence
+  on the left, mention badge on the right.
+- A group DM row uses `⊞` and the names, truncated with `+2`.
+- Opening a DM with no history shows `this is the start of your conversation with
+  alice` and the composer.
+- Starting a new DM: `+` on the DM section header, or the quick switcher with a
+  name that is not a channel, opens a people picker; Enter opens the DM via
+  `conversations.open`.
+- Group DM creation: select several people in the picker, `Ctrl+G` to create.
+- A DM with yourself (Slack's "notes to self") behaves like a channel.
+
+**States**: `closed DM` (not in the sidebar) is still openable from a search
+result or a permalink; the header says `not in your sidebar` and `m` adds it.
+`user deactivated` shows the name struck through in the header and blocks sending.
+
+**Data**: `Channel{kind:"dm"|"group_dm"}`, `conversations.open`, `directory`.
+
+### 10.11 Activity: threads, mentions, unreads
+
+`Ctrl+Shift+A` (or the sidebar rows) opens the Activity view: one list, three
+filters.
+
+```
+  Activity        threads 3 · mentions 2 · unreads 14        [all ▾]
+  ────────────────────────────────────────────────────────────────────
+  ⊙ # general   alice mentioned you                       2h
+      "@aarav can you look at #pxl?"
+  ⊙ thread in #pxl   bob replied                          4h
+      "rollback done, all green"
+```
+
+- Rows are the same for all three filters; the filter changes what is included.
+- `Enter` opens the message in its channel with the thread open when it is a
+  reply. `m` marks that one read.
+- Unreads are per channel, collapsed to one row per channel with a count, and
+  expand with `→` into the messages since the read cursor (loaded on demand, not
+  fetched up front).
+- A `Mark all read` action exists behind a confirm.
+
+**Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
+mentions, `ThreadUpsert` for followed threads, `mark_read`.
+
+### 10.12 Message actions
+
+`⋯` or `Ctrl+Enter` on the selected message opens a compact list next to it:
+
+```
+  ┌──────────────────────────┐
+  │  r  react                │
+  │  t  reply in thread      │
+  │  y  copy text            │
+  │  l  copy link            │
+  │  p  pin                  │
+  │  e  edit                 │  own only
+  │  ⌫  delete               │  own only, confirm
+  │  ⋯  more                 │
+  └──────────────────────────┘
+```
+
+- Only actions the session can actually perform are listed. A message from
+  another user has no edit or delete row; an archived channel has no pin row.
+- Reacting uses the picker (10.6). Editing reuses the composer in place (10.5).
+- Deleting shows the confirm from 7.3 and then a tombstone row.
+- Pinning is a toggle with a toast: `pinned` / `unpinned`.
+- Copying puts the text on the clipboard through the terminal's OSC 52 sequence,
+  with a fallback to a `--copy-command` in config.
+
+**States**: `action failed` -> status line `slack said: <code>`; the row is
+unchanged. `edit window closed` -> `slack won't accept edits after a while; this
+one is too old`, and the composer closes with the text preserved as a draft.
+
+### 10.13 Presence and typing
+
+**Presence**
+
+- Shown on DM rows and in the DM header. Not shown next to message senders; Slack
+  itself only shows it in the DM list and profiles, and a column of dots in a
+  channel is noise.
+- `PresenceChanged` updates the row in place. Presence is fetched only for DMs in
+  the visible sidebar range, never for the whole workspace.
+- Own presence is settable in settings (`active` / `away`) and through
+  `set_presence`; the status line shows `◌ dnd` when a snooze is active.
+
+**Typing**
+
+- A `TypingStart` for the open channel replaces the composer's help line:
+  `alice is typing…`, `alice and bob are typing…`, `alice, bob and 2 others are
+  typing…`. It clears on `expires_at` or when a message from that person arrives.
+- Typing in a thread shows only in that thread pane.
+- We send `typing{start}` on the first keystroke after 1 s of no input and
+  `typing{stop}` after 4 s idle or on send. Never more than one start per 4 s per
+  channel: Slack rate-limits it and it is rude.
+- Typing indicators are never shown for the sidebar, only for what is open.
+
+**Data**: `TypingStart`, `typing`, `PresenceChanged`, `set_presence`,
+`User.presence`.
+
+### 10.14 Notifications
+
+A terminal cannot draw a desktop banner, so notification means three things, each
+opt-in:
+
+1. **Bell.** `\a` on a mention or DM while the window is not focused. Off by
+   default in config, on for mentions.
+2. **Title.** The window title becomes `(3) oblak · #general` with the unread
+   mention count; the terminal or tab shows it. Always on.
+3. **In-app toast** on the status line for a mention in another channel:
+   `alice mentioned you in #general`. One line, 3 seconds, click-free; `Ctrl+G`
+   jumps to it.
+
+Rules:
+
+- Never notify for the channel that is open and focused.
+- Never notify for your own messages, edits, or reactions.
+- Honour Slack's own DND and per-channel mute: `m` on a channel mutes it, and a
+  muted channel produces no bell, no title change and no toast.
+- Keywords: a config list, matched case-insensitively on word boundaries, treated
+  as a mention.
+
+**Settings that affect it** live in 10.15: bell on/off, notify on `mentions |
+dms | all | nothing`, keywords, quiet hours.
+
+**Data**: `notify_settings_get`/`notify_settings_set`, `snooze`/`unsnooze`,
+`Unread`, `Channel.muted`.
+
+### 10.15 Settings
+
+`Ctrl+,`. One list, no tabs, grouped, each row a value you can change with
+`←`/`→` or `Enter`. Every setting says what it costs.
+
+```
+  Settings                                        esc close
+  ────────────────────────────────────────────────────────────
+  account
+    presence                    ● active        ← →
+    status                      🌴 On holiday
+    do not disturb              off             ⏎
+  notifications
+    notify me                   mentions        ← →
+    bell                        on              ← →
+    keywords                    (none)          ⏎
+    quiet hours                 off             ⏎
+  appearance
+    theme                       slack dark      ← →
+    density                     comfortable     ← →
+    show presence in sidebar    on              ← →
+    timestamps                  auto            ← →
+  reading
+    history per channel         200             ← →
+    thread pane width           45%             ← →
+    collapse long messages      after 12 lines  ← →
+  files
+    save to                     %USERPROFILE%\Downloads
+    image previews              on              ← →
+    image cache budget          32 MiB          ← →
+  session
+    workspaces                  3               ⏎ manage
+    sign out                    hackclub        ⏎
+    diagnostics                 ⏎
+  about
+    oblak 0.1.0 · protocol 1 · sidecar 0.1.0
+```
+
+- Every value is persisted in `ui_state` except the account ones, which go to
+  Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
+- `theme` offers `slack dark` and `slack light`; nothing else in v1.
+- Changing `history per channel` or `image cache budget` takes effect
+  immediately, and the store trims to the new bound without a restart.
+- `sign out` removes that workspace's session record and asks the sidecar to
+  forget it; it does not touch the store, and the UI says the history stays.
+- `manage workspaces` opens the login flow again (10.1) for adding, not a fake
+  list.
+
+**Data**: `prefs_get`/`prefs_set`, `set_status`, `set_presence`, `snooze`,
+`logout`, `diagnostics`, local `ui_state`.
+
+### 10.16 Diagnostics and help
+
+- **Diagnostics** (from settings, or `Ctrl+Shift+D`): sidecar version, protocol
+  version, session state, websocket state, last 20 errors with codes, current RSS
+  of both processes, event queue depth, image cache bytes, store row counts. Read
+  only, copyable with `y`. This is the screen that answers "why is it slow"
+  without a debugger.
+- **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
+  with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
+  in the product, not in a conversation.
+
+## 11. Build order
+
+Ordered so that each tier is usable on its own. Do not start a tier before the one
+before it runs.
+
+### Tier 0: a client he can actually use
+
+1. Sidecar: session load, `auth.test`, `client.counts`, `conversations.list`,
+   `conversations.history`, websocket connect, `message` events.
+2. Store: channels, users, messages, windowing, drafts, `ui_state`.
+3. UI: the frame (5.1), sidebar (10.2), conversation (10.3), composer text-only
+   send (10.5), status line, reconnect.
+4. Login (10.1) with the browser window.
+
+Exit test: open oblak on his laptop, read three channels, send a message, see a
+reply arrive live, kill the sidecar and watch it recover.
+
+### Tier 1: it stops being a viewer
+
+5. Threads (10.4), reactions (10.6, 10.12), edits and deletes, message actions.
+6. Search (10.8), quick switcher, channel browser.
+7. Files: download, save, upload, image previews with the budget.
+8. Read state, unread divider, Activity (10.11).
+
+### Tier 2: the social surfaces
+
+9. Person cards and profiles (10.9), DMs and group DMs (10.10).
+10. Presence and typing (10.13), notifications (10.14).
+11. Settings (10.15), diagnostics (10.16).
+12. Drafts, including Slack's cloud drafts where the workspace has them.
+
+### Tier 3: the long tail
+
+13. Pins, bookmarks, channel join/leave/create, user groups.
+14. Slack mrkdwn completeness, custom emoji, link unfurls as text.
+15. Multi-workspace polish, per-workspace store partitioning, memory tuning to
+    the 9.1 numbers.
+
+### How each screen is verified
+
+- A screen is done when a test drives the real UI against a recorded fixture (the
+  sidecar replaced by a fake that replays protocol lines) and asserts the exact
+  frame at 80x24, 120x40 and 200x60.
+- Memory and timing are measured, not estimated: `perf_rss_idle` and
+  `perf_frame_time` run on the fixture, and the numbers are printed in the commit
+  message.
+- Nothing is called working because it builds.
+
+## 12. Appendix
+
+### 12.1 Where each field comes from
+
+| UI field | Source |
+|---|---|
+| sidebar sections and order | `users.channelSections.list` |
+| unread and mention counts | `client.counts` |
+| channel list and names | `client.userBoot` + `conversations.list` pages |
+| messages | `conversations.history` / `conversations.replies` |
+| a user's name and avatar | `users.info` / `users.list` pages |
+| presence | websocket `presence_change`, `users.getPresence` on demand |
+| typing | websocket `user_typing` |
+| reactions | message payload, `reactions.get` on demand |
+| pins | `pins.list` |
+| bookmarks | `bookmarks.list` |
+| drafts | `drafts.list` where available, else local |
+| read cursor | `client.counts.last_read`, `conversations.mark` to write |
+| search | `search.messages` / `search.files` |
+| files | message payload `files`, `files.info` on demand |
+| prefs | `users.prefs.get` |
+
+### 12.2 Open questions for whoever builds the sidecar
+
+These are real unknowns. Each has a fallback so the UI can be built now.
+
+1. Does this workspace's web session expose `drafts.list`? Fallback: local drafts,
+   labelled `on this device`.
+2. Which `start_args` keys are needed for typing and presence today? Fallback:
+   send the full set from backend.md section 4.
+3. Does `search.messages` work with an `xoxc` token on every plan? Fallback: the
+   search screen reports `search isn't available on this workspace` and points at
+   the channel browser.
+4. Enterprise Grid base URL and `gateway_server` value per workspace. Fallback:
+   `auth.test.url`, and `-1` if the team id does not resolve.
+5. Does the socket deliver `message_changed` for edits by other users, or must we
+   refetch? Fallback: refetch the page on a `message` subtype we do not know.
+
+### 12.3 Out of scope for v1
+
+Huddles, calls, Slack AI, Workflow Builder, app modals and buttons, admin and
+compliance, Slack Connect invitations, canvas editing beyond reading, lists,
+scheduled messages, reminders, and mobile push. Each is either service-bound or
+outside a terminal; none gets a fake screen.
+
+### 12.4 One page, for the impatient
+
+Two processes: a Go sidecar that holds the Slack web session, and a Rust UI that
+owns the store, the cache and the screen. They speak NDJSON. The UI never touches
+the network.
+
+The screen is a rail, a sidebar, a message list, a composer and an optional thread
+pane, in Slack's dark colours. Keyboard-first, `Ctrl+K` to go anywhere, `Enter` to
+send, `Esc` to go back, `t` for threads, `r` to react.
+
+Everything on screen comes from a bounded store: 200 messages per channel, one
+page at a time, images decoded only when visible and capped at 32 MiB. Idle under
+40 MiB for the UI, under 70 MiB for both.
+
+Slack is reached the only way a real client can be: the web session's token and
+cookie, its private endpoints, and its websocket. That is not supported by Slack
+and can break; every Slack-shaped detail lives in the sidecar behind one
+interface so a break is one file.
+
+Nothing is called working because it builds. A screen is done when a frame at
+80x24, 120x40 and 200x60 matches this document, and the memory and timing numbers
+are measured.

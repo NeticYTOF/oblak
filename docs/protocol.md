@@ -1,0 +1,214 @@
+# The protocol between the UI and the sidecar
+
+Newline-delimited JSON over the sidecar's stdin and stdout. One JSON object per
+line, UTF-8, no pretty printing, no length prefix. A line over 8 MiB is a fatal
+protocol error on both sides.
+
+Three kinds of line:
+
+```
+{"kind":"cmd","id":12,"cmd":"history","args":{...}}      UI -> sidecar
+{"kind":"reply","id":12,"ok":true,"data":{...}}          sidecar -> UI
+{"kind":"event","seq":4411,"event":"message_new","data":{...}}   sidecar -> UI
+{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30}}
+```
+
+- `id` is a UI-side integer, monotonically increasing, never reused.
+- `seq` is a sidecar-side integer, monotonically increasing per process. Gaps are
+  impossible; a gap means the sidecar died.
+- The UI sends one command at a time in order, and reads continuously. It may
+  have several commands in flight; replies can come back out of order.
+- Every command returns exactly one reply. Slow work does not hold the reply: the
+  command returns `{"ok":true,"data":{"accepted":true}}` and the result arrives
+  as an event. Commands that return data immediately (a page of history) return
+  it in the reply.
+
+## 1. Entities
+
+The UI's own model. The sidecar normalises Slack's fields into these and never
+passes a raw Slack object through.
+
+```
+Session
+  team_id      string
+  team_name    string
+  team_domain  string        "hackclub" for hackclub.slack.com
+  api_base     string        from auth.test url, ends in /api/
+  user_id      string        our own
+  user_name    string
+  state        enum          connecting | live | reconnecting | expired | dead
+
+Channel
+  id           string        C… / D… / G…
+  kind         enum          public | private | dm | group_dm | mpim
+  name         string        "" for DMs; the label comes from the member
+  topic        string?
+  purpose      string?
+  member_count int?
+  is_member    bool
+  is_archived  bool
+  is_shared    bool          Slack Connect
+  created_at   timestamp?
+  section_id   string?       sidebar section it belongs to
+  latest_ts    string?       Slack's ts of the newest message we know of
+  unread       Unread
+
+Unread
+  has_unreads    bool
+  mention_count  int
+  last_read      string?     Slack ts
+  latest         string?     Slack ts
+  muted          bool
+
+User
+  id            string
+  name          string        handle without @
+  display_name  string?
+  real_name     string?
+  title         string?
+  email         string?       only if the workspace exposes it
+  avatar_url    string?       fetch on demand only
+  presence      enum          active | away | unknown
+  is_bot        bool
+  is_deleted    bool
+  status        UserStatus?
+
+UserStatus
+  emoji  string?   text string?   expires_at timestamp?
+
+Message
+  channel_id    string
+  ts            string        Slack ts, the identity of a message
+  thread_ts     string?       root ts when this is a reply
+  reply_count   int?
+  reply_users   string[]?
+  user_id       string?       null for bots/system
+  bot_name      string?
+  text          string        raw Slack mrkdwn, stored as received
+  blocks        json?         only kept for the rows on screen
+  files         FileRef[]
+  reactions     Reaction[]
+  edited_ts     string?
+  is_deleted    bool
+  is_system     bool
+  subtype       string?
+  pinned        bool
+  permalink     string?
+
+Reaction        name string, count int, users string[] (ours only, on demand)
+
+FileRef
+  id       string
+  name     string
+  mimetype string
+  bytes    int
+  kind     enum      image | video | audio | pdf | text | other
+  width?   height?   int
+  thumb    string?   URL, fetched only when the row is visible
+  local    string?   path once saved
+
+Thread
+  channel_id, root_ts, reply_count, unread int, subscribed bool,
+  last_reply_ts string?
+
+Section             sidebar section
+  id, name, kind (standard|dm|stars|connect|agents|other), channel_ids string[]
+
+Draft
+  key       string    "channel:<id>" or "thread:<channel>:<ts>"
+  text      string
+  files     string[]  local paths
+  updated_at timestamp
+
+Event (pushed to the UI)
+  SessionState{state, error?}
+  ChannelUpsert{channel}
+  ChannelListPage{section_id, channels[], next_cursor?}
+  MessageNew{message}
+  MessageChanged{channel_id, ts, text, blocks?, edited_ts, files?, reactions?}
+  MessageDeleted{channel_id, ts}
+  ReactionsChanged{channel_id, ts, reactions[]}
+  ReadStateChanged{channel_id, unread}
+  TypingStart{channel_id, thread_ts?, user_id, expires_at}
+  PresenceChanged{user_id, presence}
+  UserUpsert{user}
+  ThreadUpsert{thread}
+  FileShared{channel_id, ts, files[]}
+  HistoryPage{channel_id, messages[], next_cursor?, reached_start}
+  ThreadPage{channel_id, root_ts, replies[], next_cursor?}
+  SendResult{client_id, channel_id, ts?, error?}
+  RateLimited{method, retry_after}
+  Error{code, message, fatal}
+```
+
+## 2. Commands
+
+```
+connect{team_id}                       resume a stored session
+login{start|pick{team_ids[]}|cancel}   run the browser login flow
+logout{team_id}
+
+sidebar{}                              sections + counts, from cache, instant
+channels_page{section_id, cursor?, limit?}
+conversation_open{channel_id}          mark open, return cached page immediately
+history{channel_id, before?, limit}    older page
+thread{channel_id, root_ts, limit?}
+directory{kind, query?, cursor?}       channels | users | members{channel_id}
+
+send{channel_id, text, thread_ts?, files[], client_id}
+edit{channel_id, ts, text}
+delete{channel_id, ts}
+react{channel_id, ts, emoji}           unreact{channel_id, ts, emoji}
+mark_read{channel_id, ts}              mark_unread{channel_id, ts}
+subscribe_thread{channel_id, root_ts, on}
+
+search{query, kind, cursor?, limit}
+person{user_id}                        profile card fields
+channel_info{channel_id}
+
+upload_begin{files[]} -> {upload_id}
+upload_finish{upload_id, channel_id, text?, thread_ts?, client_id}
+
+set_presence{state}                    set_status{emoji?, text?, expires_at?}
+prefs_get{}                            prefs_set{field, value}
+snooze{minutes}                        unsnooze{}
+notify_settings_get{}                  notify_settings_set{...}
+
+typing{channel_id, thread_ts?, state}
+save_file{file_id, to_path}
+diagnostics{}
+```
+
+## 3. Rules the sidecar owes the UI
+
+- **Never block.** A command replies within 100 ms with either data or
+  `accepted`. Anything that touches the network and does not have data to return
+  is asynchronous.
+- **One page, never more.** Any list reply is at most the requested page size.
+  `history` default 50, max 200. `channels_page` default 100, max 500.
+- **Cache the cheap things in the sidecar.** Sidebar counts, the open channel's
+  last page and the user table are kept in the sidecar's memory so a UI restart
+  draws instantly. The sidecar's cache is bounded: 4 channels x 200 messages,
+  2000 users, and nothing else.
+- **Ordering is ours.** The UI may receive `MessageChanged` before `MessageNew`
+  for a message it has never seen; the sidecar guarantees `MessageNew` precedes
+  any change for the same `ts`, or synthesises one.
+- **Duplicates are dropped by identity.** A message is `(channel_id, ts)`. A
+  reaction event is idempotent. A `ReadStateChanged` is applied if its `latest`
+  is newer than what the UI has.
+- **Own sends are optimistic.** `send` returns a `client_id` immediately; the UI
+  inserts a pending row; `SendResult` either fills in the real `ts` or marks the
+  row failed with the error and the text preserved for retry.
+- **Errors are named.** A failure carries `code` from Slack's own error string
+  where there is one, and `fatal:true` only when the session is dead.
+- **Rate limits are visible.** On `429` the sidecar replies `ratelimited` with
+  `retry_after` and the UI shows a quiet `slack is rate limiting us, retrying in
+  Ns` line instead of pretending to work.
+
+## 4. Versioning
+
+The first line the sidecar writes on start is
+`{"kind":"event","event":"hello","data":{"protocol":1,"sidecar":"0.1.0"}}`.
+The UI refuses a major version it does not know, and says so in one line rather
+than half-working. Field additions are not version bumps; both sides ignore
+unknown fields.
