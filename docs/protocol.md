@@ -168,6 +168,7 @@ people{user_ids[]}                     the same fields for up to 50 people
 channel_info{channel_id}
 
 upload_begin{files[]} -> {upload_id}
+upload_cancel{upload_id}               drop a ticket that was begun, not sent
 upload_finish{upload_id, channel_id, text?, thread_ts?, client_id}
 
 set_presence{state}                    set_status{emoji?, text?, expires_at?}

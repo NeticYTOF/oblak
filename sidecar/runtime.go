@@ -1304,6 +1304,22 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 	}, nil
 }
 
+// uploadCancel gives back a ticket the user decided not to use. No request goes
+// to Slack: a ticket that is never completed posts nothing.
+func (m *manager) uploadCancel(teamID, uploadID string) error {
+	l := m.get(teamID)
+	if l == nil {
+		return errNoSuchWorkspace
+	}
+	l.upMu.Lock()
+	defer l.upMu.Unlock()
+	if _, ok := l.uploads[uploadID]; !ok {
+		return errUnknownUpload
+	}
+	delete(l.uploads, uploadID)
+	return nil
+}
+
 // saveThumb fetches a file's thumbnail instead of the file.
 //
 // The message list already carries thumbnail urls, but those urls need the

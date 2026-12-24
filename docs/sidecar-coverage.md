@@ -27,9 +27,10 @@ line out, newline-delimited JSON on stdin/stdout.
 - Reads may take up to 30s while a rate limit is waited out. Show a slow state
   rather than a failure, and never retry a write on your own: a write that
   comes back `ratelimited` was not sent, a write that times out may have been.
-- `error.code` is one of four sidecar codes: `no_such_workspace` (ask which
+- `error.code` is one of five sidecar codes: `no_such_workspace` (ask which
   workspace), `session_expired` (show sign-in and stop calling),
-  `ratelimited` (carries `retry_after`), `failed` (everything else). Anything
+  `ratelimited` (carries `retry_after`), `unknown_upload` (that upload id is not
+  pending, begin it again), `failed` (everything else). Anything
   else is Slack's own code passed through unchanged, e.g. `not_in_channel`,
   `channel_not_found`, `missing_scope`, `already_reacted`, `invalid_arguments`;
   show the code, not a guessed sentence.
@@ -56,6 +57,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
 | `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
+| `upload_cancel` | drop the pending ticket for `upload_id` and free its slot, answers `accepted`; an id that is not pending (never begun, committed, already cancelled) answers `unknown_upload`. commands run one at a time, so it cannot stop a commit already streaming | - | - |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
 | `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
 | `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed; `channel` carries the same `pins` / `bookmarks` counts as `channel_info` | `conversations.info`, `pins.list`, `bookmarks.list`, `conversations.history` | - |

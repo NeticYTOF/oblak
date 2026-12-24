@@ -1,7 +1,7 @@
 # Spec surface by surface, against what the sidecar answers
 
 Every screen, pane, overlay and state in docs/ui-spec.md, and what answers it.
-Written 24 dec 2026, branch `backend/sessions`: 64 IPC commands, 69 names
+Written 24 dec 2026, branch `backend/sessions`: 65 IPC commands, 70 names
 counting the aliases the spec uses. The point of the
 page is the third column: a screen that needs something nothing answers is a dead
 screen the day the UI lands.
@@ -95,6 +95,7 @@ rather than sent as something Slack would ignore.
 | edit in place | `edit` | ok |
 | drafts | `drafts`, `save_draft` | ok |
 | upload progress for a big file | `upload_begin` + `upload_commit`, `upload_progress` events | ok |
+| cancel an attachment before it is sent | `upload_cancel` | ok |
 | channel completion | `channels`, `directory`, `members` | ok |
 | emoji completion | `emoji` | ok |
 

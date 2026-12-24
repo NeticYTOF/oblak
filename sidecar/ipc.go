@@ -57,6 +57,15 @@ func newConn(w io.Writer) *conn {
 }
 
 func (c *conn) write(v interface{}) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.writeLocked(v)
+}
+
+// writeLocked writes one frame with the lock already held. Everything that must
+// stay in order - the sequence number and the bytes it labels - happens inside
+// this one critical section.
+func (c *conn) writeLocked(v interface{}) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -64,8 +73,6 @@ func (c *conn) write(v interface{}) error {
 	if len(b) > maxLineBytes {
 		return errors.New("frame over limit")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if _, err := c.w.Write(b); err != nil {
 		return err
 	}
@@ -83,12 +90,15 @@ func (c *conn) fail(id uint64, code, msg string) error {
 	return c.write(reply{Kind: "reply", ID: id, OK: false, Error: &wireError{Code: code, Message: msg}})
 }
 
+// emit numbers and writes one event under a single lock. Numbering it in one
+// critical section and writing it in another let two concurrent emitters put
+// seq 5 on the wire before seq 4, which is exactly the gap the UI uses to decide
+// it has missed something.
 func (c *conn) emit(name string, data interface{}) error {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.seq++
-	seq := c.seq
-	c.mu.Unlock()
-	return c.write(event{Kind: "event", Seq: seq, Event: name, Data: data})
+	return c.writeLocked(event{Kind: "event", Seq: c.seq, Event: name, Data: data})
 }
 
 // server routes commands to the session manager. One per process.
@@ -101,9 +111,6 @@ func newServer(c *conn) *server {
 	return &server{c: c, m: newManager(c)}
 }
 
-// markSessionDead is the single place a mid-session auth failure turns into an
-// expired workspace, so the UI shows a sign-in once instead of an error per
-// command. A Slack error that is not about the session never reaches here.
 // failErr is how a command failure reaches the UI: the session state is updated
 // first, then the reply. Every command goes through it so a dead session is
 // noticed wherever it happens, not only at connect.
@@ -344,6 +351,13 @@ func (s *server) handle(cmd command) {
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
+
+	case "upload_cancel":
+		if err := s.m.uploadCancel(str("team_id"), str("upload_id")); err != nil {
+			s.failErr(cmd.ID, str("team_id"), err)
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "save_thumb":
 		to := str("path")
@@ -731,6 +745,8 @@ func errorCode(err error) string {
 		return "session_expired"
 	case errors.Is(err, errNoSuchWorkspace):
 		return "no_such_workspace"
+	case errors.Is(err, errUnknownUpload):
+		return "unknown_upload"
 	default:
 		return "failed"
 	}
