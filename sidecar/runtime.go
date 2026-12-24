@@ -659,7 +659,7 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 	if err != nil {
 		return nil, err
 	}
-	channel := map[string]interface{}{"id": channelID}
+	channel := map[string]interface{}{"id": channelID, "pins": -1, "bookmarks": -1}
 	headerErr := ""
 	if info, err := m.channelInfo(teamID, channelID); err == nil {
 		channel = info
@@ -1626,11 +1626,34 @@ func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{},
 	case c.IsMpim:
 		l.setChannelKind(channelID, "mpdm")
 	}
+	pins, bookmarks := l.headerCounts(channelID)
 	return map[string]interface{}{
 		"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
 		"archived": c.IsArchived, "members": c.NumMembers,
 		"topic": c.Topic.Value, "purpose": c.Purpose.Value,
+		"pins": pins, "bookmarks": bookmarks,
 	}, nil
+}
+
+// headerCounts is the pin and bookmark count for a channel header. Both are
+// decoration on a reply that already has its data, so they run side by side
+// under one short deadline, and a count that did not arrive is -1, not zero.
+func (l *live) headerCounts(channelID string) (pins, bookmarks int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pins, bookmarks = -1, -1
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if items, err := l.api.pinsList(ctx, channelID); err == nil {
+			pins = len(items)
+		}
+	}()
+	if items, err := l.api.bookmarksList(ctx, channelID); err == nil {
+		bookmarks = len(items)
+	}
+	<-done
+	return pins, bookmarks
 }
 
 func (m *manager) usergroups(teamID string) (map[string]interface{}, error) {

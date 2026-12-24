@@ -41,6 +41,9 @@ func (s *safeBuf) String() string {
 // overridable per test so a failure case is one line.
 type fakeSlack struct {
 	countsBody     string // when set, /api/client.counts answers with this instead
+	pinsBody       string // when set, /api/pins.list answers with this instead
+	bookmarksBody  string // when set, /api/bookmarks.list answers with this instead
+	infoBody       string // when set, /api/conversations.info answers with this instead
 	srv            *httptest.Server
 	posted         map[string]string
 	historyQ       map[string]string
@@ -164,6 +167,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		_, _ = w.Write([]byte("hello"))
 	})
 	mux.HandleFunc("/api/pins.list", func(w http.ResponseWriter, r *http.Request) {
+		if f.pinsBody != "" {
+			writeJSON(w, f.pinsBody)
+			return
+		}
 		writeJSON(w, `{"ok":true,"items":[{"channel":"C1","created":1700000000,"created_by":"U1","message":{"ts":"2.0","user":"U2","text":"pinned one"}}]}`)
 	})
 	mux.HandleFunc("/api/pins.add", func(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +184,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		writeJSON(w, `{"ok":true}`)
 	})
 	mux.HandleFunc("/api/bookmarks.list", func(w http.ResponseWriter, r *http.Request) {
+		if f.bookmarksBody != "" {
+			writeJSON(w, f.bookmarksBody)
+			return
+		}
 		writeJSON(w, `{"ok":true,"bookmarks":[{"id":"B1","title":"Handbook","link":"https://x/handbook","type":"link","emoji":":book:"}]}`)
 	})
 	mux.HandleFunc("/api/subscriptions.thread.add", func(w http.ResponseWriter, r *http.Request) {
@@ -281,6 +292,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		writeJSON(w, `{"ok":true,"channel":{"id":"D77"}}`)
 	})
 	mux.HandleFunc("/api/conversations.info", func(w http.ResponseWriter, r *http.Request) {
+		if f.infoBody != "" {
+			writeJSON(w, f.infoBody)
+			return
+		}
 		writeJSON(w, `{"ok":true,"channel":{"id":"C1","name":"general","is_member":true,"num_members":48,"topic":{"value":"all hands"},"purpose":{"value":"the main room"}}}`)
 	})
 	mux.HandleFunc("/api/usergroups.list", func(w http.ResponseWriter, r *http.Request) {
@@ -1093,6 +1108,77 @@ func TestChannelInfoAndUsergroups(t *testing.T) {
 	rows := groups["usergroups"].([]map[string]interface{})
 	if len(rows) != 1 || rows[0]["handle"] != "design" || rows[0]["count"] != 4 {
 		t.Fatalf("groups = %+v", rows)
+	}
+}
+
+// channelBlocks runs channel_info and conversation_open over the command loop and
+// returns the channel each one carries, because the header reads either.
+func channelBlocks(t *testing.T, f *fakeSlack) map[string]map[string]interface{} {
+	t.Helper()
+	s, buf := serverWith(t, f.srv, "U1")
+	got := runLines(t, s, buf,
+		`{"kind":"cmd","id":1,"cmd":"channel_info","args":{"team_id":"T1","channel_id":"C1"}}`,
+		`{"kind":"cmd","id":2,"cmd":"conversation_open","args":{"team_id":"T1","channel_id":"C1"}}`,
+	)
+	info, ok := got[1]["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("channel_info reply = %+v", got[1])
+	}
+	open, ok := got[2]["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("conversation_open reply = %+v", got[2])
+	}
+	return map[string]map[string]interface{}{
+		"channel_info":      info,
+		"conversation_open": open["channel"].(map[string]interface{}),
+	}
+}
+
+func TestChannelInfoCarriesPinAndBookmarkCounts(t *testing.T) {
+	f := newFakeSlack(t)
+	f.pinsBody = `{"ok":true,"items":[{"message":{"ts":"1.0"}},{"message":{"ts":"2.0"}}]}`
+	f.bookmarksBody = `{"ok":true,"bookmarks":[{"id":"B1"},{"id":"B2"},{"id":"B3"}]}`
+	for cmd, ch := range channelBlocks(t, f) {
+		if ch["pins"] != 2.0 || ch["bookmarks"] != 3.0 || ch["members"] != 48.0 {
+			t.Errorf("%s channel = %+v", cmd, ch)
+		}
+	}
+}
+
+// One refused count is -1; it takes neither the header nor the other count down.
+func TestChannelInfoSurvivesAFailingCount(t *testing.T) {
+	refused := `{"ok":false,"error":"missing_scope"}`
+
+	f := newFakeSlack(t)
+	f.pinsBody = refused
+	for cmd, ch := range channelBlocks(t, f) {
+		if ch["pins"] != -1.0 || ch["bookmarks"] != 1.0 || ch["name"] != "general" || ch["members"] != 48.0 {
+			t.Errorf("%s with pins refused = %+v", cmd, ch)
+		}
+	}
+
+	f = newFakeSlack(t)
+	f.bookmarksBody = refused
+	for cmd, ch := range channelBlocks(t, f) {
+		if ch["pins"] != 1.0 || ch["bookmarks"] != -1.0 || ch["name"] != "general" || ch["members"] != 48.0 {
+			t.Errorf("%s with bookmarks refused = %+v", cmd, ch)
+		}
+	}
+}
+
+// With no header at all the counts are unknown, not missing: a UI that reads an
+// absent field as zero would draw "0 pins".
+func TestConversationOpenWithoutAHeaderHasUnknownCounts(t *testing.T) {
+	f := newFakeSlack(t)
+	f.infoBody = `{"ok":false,"error":"channel_not_found"}`
+	m := managerWith(f, newSafeBuf())
+	got, err := m.conversationOpen("T1", "C1", "", 50)
+	if err != nil {
+		t.Fatalf("conversation open: %v", err)
+	}
+	ch := got["channel"].(map[string]interface{})
+	if ch["id"] != "C1" || ch["pins"] != -1 || ch["bookmarks"] != -1 {
+		t.Errorf("channel = %+v", ch)
 	}
 }
 

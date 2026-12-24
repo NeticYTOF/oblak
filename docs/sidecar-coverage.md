@@ -57,7 +57,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
 | `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
-| `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed | `conversations.info`, `conversations.history` | - |
+| `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed; `channel` carries the same `pins` / `bookmarks` counts as `channel_info` | `conversations.info`, `pins.list`, `bookmarks.list`, `conversations.history` | - |
 | `save_file` | download one file to a path you name | `files.info` | - |
 | `pins` | pinned messages in a channel | `pins.list` | - |
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |
@@ -84,7 +84,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
-| `channel_info` | one channel's name, topic, purpose, member count | `conversations.info` | - |
+| `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |

@@ -50,7 +50,7 @@ locally costs nothing and a second round trip costs a request.
 
 | needs | answered by | state |
 |---|---|---|
-| header: name, members, topic | `conversation_open` (`channel_info` inside it) | ok |
+| header: name, members, topic, pin and bookmark counts | `conversation_open` (`channel_info` inside it) | ok |
 | first page on open | `conversation_open` | ok |
 | older page on scroll | `history` with `cursor`, or `latest` | ok |
 | messages since the read cursor | `history` with `oldest` = `last_read` | ok |
@@ -59,7 +59,7 @@ locally costs nothing and a second round trip costs a request.
 | reaction row | `reactions` on the message | ok |
 | attachment chips with size | `files` on the message | ok |
 | image preview | `save_thumb` to a path, then the UI decodes | ok |
-| pinned count in the header | `pins` | ok |
+| pinned count in the header | `conversation_open` / `channel_info` (`pins`, `-1` when unknown) | ok |
 | unread divider | `history{oldest:last_read}` + `last_read` from counts | ok |
 | link previews and bot cards | `cards` on the message (title, link, text, service, image), capped at 4 | ok |
 | block-built bot messages | `text` only | gap |
