@@ -1143,3 +1143,52 @@ func (m *manager) permalink(teamID, channelID, ts string) (map[string]interface{
 	}
 	return map[string]interface{}{"permalink": link}, nil
 }
+
+func (m *manager) files(teamID, channelID, cursor string, limit int) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows, next, err := l.api.filesList(ctx, channelID, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]interface{}, 0, len(rows))
+	for _, f := range rows {
+		name := f.Name
+		if name == "" {
+			name = f.Title
+		}
+		out = append(out, map[string]interface{}{
+			"id": f.ID, "name": name, "mimetype": f.Mimetype, "bytes": f.Size,
+			"user_id": f.User, "created": f.Created, "permalink": f.Permalink,
+		})
+	}
+	return map[string]interface{}{"files": out, "next_cursor": next}, nil
+}
+
+func (m *manager) searchFiles(teamID, query string, count, page int) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows, total, err := l.api.searchFiles(ctx, query, count, page)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]interface{}, 0, len(rows))
+	for _, f := range rows {
+		name := f.Name
+		if name == "" {
+			name = f.Title
+		}
+		out = append(out, map[string]interface{}{
+			"id": f.ID, "name": name, "mimetype": f.Mimetype, "bytes": f.Size, "permalink": f.Permalink,
+		})
+	}
+	return map[string]interface{}{"query": query, "total": total, "files": out}, nil
+}

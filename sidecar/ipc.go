@@ -477,6 +477,22 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "files":
+		data, err := s.m.files(str("team_id"), str("channel_id"), str("cursor"), num("limit", 20))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "search_files":
+		data, err := s.m.searchFiles(str("team_id"), str("query"), num("count", 20), num("page", 1))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "disconnect":
 		s.m.closeAll()
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})

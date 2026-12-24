@@ -283,6 +283,13 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	mux.HandleFunc("/api/chat.getPermalink", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, `{"ok":true,"permalink":"https://hackclub.slack.com/archives/C1/p100"}`)
 	})
+	mux.HandleFunc("/api/files.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"files":[{"id":"F1","name":"plan.pdf","mimetype":"application/pdf","size":1024,"user":"U1","permalink":"https://x/f1"}],
+			"response_metadata":{"next_cursor":"n2"}}`)
+	})
+	mux.HandleFunc("/api/search.files", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"files":{"total":1,"matches":[{"id":"F2","name":"deploy.log","mimetype":"text/plain","size":10}]}}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -994,5 +1001,27 @@ func TestPrefsProfileAndPermalink(t *testing.T) {
 	}
 	if link["permalink"] != "https://hackclub.slack.com/archives/C1/p100" {
 		t.Errorf("link = %+v", link)
+	}
+}
+
+func TestFilesListAndSearch(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+
+	got, err := m.files("T1", "C1", "", 20)
+	if err != nil {
+		t.Fatalf("files: %v", err)
+	}
+	rows := got["files"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["name"] != "plan.pdf" || got["next_cursor"] != "n2" {
+		t.Fatalf("files = %+v", got)
+	}
+
+	found, err := m.searchFiles("T1", "deploy", 20, 1)
+	if err != nil {
+		t.Fatalf("search files: %v", err)
+	}
+	if n := len(found["files"].([]map[string]interface{})); n != 1 {
+		t.Fatalf("search files = %+v", found)
 	}
 }

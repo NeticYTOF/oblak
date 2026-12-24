@@ -951,3 +951,59 @@ func (a *api) getPermalink(ctx context.Context, channel, ts string) (string, err
 	err := a.call(ctx, "chat.getPermalink", form, &out)
 	return out.Permalink, err
 }
+
+// ---- files list and search ----
+
+type fileRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Title     string `json:"title"`
+	Mimetype  string `json:"mimetype"`
+	Size      int64  `json:"size"`
+	User      string `json:"user"`
+	Created   int64  `json:"created"`
+	Permalink string `json:"permalink"`
+}
+
+func (a *api) filesList(ctx context.Context, channel, cursor string, limit int) ([]fileRow, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	form := url.Values{}
+	form.Set("count", strconv.Itoa(limit))
+	if channel != "" {
+		form.Set("channel", channel)
+	}
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var out struct {
+		Files    []fileRow `json:"files"`
+		Metadata struct {
+			NextCursor string `json:"next_cursor"`
+		} `json:"response_metadata"`
+	}
+	err := a.call(ctx, "files.list", form, &out)
+	return out.Files, out.Metadata.NextCursor, err
+}
+
+func (a *api) searchFiles(ctx context.Context, query string, count, page int) ([]fileRow, int, error) {
+	if count <= 0 || count > 100 {
+		count = 20
+	}
+	if page <= 0 {
+		page = 1
+	}
+	form := url.Values{}
+	form.Set("query", query)
+	form.Set("count", strconv.Itoa(count))
+	form.Set("page", strconv.Itoa(page))
+	var out struct {
+		Files struct {
+			Matches []fileRow `json:"matches"`
+			Total   int       `json:"total"`
+		} `json:"files"`
+	}
+	err := a.call(ctx, "search.files", form, &out)
+	return out.Files.Matches, out.Files.Total, err
+}
