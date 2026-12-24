@@ -1,8 +1,38 @@
+
 # What this sidecar does today
 
 Branch `backend/sessions`, cut from `main` at 0e29468. Every row below is
 implemented against Slack's web-session endpoints and covered by a test that runs
 against a local fake Slack server, not a real account.
+
+## Driving this from a UI
+
+The sidecar is a process the UI owns, not a service it polls. One line in, one
+line out, newline-delimited JSON on stdin/stdout.
+
+- Spawn `oblak-sidecar.exe` with stdin and stdout piped, nothing else. It
+  answers `hello` with the protocol version; refuse to talk to a different one.
+- Send `{"kind":"command","id":N,"cmd":"history","args":{...}}`. Every command
+  comes back as `{"kind":"reply","id":N,"ok":true,"data":...}` or
+  `{"ok":false,"error":{"code":...,"message":...}}`, in any order, so match on
+  `id`, never on arrival order. `id` is yours to allocate and only has to be
+  unique within the process.
+- Events arrive unsolicited as `{"kind":"event","seq":N,"event":"message",...}`.
+  `seq` is monotonic per process: if a gap appears, the UI reloads the channel
+  it is showing instead of guessing what it missed. Events never carry a reply
+  `id`.
+- Nothing is cached on the UI side that the sidecar already holds: `sidebar`
+  gives the sections and badges, `history` gives one page of a channel. Ask for
+  a page when it scrolls into view; do not walk history at start-up.
+- Reads may take up to 30s while a rate limit is waited out. Show a slow state
+  rather than a failure, and never retry a write on your own: a write that
+  comes back `ratelimited` was not sent, a write that times out may have been.
+- `error.code` is one of four sidecar codes: `no_such_workspace` (ask which
+  workspace), `session_expired` (show sign-in and stop calling),
+  `ratelimited` (carries `retry_after`), `failed` (everything else). Anything
+  else is Slack's own code passed through unchanged, e.g. `not_in_channel`,
+  `channel_not_found`, `missing_scope`, `already_reacted`, `invalid_arguments`;
+  show the code, not a guessed sentence.
 
 ## Commands
 
@@ -43,6 +73,9 @@ against a local fake Slack server, not a real account.
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
 | `open_dm` | open or create the DM with a person | `conversations.open` | `channel_upsert` |
+| `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
+| `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
+| `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
 | `channel_info` | one channel's name, topic, purpose, member count | `conversations.info` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
@@ -88,6 +121,4 @@ Socket frames mapped to UI events: `message` (with `message_changed` and
 ## Not implemented here
 
 - Scheduled messages, reminders, canvases, lists, Slack AI, huddles.
-- Notification preferences (`users.prefs.get`/`set`), beyond snooze.
-- Channel archive, invites, and member add/remove.
 - Message permalinks built locally (search results carry Slack's own permalink).
