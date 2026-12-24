@@ -149,7 +149,12 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		writeJSON(w, `{"ok":true}`)
 	})
 	mux.HandleFunc("/api/files.info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, `{"ok":true,"file":{"id":"F1","name":"a.txt","size":5,"url_private_download":"http://`+r.Host+`/files/F1"}}`)
+		_ = r.ParseForm()
+		if r.Form.Get("file") == "F1" {
+			writeJSON(w, `{"ok":true,"file":{"id":"F1","name":"a.txt","size":5,"url_private_download":"http://`+r.Host+`/files/F1","thumb_360":"http://`+r.Host+`/files/F1"}}`)
+			return
+		}
+		writeJSON(w, `{"ok":true,"file":{"id":"F2","name":"a.zip","size":5,"url_private_download":"http://`+r.Host+`/files/F1"}}`)
 	})
 	mux.HandleFunc("/files/F1", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Cookie") == "" {

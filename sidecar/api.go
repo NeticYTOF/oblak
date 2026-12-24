@@ -568,6 +568,9 @@ type fileInfo struct {
 	Mimetype   string `json:"mimetype"`
 	Size       int64  `json:"size"`
 	URLPrivate string `json:"url_private_download"`
+	Thumb360   string `json:"thumb_360"`
+	Thumb480   string `json:"thumb_480"`
+	Thumb160   string `json:"thumb_160"`
 }
 
 func (a *api) filesInfo(ctx context.Context, fileID string) (fileInfo, error) {

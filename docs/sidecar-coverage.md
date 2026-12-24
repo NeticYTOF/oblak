@@ -54,6 +54,8 @@ line out, newline-delimited JSON on stdin/stdout.
 | `search` | server-side message search, paged | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
+| `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
+| `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed | `conversations.info`, `conversations.history` | - |
 | `save_file` | download one file to a path you name | `files.info` | - |
 | `pins` | pinned messages in a channel | `pins.list` | - |
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"errors"
+	"os"
+	"testing"
+)
 
 // A message row must not need a second request to know it was edited, reacted
 // to, or had a file on it. This is the one conversion that guarantees that.
@@ -71,5 +75,69 @@ func TestHistoryAndThreadAgreeOnShape(t *testing.T) {
 	}
 	if hist.Messages[0].TS != "1.0" || thr.Replies[0].TS != "1.0" {
 		t.Errorf("shapes disagree: %+v %+v", hist.Messages[0], thr.Replies[0])
+	}
+}
+
+// Opening a channel is one call: header, first page and cursor together.
+func TestConversationOpenReturnsHeaderAndPage(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	got, err := m.conversationOpen("T1", "C1", "", 50)
+	if err != nil {
+		t.Fatalf("conversation open: %v", err)
+	}
+	ch := got["channel"].(map[string]interface{})
+	if ch["name"] != "general" || ch["members"] != 48 || ch["topic"] != "all hands" {
+		t.Errorf("header = %+v", ch)
+	}
+	msgs := got["messages"].([]wireMessage)
+	if len(msgs) != 2 || msgs[0].TS != "1.0" {
+		t.Errorf("messages = %+v", msgs)
+	}
+	if got["next_cursor"] != "cur2" {
+		t.Errorf("cursor = %v", got["next_cursor"])
+	}
+
+	// a channel with no id is refused before any request goes out
+	if _, err := m.conversationOpen("T1", "", "", 50); !errors.Is(err, errBadArgs) {
+		t.Errorf("empty channel err = %v", err)
+	}
+}
+
+// A thumbnail is the only way an image gets on screen: the urls in a message
+// need the session cookie, so the UI cannot fetch them itself.
+func TestSaveThumbWritesTheThumbnail(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+	dir := t.TempDir()
+
+	got, err := m.saveThumb("T1", "F1", dir+"/t.png")
+	if err != nil {
+		t.Fatalf("save thumb: %v", err)
+	}
+	if got["available"] != true || got["bytes"] != 5 {
+		t.Errorf("got = %+v", got)
+	}
+	body, err := os.ReadFile(dir + "/t.png")
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if string(body) != "hello" {
+		t.Errorf("bytes = %q", body)
+	}
+
+	// a file with no thumbnail is not an error, it is a chip
+	none, err := m.saveThumb("T1", "F2", dir+"/t2.png")
+	if err != nil {
+		t.Fatalf("save thumb for a file with none: %v", err)
+	}
+	if none["available"] != false {
+		t.Errorf("got = %+v", none)
+	}
+	if _, err := m.saveThumb("T1", "", dir+"/x"); !errors.Is(err, errBadArgs) {
+		t.Errorf("empty file err = %v", err)
 	}
 }

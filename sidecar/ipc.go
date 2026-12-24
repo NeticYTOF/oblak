@@ -192,6 +192,14 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "conversation_open":
+		data, err := s.m.conversationOpen(str("team_id"), str("channel_id"), str("cursor"), num("limit", historyDefault))
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "thread":
 		payload, err := s.m.thread(str("team_id"), str("channel_id"), str("root_ts"), str("cursor"), num("limit", historyDefault))
 		if err != nil {
@@ -272,6 +280,18 @@ func (s *server) handle(cmd command) {
 			}
 		}
 		data, err := s.m.upload(str("team_id"), str("channel_id"), str("text"), str("thread_ts"), paths)
+		if err != nil {
+			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
+	case "save_thumb":
+		to := str("path")
+		if to == "" {
+			to = str("to_path")
+		}
+		data, err := s.m.saveThumb(str("team_id"), str("file_id"), to)
 		if err != nil {
 			_ = s.c.fail(cmd.ID, errorCode(err), err.Error())
 			return

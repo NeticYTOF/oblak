@@ -591,6 +591,41 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	}, nil
 }
 
+// conversationOpen is the one call the conversation screen makes when a channel
+// is opened: the header, the first page and the member count in a single reply.
+// It saves the UI a round trip on the hottest path in the client.
+//
+// The header is best effort and the page is not: if conversations.info refuses
+// (a DM the session cannot inspect, an archived channel), the messages still
+// arrive and the header falls back to the id, because a channel you can read is
+// more useful than an error page.
+func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) (map[string]interface{}, error) {
+	if channelID == "" {
+		return nil, errBadArgs
+	}
+	page, err := m.history(teamID, channelID, cursor, limit, "", "")
+	if err != nil {
+		return nil, err
+	}
+	channel := map[string]interface{}{"id": channelID}
+	headerErr := ""
+	if info, err := m.channelInfo(teamID, channelID); err == nil {
+		channel = info
+	} else {
+		headerErr = err.Error()
+	}
+	out := map[string]interface{}{
+		"channel":       channel,
+		"messages":      page.Messages,
+		"next_cursor":   page.NextCursor,
+		"reached_start": page.ReachedStart,
+	}
+	if headerErr != "" {
+		out["channel_error"] = headerErr
+	}
+	return out, nil
+}
+
 // activity is the Activity view's data: one request for the counts, then
 // whatever this session already knows about threads it follows. It never walks
 // history, so opening Activity costs the same whether the workspace is a day or
@@ -842,6 +877,53 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 
 // saveFile writes one Slack file to disk. The caller owns the path; we refuse to
 // write outside it and we never guess one.
+// saveThumb fetches a file's thumbnail instead of the file.
+//
+// The message list already carries thumbnail urls, but those urls need the
+// session cookie, and the UI has no session: the sidecar is the only thing that
+// can turn one into bytes on disk. Asking for the thumbnail rather than the file
+// is the whole point of the performance contract, since a 1920px screenshot
+// decoded in a terminal is memory nobody gets back.
+func (m *manager) saveThumb(teamID, fileID, dest string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	if fileID == "" || dest == "" {
+		return nil, errBadArgs
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	info, err := l.api.filesInfo(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	url := info.Thumb480
+	if url == "" {
+		url = info.Thumb360
+	}
+	if url == "" {
+		url = info.Thumb160
+	}
+	if url == "" {
+		// Slack has no thumbnail for this file (a zip, a csv, anything that is
+		// not an image). That is not an error to shout about: the UI draws a chip.
+		return map[string]interface{}{"path": "", "bytes": 0, "available": false, "name": info.Name}, nil
+	}
+	body, err := l.api.downloadFile(ctx, url, maxUploadBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(dest, body, 0o644); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"path": dest, "bytes": len(body), "available": true, "name": info.Name}, nil
+}
+
 func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{}, error) {
 	l := m.get(teamID)
 	if l == nil {
