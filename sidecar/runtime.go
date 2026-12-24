@@ -1020,3 +1020,59 @@ func (m *manager) channels(teamID, cursor string, limit int) (map[string]interfa
 	}
 	return map[string]interface{}{"channels": out, "next_cursor": next}, nil
 }
+
+// openDM opens (or creates) the direct conversation with a person. Slack answers
+// with the DM channel id, which the UI then opens like any channel.
+func (m *manager) openDM(teamID, userID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	id, err := l.api.openConversation(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	m.emit("channel_upsert", map[string]interface{}{"id": id, "kind": "dm", "is_member": true})
+	return map[string]interface{}{"channel_id": id}, nil
+}
+
+func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := l.api.conversationInfo(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
+		"archived": c.IsArchived, "members": c.NumMembers,
+		"topic": c.Topic.Value, "purpose": c.Purpose.Value,
+	}, nil
+}
+
+func (m *manager) usergroups(teamID string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	groups, err := l.api.userGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]interface{}, 0, len(groups))
+	for _, g := range groups {
+		rows = append(rows, map[string]interface{}{
+			"id": g.ID, "name": g.Name, "handle": g.Handle,
+			"description": g.Description, "users": g.Users, "count": g.UserCount,
+		})
+	}
+	return map[string]interface{}{"usergroups": rows}, nil
+}

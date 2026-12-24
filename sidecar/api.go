@@ -842,3 +842,50 @@ func (a *api) conversationsPage(ctx context.Context, cursor string, limit int) (
 	err := a.call(ctx, "conversations.list", form, &out)
 	return out.Channels, out.Metadata.NextCursor, err
 }
+
+// ---- conversations.open / info ----
+
+func (a *api) openConversation(ctx context.Context, userID string) (string, error) {
+	form := url.Values{}
+	form.Set("users", userID)
+	var out struct {
+		Channel struct {
+			ID string `json:"id"`
+		} `json:"channel"`
+	}
+	err := a.call(ctx, "conversations.open", form, &out)
+	return out.Channel.ID, err
+}
+
+func (a *api) conversationInfo(ctx context.Context, channel string) (channelRow, error) {
+	form := url.Values{}
+	form.Set("channel", channel)
+	var out struct {
+		Channel channelRow `json:"channel"`
+	}
+	err := a.call(ctx, "conversations.info", form, &out)
+	return out.Channel, err
+}
+
+// ---- usergroups ----
+
+type userGroup struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Handle      string   `json:"handle"`
+	Description string   `json:"description"`
+	UserCount   int      `json:"user_count"`
+	Users       []string `json:"users"`
+	DeletedBy   string   `json:"deleted_by"`
+}
+
+func (a *api) userGroups(ctx context.Context) ([]userGroup, error) {
+	form := url.Values{}
+	form.Set("include_users", "true")
+	form.Set("include_count", "true")
+	var out struct {
+		Usergroups []userGroup `json:"usergroups"`
+	}
+	err := a.call(ctx, "usergroups.list", form, &out)
+	return out.Usergroups, err
+}

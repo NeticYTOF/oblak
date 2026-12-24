@@ -258,6 +258,17 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			{"id":"C5","name":"secret","is_private":true,"is_member":false,"num_members":3}],
 			"response_metadata":{"next_cursor":"more"}}`)
 	})
+	mux.HandleFunc("/api/conversations.open", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.posted["dm_user"] = r.Form.Get("users")
+		writeJSON(w, `{"ok":true,"channel":{"id":"D77"}}`)
+	})
+	mux.HandleFunc("/api/conversations.info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"channel":{"id":"C1","name":"general","is_member":true,"num_members":48,"topic":{"value":"all hands"},"purpose":{"value":"the main room"}}}`)
+	})
+	mux.HandleFunc("/api/usergroups.list", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"usergroups":[{"id":"S1","name":"Design","handle":"design","description":"designers","user_count":4,"users":["U1","U2"]}]}`)
+	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -892,5 +903,43 @@ func TestChannelsPageMapsRows(t *testing.T) {
 	}
 	if got["next_cursor"] != "more" {
 		t.Errorf("cursor = %v", got["next_cursor"])
+	}
+}
+
+func TestOpenDMOpensTheConversation(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWith(f, buf)
+	got, err := m.openDM("T1", "U9")
+	if err != nil {
+		t.Fatalf("open dm: %v", err)
+	}
+	if got["channel_id"] != "D77" || f.posted["dm_user"] != "U9" {
+		t.Fatalf("got %+v posted %+v", got, f.posted)
+	}
+	if evs := events(t, buf); len(evs) != 1 || evs[0]["event"] != "channel_upsert" {
+		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestChannelInfoAndUsergroups(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+
+	info, err := m.channelInfo("T1", "C1")
+	if err != nil {
+		t.Fatalf("channel info: %v", err)
+	}
+	if info["topic"] != "all hands" || info["purpose"] != "the main room" || info["members"] != 48 {
+		t.Errorf("info = %+v", info)
+	}
+
+	groups, err := m.usergroups("T1")
+	if err != nil {
+		t.Fatalf("usergroups: %v", err)
+	}
+	rows := groups["usergroups"].([]map[string]interface{})
+	if len(rows) != 1 || rows[0]["handle"] != "design" || rows[0]["count"] != 4 {
+		t.Fatalf("groups = %+v", rows)
 	}
 }
