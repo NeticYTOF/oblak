@@ -45,7 +45,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `connect` | validate a stored session, open the socket, prime counts | `auth.test`, `client.counts` | `session` |
 | `sidebar` | sections, channels, badges, DM names, and `presence` on DM and group DM rows for up to 50 people (DMs first), 5 at a time within 5s; a group is `active` when anyone else in it is; rows past the cap, failed lookups, groups Slack sent no members for and channels say `unknown` | `client.userBoot`, `client.counts`, `users.channelSections.list` (fallback when unavailable), `users.list`, `users.getPresence` per person | - |
 | `history` | one page of a channel, oldest first, clamped 50/200; `oldest`/`latest` take Slack ts bounds so the UI can load only what is after a read cursor | `conversations.history` | - |
-| `thread` | one thread page, root first | `conversations.replies` | - |
+| `thread` | one thread page, root first; `participants` is up to 50 distinct ids: the senders on this page in the order they spoke (root author included, a bot id for an app message with no user), then anyone else in the root's `reply_users`. Slack may list only some repliers there, so it is not a full count | `conversations.replies` | - |
 | `send` | post a message, idempotent by `client_msg_id`; `thread_ts` replies, `broadcast:true` also posts it to the channel, `files[]` goes down the upload path | `chat.postMessage` | `send_result` |
 | `edit` | edit one of your messages | `chat.update` | `message_changed` |
 | `delete` | delete one of your messages | `chat.delete` | `message_deleted` |

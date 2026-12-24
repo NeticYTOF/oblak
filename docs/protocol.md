@@ -135,7 +135,7 @@ Event (pushed to the UI)
   ThreadUpsert{thread}
   FileShared{channel_id, ts, files[]}
   HistoryPage{channel_id, messages[], next_cursor?, reached_start}
-  ThreadPage{channel_id, root_ts, replies[], next_cursor?}
+  ThreadPage{channel_id, root_ts, replies[], participants[], next_cursor?}
   SendResult{client_id, channel_id, ts?, error?}
   RateLimited{method, retry_after}
   Error{code, message, fatal}

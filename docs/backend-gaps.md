@@ -76,6 +76,7 @@ rendering on the UI side, so they are dropped rather than half-shipped.
 | needs | answered by | state |
 |---|---|---|
 | thread page, root first | `thread` | ok |
+| who is in the thread, for the header | `thread` (`participants`, up to 50) | ok |
 | reply in thread | `send` with `thread_ts` | ok |
 | follow / unfollow | `follow_thread`, `thread_upsert` | ok |
 | replies notify | `notify` with reason `thread_reply` | ok |

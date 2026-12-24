@@ -638,11 +638,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 	}
 }
 
+// maxParticipants bounds the participant list in a thread reply.
+const maxParticipants = 50
+
 type threadPayload struct {
-	ChannelID  string        `json:"channel_id"`
-	RootTS     string        `json:"root_ts"`
-	Replies    []wireMessage `json:"replies"`
-	NextCursor string        `json:"next_cursor,omitempty"`
+	ChannelID    string        `json:"channel_id"`
+	RootTS       string        `json:"root_ts"`
+	Replies      []wireMessage `json:"replies"`
+	Participants []string      `json:"participants"`
+	NextCursor   string        `json:"next_cursor,omitempty"`
 }
 
 // thread returns one thread page, root first. Slack returns the root as the
@@ -665,7 +669,34 @@ func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (t
 		out.Replies = append(out.Replies, toWireMessage(msg))
 	}
 	sort.Slice(out.Replies, func(i, j int) bool { return out.Replies[i].TS < out.Replies[j].TS })
+	out.Participants = threadParticipantIDs(out.Replies, rootTS)
 	return out, nil
+}
+
+// threadParticipantIDs lists who is in a thread, once each: the senders on this
+// page in the order they spoke, the root's author included, then whoever the
+// root's reply_users names that this page did not show.
+func threadParticipantIDs(page []wireMessage, rootTS string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id == "" || seen[id] || len(out) >= maxParticipants {
+			return
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	for _, msg := range page {
+		add(msg.UserID)
+	}
+	for _, msg := range page {
+		if msg.TS == rootTS {
+			for _, id := range msg.ReplyUsers {
+				add(id)
+			}
+		}
+	}
+	return out
 }
 
 // react adds or removes one reaction and tells the UI, so the row updates even
