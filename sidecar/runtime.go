@@ -967,6 +967,13 @@ func (m *manager) person(teamID, userID string) (map[string]interface{}, error) 
 	if err != nil {
 		return nil, err
 	}
+	row := personRow(u)
+	l.cache.putUser(userID, row)
+	return row, nil
+}
+
+// personRow is the profile card, the same for person and people.
+func personRow(u userInfo) map[string]interface{} {
 	name := u.Profile.DisplayName
 	if name == "" {
 		name = u.RealName
@@ -987,7 +994,89 @@ func (m *manager) person(teamID, userID string) (map[string]interface{}, error) 
 		"status_emoji": u.Profile.StatusEmoji,
 		"status_text":  u.Profile.StatusText,
 		"avatar":       u.Profile.Image72,
-	}, nil
+	}
+}
+
+// maxPeople is how many ids one people command takes, peopleWorkers how many are
+// looked up at once.
+const (
+	maxPeople     = 50
+	peopleWorkers = 5
+)
+
+// people resolves a page's worth of senders. Whoever the session already knows
+// costs nothing; the rest are one users.info each, a few at a time. An id Slack
+// does not know is left out and remembered. Any other failure is the reply, so
+// it cannot pass for an unknown id; who was resolved before it stays cached.
+func (m *manager) people(teamID string, userIDs []string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	found := make(map[string]map[string]interface{}, len(userIDs))
+	order := make([]string, 0, len(userIDs))
+	queue := make(chan string, len(userIDs))
+	seen := make(map[string]bool, len(userIDs))
+	for _, id := range userIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		order = append(order, id)
+		if row, ok := l.cache.user(id); ok {
+			found[id] = row
+		} else {
+			queue <- id
+		}
+	}
+	close(queue)
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	var failed error
+	for i := 0; i < peopleWorkers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for id := range queue {
+				u, err := l.api.userInfo(ctx, id)
+				var row map[string]interface{}
+				var ae *apiError
+				switch {
+				case err == nil:
+					row = personRow(u)
+				case errors.As(err, &ae) && (ae.Code == "user_not_found" || ae.Code == "user_not_visible"):
+				default:
+					mu.Lock()
+					if failed == nil {
+						failed = err
+					}
+					mu.Unlock()
+					cancel()
+					return
+				}
+				l.cache.putUser(id, row)
+				mu.Lock()
+				found[id] = row
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if failed != nil {
+		return nil, failed
+	}
+
+	rows := make([]map[string]interface{}, 0, len(order))
+	for _, id := range order {
+		if row := found[id]; row != nil {
+			rows = append(rows, row)
+		}
+	}
+	return map[string]interface{}{"people": rows}, nil
 }
 
 func (m *manager) search(teamID, query string, count, page int, sortBy string) (map[string]interface{}, error) {

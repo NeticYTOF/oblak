@@ -50,7 +50,8 @@ line out, newline-delimited JSON on stdin/stdout.
 | `delete` | delete one of your messages | `chat.delete` | `message_deleted` |
 | `react` / `unreact` | add or remove a reaction; `already_reacted` is not an error and emits nothing | `reactions.add`, `reactions.remove` | `reactions_changed` |
 | `mark_read` | move the read cursor | `conversations.mark` | `read_state_changed` |
-| `person` | profile card fields | `users.info` | - |
+| `person` | profile card fields, always asked fresh; the answer replaces what `people` has cached | `users.info` | - |
+| `people` | `person` fields for up to 50 `user_ids` at once, as `people[]` in the order asked, duplicates dropped; whoever this session has already resolved costs no request and is not refreshed until a `person` call or a new session; ids Slack does not know are absent; more than 50 is `bad_args`; any other failure fails the whole reply and keeps what was resolved, so asking again only fetches the rest | `users.info` per person not cached, 5 at a time | - |
 | `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score` | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |

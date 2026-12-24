@@ -63,6 +63,15 @@ func (c *cache) putUser(id string, u map[string]interface{}) {
 	c.users[id] = u
 }
 
+// user returns a cached profile. A nil profile with ok true is an id Slack has
+// already said it does not know.
+func (c *cache) user(id string) (map[string]interface{}, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	u, ok := c.users[id]
+	return u, ok
+}
+
 // putCounts stores unread state. Counts are cheap and small, so all of them are
 // kept: the sidebar needs every channel's badge, not one page.
 func (c *cache) putCounts(cs counts) {

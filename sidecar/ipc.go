@@ -269,6 +269,25 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "people":
+		raw, ok := args["user_ids"].([]interface{})
+		if !ok || len(raw) > maxPeople {
+			_ = s.c.fail(cmd.ID, "bad_args", "user_ids must be a list of at most 50 ids")
+			return
+		}
+		ids := make([]string, 0, len(raw))
+		for _, v := range raw {
+			if id, ok := v.(string); ok {
+				ids = append(ids, id)
+			}
+		}
+		data, err := s.m.people(str("team_id"), ids)
+		if err != nil {
+			s.failErr(cmd.ID, str("team_id"), err)
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "search":
 		if str("kind") == "files" {
 			data, err := s.m.searchFiles(str("team_id"), str("query"), num("count", 20), num("page", 1), str("sort"))

@@ -164,6 +164,7 @@ subscribe_thread{channel_id, root_ts, on}
 
 search{query, kind, cursor?, limit}
 person{user_id}                        profile card fields
+people{user_ids[]}                     the same fields for up to 50 people
 channel_info{channel_id}
 
 upload_begin{files[]} -> {upload_id}

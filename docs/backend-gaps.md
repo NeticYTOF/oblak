@@ -1,7 +1,7 @@
 # Spec surface by surface, against what the sidecar answers
 
 Every screen, pane, overlay and state in docs/ui-spec.md, and what answers it.
-Written 24 dec 2026, branch `backend/sessions`: 63 IPC commands, 68 names
+Written 24 dec 2026, branch `backend/sessions`: 64 IPC commands, 69 names
 counting the aliases the spec uses. The point of the
 page is the third column: a screen that needs something nothing answers is a dead
 screen the day the UI lands.
@@ -127,6 +127,7 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 | needs | answered by | state |
 |---|---|---|
 | profile card | `person` (name, title, email, tz, status, avatar) | ok |
+| names for a page of senders | `people` (50 at a time, cached per session) | ok |
 | presence on demand | `presence` (50 at a time) | ok |
 | people directory, paged | `directory` | ok |
 | open a DM | `open_dm{user_id}` | ok |
