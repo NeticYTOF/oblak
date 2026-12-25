@@ -112,6 +112,17 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     JSON envelope is now reported as what it is. `invalid_auth` still says the
     session is dead, because that is Slack saying it.
 
+21. **The page cache evicted the page you were reading.** Four slots, insertion
+    order: open a fifth channel and the one on screen was thrown away, so going
+    back cost a Slack request. Reading a page or refreshing it now counts as
+    using it.
+
+22. **There is a second message cache with no reader.** `cache.putMessages` fills
+    `cache.channels` and evicts properly, and nothing in the sidecar calls it -
+    only a test does - so `occupancy` always reports zero messages. `pageCache`
+    does the same job better (cursor, ttl, and a reader). Found, not yet removed;
+    removing it touches `occupancy` and two tests.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
