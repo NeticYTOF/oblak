@@ -185,6 +185,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         .and_then(|v| v.as_str())
                         .unwrap_or_default()
                         .to_string();
+                    // Only the channel on screen takes the row. A message from
+                    // another channel used to be pushed into whatever pane was open,
+                    // so reading #general could show a line from #pxl.
+                    let open = app
+                        .open_channel
+                        .and_then(|i| app.rows.get(i))
+                        .map(|r| r.id.clone())
+                        .unwrap_or_default();
+                    if channel != open {
+                        return;
+                    }
                     if !m.ts.is_empty() && !channel.is_empty() {
                         app.messages.push(oblak_store::Message {
                             channel_id: channel,
@@ -198,6 +209,37 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             edited_ts: None,
                         });
                         app.msg_cursor = app.messages.len().saturating_sub(1);
+                    }
+                }
+            }
+            // An edit changes the words of a row already on screen; a delete leaves
+            // the row where it is and marks it, so the shape of the conversation does
+            // not jump under the reader.
+            "message_changed" => {
+                let channel = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
+                let text = data.get("text").and_then(|v| v.as_str());
+                for m in app.messages.iter_mut() {
+                    if m.channel_id == channel && m.ts == ts {
+                        if let Some(t) = text {
+                            m.text = t.to_string();
+                            m.edited_ts = Some(ts.to_string());
+                        }
+                    }
+                }
+            }
+            "message_deleted" => {
+                let channel = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
+                for m in app.messages.iter_mut() {
+                    if m.channel_id == channel && m.ts == ts {
+                        m.is_deleted = true;
                     }
                 }
             }
@@ -371,6 +413,62 @@ mod tests {
     // Opening a channel answers `{channel, messages[]}`, with no `channel_id` at the
     // top. It used to fall through to the history branch and be dropped, so pressing
     // Enter on a channel left the pane as it was.
+    // A live message belongs to the channel it was sent in. It used to be pushed into
+    // whatever pane was open, so reading one channel could show another's line.
+    #[test]
+    fn a_live_message_stays_in_its_own_channel() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"S","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general"},{"id":"C2","name":"pxl"}]}}"#),
+        );
+        app.open_channel = Some(0);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","text":"from pxl"}}"#),
+        );
+        assert!(app.messages.is_empty());
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C1","ts":"6.0","text":"from general"}}"#),
+        );
+        assert_eq!(app.messages.len(), 1);
+        assert_eq!(app.messages[0].text, "from general");
+    }
+
+    // An edit lands on the row already on screen, and a delete marks it rather than
+    // making the row disappear under the reader.
+    #[test]
+    fn an_edit_and_a_delete_land_on_the_row() {
+        let mut app = App::new("x");
+        app.open_channel = Some(0);
+        app.rows.push(crate::app::Row {
+            id: "C1".into(),
+            name: "general".into(),
+            kind: crate::app::RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: crate::app::Presence::Unknown,
+            member: true,
+        });
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","text":"before"}}"#),
+        );
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"message_changed","data":{"channel_id":"C1","ts":"5.0","text":"after"}}"#),
+        );
+        assert_eq!(app.messages[0].text, "after");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":3,"event":"message_deleted","data":{"channel_id":"C1","ts":"5.0"}}"#),
+        );
+        assert!(app.messages[0].is_deleted);
+        assert_eq!(app.messages.len(), 1);
+    }
+
     // search answers `{query, page, total, results[]}`; the pane draws `total` in the
     // header and the rows from `results`, so both have to land.
     #[test]
@@ -412,9 +510,22 @@ mod tests {
         assert_eq!(app.messages[1].text, "third");
     }
 
+    // A live message is appended to the channel it belongs to, which means a channel
+    // has to be open for it: a row pushed into no pane is not shown anywhere.
     #[test]
     fn a_message_event_appends() {
         let mut app = App::new("x");
+        app.rows.push(crate::app::Row {
+            id: "C1".into(),
+            name: "general".into(),
+            kind: crate::app::RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: crate::app::Presence::Unknown,
+            member: true,
+        });
+        app.open_channel = Some(0);
         apply_line(
             &mut app,
             &line(r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","user_id":"U2","text":"live"}}"#),
