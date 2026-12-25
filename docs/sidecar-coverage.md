@@ -81,8 +81,8 @@ line out, newline-delimited JSON on stdin/stdout.
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
 | `open_dm` | open or create a DM (`user_id`) or group DM (`user_ids`, up to 8 people, duplicates dropped) | `conversations.open` | `channel_upsert` |
 | `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
-| `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `channel_upsert` |
-| `kick` | remove one person from a channel | `conversations.kick` | `channel_upsert` |
+| `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `members_changed` |
+| `kick` | remove one person from a channel | `conversations.kick` | `members_changed` |
 | `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle; `last_error` is `{code, message, at}` for the newest command Slack refused in this workspace (the reply's code, `at` in unix seconds), kept through later successes and a failed sign-in, absent when there is none; text is cut at 200 characters with tokens and URLs replaced by `[removed]`; failures that never came from Slack are not recorded | - | - |
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
