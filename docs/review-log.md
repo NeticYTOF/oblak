@@ -1182,6 +1182,27 @@ Not checked this way, and still only as good as the fake that answers them:
     tell the difference either. Everything above matches what `protocol.md` says should
     happen, on the built exe, with no workspace and no network.
 
+103. **The Channel block described a channel that is never sent.** `protocol.md` gave a
+    Channel `kind` (public | private | dm | group_dm | mpim), `is_shared`, `created_at`,
+    `section_id`, `latest_ts` and a nested `unread`, none of which the sidecar sends;
+    `channels_page` and the header build `id`, `name`, `private`, `member`, `archived`,
+    `members`, `topic`, `purpose`, and the header adds `pins` and `bookmarks`, which the
+    page never mentioned - a header written from it would have shown no pin count. The
+    sidebar had a third shape again, with `unread`, `mention`, `muted` and `presence`.
+    The channel row is built by one function now, `channelRowOf`, and it carries `kind`
+    as well, because a UI that has to combine `private`, `is_im` and `is_mpim` itself
+    gets it right in one place and wrong in another. The sidebar uses the same
+    `channelKind` for its own `kind`, so the two rows cannot disagree about what a
+    conversation is. The page lists what the row carries, says that unread comes from
+    the counts reply and a section from the Section it is listed under, and marks `pins`
+    and `bookmarks` as header-only. `Unread` was wrong too - it said `muted` where the
+    counts row sends `is_muted`, and left out the `id` that says which channel it is
+    counting - so it is named `is_muted`, lists `id`, and is diffed against `countItem`.
+    `TestTheChannelAndUnreadBlocksMatchTheirRows` compares both blocks with the rows
+    that build them. Checked that it can fail: with `kind` removed from `channelRowOf`
+    the test reports the Channel block's field lists and nothing else, and the planted
+    line is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
