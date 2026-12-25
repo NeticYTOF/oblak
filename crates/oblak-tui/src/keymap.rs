@@ -14,6 +14,8 @@ pub enum Action {
     Pin(String, bool),
     /// Open (or create) the DM with a person, from their card.
     OpenDm(String),
+    /// Follow or unfollow a thread: the root ts, and whether it should end up followed.
+    FollowThread(String, bool),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -1269,6 +1271,13 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.pick_cursor = 0;
             Action::None
         }
+        // `f` follows the thread on screen, or stops following it. Only inside a thread: on
+        // the message list `f` would be a key that does something to a pane nobody is looking
+        // at, which is how a key becomes a mystery.
+        KeyCode::Char('f') if app.thread_open => match app.thread_root.clone() {
+            Some(root) => Action::FollowThread(root, !app.thread_following),
+            None => Action::None,
+        },
         // `b` lists the channel's bookmarks; enter opens one in the browser, since a
         // terminal cannot draw what a link points at.
         KeyCode::Char('b') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -2584,6 +2593,34 @@ mod tests {
             other => panic!("expected the DM with U9, got {:?}", other),
         }
         assert!(!app.person_open, "the card closes behind the DM");
+    }
+
+    // `f` follows the thread on screen and the same key stops following it; outside a thread
+    // it is a letter, not a command.
+    #[test]
+    fn f_follows_the_thread_on_screen() {
+        let mut app = crate::fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        match handle(&mut app, key(KeyCode::Char('f'))) {
+            Action::FollowThread(root, on) => {
+                assert_eq!(root, "100.0");
+                assert!(on, "a thread that is not followed is followed");
+            }
+            other => panic!("expected a follow, got {:?}", other),
+        }
+        app.thread_following = true;
+        match handle(&mut app, key(KeyCode::Char('f'))) {
+            Action::FollowThread(_, on) => assert!(!on, "a followed thread is unfollowed"),
+            other => panic!("expected an unfollow, got {:?}", other),
+        }
+        app.thread_open = false;
+        assert!(
+            !matches!(handle(&mut app, key(KeyCode::Char('f'))), Action::FollowThread(_, _)),
+            "outside a thread f is not a command"
+        );
     }
 
     // `@` on a person card drops a mention of them into the composer and hands the keys back

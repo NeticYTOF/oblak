@@ -774,6 +774,28 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::FollowThread(root_ts, on) => {
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, side.ipc()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    "follow_thread",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                        "root_ts": root_ts,
+                                        "on": on,
+                                    }),
+                                );
+                                app.status =
+                                    if on { "following".into() } else { "not following".into() };
+                            }
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::OpenDm(user_id) => match side.ipc() {
                         Some(c) => {
                             // `open_dm` answers with the channel, the same shape an opened

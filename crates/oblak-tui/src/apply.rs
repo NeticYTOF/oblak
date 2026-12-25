@@ -794,6 +794,19 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }
         }
         Line::Event(Event { event, data, .. }) => match event.as_str() {
+            "thread_upsert" => {
+                // The sidecar says whether the thread is followed after every change, so the
+                // client does not have to remember what it asked for and cannot drift from it.
+                let root = data
+                    .get("root_ts")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if app.thread_root.as_deref() == Some(root) {
+                    if let Some(on) = data.get("subscribed").and_then(|v| v.as_bool()) {
+                        app.thread_following = on;
+                    }
+                }
+            }
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();

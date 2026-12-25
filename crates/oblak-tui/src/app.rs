@@ -197,6 +197,9 @@ pub struct App {
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
     /// who is in it. A thread is a page of its own, not a filter over the list.
     pub thread_root: Option<String>,
+    /// Whether the thread on screen is followed, as the sidecar last said. A followed thread's
+    /// replies reach Activity; the header says which it is.
+    pub thread_following: bool,
     pub thread_messages: Vec<Message>,
     pub thread_participants: Vec<String>,
     pub typing: Option<String>,
@@ -717,6 +720,7 @@ impl App {
             status: String::new(),
             thread_open: false,
             thread_root: None,
+        thread_following: false,
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
