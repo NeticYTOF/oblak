@@ -14,6 +14,7 @@ pub enum Action {
     SearchPage(u64),
     OpenThread(String, String),
     Upload(String),
+    SaveFile(String, String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -222,6 +223,17 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         KeyCode::Char('t') => open_or_close_thread(app),
+        // `o` on a message with a file saves it and hands it to the opener; a
+        // message with no file says so rather than doing nothing.
+        KeyCode::Char('o') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.messages.get(app.msg_cursor).and_then(|m| m.files.first().cloned()) {
+                Some((id, name)) => Action::SaveFile(id, name),
+                None => {
+                    app.status = "no file on this message".into();
+                    Action::None
+                }
+            }
+        }
         KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.path_prompt = true;
             app.path_input.clear();
@@ -293,6 +305,25 @@ mod tests {
     // a query typed into the composer would otherwise be sent as a message.
     // Enter on a result opens the channel it came from and puts the pane away; the
     // result is only useful if it leads somewhere.
+    // `o` on a message with a file saves that file; on a message without one it says
+    // so instead of doing nothing at all.
+    #[test]
+    fn o_saves_the_file_on_the_selected_message() {
+        let mut app = App::new("x");
+        let mut m = oblak_store::Message::text("C1", "5.0", "bob", "here");
+        m.files.push(("F1".into(), "notes.txt".into()));
+        app.messages.push(m);
+        app.msg_cursor = 0;
+        let o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE);
+        assert_eq!(
+            handle(&mut app, o),
+            Action::SaveFile("F1".into(), "notes.txt".into())
+        );
+        app.messages[0].files.clear();
+        assert_eq!(handle(&mut app, o), Action::None);
+        assert_eq!(app.status, "no file on this message");
+    }
+
     // Ctrl+O takes a path and returns an upload; the path is never typed into the
     // composer, where it would be sent as a message.
     #[test]
@@ -336,6 +367,7 @@ mod tests {
             is_system: false,
             edited_ts: None,
             reactions: Vec::new(),
+            files: Vec::new(),
         });
         app.msg_cursor = 0;
         let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);

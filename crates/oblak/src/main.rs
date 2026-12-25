@@ -68,6 +68,13 @@ fn run(
             while let Some(line) = drain(c) {
                 oblak_tui::apply_line(app, &line);
             }
+            // A saved file is handed to the desktop's own opener, which is what a
+            // terminal client can do: it cannot draw the picture itself.
+            if let Some(path) = app.last_saved.take() {
+                let _ = std::process::Command::new("cmd")
+                    .args(["/C", "start", "", &path])
+                    .spawn();
+            }
             // Connect once a stored workspace is known, then ask for the sidebar once
             // the session says it is live - asking earlier answers no_such_workspace,
             // because nothing is connected yet.
@@ -136,6 +143,30 @@ fn run(
                                     "query": query,
                                     "kind": kind,
                                     "page": 1,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::SaveFile(file_id, name) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            // Somewhere obvious and disposable: %TEMP%\oblak\<name>.
+                            // The sidecar answers the path it wrote, and the loop
+                            // hands that to the opener.
+                            let mut dir = std::env::temp_dir();
+                            dir.push("oblak");
+                            let _ = std::fs::create_dir_all(&dir);
+                            dir.push(if name.is_empty() {
+                                file_id.clone()
+                            } else {
+                                name.clone()
+                            });
+                            let _ = c.send(
+                                "save_file",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "file_id": file_id,
+                                    "path": dir.to_string_lossy(),
                                 }),
                             );
                         }

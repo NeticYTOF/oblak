@@ -231,7 +231,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(
                 pad(
                     &fit(
-                        &format!("{}{}", m.text, reactions_summary(&m.reactions)),
+                        &format!(
+                            "{}{}{}",
+                            m.text,
+                            files_summary(&m.files),
+                            reactions_summary(&m.reactions)
+                        ),
                         text_w,
                     ),
                     text_w,
@@ -378,7 +383,12 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 Span::styled(
                     pad(
                         &fit(
-                            &format!("{}{}", m.text, reactions_summary(&m.reactions)),
+                            &format!(
+                                "{}{}{}",
+                                m.text,
+                                files_summary(&m.files),
+                                reactions_summary(&m.reactions)
+                            ),
                             text_w,
                         ),
                         text_w,
@@ -401,6 +411,20 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
 
 /// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
 /// nothing, so the common case is unchanged.
+/// Files as one dim tail on the row: `📎 notes.txt`. The name is what a reader needs;
+/// the size and the id are for the save, not for the line.
+fn files_summary(list: &[(String, String)]) -> String {
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for (_, name) in list {
+        out.push_str("  📎 ");
+        out.push_str(name);
+    }
+    out
+}
+
 fn reactions_summary(list: &[(String, u32)]) -> String {
     if list.is_empty() {
         return String::new();
