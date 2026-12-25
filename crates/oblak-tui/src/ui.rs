@@ -250,7 +250,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_composer(f, composer, app);
         return;
     }
-    if app.drafts_open {
+    if app.drafts_open || app.drafts_pane_wanted {
         draw_drafts(f, list, app);
         draw_composer(f, composer, app);
         return;
@@ -608,7 +608,12 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     );
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
-    if app.cloud_drafts.is_empty() {
+    if !app.drafts_open {
+        lines.push(Line::from(Span::styled(
+            "  loading",
+            Style::default().fg(palette::faint()),
+        )));
+    } else if app.cloud_drafts.is_empty() {
         lines.push(Line::from(Span::styled(
             "  no drafts",
             Style::default().fg(palette::faint()),
@@ -2190,6 +2195,24 @@ fn frame_text(app: &App) -> String {
         }
         let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
         assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
+    }
+
+    // The drafts pane draws on the press and says `loading` until the reply lands: `no drafts` before
+    // the answer is a claim the pane has nothing to back it with.
+    #[test]
+    fn an_unanswered_drafts_pane_says_loading() {
+        let mut app = crate::fixture::app();
+        app.drafts_open = false;
+        app.drafts_pane_wanted = true;
+        app.cloud_drafts.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
+        assert!(!frame.contains("no drafts"), "and does not call it empty:\n{}", frame);
+        app.drafts_pane_wanted = false;
+        app.drafts_open = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("no drafts"), "an answered empty pane says so:\n{}", frame);
+        assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
     }
 
     // The activity view says `loading` until its answer lands, so `nothing unread` is only ever

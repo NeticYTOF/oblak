@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+198. the drafts pane was the last of the class. `D` set `drafts_pane_wanted` and asked, but nothing drew
+until the reply, so on a slow sidecar the key looked dead - and there was no `no drafts` to catch it,
+because the pane was not on the screen at all. it now draws on the press and says `loading`, and `no drafts`
+only appears once an answer has come back empty. closing the pane by `D` or `esc` clears the wanted flag
+too, so a closed pane cannot come back when an answer lands.
+
+proved by `an_unanswered_drafts_pane_says_loading` (80x20: `loading` and not `no drafts`, then the empty
+answer said properly), seen failing with the waiting line disabled. suite 137 (13 bin, 2 protocol, 11
+store, 115 tui). the built exe at 80x20 shows `drafts \u00b7 0` with `loading` on the press.
+
+that closes the whole class from 192: every pane that fills on a reply now opens on the press and says
+`loading` - pins, bookmarks, person, channels, activity, drafts.
+
 197. the activity view, the same class again. `A` opened on the reply, so on a slow sidecar the key did
 nothing visible, and the view said `nothing unread` before it had an answer. it now opens on the press and
 says `loading`.
