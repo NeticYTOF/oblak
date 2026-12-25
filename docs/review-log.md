@@ -138,6 +138,18 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     user refreshed the channel, and a busy channel looked dead until then. Allowed
     now, with `user_id` falling back to `bot_id` exactly as history does.
 
+25. **open: a `user_change` frame did nothing, and I do not know why.** I added a
+    case to `dispatch` that forgets the cached profile on `user_change` and drops
+    the cached page on `channel_rename`, because a profile that changes mid-session
+    was served from memory until the process restarted. It compiled and the test
+    showed the case had no effect at all: the cache still held the user and no
+    event was emitted. A `reaction_added` frame through the same `dispatch`, built
+    the same way, works; the same json parses into the same nested struct in the
+    test. So the switch, the frame shape and the parse are all fine, which leaves
+    something I have not found, and a fix I cannot explain is not a fix. Backed out
+    rather than committed. Next run: a temporary emit at the top of `dispatch` and
+    one inside the case, and see which one fires.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
