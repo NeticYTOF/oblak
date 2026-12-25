@@ -321,5 +321,17 @@ func (l *live) setChannelKind(channel, kind string) {
 	if l.kinds == nil {
 		l.kinds = make(map[string]string)
 	}
+	if _, known := l.kinds[channel]; !known && len(l.kinds) >= maxCachedChannelIDs {
+		// docs/memory.md rule 8: the sidecar's memory does not grow with the
+		// workspace. This map learns one entry per channel ever opened, and the
+		// cap diagnostics advertises was not applied to it. The entry dropped is
+		// arbitrary: a forgotten kind is learned again the next time that channel
+		// is opened, and until then its messages notify on a mention instead of a
+		// dm.
+		for k := range l.kinds {
+			delete(l.kinds, k)
+			break
+		}
+	}
 	l.kinds[channel] = kind
 }
