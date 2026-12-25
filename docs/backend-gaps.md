@@ -210,6 +210,19 @@ sidebar reports `muted` from `client.counts`, so the UI can honour an existing
 mute; it cannot create one. That is the one notification control missing, and it
 is missing on purpose.
 
+## 10.17 the commands with no gap entry
+
+These are answered and each has a row in `sidecar-coverage.md`, with the Slack method
+behind it and the events it answers with. None of them needs a gap entry of its own, and
+naming them here is so that a UI author looking for one of them does not have to wonder
+whether it was left out on purpose: `archive_channel`, `create_channel`, `rename_channel`,
+`set_topic`, `join`, `leave`, `kick`, `open_dm`, `subscribe_thread`, `unpin`,
+`usergroups`, `own_profile`, `prefs_get`, `prefs_set`, `notify_settings_get`,
+`notify_settings_set`, `delete_draft`, `upload_finish`, `hello`, `disconnect`.
+
+Two of those are not UI surfaces in the usual sense: `hello` is the handshake a UI gets
+when it connects, and `disconnect` closes every socket and drops the live sessions.
+
 ## Summary
 
 Three gaps worth a decision:
