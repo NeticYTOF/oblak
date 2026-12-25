@@ -462,6 +462,45 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
+    // The path prompt for ctrl+o, and the upload it started.
+    if app.path_prompt || app.upload_name.is_some() {
+        let [rule, input, help] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "─".repeat(area.width as usize),
+                Style::default().fg(palette::FAINT),
+            ))),
+            rule,
+        );
+        let (line, help_text) = match (&app.upload_name, app.path_prompt) {
+            (Some(name), _) => (
+                format!(" ⇡ {}  {}%", name, app.upload_percent),
+                " uploading",
+            ),
+            (None, true) => (format!(" path: {}▏", app.path_input), " ⏎ attach · esc cancel"),
+            _ => (String::new(), ""),
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("", Style::default().fg(palette::TEXT)),
+                Span::styled(line, Style::default().fg(palette::TEXT)),
+            ])),
+            input,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                help_text,
+                Style::default().fg(palette::FAINT),
+            ))),
+            help,
+        );
+        return;
+    }
     if app.searching {
         let [rule, input, help] = Layout::vertical([
             Constraint::Length(1),

@@ -274,6 +274,30 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // Upload progress is the only sign of life for a big file, and a failure
+            // has to be said out loud rather than leaving the composer claiming to be
+            // uploading forever.
+            "upload_progress" => {
+                if let Some(p) = data.get("percent").and_then(|v| v.as_u64()) {
+                    app.upload_percent = p as u32;
+                }
+                if let Some(n) = data.get("name").and_then(|v| v.as_str()) {
+                    app.upload_name = Some(n.to_string());
+                }
+            }
+            "upload_failed" => {
+                let why = data
+                    .get("error")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("upload failed");
+                app.status = format!("upload failed: {}", why);
+                app.upload_name = None;
+                app.upload_percent = 0;
+            }
+            "send_result" => {
+                app.upload_name = None;
+                app.upload_percent = 0;
+            }
             // A reaction on a row already on screen: added bumps its count, removed
             // takes one off and drops the name at zero, so the row never shows a
             // reaction nobody has.

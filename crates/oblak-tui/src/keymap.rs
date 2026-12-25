@@ -13,6 +13,7 @@ pub enum Action {
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
+    Upload(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -39,9 +40,42 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.path_prompt {
+        return path_keys(app, key);
+    }
     match app.focus {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
+    }
+}
+
+/// The path prompt: one line, a path, Enter. Esc leaves the composer as it was.
+fn path_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.path_prompt = false;
+            app.path_input.clear();
+            Action::None
+        }
+        KeyCode::Enter => {
+            let path = app.path_input.trim().to_string();
+            app.path_prompt = false;
+            app.path_input.clear();
+            if path.is_empty() {
+                Action::None
+            } else {
+                Action::Upload(path)
+            }
+        }
+        KeyCode::Backspace => {
+            app.path_input.pop();
+            Action::None
+        }
+        KeyCode::Char(c) => {
+            app.path_input.push(c);
+            Action::None
+        }
+        _ => Action::None,
     }
 }
 
@@ -188,6 +222,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         KeyCode::Char('t') => open_or_close_thread(app),
+        KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.path_prompt = true;
+            app.path_input.clear();
+            Action::None
+        }
         KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.searching = true;
             app.search_open = false;
@@ -254,6 +293,23 @@ mod tests {
     // a query typed into the composer would otherwise be sent as a message.
     // Enter on a result opens the channel it came from and puts the pane away; the
     // result is only useful if it leads somewhere.
+    // Ctrl+O takes a path and returns an upload; the path is never typed into the
+    // composer, where it would be sent as a message.
+    #[test]
+    fn ctrl_o_takes_a_path_and_returns_an_upload() {
+        let mut app = App::new("x");
+        let open = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert_eq!(handle(&mut app, open), Action::None);
+        assert!(app.path_prompt);
+        for c in "C:/tmp/a.png".chars() {
+            handle(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        assert_eq!(app.draft, "");
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(handle(&mut app, enter), Action::Upload("C:/tmp/a.png".into()));
+        assert!(!app.path_prompt);
+    }
+
     // `t` on a reply opens the thread it belongs to, not a thread rooted at the reply.
     #[test]
     fn t_opens_the_thread_a_message_belongs_to() {
