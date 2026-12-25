@@ -133,6 +133,13 @@ pub struct App {
     /// The person card for whoever wrote the selected message, when one is open.
     pub person: Option<Person>,
     pub person_open: bool,
+    /// Ids to display names, as the `people` reply brings them. A row shows the name
+    /// when it has one and the id otherwise, because an id is ugly but a wrong name is
+    /// worse.
+    pub names: Vec<(String, String)>,
+    /// Set when a message carries an author nobody has resolved yet; the loop turns it
+    /// into one `people` request for the page.
+    pub names_wanted: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -262,6 +269,8 @@ impl App {
             bookmark_cursor: 0,
             person: None,
             person_open: false,
+            names: Vec::new(),
+            names_wanted: false,
             pin_cursor: 0,
             editing: None,
             deleting: None,
@@ -341,6 +350,36 @@ impl App {
             c = len - 1;
         }
         self.msg_cursor = c as usize;
+    }
+
+    /// The name to draw for an author: the display name when the people reply brought
+    /// one, and the id when it did not.
+    pub fn name_of(&self, user_id: &str) -> String {
+        self.names
+            .iter()
+            .find(|(id, _)| id == user_id)
+            .map(|(_, name)| name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| user_id.to_string())
+    }
+
+    /// The author ids in the open page that no people reply has named yet, in page
+    /// order and without repeats.
+    pub fn unnamed(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for m in &self.messages {
+            let id = match m.user_id.as_deref() {
+                Some(id) if !id.is_empty() => id,
+                _ => continue,
+            };
+            if self.names.iter().any(|(known, _)| known == id) {
+                continue;
+            }
+            if !out.iter().any(|seen| seen == id) {
+                out.push(id.to_string());
+            }
+        }
+        out
     }
 
     /// Where the unread divider goes in the open channel's page: the index of the
