@@ -20,8 +20,6 @@ pass saw and did not fix, with the reason it was left.
 - `people` evicts an arbitrary cached profile when it is full, because it walks a
   map. A page being drawn can lose the profile it just fetched. Insertion order,
   the way the page cache does it, would fix it.
-- `notifier.follows` grows with every thread replied to and is never pruned. Small,
-  but it is the same rule-8 shape as the channel kinds map that was just capped.
 - `search` and `files` pass the page number through unbounded. Slack refuses page
   10,000 and the user reads Slack's error rather than a bound of ours.
 - `docs/protocol.md` has not been re-read against the code since the frame handling
@@ -275,6 +273,12 @@ pass saw and did not fix, with the reason it was left.
     constant now and the page cache enforces its own bound, so the diagnostics screen
     describes the code instead of agreeing with it by luck. A test reads the table
     and compares it with the constants.
+
+38. **Followed threads grew with the session.** Every thread replied into adds one
+    local follow, and nothing ever removed one, which is the same rule-8 shape as
+    the channel kinds map. It is capped at 200 now. Forgetting a follow costs
+    nothing worse than the state before you replied in that thread: a later reply
+    there notifies on a mention instead of as a thread reply.
 
 ## a disagreement worth recording
 
