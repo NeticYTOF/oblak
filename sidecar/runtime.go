@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -186,6 +187,14 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			people[c.ID] = []string{c.User}
 			if n, ok := names[c.User]; ok {
 				name = n
+			} else if row, ok := l.cache.user(c.User); ok && row != nil {
+				// The sidebar's own list is capped at maxUserNames, but `person` and
+				// `people` resolve anyone by id and cache the row. A DM with somebody
+				// past that cap used to show their id while this session already knew
+				// their name.
+				if n, ok := row["display_name"].(string); ok && n != "" {
+					name = n
+				}
 			} else {
 				name = c.User
 			}
@@ -471,8 +480,15 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-// userNames resolves DM names once per session. One paged call, capped, and a
-// failure is not fatal: a DM shows its id rather than not showing at all.
+// maxUserNames is how many members users.list is asked for, once per session, to
+// name the DMs in the sidebar. It is a cap, not a page: the call does not walk a
+// cursor, so on a workspace bigger than this a DM with somebody past the first
+// members shows the id instead of the name. The comment here used to call it "one
+// paged call", which it never was.
+const maxUserNames = 200
+
+// userNames resolves DM names once per session. One call, capped at maxUserNames,
+// and a failure is not fatal: a DM shows its id rather than not showing at all.
 func (l *live) userNames(ctx context.Context) map[string]string {
 	l.nameMu.Lock()
 	known := l.names
@@ -497,7 +513,7 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 			} `json:"profile"`
 		} `json:"members"`
 	}
-	if err := l.api.call(ctx, "users.list", url.Values{"limit": {"200"}}, &page); err != nil {
+	if err := l.api.call(ctx, "users.list", url.Values{"limit": {strconv.Itoa(maxUserNames)}}, &page); err != nil {
 		return names
 	}
 	for _, u := range page.Members {
@@ -1151,6 +1167,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		"caps": map[string]interface{}{
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
+			"dm_names":           maxUserNames,
 			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
 			"download_bytes": maxDownloadBytes, "thumb_bytes": maxThumbBytes,
 			"mark_all_read": markAllReadCap,
