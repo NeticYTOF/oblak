@@ -90,11 +90,55 @@ pub struct Workspace {
 }
 
 /// One row of the activity view: a channel Slack reports as unread.
+/// What an Activity row is about: a channel with unreads, or a thread being followed. The two
+/// are different things on screen and different things to open, which is why this is a kind
+/// and not a flag.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ActivityKind {
+    #[default]
+    Unread,
+    Thread,
+}
+
+/// The Activity view's filter. The view opens on `All`, which is everything it has.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ActivityFilter {
+    #[default]
+    All,
+    Threads,
+    Unreads,
+}
+
+impl ActivityFilter {
+    pub fn next(self) -> Self {
+        match self {
+            ActivityFilter::All => ActivityFilter::Threads,
+            ActivityFilter::Threads => ActivityFilter::Unreads,
+            ActivityFilter::Unreads => ActivityFilter::All,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ActivityFilter::All => "all",
+            ActivityFilter::Threads => "threads",
+            ActivityFilter::Unreads => "unreads",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivityRow {
+    pub kind: ActivityKind,
     pub channel_id: String,
+    pub channel_name: String,
     pub mentions: u32,
     pub muted: bool,
+    /// Where the channel's read cursor is: the unread expansion starts just after it.
+    pub last_read: String,
+    /// Thread rows: the root of the thread, and the newest reply, which is what dates the row.
+    pub root_ts: String,
+    pub last_ts: String,
 }
 
 /// A person card: what the sidecar's person reply says about one account.
@@ -231,6 +275,7 @@ pub struct App {
     pub activity_open: bool,
     pub activity_cursor: usize,
     pub activity_stale: bool,
+    pub activity_filter: ActivityFilter,
     /// The unread row that has been opened into its messages, and those messages. Loaded on
     /// demand: opening Activity never walks history, which is what keeps it cheap.
     pub activity_expanded: Option<String>,
@@ -583,6 +628,19 @@ impl App {
     /// rule the keymap follows. The spec's other groups wait on the store's `ui_state`.
     /// What an empty message list says. A DM with nothing in it is not an empty channel: it is
     /// the beginning of a conversation, and 10.10 gives it Slack's own words.
+    /// The rows the filter lets through, in the order the view lists them: channels with
+    /// unreads first, then the threads being followed.
+    pub fn activity_visible(&self) -> Vec<&ActivityRow> {
+        self.activity
+            .iter()
+            .filter(|row| match self.activity_filter {
+                ActivityFilter::All => true,
+                ActivityFilter::Threads => row.kind == ActivityKind::Thread,
+                ActivityFilter::Unreads => row.kind == ActivityKind::Unread,
+            })
+            .collect()
+    }
+
     pub fn empty_note(&self) -> String {
         let dm = self
             .open_channel
@@ -794,6 +852,7 @@ impl App {
             activity_open: false,
             activity_cursor: 0,
             activity_stale: false,
+        activity_filter: ActivityFilter::All,
         activity_expanded: None,
         activity_messages: Vec::new(),
         activity_asked: false,

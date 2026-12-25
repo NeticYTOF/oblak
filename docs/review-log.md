@@ -999,6 +999,24 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+188. the activity view was one shape: `ActivityRow { channel_id, mentions, muted }`, so a followed
+thread had nowhere to live and the spec's thread rows could not exist at all. the model is now a kind -
+`ActivityKind::{Unread, Thread}` - with the fields each kind actually has: a channel name, the channel's
+`last_read`, and for a thread its `root_ts` and the newest reply's `last_ts`. the sidecar has been sending
+`threads` all along (runtime.go's activity builds them from `followedThreads()`, with the channel name
+filled in); the client was throwing them away.
+
+Enter on a thread row now opens that thread in its channel, which is what 10.11 says a reply row does,
+and Enter on an unread row still expands into its messages.
+
+proved by `a_thread_row_in_activity_opens_the_thread`, seen failing with the kind check disabled. suite 130.
+
+not done, and deliberately not half-done: the filter key and the drawing of thread rows. `ActivityFilter`
+and `activity_visible()` exist and the cursor walks them, but no key sets a filter yet and `draw_activity`
+still draws every row in the unread shape - so shipping a filter key now would be a key that changes
+nothing visible, which is worse than a key that is not there. those two go together, with the drawing
+done against the visible list rather than the raw one, and they are next.
+
 187. the activity view could not expand an unread row, which 10.11 asks for and which is what keeps the
 view cheap: nothing is fetched until a row is opened. Enter on a row now opens it into the messages since
 its read cursor - a `history` call with `after` set to the channel's `last_read`, which the sidebar rows

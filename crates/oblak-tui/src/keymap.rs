@@ -773,30 +773,42 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
-            if app.activity_cursor + 1 < app.activity.len() {
+            // The cursor walks what the filter lets through, not the whole list: a row the
+            // person cannot see is not a row the cursor should be able to stand on.
+            if app.activity_cursor + 1 < app.activity_visible().len() {
                 app.activity_cursor += 1;
             }
             Action::None
         }
         // Enter expands the row into the messages since the read cursor, which is what 10.11
         // asks for and what keeps Activity cheap: nothing is fetched until a row is opened.
-        KeyCode::Enter => match app.activity.get(app.activity_cursor) {
-            Some(row) => {
-                let id = row.channel_id.clone();
-                if app.activity_expanded.as_deref() == Some(id.as_str()) {
-                    app.activity_expanded = None;
-                    app.activity_messages.clear();
-                    return Action::None;
+        // Enter opens what the row is about: a thread row opens that thread in its channel,
+        // which is what 10.11 says a reply row does; an unread row expands into the messages
+        // since its read cursor, because that is what "unread" means.
+        KeyCode::Enter => {
+            let row = app.activity_visible().get(app.activity_cursor).map(|r| (*r).clone());
+            match row {
+                Some(row) if row.kind == crate::app::ActivityKind::Thread => {
+                    app.activity_open = false;
+                    Action::OpenThread(row.channel_id, row.root_ts)
                 }
-                app.activity_expanded = Some(id.clone());
-                app.activity_messages.clear();
-                Action::ExpandUnread(id)
+                Some(row) => {
+                    let id = row.channel_id.clone();
+                    if app.activity_expanded.as_deref() == Some(id.as_str()) {
+                        app.activity_expanded = None;
+                        app.activity_messages.clear();
+                        return Action::None;
+                    }
+                    app.activity_expanded = Some(id.clone());
+                    app.activity_messages.clear();
+                    Action::ExpandUnread(id)
+                }
+                None => Action::None,
             }
-            None => Action::None,
-        },
+        }
         // `o` opens the channel itself, which is what Enter used to do before a row could
         // expand: both are useful, and one of them had to move.
-        KeyCode::Char('o') => match app.activity.get(app.activity_cursor) {
+        KeyCode::Char('o') => match app.activity_visible().get(app.activity_cursor) {
             Some(row) => {
                 let id = row.channel_id.clone();
                 app.activity_open = false;
@@ -2640,6 +2652,33 @@ mod tests {
 
     // `f` follows the thread on screen and the same key stops following it; outside a thread
     // it is a letter, not a command.
+    // A thread row in Activity opens the thread in its channel, which is what 10.11 says a
+    // reply row does; an unread row expands instead.
+    #[test]
+    fn a_thread_row_in_activity_opens_the_thread() {
+        let mut app = fixture::app();
+        app.activity_open = true;
+        app.activity = vec![crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Thread,
+            channel_id: "C2".to_string(),
+            channel_name: "pxl".to_string(),
+            mentions: 0,
+            muted: false,
+            last_read: String::new(),
+            root_ts: "100.0".to_string(),
+            last_ts: "120.0".to_string(),
+        }];
+        app.activity_cursor = 0;
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenThread(channel, root) => {
+                assert_eq!(channel, "C2");
+                assert_eq!(root, "100.0");
+            }
+            other => panic!("expected the thread, got {:?}", other),
+        }
+        assert!(!app.activity_open, "opening a thread closes the list");
+    }
+
     // The status row opens the same one-line prompt the save-to path uses, with what is set
     // now already in it, and Enter sends it as the status.
     #[test]
