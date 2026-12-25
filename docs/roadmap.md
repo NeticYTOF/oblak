@@ -57,6 +57,20 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## Broken now: `m` marks read on screen and never tells Slack
+
+Found by diffing the commands the sidecar answers against the ones the client sends
+(review-log 168). `keymap.rs` returns `Action::MarkRead(channel_id)` and `main.rs` answers
+`Action::MarkRead(_) | Action::None => {}` - so the badge clears locally, Slack is never
+told, and the next sidebar refresh brings the unread count back. A key that looks like it
+worked and did not is worse than a key that is missing.
+
+Fix: send `mark_read{channel_id, ts}` with the newest ts on screen, and add the test that
+the key produces the action *and* that the loop sends it. The same diff found four more
+surfaces the sidecar answers and the client never asks for: `leave` (no way to leave a
+channel), `pin` / `unpin` (pins list, no way to pin), `follow_thread`, `open_dm` (person
+card, no "message this person").
+
 ## Next item: the sidecar can die and the UI does not notice
 
 `drain` in `crates/oblak/src/main.rs` is `rx.try_recv().ok()`, which cannot tell "nothing

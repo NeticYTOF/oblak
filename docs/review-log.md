@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+168. `m` does not mark read. `keymap.rs` returns `Action::MarkRead(channel_id)` and
+     `main.rs` answers `Action::MarkRead(_) | Action::None => {}`, so the badge clears on
+     screen, Slack is never told, and the next sidebar refresh brings the count back - a key
+     that looks like it worked and did not, which is the class of thing this project is
+     supposed to be free of. found by diffing the commands the sidecar answers (`case "..."` in
+     ipc.go) against the commands the client sends (`.send("...")` in main.rs), not by reading
+     either side. the same diff names four more surfaces the sidecar answers and the client
+     never asks for: `leave`, `pin`/`unpin`, `follow_thread`, `open_dm`. the roadmap lists all
+     five with what each needs; `mark_read` is first because it is a documented key that does
+     nothing.
+
 167. there is no CI. two pages promised one - memory.md's "a regression over 10% fails CI" and
      ui-spec's "`perf_rss_idle` in CI on a fixed fixture" - and the repository has no
      `.github` directory at all. what exists is the local gate: `scripts/check.cmd`, called by
