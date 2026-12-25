@@ -32,30 +32,35 @@ reading during the compiler pause: none of it has been run since.
 
 ## What the sidecar answers and the client never asks
 
-64 commands are wired on the sidecar side. 25 of them are never sent by this client. They are
-not all gaps - most are surfaces v1 does not have - so here they are sorted by that.
+73 commands are wired on the sidecar side. 26 of them are never sent by this client, counted on
+26 dec by pulling every `case` label out of `sidecar/ipc.go` and grepping all of `crates/` for it -
+the grep has to cover the binary crate as well as `oblak-tui`, because the send mapping lives
+there. They are not all gaps - most are surfaces v1 does not have - so here they are sorted by
+that.
 
 Needed, and missing:
 
 | command | what it would give | where it is written down |
 | --- | --- | --- |
-| `mark_read` | the badge clearing when a channel is read | review-log 168 |
-| `history` | older pages above the first one | review-log 171. the only occurrence in the tree is a protocol test, so the client truly never sends it |
-| `open_dm` | opening a DM from a person's profile | 10.9. done in 182; the people picker for starting a DM with somebody who is not on screen is still missing |
-| `pin`, `unpin` | pinning a message and taking it back (`pins` lists them) | 10.12. both were missing; a grep for `case "x"` counted only the first label on `case "pin", "unpin"`, so the coverage list said one command where there were two |
-| `follow_thread` | following a thread so its replies reach activity | 10.11 |
-| `leave` | leaving a channel | 8.3. done in 190 |
-| `prefs`, `set_pref` | the notification rows doing something | 10.14 |
-| `set_status` | a status row in settings | 10.15 |
+| `prefs`, `prefs_get`, `prefs_set`, `set_pref` | the notification rows in settings doing something | 10.14. the one command family left that the spec asks for and the client does not send; it needs a live session to learn Slack's own pref names |
+| `notify_settings_get`, `notify_settings_set` | the same surface from the other side | 10.14. the sidecar exposes both shapes; which one Slack honours is a live question |
+| people picker | starting a DM with somebody who is not on screen | 10.9. `open_dm` is sent (182), but only from a person card you can already see |
+| `login` | signing in | roadmap. it is a process the client spawns, not a command it sends |
+
+Done since the first count, so they are off this list: `mark_read` (176), `history` (177),
+`open_dm` (182), `pin` and `unpin` (10.12), `follow_thread` (184), `leave` (190) and
+`set_status` (185).
 
 Not for v1, and why: `archive_channel`, `create_channel`, `rename_channel`, `set_topic`,
 `invite`, `kick`, `members`, `channel_info`, `usergroups` are admin and membership surfaces
 the spec puts out of scope (3.2). `search_files` is file search, which 10.8 does not ask for.
 `own_profile` is only needed by a settings screen that shows the signed-in person, which
 settings does not. `connect_all` and `disconnect` belong to a session manager the spec does
-not have. `login` is a process the client spawns, not a command it sends (roadmap). and
-`upload_begin`/`upload_commit`/`upload_cancel` are the chunked upload path that `upload` and
-`send` already cover in one call.
+not have. `login` is a process the client spawns, not a command it sends (roadmap).
+`upload_begin`/`upload_commit`/`upload_cancel`/`upload_finish` are the chunked upload path that
+`upload` and `send` already cover in one call. `channels_page` is the browser's next page, which
+the client gets from `browse` with a cursor. `subscribe_thread` is `follow_thread`'s older
+shape, and `follow_thread` is the one wired.
 
 ## How to keep this true
 

@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+206. the coverage list was two months of work out of date. it still said `mark_read`, `history`,
+`open_dm`, `pin`/`unpin`, `follow_thread`, `leave` and `set_status` were missing, and every one of them has
+been wired since (176 to 190). the count was stale too: it said 64 commands wired and 25 never sent; the
+same count run now says 73 and 26, because nine commands were wired and none were added.
+
+the count is only worth having if it is reproducible, so the entry says how it was taken: pull every `case`
+label out of `sidecar/ipc.go`, grep all of `crates/` for each. the grep has to cover the binary crate as
+well as `oblak-tui`, because that is where the send mapping lives - grepping only `oblak-tui` reports 52
+never sent, which is wrong by 26.
+
+what is left on the list is honest now: the notification prefs family (`prefs`, `prefs_get`, `prefs_set`,
+`set_pref`, `notify_settings_get`, `notify_settings_set`), which is the live-session item; a people picker
+for starting a DM with somebody not on screen; and `login`, which is a process rather than a command. the
+"not for v1" paragraph gained `channels_page` (the browser pages with `browse`), `subscribe_thread`
+(`follow_thread` is the wired shape) and `upload_finish`.
+
 205. the pane sweep, closed out. every pane that can be opened without a live session was photographed on
 the built exe at 80x20, 100x30 and 180x50, and the two things it found are fixed above it: the react
 picker's doubled key line (203) and the help pane paging to a constant (204). what the sweep checked, and
