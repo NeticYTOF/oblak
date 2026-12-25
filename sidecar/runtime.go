@@ -737,11 +737,29 @@ func (m *manager) dispatch(teamID string, f frame) {
 	switch base.Type {
 	case "message":
 		if base.Subtype == "message_changed" || base.Subtype == "message_deleted" {
+			// The ts of the message that changed is nested, and a deleted one is
+			// named deleted_ts. The frame's own ts is when Slack told us, which is
+			// a different message as far as the UI is concerned: it drew the change
+			// against a ts that does not exist and left the old text on screen.
+			var sub struct {
+				DeletedTS string `json:"deleted_ts"`
+				Message   struct {
+					TS string `json:"ts"`
+				} `json:"message"`
+			}
+			_ = json.Unmarshal(payload, &sub)
+			ts := sub.Message.TS
+			if sub.DeletedTS != "" {
+				ts = sub.DeletedTS
+			}
+			if ts == "" {
+				ts = base.TS
+			}
 			if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 				l.pages.drop(channel)
 			}
 			m.emit("message_changed", map[string]interface{}{
-				"channel_id": channel, "ts": base.TS, "subtype": base.Subtype,
+				"channel_id": channel, "ts": ts, "subtype": base.Subtype,
 			})
 			return
 		}
@@ -780,8 +798,25 @@ func (m *manager) dispatch(teamID string, f frame) {
 		}
 		m.emit("message_deleted", map[string]interface{}{"channel_id": channel, "ts": base.TS})
 	case "reaction_added", "reaction_removed":
+		// A reaction frame carries the message it is about one level down, in
+		// item: {type, channel, ts}. Reading the flat fields gave every reaction an
+		// empty channel and an empty ts, so the UI had nothing to put it against.
+		var nested struct {
+			Item struct {
+				Channel string `json:"channel"`
+				TS      string `json:"ts"`
+			} `json:"item"`
+		}
+		_ = json.Unmarshal(payload, &nested)
+		ch, ts := nested.Item.Channel, nested.Item.TS
+		if ch == "" {
+			ch = channel
+		}
+		if ts == "" {
+			ts = base.TS
+		}
 		m.emit("reactions_changed", map[string]interface{}{
-			"channel_id": channel, "ts": base.TS,
+			"channel_id": ch, "ts": ts,
 			"action": strings.TrimPrefix(base.Type, "reaction_"),
 		})
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
