@@ -775,6 +775,9 @@ they simply are not listed, with no error.
   and prints the path.
 - `o` opens the first attachment; `Enter` on a card opens it.
 - Saving is explicit. Nothing downloads because it scrolled past.
+- Decoded today: png and jpeg, which is what people send. The format is decided by the
+  bytes, not the name. Anything else draws `no preview in a terminal` and keeps its
+  filename, and a file that will not decode costs its own preview and nothing else.
 
 **Upload**: `Ctrl+O` opens a path picker (a text line with completion over the
 filesystem, plus `recent` from the store). Paths can be pasted or typed. Multiple

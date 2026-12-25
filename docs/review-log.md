@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+157. previews, first half: a module that turns a png or a jpeg into terminal blocks - two
+     pixels to a cell, `▀` with the top pixel as the foreground and the bottom as the
+     background - so the same code draws the same picture in every terminal and nothing
+     speaks a graphics protocol. two decoders rather than one image library: `image` pulled
+     a colour-management dependency (`moxcms`) that crashed this machine's compiler twice
+     with STATUS_STACK_BUFFER_OVERRUN, and a preview needs neither colour management nor an
+     encoder nor animation. the format is decided by the bytes, not the file name. scaling
+     is a box average, so a photograph downscaled to a preview is the photograph and not
+     whichever pixel was in the corner. not wired to the message row yet: that needs the
+     sidecar's thumbnail, a cache keyed by file id, and the budget from settings, and it is
+     the next item. tests: the two-pixel cell mapping, a real png written and read back with
+     its colours intact, a text file and a missing file giving nothing, and the average.
+
 156. process, not code: my own green check was too narrow. it filtered `cargo test` output
      for "test result" and "error[", so a doctest that failed with "error: doctest failed"
      read as green while the push gate saw it and refused the push - twice in a row, which
