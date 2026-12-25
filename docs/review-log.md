@@ -299,6 +299,20 @@ pass saw and did not fix, with the reason it was left.
     online a second after they went away. The frame writes the cache now, which also
     saves a `users.getPresence` for anyone the socket has already told us about.
 
+42. **A read on another client left the badge on.** Reading a channel on the phone
+    moves the read cursor and Slack says so over the socket, and `dispatch` dropped
+    that frame because it had no case for it. Nothing else would correct the badge
+    until the next `client.counts`, which the UI has no reason to ask for, so the
+    dot stayed on a channel that had been read. The frame clears that channel's
+    badge and hint and re-emits `read_state_changed` so the open view can move its
+    divider too.
+
+    One caveat, written down rather than hidden: the frame's payload is read
+    defensively (`latest`, falling back to `ts`) because the exact shape is not
+    something this sidecar can confirm without a real workspace. If Slack fills
+    neither, the frame clears the badge and reports an empty `latest`, which is
+    wrong in a way the UI can see, not silently wrong.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
