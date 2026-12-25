@@ -316,6 +316,22 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.upload_name = None;
                 app.upload_percent = 0;
             }
+            // Someone is typing in the open channel: the composer hint says so. Slack
+            // repeats this event about every five seconds while they type, so the loop
+            // drops the notice after six seconds of silence.
+            "typing_start" => {
+                let open = app
+                    .open_channel
+                    .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                let channel = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .map(|c| c.to_string());
+                if channel.is_some() && channel == open {
+                    app.typing = Some("someone is typing".to_string());
+                    app.typing_at = Some(std::time::Instant::now());
+                }
+            }
             // A reaction on a row already on screen: added bumps its count, removed
             // takes one off and drops the name at zero, so the row never shows a
             // reaction nobody has.
@@ -552,6 +568,30 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // A typing notice shows on the channel that is open and nowhere else: a DM
+    // typing while a channel is open must not put a stranger's notice in the bar.
+    #[test]
+    fn a_typing_notice_shows_on_the_open_channel_only() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let open = app.rows[0].id.clone();
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":1,"event":"typing_start","data":{{"channel_id":"{}"}}}}"#,
+                open
+            )),
+        );
+        assert_eq!(app.typing.as_deref(), Some("someone is typing"));
+        assert!(app.typing_at.is_some());
+        app.typing = None;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"typing_start","data":{"channel_id":"C-elsewhere"}}"#),
+        );
+        assert!(app.typing.is_none());
+    }
 
     fn line(text: &str) -> Line {
         serde_json::from_str(text).unwrap()

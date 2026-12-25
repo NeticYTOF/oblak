@@ -77,6 +77,8 @@ pub struct App {
     pub thread_messages: Vec<Message>,
     pub thread_participants: Vec<String>,
     pub typing: Option<String>,
+    /// When the last typing notice arrived, so the loop can drop it after silence.
+    pub typing_at: Option<std::time::Instant>,
     /// The query being typed, and whether the search line has the keyboard.
     /// The path prompt for ctrl+o, and the upload it started: name and percent, so
     /// the composer can say what is happening while it happens.
@@ -176,6 +178,7 @@ impl App {
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
+            typing_at: None,
             path_prompt: false,
             path_input: String::new(),
             picking: false,

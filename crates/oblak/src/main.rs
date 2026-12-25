@@ -81,6 +81,7 @@ fn run(
 ) -> std::io::Result<()> {
     let mut asked_connect = false;
     let mut asked_sidebar = false;
+    let mut last_typing: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         if let Some(c) = conn.as_deref_mut() {
@@ -108,6 +109,15 @@ fn run(
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
             }
+        }
+        // A typing notice nobody refreshed is stale: six seconds of silence means
+        // they stopped typing or sent, and the hint goes back to the key help.
+        if app
+            .typing_at
+            .map_or(false, |at| at.elapsed() >= Duration::from_secs(6))
+        {
+            app.typing = None;
+            app.typing_at = None;
         }
         terminal.draw(|f| ui::draw(f, app))?;
         if event::poll(Duration::from_millis(16))? {
@@ -239,6 +249,31 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Typing => {
+                        // Best effort, and Slack rate limits it: one frame every three
+                        // seconds while the draft has something in it is enough to
+                        // show as typing without looking like a stuck key.
+                        let now = std::time::Instant::now();
+                        let due = last_typing
+                            .map_or(true, |t| now.duration_since(t) >= Duration::from_secs(3));
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        if due && !app.draft.is_empty() {
+                            if let (Some(channel_id), Some(c)) = (open, conn.as_deref_mut()) {
+                                let mut args = serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "start": true,
+                                });
+                                if let Some(root) = app.thread_root.clone() {
+                                    args["thread_ts"] = serde_json::Value::String(root);
+                                }
+                                let _ = c.send("typing", args);
+                                last_typing = Some(now);
+                            }
+                        }
+                    }
                     Action::React(ts, emoji) => {
                         let open = app
                             .open_channel
