@@ -117,11 +117,13 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     back cost a Slack request. Reading a page or refreshing it now counts as
     using it.
 
-22. **There is a second message cache with no reader.** `cache.putMessages` fills
-    `cache.channels` and evicts properly, and nothing in the sidecar calls it -
-    only a test does - so `occupancy` always reports zero messages. `pageCache`
-    does the same job better (cursor, ttl, and a reader). Found, not yet removed;
-    removing it touches `occupancy` and two tests.
+22. **There was a second message cache with no reader.** `cache.putMessages` filled
+    `cache.channels` and evicted properly, and nothing in the sidecar called it, so
+    `occupancy` always reported zero messages and the diagnostics screen was
+    describing a cache that held nothing. `pageCache` does the same job better
+    (cursor, ttl, and a reader). Removed, and the diagnostics view now reports the
+    messages the page cache is actually holding - a number that moves, instead of
+    a zero that never could.
 
 ## a disagreement worth recording
 

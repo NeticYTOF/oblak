@@ -840,8 +840,10 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		occ = l.cache.occupancy()
 	}
 	pages := 0
+	pageMessages := 0
 	if l.pages != nil {
 		pages = l.pages.count()
+		pageMessages = l.pages.messages()
 	}
 	threads := 0
 	if l.note != nil {
@@ -858,6 +860,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		"user_name":        l.rec.UserName,
 		"cache":            occ,
 		"page_cache":       pages,
+		"page_messages":    pageMessages,
 		"followed_threads": threads,
 		"caps": map[string]interface{}{
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,

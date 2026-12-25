@@ -17,37 +17,15 @@ const (
 )
 
 type cache struct {
-	mu       sync.Mutex
-	channels map[string][]map[string]interface{}
-	users    map[string]map[string]interface{}
-	counts   map[string]countItem
-	order    []string // insertion order, oldest first
+	mu     sync.Mutex
+	users  map[string]map[string]interface{}
+	counts map[string]countItem
 }
 
 func newCache() *cache {
 	return &cache{
-		channels: make(map[string][]map[string]interface{}),
-		users:    make(map[string]map[string]interface{}),
-		counts:   make(map[string]countItem),
-	}
-}
-
-// putMessages stores a channel's page and evicts the least recently added
-// channel when over the cap.
-func (c *cache) putMessages(channelID string, rows []map[string]interface{}) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, ok := c.channels[channelID]; !ok {
-		c.order = append(c.order, channelID)
-	}
-	if len(rows) > maxMessagesPerCache {
-		rows = rows[len(rows)-maxMessagesPerCache:]
-	}
-	c.channels[channelID] = rows
-	for len(c.channels) > maxCachedChannels && len(c.order) > 0 {
-		oldest := c.order[0]
-		c.order = c.order[1:]
-		delete(c.channels, oldest)
+		users:  make(map[string]map[string]interface{}),
+		counts: make(map[string]countItem),
 	}
 }
 
@@ -94,12 +72,9 @@ func (c *cache) putCounts(cs counts) {
 func (c *cache) occupancy() map[string]interface{} {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	messages := 0
-	for _, rows := range c.channels {
-		messages += len(rows)
-	}
+	// Messages are not counted here: pageCache holds them, and a second count
+	// kept in this struct was a number nothing updated.
 	return map[string]interface{}{
-		"channels": len(c.channels), "messages": messages,
 		"users": len(c.users), "counts": len(c.counts),
 	}
 }
@@ -241,6 +216,18 @@ func (p *pageCache) put(channel string, cp cachedPage) {
 		}
 		p.order = live
 	}
+}
+
+// messages is how many messages the cached pages hold. The diagnostics view
+// reports this rather than a count kept beside the messages themselves.
+func (p *pageCache) messages() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, cp := range p.pages {
+		n += len(cp.messages)
+	}
+	return n
 }
 
 func (p *pageCache) len() int {
