@@ -155,7 +155,8 @@ func (n *notifier) hintRows() ([]map[string]interface{}, int, bool) {
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool {
-		a, b := rows[i]["last_ts"].(string), rows[j]["last_ts"].(string)
+		a, _ := rows[i]["last_ts"].(string)
+		b, _ := rows[j]["last_ts"].(string)
 		return a > b
 	})
 	return rows, total, anyMention
