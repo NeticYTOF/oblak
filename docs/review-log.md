@@ -1150,6 +1150,22 @@ Not checked this way, and still only as good as the fake that answers them:
     Checked that the test can fail: with the `participants` line removed from the page it
     reports the block's field lists, and the planted line is back.
 
+102. **The built exe, not only the tests.** Rule 6. `go build -o oblak-sidecar.exe .` then,
+    on the binary itself: `status` says `no workspaces stored. run: oblak-sidecar.exe
+    login` - true, he has not run the login and the command stays his to run; `selftest`
+    says `selftest ok: 230 bytes sealed, round trip matches`, so DPAPI round-trips on this
+    machine; an unknown argument prints the usage block and exits rather than doing
+    something surprising. Then the real line protocol, four lines piped into the binary:
+    `sidebar` for a workspace that is not stored answers
+    `{"kind":"reply","id":1,"ok":false,"error":{"code":"no_such_workspace",...}}`, an
+    unknown command answers `unknown_cmd` and keeps going, a line that is not JSON
+    answers `{"kind":"event","seq":1,"event":"error","data":{"code":"bad_json",...}}` and
+    the loop survives it, and the next command still gets its reply with the right id.
+    That last part is the one worth running on the binary rather than in a test: a loop
+    that dies on a bad line looks identical to a loop that is waiting, and a UI cannot
+    tell the difference either. Everything above matches what `protocol.md` says should
+    happen, on the built exe, with no workspace and no network.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
