@@ -802,7 +802,8 @@ func (m *manager) dispatch(teamID string, f frame) {
 		// item: {type, channel, ts}. Reading the flat fields gave every reaction an
 		// empty channel and an empty ts, so the UI had nothing to put it against.
 		var nested struct {
-			Item struct {
+			Reaction string `json:"reaction"`
+			Item     struct {
 				Channel string `json:"channel"`
 				TS      string `json:"ts"`
 			} `json:"item"`
@@ -815,8 +816,11 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if ts == "" {
 			ts = base.TS
 		}
+		// emoji, the same key the react command emits: without it the UI knows a
+		// reaction changed but not which one, so somebody else's thumbsup could
+		// only be drawn as a reload.
 		m.emit("reactions_changed", map[string]interface{}{
-			"channel_id": ch, "ts": ts,
+			"channel_id": ch, "ts": ts, "emoji": nested.Reaction,
 			"action": strings.TrimPrefix(base.Type, "reaction_"),
 		})
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":

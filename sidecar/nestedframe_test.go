@@ -34,6 +34,9 @@ func TestAReactionFrameUsesTheNestedItem(t *testing.T) {
 	if got["action"] != "added" {
 		t.Errorf("action = %v", got["action"])
 	}
+	if got["emoji"] != "thumbsup" {
+		t.Errorf("emoji = %v, want the reaction name the frame carried", got["emoji"])
+	}
 }
 
 // A deleted message names the message in deleted_ts; the frame's own ts is when

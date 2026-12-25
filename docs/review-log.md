@@ -576,7 +576,10 @@ Not checked this way, and still only as good as the fake that answers them:
     deleted one is named `deleted_ts`. Emitting the frame ts drew the change against
     a message that does not exist, and the old text stayed on screen until a reload.
     Both read the nested fields now, with the flat ones kept as a fallback for a
-    frame that really does carry them. Proved by `TestAReactionFrameUsesTheNestedItem`,
+    frame that really does carry them. The reaction event also carries the
+    reaction's name as `emoji` now, the key the `react` command already emits: the
+    frame has it in `reaction`, and without it the UI knew a reaction changed but
+    not which one. Proved by `TestAReactionFrameUsesTheNestedItem`,
     `TestADeletedMessageReportsTheDeletedTs` and `TestAChangedMessageReportsTheMessageTs`,
     each built from Slack's documented frame shape rather than from a shape this code
     would accept. The existing `TestAFrameStillDispatches` uses the flat shape and
