@@ -115,7 +115,6 @@ type manager struct {
 	frameMu   sync.Mutex
 	frames    chan frameJob
 	frameQuit chan struct{}
-	framesOff bool
 }
 
 // frameJob is one socket frame waiting for the dispatch goroutine.
@@ -138,14 +137,14 @@ const frameQueueMax = 1024
 // be queued is dropped and counted.
 func (m *manager) queueFrame(teamID string, f frame) {
 	m.frameMu.Lock()
-	if m.frames == nil && !m.framesOff {
+	if m.frames == nil {
 		m.frames = make(chan frameJob, frameQueueMax)
 		m.frameQuit = make(chan struct{})
 		go m.frameLoop(m.frames, m.frameQuit)
 	}
-	ch, off := m.frames, m.framesOff
+	ch := m.frames
 	m.frameMu.Unlock()
-	if ch == nil || off {
+	if ch == nil {
 		m.conn.noteDropped()
 		return
 	}
@@ -448,14 +447,17 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 }
 
 func (m *manager) closeAll() {
-	// Stop taking frames first, so nothing new queues while the sessions go.
+	// Stop the frame loop first, so nothing new queues while the sessions go. The
+	// queue is dropped rather than closed: a sender may hold the channel already,
+	// and a send to a closed channel is a panic. Clearing it here is what lets a
+	// later connect start a fresh loop - closeAll is the `disconnect` command, not
+	// the end of the process, and a workspace connected again after a disconnect
+	// used to have every one of its frames dropped for good.
 	m.frameMu.Lock()
-	if !m.framesOff {
-		m.framesOff = true
-		if m.frameQuit != nil {
-			close(m.frameQuit)
-		}
+	if m.frameQuit != nil {
+		close(m.frameQuit)
 	}
+	m.frames, m.frameQuit = nil, nil
 	m.frameMu.Unlock()
 
 	m.mu.Lock()
