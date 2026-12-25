@@ -279,6 +279,7 @@ mod tests {
             is_deleted: false,
             is_system: false,
             edited_ts: None,
+            reactions: Vec::new(),
         });
         app.msg_cursor = 0;
         let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);

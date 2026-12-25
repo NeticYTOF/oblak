@@ -15,6 +15,10 @@ pub struct Message {
     pub is_deleted: bool,
     pub is_system: bool,
     pub edited_ts: Option<String>,
+    /// Reactions as the sidecar sends them: name and count, names already resolved.
+    /// Empty is the common case, and a row with none draws nothing extra.
+    #[serde(default)]
+    pub reactions: Vec<(String, u32)>,
 }
 
 impl Message {
@@ -29,6 +33,7 @@ impl Message {
             is_deleted: false,
             is_system: false,
             edited_ts: None,
+            reactions: Vec::new(),
         }
     }
 

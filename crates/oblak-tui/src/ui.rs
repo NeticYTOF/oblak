@@ -229,7 +229,13 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(vec![
             Span::styled(author, Style::default().fg(palette::TEXT).bg(palette::PANEL)),
             Span::styled(
-                pad(&fit(&m.text, text_w), text_w),
+                pad(
+                    &fit(
+                        &format!("{}{}", m.text, reactions_summary(&m.reactions)),
+                        text_w,
+                    ),
+                    text_w,
+                ),
                 Style::default().fg(palette::TEXT).bg(palette::PANEL),
             ),
         ]));
@@ -370,7 +376,13 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 edge,
                 Span::styled(author, Style::default().fg(palette::TEXT).bg(bg)),
                 Span::styled(
-                    pad(&fit(&m.text, text_w), text_w),
+                    pad(
+                        &fit(
+                            &format!("{}{}", m.text, reactions_summary(&m.reactions)),
+                            text_w,
+                        ),
+                        text_w,
+                    ),
                     Style::default().fg(palette::TEXT).bg(bg),
                 ),
                 Span::styled(
@@ -385,6 +397,23 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
         area,
     );
+}
+
+/// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
+/// nothing, so the common case is unchanged.
+fn reactions_summary(list: &[(String, u32)]) -> String {
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("  ");
+    for (name, count) in list {
+        out.push(':');
+        out.push_str(name);
+        out.push(':');
+        out.push_str(&count.to_string());
+        out.push(' ');
+    }
+    out
 }
 
 fn time_of(ts: &str) -> String {
