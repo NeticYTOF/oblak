@@ -10,8 +10,10 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-173 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
-green from a fresh clone of the branch with nothing but the repo on disk.
+189 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
+green from a fresh clone of the branch with nothing but the repo on disk. The
+count is a moving number and it is written down here only because the page said
+100 for a day after it stopped being true.
 
 The race detector is **not** available on this machine: `go test -race` needs
 cgo and there is no C toolchain here, so it fails before running a test. This
