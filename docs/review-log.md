@@ -999,6 +999,23 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+184. `follow_thread` was never sent, so 10.4's `f` follow/unfollow did not exist. now `f` inside a
+thread sends `follow_thread` with the team, the channel, the root ts and an `on` bool - following and
+unfollowing are one command, which is why the sidecar takes the flag rather than having two cases. the
+thread header says `following` or `not following` after the reply count, as 10.4 asks.
+
+the state is the sidecar's, not the client's: `follow_thread` emits `thread_upsert` with `subscribed`,
+and the client reads it for the thread on screen. that matters because Slack follows threads a person
+was mentioned in without being asked, so a client that remembered only its own requests would show
+`not following` on a thread that is followed.
+
+`f` only fires inside a thread. on the message list it is a letter, not a command, because a key that
+acts on a pane nobody is looking at is how a key becomes a mystery.
+
+proved by `f_follows_the_thread_on_screen` (follow, then unfollow, then nothing outside a thread), seen
+failing with the flag inverted; and `a_followed_thread_is_reported_by_the_sidecar` (the event sets it,
+another thread's event does not). suite 126.
+
 183. `@` on a person card did nothing, though 10.9 has promised `@ mention` since the first draft. it
 now puts `<@U…> ` into the composer, closes the card and hands the keys back to the composer, which is
 where the next keystroke belongs once a name has been dropped into a sentence. the syntax is the one

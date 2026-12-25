@@ -1147,7 +1147,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" thread · {} replies{}", count, who),
+            format!(" thread · {} replies{}{}", count, who, if app.thread_following { " · following" } else { " · not following" }),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
