@@ -781,10 +781,17 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
 fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    let title = if app.activity_stale {
-        format!(" activity · {} unread · counts may be behind", app.activity.len())
+    // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
+    // number the pane has not been told.
+    let count = if app.activity_asked {
+        app.activity.len().to_string()
     } else {
-        format!(" activity · {} unread · filter {}", app.activity.len(), app.activity_filter.name())
+        "?".to_string()
+    };
+    let title = if app.activity_stale {
+        format!(" activity · {} unread · counts may be behind", count)
+    } else {
+        format!(" activity · {} unread · filter {}", count, app.activity_filter.name())
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -2478,6 +2485,23 @@ fn frame_text(app: &App) -> String {
         assert!(head.contains('?'), "the header says the count is not known yet: {:?}", head);
         assert!(!head.contains('0'), "and does not say zero: {:?}", head);
         assert!(frame.contains("loading"), "the body still says it is waiting:\n{}", frame);
+    }
+
+    // The activity header does not count before its answer lands, for the reason 230-232 give.
+    #[test]
+    fn the_activity_header_does_not_count_before_the_answer() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_asked = false;
+        app.activity.clear();
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("unread"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains("? unread"), "the count is not known yet: {:?}", head);
+        assert!(!head.contains("0 unread"), "and it does not say zero: {:?}", head);
     }
 
     // The channel browser says `loading` until its answer lands: an empty browser before the reply
