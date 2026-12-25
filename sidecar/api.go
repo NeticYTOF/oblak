@@ -181,6 +181,77 @@ type countItem struct {
 	Muted        bool   `json:"is_muted"`
 }
 
+// UnmarshalJSON decodes one unread row field by field. The list around it is already
+// lenient, but a row with one odd field was dropped whole, which costs that channel's
+// badge - and a badge that is missing reads as "nothing unread here", which is a claim
+// about the channel rather than a visible error.
+func (c *countItem) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	str := func(k string) string {
+		var s string
+		_ = json.Unmarshal(fields[k], &s)
+		return s
+	}
+	ts := func(k string) string {
+		var t tsField
+		_ = json.Unmarshal(fields[k], &t)
+		return string(t)
+	}
+	// boolean reports whether the field could be read at all, so the caller can pick
+	// a fallback instead of guessing.
+	boolean := func(k string) (bool, bool) {
+		var v bool
+		if err := json.Unmarshal(fields[k], &v); err == nil {
+			return v, true
+		}
+		var n int
+		if err := json.Unmarshal(fields[k], &n); err == nil {
+			return n != 0, true
+		}
+		var s string
+		if err := json.Unmarshal(fields[k], &s); err == nil {
+			switch s {
+			case "true", "1":
+				return true, true
+			case "false", "0", "":
+				return false, true
+			}
+		}
+		return false, false
+	}
+	count := func(k string) int {
+		var n int
+		if err := json.Unmarshal(fields[k], &n); err == nil {
+			return n
+		}
+		var s string
+		if err := json.Unmarshal(fields[k], &s); err == nil {
+			if v, err := strconv.Atoi(s); err == nil {
+				return v
+			}
+		}
+		return 0
+	}
+
+	c.ID = str("id")
+	c.Latest = ts("latest")
+	c.LastRead = ts("last_read")
+	c.MentionCount = count("mention_count")
+	unread, ok := boolean("has_unreads")
+	if !ok {
+		// An unreadable flag is not "no unread": if the row counts mentions, there is
+		// something there. A missing badge hides a message; a badge that is one
+		// message too eager does not.
+		unread = c.MentionCount > 0
+	}
+	c.HasUnreads = unread
+	c.Muted, _ = boolean("is_muted")
+	return nil
+}
+
 type counts struct {
 	// Lenient for the same reason as boot and history: one unread row with a field
 	// of an unexpected type used to cost every badge in the workspace.

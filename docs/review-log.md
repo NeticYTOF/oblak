@@ -894,6 +894,23 @@ Not checked this way, and still only as good as the fake that answers them:
     Checked that it can fail: with `m.TS = str("ts")` planted, the new test reports the
     empty ts and nothing else, and the planted line is gone again.
 
+90. **An unread row with one odd field lost its badge.** Rule 1 again, on the counts:
+    the list was lenient, so one odd row no longer cost every badge, but that row was
+    dropped whole - and a badge that is missing reads as "nothing unread here", which
+    is a claim about the channel rather than a visible error. `countItem` decodes field
+    by field now: timestamps through `tsField`, a count that may arrive as a string, and
+    flags that may arrive as a bool, a number or "true"/"false".
+    The flag has a fallback of its own: an `has_unreads` that cannot be read at all
+    falls back to the row's mention count, because a missing badge hides a message and
+    an eager one does not. `TestAnUnreadRowKeepsItsGoodFields` and
+    `TestAnOrdinaryUnreadRowDecodesAsBefore` pin both ends, and
+    `TestAnUnreadableFlagFallsBackToTheCount` is the fallback.
+    `TestOneOddCountRowDoesNotLoseTheBadges` asserted the weaker behaviour - the odd row
+    dropped - and now asserts all three rows with the odd one reading unread from its
+    count. Checked that it can fail: with the fallback disabled the new test reports
+    exactly "an unreadable flag with one mention read as nothing unread", and the
+    planted line is gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
