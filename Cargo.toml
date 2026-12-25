@@ -15,6 +15,9 @@ license = "MIT"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# A clock, for one thing: the local offset, so a message time is the time the person
+# reading it lives in. Everything else about dates here is arithmetic.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 ratatui = "0.30"
 oblak-protocol = { path = "crates/oblak-protocol" }
 oblak-store = { path = "crates/oblak-store" }

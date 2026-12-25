@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+151. message times were five and a half hours wrong: `time_of` printed the epoch hour and
+     called it UTC, left from the first skeleton. it now converts through the system's local
+     offset (chrono, `clock` only - the one thing a date library is here for), asked once per
+     process and cached, because a timezone does not change under a running client and a
+     syscall per row would be worse than the bug. the arithmetic is a separate function so
+     it can be tested at offsets this machine does not have (UTC, +330, -300, including the
+     day rolling over), and the real path is checked against a formatter that shares no
+     arithmetic with it. the first version of that check compared `time_of` against
+     `stamp_at(.., local_offset_minutes())`, which agreed with itself: planted the offset as
+     zero and it passed. the current one fails on that plant (19:33 against 01:03). on a
+     machine whose timezone is UTC that assertion is blind, and the comment says so.
+
 150. theme: the palette became two `Palette` values and a set of accessor functions, so the
      settings row can change every colour on screen by choosing one. 222 call sites went
      from `palette::TEXT` to `palette::text()` mechanically; the glyph module is untouched.
