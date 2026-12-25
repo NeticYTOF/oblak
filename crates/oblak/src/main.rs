@@ -21,6 +21,17 @@ fn main() -> std::io::Result<()> {
         None => fixture::app(),
     };
 
+    // The settings that outlive the process. `--fake` and the tests have no file: a frame
+    // dump must never rewrite the settings of the person who ran it.
+    if arg_value(&args, "--fake").is_none() {
+        let path = ui_state_path();
+        app.ui = oblak_store::UiState::load(&path);
+        if let Some(e) = app.ui.load_error.clone() {
+            app.status = format!("settings could not be read: {}", e);
+        }
+        app.ui_path = Some(path);
+    }
+
     // `--keys` runs keystrokes through the same `handle` the live loop uses, so a
     // frame can be dumped from any state the keyboard reaches, and any action a key
     // returns is printed above the frame.
@@ -713,6 +724,15 @@ fn copy(text: &str) -> std::io::Result<()> {
     }
     child.wait()?;
     Ok(())
+}
+
+/// Where the settings file lives: beside the sidecar's session directory, which is the one
+/// place this client is allowed to keep anything.
+fn ui_state_path() -> std::path::PathBuf {
+    let base = std::env::var("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    base.join("oblak").join("ui_state.json")
 }
 
 /// One key from a `--keys` token: `ctrl+o`, `enter`, `esc`, `backspace`, `up`,

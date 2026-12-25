@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+148. the settings list reads and writes `ui_state`: the thread pane width is the first row
+     that proves the whole path - the value comes out of the store, cycles 50/62/75, goes
+     back in and is saved to the file, and the draw reads it instead of a constant. a value
+     typed into the file by hand is clamped to 30-80 rather than obeyed; planted the clamp
+     away and `thread_pane_width_cycles_and_is_kept` failed on 5%, then reverted. `--fake`
+     and the tests get no file at all: a frame dump must never rewrite the settings of the
+     person who ran it. a failed save says so in the status line instead of swallowing -
+     a setting that looks changed and is forgotten on restart is a small lie noticed days
+     later. the frame from `--keys ctrl+comma --dump-frame 100x22` shows the reading group
+     with the row in it.
+
 147. `ui_state` in the store: the values the settings list changes, as one JSON object of
      short strings, so a restart does not forget them. no database exists yet - the store
      is an in-memory window - so this is a file, and architecture.md now says so instead

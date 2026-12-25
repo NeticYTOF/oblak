@@ -322,6 +322,10 @@ pub struct App {
     /// answered with. Empty before the first answer, and drawn as "asking" then.
     pub diag_open: bool,
     pub diag: Vec<(String, String)>,
+    /// The settings that outlive the process, and where they are written. The path is
+    /// empty in tests and in `--fake`, where there is nothing to keep.
+    pub ui: oblak_store::UiState,
+    pub ui_path: Option<std::path::PathBuf>,
     pub quit: bool,
 }
 
@@ -359,6 +363,8 @@ pub const EMOJI_COLS: usize = 4;
 pub enum SettingKind {
     Presence,
     Dnd,
+    /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
+    ThreadWidth,
     ReadOnly,
 }
 
@@ -378,6 +384,25 @@ impl App {
     /// deleting someone else's message.
     pub fn mine(&self, m: &Message) -> bool {
         !self.self_id.is_empty() && m.user_id.as_deref() == Some(self.self_id.as_str())
+    }
+
+    /// How much of the window the thread pane takes, as a percentage. Clamped: a value
+    /// typed into the file by hand must not leave the channel a sliver.
+    pub fn thread_pct(&self) -> u16 {
+        let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
+        pct.clamp(30, 80) as u16
+    }
+
+    /// Write the settings file, if there is one. A failed write is said in the status line
+    /// rather than swallowed: a setting that looks changed and is forgotten on restart is
+    /// the kind of small lie a person only notices days later.
+    pub fn save_ui(&mut self) {
+        let Some(path) = self.ui_path.clone() else {
+            return;
+        };
+        if let Err(e) = self.ui.save(&path) {
+            self.status = format!("could not save settings: {}", e);
+        }
     }
 
     /// The settings list, built from what the app can actually change. A row that would
@@ -408,6 +433,12 @@ impl App {
                 label: "do not disturb",
                 value: dnd,
                 kind: SettingKind::Dnd,
+            },
+            Setting {
+                group: "reading",
+                label: "thread pane width",
+                value: format!("{}%", self.thread_pct()),
+                kind: SettingKind::ThreadWidth,
             },
             Setting {
                 group: "about",
@@ -467,6 +498,8 @@ impl App {
             dnd_minutes_left: 0,
             diag_open: false,
             diag: Vec::new(),
+            ui: oblak_store::UiState::new(),
+            ui_path: None,
             head_pins: -1,
             head_bookmarks: -1,
             head_topic: String::new(),

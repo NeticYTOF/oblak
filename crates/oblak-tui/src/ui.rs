@@ -248,7 +248,10 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         // The list keeps the left two thirds: a thread is read beside the channel it
         // came from, not instead of it.
         let [left, right] =
-            Layout::horizontal([Constraint::Percentage(62), Constraint::Percentage(38)])
+            Layout::horizontal([
+                Constraint::Percentage(app.thread_pct()),
+                Constraint::Percentage(100 - app.thread_pct()),
+            ])
                 .areas(list);
         draw_messages(f, left, app);
         draw_thread(f, right, app);

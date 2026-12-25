@@ -487,6 +487,17 @@ fn settings_change(app: &mut App) -> Action {
             }
             Action::Dnd(on)
         }
+        SettingKind::ThreadWidth => {
+            // Three widths a person actually picks: even halves, the default, and a
+            // narrow channel beside a wide thread.
+            const WIDTHS: [i64; 3] = [50, 62, 75];
+            let now = app.thread_pct() as i64;
+            let at = WIDTHS.iter().position(|w| *w == now).unwrap_or(1);
+            let next = WIDTHS[(at + 1) % WIDTHS.len()];
+            app.ui.set_i64("thread pane width", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::ReadOnly => Action::None,
     }
 }
@@ -1594,6 +1605,34 @@ mod tests {
         // The same key closes it again.
         handle(&mut app, d);
         assert!(!app.diag_open);
+    }
+
+    // The thread pane width is a real setting: it reads from `ui_state`, cycles through
+    // three widths, wraps, and is written back when the app has a file to write to.
+    #[test]
+    fn thread_pane_width_cycles_and_is_kept() {
+        let mut app = fixture::app();
+        assert_eq!(app.thread_pct(), 62, "the default is the width the spec draws");
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "thread pane width")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.thread_pct(), 75);
+        assert_eq!(app.ui.get("thread pane width"), Some("75"));
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.thread_pct(), 50);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.thread_pct(), 62, "and back round");
+        // A value typed into the file by hand is clamped rather than obeyed: 5% would
+        // leave the channel a sliver and 100% would hide the thread.
+        app.ui.set_i64("thread pane width", 5);
+        assert_eq!(app.thread_pct(), 30);
+        app.ui.set_i64("thread pane width", 100);
+        assert_eq!(app.thread_pct(), 80);
     }
 
     // Space opens the selected message in full and a second press folds it back, so
