@@ -1116,6 +1116,27 @@ These are real unknowns. Each has a fallback so the UI can be built now.
 5. Does the socket deliver `message_changed` for edits by other users, or must we
    refetch? Fallback: refetch the page on a `message` subtype we do not know.
 
+What the sidecar answers, as built (25 dec 2026):
+
+1. `drafts.list` is called and the reply says whether the workspace has it:
+   `available:true` with rows, or `available:false` with `error` carrying Slack's own
+   code. So the UI does not have to guess a plan - it reads the flag. One thing is
+   still unproven and written down in `review-log.md`: whether `drafts.list` wants a
+   form post (what the sidecar sends) or a JSON body (what the one client I can read
+   sends). The `error` field is what makes that visible on the first real sign-in.
+2. The socket sends the full `start_args` set from backend.md section 4, because a
+   partial set silently stopped typing frames. Nothing is configurable there.
+3. Still open, and it needs a live session to settle: `search.messages` with an
+   `xoxc` token on a free plan. The command exists and reports Slack's own code when
+   it refuses, so the UI can show its fallback message from that code.
+4. `auth.test.url` decides the API base (`apiBaseFrom`), and `gateway_server` is
+   `<team id>-1`. Both are what the sidecar does, not a guess to be made by the UI.
+5. Answered: the socket does deliver other people's edits and deletions as `message`
+   frames with subtype `message_changed` or `message_deleted`, and the event carries
+   the message's own `ts` and the new `text`, so the row can be redrawn without a
+   refetch. The sidecar also drops that channel's cached page, so a refetch is
+   correct too if the UI prefers it.
+
 ### 12.3 Out of scope for v1
 
 Huddles, calls, Slack AI, Workflow Builder, app modals and buttons, admin and
