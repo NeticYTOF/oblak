@@ -34,6 +34,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("alt+down / alt+up", "next / previous unread channel"),
     ("esc", "back one level"),
     ("?", "this list"),
+    ("ctrl+,", "settings"),
     ("", "sidebar"),
     ("up / down", "move"),
     ("enter", "open the channel"),
@@ -305,6 +306,17 @@ pub struct App {
     /// Which page of results is on screen, and which kind of thing was asked for.
     pub search_page: u64,
     pub search_kind: String,
+    /// The settings pane: whether it is open, which row the cursor is on, and the two
+    /// account facts it shows. Presence and do-not-disturb are Slack's, so the pane shows
+    /// what Slack last answered and never a guess.
+    pub settings_open: bool,
+    pub settings_cursor: usize,
+    /// `active`, `away`, or empty until Slack has answered.
+    pub own_presence: String,
+    pub dnd_on: bool,
+    /// Whole minutes left on a snooze, 0 when none. Slack counts in seconds; a row that
+    /// says "42m left" is read, a row that says "2519" is arithmetic.
+    pub dnd_minutes_left: i64,
     pub quit: bool,
 }
 
@@ -336,12 +348,69 @@ pub const EMOJI: &[(&str, &str)] = &[
 /// How many emoji sit on one row of the picker.
 pub const EMOJI_COLS: usize = 4;
 
+/// What a settings row does when it is changed. A read-only row still takes the cursor,
+/// so the list reads as one list rather than a list with holes in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingKind {
+    Presence,
+    Dnd,
+    ReadOnly,
+}
+
+/// One row of the settings list: the group it sits under, what it is called, what it says
+/// now, and what changing it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    pub group: &'static str,
+    pub label: &'static str,
+    pub value: String,
+    pub kind: SettingKind,
+}
+
 impl App {
     /// Whether a message is the user's own. Before the session line arrives there is
     /// no own id, so nothing counts as ours: the keys say so instead of editing or
     /// deleting someone else's message.
     pub fn mine(&self, m: &Message) -> bool {
         !self.self_id.is_empty() && m.user_id.as_deref() == Some(self.self_id.as_str())
+    }
+
+    /// The settings list, built from what the app can actually change. A row that would
+    /// write somewhere nothing reads yet is not here: the list shows what works, the same
+    /// rule the keymap follows. The spec's other groups wait on the store's `ui_state`.
+    pub fn settings(&self) -> Vec<Setting> {
+        let presence = if self.own_presence.is_empty() {
+            "unknown".to_string()
+        } else {
+            self.own_presence.clone()
+        };
+        let dnd = if !self.dnd_on {
+            "off".to_string()
+        } else if self.dnd_minutes_left > 0 {
+            format!("on, {}m left", self.dnd_minutes_left)
+        } else {
+            "on".to_string()
+        };
+        vec![
+            Setting {
+                group: "account",
+                label: "presence",
+                value: presence,
+                kind: SettingKind::Presence,
+            },
+            Setting {
+                group: "account",
+                label: "do not disturb",
+                value: dnd,
+                kind: SettingKind::Dnd,
+            },
+            Setting {
+                group: "about",
+                label: "oblak",
+                value: env!("CARGO_PKG_VERSION").to_string(),
+                kind: SettingKind::ReadOnly,
+            },
+        ]
     }
 }
 
@@ -386,6 +455,11 @@ impl App {
             thread_participants: Vec::new(),
             typing: None,
             self_id: String::new(),
+            settings_open: false,
+            settings_cursor: 0,
+            own_presence: String::new(),
+            dnd_on: false,
+            dnd_minutes_left: 0,
             head_pins: -1,
             head_bookmarks: -1,
             head_topic: String::new(),

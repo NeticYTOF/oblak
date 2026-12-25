@@ -1,6 +1,6 @@
 //! Keys. One function, no global state, so a test can drive it. See ui-spec 8.
 
-use crate::app::{App, Focus};
+use crate::app::{App, Focus, SettingKind};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +33,12 @@ pub enum Action {
     Permalink(String),
     Directory,
     Reactions(String),
+    /// Change our own presence on Slack, from settings.
+    SetPresence(String),
+    /// Turn do not disturb on or off, from settings.
+    Dnd(bool),
+    /// Settings was opened: ask Slack for the account facts it shows.
+    Settings,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -125,6 +131,20 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         }
     }
 
+    // Ctrl+, is settings, from anywhere a person can be: it is about the app rather than
+    // the pane, so it opens over an open list (the list is still there when it closes) and
+    // it works from the composer, where a printable key would be a word. Only a prompt
+    // that is taking text keeps it, because there the keystroke is part of what is typed.
+    if key.code == KeyCode::Char(',') && ctrl && !text_prompt(app) {
+        if app.settings_open {
+            app.settings_open = false;
+            return Action::None;
+        }
+        app.settings_open = true;
+        app.settings_cursor = 0;
+        return Action::Settings;
+    }
+
     // `?` is the keymap itself, from anywhere that is not a prompt.
     if key.code == KeyCode::Char('?') && !prompting(app) && !typing_now(app) {
         if app.help_open {
@@ -147,6 +167,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     // The search line takes every key while it is open, the way a prompt does.
     if app.searching {
         return search_keys(app, key);
+    }
+    if app.settings_open {
+        return settings_keys(app, key);
     }
     if app.help_open {
         return help_keys(app, key);
@@ -198,6 +221,17 @@ fn typing_now(app: &App) -> bool {
     app.focus == Focus::Main && app.composer_focus
 }
 
+/// A prompt that is taking text, as opposed to a pane that is only taking keys. Settings
+/// opens over a pane and not over a prompt.
+fn text_prompt(app: &App) -> bool {
+    app.searching
+        || app.switching
+        || app.path_prompt
+        || app.picking
+        || app.reacting
+        || app.editing.is_some()
+}
+
 fn prompting(app: &App) -> bool {
     app.searching
         || app.switching
@@ -209,6 +243,7 @@ fn prompting(app: &App) -> bool {
         || app.person_open
         || app.activity_open
         || app.browse_open
+        || app.settings_open
         || app.editing.is_some()
 }
 
@@ -370,6 +405,61 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
 /// the composer, esc or `D` closes.
 /// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
+/// The settings list: j/k or the arrows move, enter or left/right changes the row under
+/// the cursor, esc or ctrl+, closes. A row that only reads says nothing back.
+fn settings_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = app.settings().len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.settings_open = false;
+            Action::None
+        }
+        KeyCode::Char(',') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.settings_open = false;
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.settings_cursor < last {
+                app.settings_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.settings_cursor = app.settings_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') | KeyCode::Left
+        | KeyCode::Char('h') => settings_change(app),
+        _ => Action::None,
+    }
+}
+
+/// What changing the row under the cursor does. Presence has two states, so either
+/// direction gives the other one; an unknown presence counts as active, because that is
+/// Slack's default and a first press should land somewhere the account can be.
+fn settings_change(app: &mut App) -> Action {
+    let rows = app.settings();
+    let Some(row) = rows.get(app.settings_cursor) else {
+        return Action::None;
+    };
+    match row.kind {
+        SettingKind::Presence => {
+            let next = if app.own_presence == "away" { "active" } else { "away" };
+            app.own_presence = next.to_string();
+            Action::SetPresence(next.to_string())
+        }
+        SettingKind::Dnd => {
+            let on = !app.dnd_on;
+            app.dnd_on = on;
+            if !on {
+                app.dnd_minutes_left = 0;
+            }
+            Action::Dnd(on)
+        }
+        SettingKind::ReadOnly => Action::None,
+    }
+}
+
 /// The keymap: j/k or the arrows page it, esc or `?` closes.
 fn help_keys(app: &mut App, key: KeyEvent) -> Action {
     let pages = crate::app::KEYS.len().div_ceil(crate::app::HELP_ROWS.max(1));
@@ -1384,6 +1474,72 @@ mod tests {
         assert_eq!(app.help_page + 2, pages);
         handle(&mut app, key(KeyCode::Char('?')));
         assert!(!app.help_open);
+    }
+
+    // Ctrl+, opens settings from either focus, because it is about the app rather than
+    // the pane the keys are in. Enter changes the row under the cursor through the real
+    // key path, a read-only row sends nothing, and esc closes.
+    #[test]
+    fn ctrl_comma_opens_settings_and_changes_a_row() {
+        let mut app = fixture::app();
+        let comma = KeyEvent::new(KeyCode::Char(','), KeyModifiers::CONTROL);
+        app.focus = Focus::Sidebar;
+        let a = handle(&mut app, comma);
+        assert!(app.settings_open);
+        assert_eq!(a, Action::Settings, "opening asks Slack for the account facts");
+        // From the composer, where a printable key is a word, ctrl+, is still settings.
+        app.settings_open = false;
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        handle(&mut app, comma);
+        assert!(app.settings_open);
+        assert!(app.draft.is_empty(), "nothing was typed into the message");
+        // The cursor walks the rows and stops at the last one.
+        for _ in 0..20 {
+            handle(&mut app, key(KeyCode::Char('j')));
+        }
+        assert_eq!(app.settings_cursor, app.settings().len() - 1);
+        handle(&mut app, key(KeyCode::Char('k')));
+        assert_eq!(app.settings_cursor, app.settings().len() - 2);
+        // Presence first: enter moves it off active and asks Slack to change it.
+        app.settings_cursor = 0;
+        app.own_presence = "active".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::SetPresence("away".to_string())
+        );
+        assert_eq!(app.own_presence, "away");
+        // A second press comes back, so the row is never stuck.
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::SetPresence("active".to_string())
+        );
+        // Do not disturb toggles, and turning it off drops the minutes with it.
+        app.settings_cursor = 1;
+        app.dnd_on = false;
+        app.dnd_minutes_left = 0;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::Dnd(true));
+        assert!(app.dnd_on);
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::Dnd(false));
+        assert!(!app.dnd_on);
+        // The about row reads: it takes the cursor and sends nothing.
+        app.settings_cursor = app.settings().len() - 1;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        // A list on screen does not keep it away: settings opens over the activity view
+        // and the list is still there when it closes.
+        app.settings_open = false;
+        app.activity_open = true;
+        handle(&mut app, comma);
+        assert!(app.settings_open, "opens over an open list");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.settings_open);
+        assert!(app.activity_open, "the list it opened over is still open");
+        app.activity_open = false;
+        // Esc closes it and the words in the composer are still there.
+        app.draft = "half a thought".to_string();
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.settings_open);
+        assert_eq!(app.draft, "half a thought");
     }
 
     // Space opens the selected message in full and a second press folds it back, so

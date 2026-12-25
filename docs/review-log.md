@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+145. settings, first slice: Ctrl+, opens a list, j/k moves, enter changes, esc closes. only
+     the rows that do something are drawn - presence (set_presence), do not disturb
+     (snooze/unsnooze), and the about row - because the other groups in 10.15 would write
+     to a store that does not exist yet (`ui_state`) and the notification rows need the
+     shape of the `prefs` reply from a real workspace. an empty list of controls is
+     honest; a list of controls that do nothing is the thing he shouted about.
+     two things the built exe caught that the tests could not: ctrl+, was gated on
+     `!prompting`, so it did nothing at all whenever a list was open (now only a prompt
+     that takes text keeps it, and settings draws over the list, which is still there on
+     esc), and `--keys` splits its list on commas, so the settings key could not be
+     pressed on the exe at all - the harness now takes `ctrl+comma`. the frame from
+     `--fake fake_activity.jsonl --keys ctrl+comma --dump-frame 100x22` shows the pane.
+     do-not-disturb seconds are rounded up to minutes: planted `secs / 60` and
+     `dnd_reply_fills_the_settings_row` failed on 2519s (41 != 42), then reverted.
+
 144. a test that the help list and the keymap cannot drift apart: every key the `?` list
      names has a binding in keymap.rs, checked by turning each name into the token the
      code would use (ctrl+k -> KeyCode::Char('k'), alt+down -> KeyCode::Down, and so on)
