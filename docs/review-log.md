@@ -18,6 +18,15 @@ pass saw and did not fix, with the reason it was left.
   browser still writes it today; a real sign-in settles that, and the failure if it
   has moved is honest ("signed in, but no workspace token was found") with a one
   string fix.
+- `drafts.list` is sent as a form POST, and the one working client I can read sends
+  it as a JSON POST (`PostJSONWebclient`, body `{"is_active", "limit", "cursor"}`),
+  while that same client sends `drafts.create` as a form - which is the shape entry 76
+  now follows. So the asymmetry may be Slack's, or our list call may be wrong and
+  answered with an error every time. It is not guessable from here: with no signed-in
+  session there is nothing to try it against, and changing it blind risks breaking a
+  path that works. What makes it survivable either way is that `drafts` now carries
+  Slack's error code instead of an unexplained empty list, so the first real sign-in
+  settles it in one look.
 - `thread` orders replies by comparing Slack timestamps as strings. That is correct
   while the integer part is ten digits, which it has been since 2001 and stops being
   true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
