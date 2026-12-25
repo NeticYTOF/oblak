@@ -242,6 +242,26 @@ func TestMentionParsing(t *testing.T) {
 	}
 }
 
+// A frame Slack sends twice - a reconnect replay, or a flapping link - is one
+// message. It used to notify once but count twice, so the badge on a channel
+// drifted upward with nobody having written to it.
+func TestTheSameFrameCountsOnce(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	dispatchMsg(m, "C1", "70.1", "U2", "<@U1> are you there", "")
+	dispatchMsg(m, "C1", "70.1", "U2", "<@U1> are you there", "")
+
+	if got := notifies(t, buf); len(got) != 1 {
+		t.Fatalf("notifies = %d, want 1", len(got))
+	}
+	rows, total, _ := m.get("T1").note.hintRows()
+	if len(rows) != 1 || total != 1 {
+		t.Errorf("hints = %+v total = %d, want one message", rows, total)
+	}
+}
+
 // A frame with no user (a bot post without one) is not treated as your own
 // message, and an empty channel is dropped instead of creating a hint row.
 func TestNotifySkipsJunkFrames(t *testing.T) {
