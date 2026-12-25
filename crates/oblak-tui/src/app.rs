@@ -241,6 +241,9 @@ pub struct App {
     pub completing: Option<char>,
     pub complete_query: String,
     pub complete_cursor: usize,
+    /// The workspace's people, for `@` mentions: the directory reply, kept for the
+    /// session because a mention is typed far more often than a directory changes.
+    pub directory: Vec<(String, String)>,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -416,6 +419,7 @@ impl App {
             completing: None,
             complete_query: String::new(),
             complete_cursor: 0,
+            directory: Vec::new(),
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
@@ -618,6 +622,33 @@ impl App {
             .filter(|(_, r)| q.is_empty() || r.name.to_lowercase().contains(&q))
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// What a mention completion is offering: the directory's names, by position in that
+    /// list, filtered by what has been typed after the `@`.
+    pub fn mention_hits(&self) -> Vec<usize> {
+        let q = self.complete_query.to_lowercase();
+        self.directory
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, name))| q.is_empty() || name.to_lowercase().contains(&q))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// The name a completion at `cursor` would put in the draft.
+    pub fn completion_name(&self, cursor: usize) -> Option<String> {
+        match self.completing {
+            Some('#') => self
+                .complete_hits()
+                .get(cursor)
+                .and_then(|i| self.rows.get(*i).map(|r| r.name.clone())),
+            Some('@') => self
+                .mention_hits()
+                .get(cursor)
+                .and_then(|i| self.directory.get(*i).map(|(_, name)| name.clone())),
+            _ => None,
+        }
     }
 
     /// Put the accepted name in the draft in place of the `#` and what was typed after

@@ -1402,16 +1402,25 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
     // An open completion lists what it is offering above the input line, so the name is
     // chosen from what is there rather than remembered.
     if app.completing.is_some() {
-        let hits = app.complete_hits();
+        // A mention offers people, a channel completion offers channels; the two lists
+        // come from different places and are drawn the same way.
+        let names: Vec<String> = match app.completing {
+            Some('@') => app
+                .mention_hits()
+                .iter()
+                .filter_map(|i| app.directory.get(*i).map(|(_, n)| n.clone()))
+                .collect(),
+            _ => app
+                .complete_hits()
+                .iter()
+                .filter_map(|i| app.rows.get(*i).map(|r| r.name.clone()))
+                .collect(),
+        };
         let mut rows: Vec<Line> = Vec::new();
-        for (n, i) in hits.iter().enumerate().take(6) {
-            let row = match app.rows.get(*i) {
-                Some(r) => r,
-                None => continue,
-            };
+        for (n, name) in names.iter().enumerate().take(6) {
             let picked = n == app.complete_cursor;
             rows.push(Line::from(Span::styled(
-                format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, row.name),
+                format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, name),
                 Style::default()
                     .fg(palette::TEXT)
                     .bg(if picked { palette::RAISED } else { palette::PANEL }),
@@ -1419,7 +1428,11 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         }
         if rows.is_empty() {
             rows.push(Line::from(Span::styled(
-                " no channel by that name",
+                if app.completing == Some('@') {
+                    " nobody by that name"
+                } else {
+                    " no channel by that name"
+                },
                 Style::default().fg(palette::FAINT),
             )));
         }

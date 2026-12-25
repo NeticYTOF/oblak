@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+142. tui: `@` completes a person from the directory. the sidecar's `directory` command
+     pages the workspace's people and filters locally; the ui asks for one page the first
+     time a mention is opened and keeps it for the session, because a mention is typed far
+     more often than a directory changes. what follows the `@` narrows by display name or
+     real name, up/down moves, tab or enter writes `@name ` in place of the `@` and its
+     letters, esc drops it and leaves the words as typed. the reply is told apart from the
+     `people` names reply by carrying `next_cursor`, which the names reply does not, so
+     the two share a key without sharing a meaning. the completion list now takes its rows
+     from whichever list is open - people for `@`, channels for `#` - and says "nobody by
+     that name" rather than "no channel by that name" for a mention. test: `@` asks, the
+     reply fills the directory, "ali" narrows to one, tab writes `@alice `, and a second
+     `@` with the directory in hand asks for nothing. seen failing with the ask forced
+     off. seen on the built exe with a fake directory: "@al" lists alice and alex.
+
 141. tui: `#` in the composer completes a channel name. what is typed after the `#`
      narrows the sidebar's channels and private channels, up/down or j/k move, tab or
      enter puts `#name ` in the draft in place of the `#` and its letters, and esc drops
