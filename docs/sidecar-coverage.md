@@ -133,6 +133,10 @@ DM is one notification with two reasons, not two.
   page cached before the outage. Slack's counts land at the same moment and the
   hints counted from frames go with them, so a message that arrived during the
   outage is not counted twice.
+- A read cursor that moves on another client (`read_state_changed`,
+  `channel_marked`) clears that channel's badge here and re-emits
+  `read_state_changed`, so the open view moves its divider too. Nothing else would
+  correct it until the next `client.counts`.
 - Frames that change something already cached invalidate it instead of being
   dropped: `user_change` and `team_join` forget that profile (an id Slack once said
   it did not know would otherwise stay unknown for the session), `channel_rename`

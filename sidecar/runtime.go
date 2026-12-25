@@ -685,6 +685,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		ThreadTS  string `json:"thread_ts"`
 		User      string `json:"user"`
 		BotID     string `json:"bot_id"`
+		Latest    string `json:"latest"`
 		Text      string `json:"text"`
 		Presence  string `json:"presence"`
 	}
@@ -798,6 +799,25 @@ func (m *manager) dispatch(teamID string, f frame) {
 			l.emojis, l.emojiAt = nil, time.Time{}
 			l.emojiMu.Unlock()
 		}
+	case "read_state_changed", "channel_marked":
+		// The read cursor moved somewhere else - the phone, another client. The
+		// badge this session cached is now wrong, and nothing else would tell it
+		// until the next client.counts, which the UI has no reason to ask for.
+		// The payload is read defensively: whichever of latest/ts Slack fills,
+		// the badge clears, and a frame with no channel is ignored.
+		l := m.get(teamID)
+		if l == nil || channel == "" {
+			return
+		}
+		latest := base.Latest
+		if latest == "" {
+			latest = base.TS
+		}
+		l.cache.clearUnread(channel)
+		if l.note != nil {
+			l.note.clearHints(channel)
+		}
+		m.emit("read_state_changed", map[string]interface{}{"channel_id": channel, "latest": latest})
 	case "presence_change":
 		if l := m.get(teamID); l != nil {
 			l.setPresence(base.User, base.Presence)
