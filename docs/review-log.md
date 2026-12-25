@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+129. tui: `A` is the activity view. the sidecar already had `activity` (client counts,
+     the cached unread channels, followed threads, and a `stale` flag for when the counts
+     are the last thing Slack said rather than the truth right now); the ui asks for it,
+     lists one row per unread channel with its mention count or "muted", and puts "counts
+     may be behind" in the header when the reply said stale, because a wrong number
+     presented as fresh is worse than a number with a caveat. enter opens the channel and
+     esc closes. the reply carries channel ids only, so the name comes from the sidebar
+     row and falls back to the id. mentions are read as a number or a numeric string; a
+     row with no channel id at all or an empty one is dropped, since there is nothing to
+     open. test: `A` asks, the reply fills the list, a string mention count counts, a
+     muted row is marked, the empty-id row is dropped, and enter opens the second row.
+     seen failing with the empty-id guard removed - the first attempt at that plant did
+     not fail, because the test's dropped row was missing the field rather than holding
+     an empty one, so the test was changed to hold the case the guard is for.
+
 128. tui: the composer writes itself back as a slack cloud draft, and deletes the draft
      once the composer empties. the write is debounced two seconds after the last
      keystroke, not per key, because drafts.create is a slack call and a keystroke is not

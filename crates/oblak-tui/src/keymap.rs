@@ -24,6 +24,7 @@ pub enum Action {
     Bookmarks,
     OpenLink(String),
     Person(String),
+    Activity,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -58,6 +59,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.activity_open {
+        return activity_keys(app, key);
+    }
     if app.person_open {
         return person_keys(app, key);
     }
@@ -88,6 +92,39 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 /// The quick switcher: letters narrow the list, arrows move, enter opens the row
 /// under the cursor, esc closes without opening anything.
 /// The person card closes on esc or a second `i`; there is nothing to move in it.
+/// The activity view: j/k or the arrows move, enter opens that channel, esc or `A`
+/// closes.
+fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('A') => {
+            app.activity_open = false;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.activity_cursor = app.activity_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.activity_cursor + 1 < app.activity.len() {
+                app.activity_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Enter => {
+            let id = app
+                .activity
+                .get(app.activity_cursor)
+                .map(|r| r.channel_id.clone());
+            app.activity_open = false;
+            match id {
+                Some(id) => Action::OpenChannel(id),
+                None => Action::None,
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 fn person_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('i') => {
@@ -571,6 +608,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // `A` is the activity view: what Slack says is unread, across channels.
+        KeyCode::Char('A') => {
+            if app.activity_open {
+                app.activity_open = false;
+                return Action::None;
+            }
+            Action::Activity
+        }
         // `i` shows who wrote the message under the cursor: the card is one request
         // and says what the row cannot, like the title and the timezone.
         KeyCode::Char('i') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -738,6 +783,32 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `A` asks for the activity view; the reply fills it with the unread channels, a
+    // count that arrives as a string still counts, and a row with no channel is dropped.
+    #[test]
+    fn a_opens_the_activity_view() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('A'))), Action::Activity));
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":12,"ok":true,"data":{"channels":[{"channel_id":"C2","mentions":"2","muted":false},{"channel_id":"C3","mentions":0,"muted":true},{"channel_id":"","mentions":4}],"unread_channels":3,"mentions":2,"threads":[],"stale":true}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.activity_open);
+        assert!(app.activity_stale, "the reply said the counts may be behind");
+        assert_eq!(app.activity.len(), 2, "the row with no channel is dropped");
+        assert_eq!(app.activity[0].mentions, 2);
+        assert!(app.activity[1].muted);
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.activity_cursor, 1);
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, "C3"),
+            other => panic!("expected an open, got {:?}", other),
+        }
+        assert!(!app.activity_open);
     }
 
     // Sending leaves the composer empty and marked changed, so the draft that became a
