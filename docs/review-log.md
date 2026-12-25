@@ -999,6 +999,14 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+235. a handover note for the three things fixtures cannot settle: `docs/live-session-handover.md`. notification
+rows need Slack's own pref names, mention rows need the search modifier Slack uses for mentions, and sign out
+has no sidecar command at all - `login` answers `use_cli` and there is no `logout` arm. each is written with
+what is missing, the first thing to check in a live session, and where the answer goes, so the session is one
+job rather than a hunt. the login command stays his to run and the note says so.
+
+no code changed. suite 144 stands (14 bin, 2 protocol, 11 store, 147 tui).
+
 234. the jump pane left its names to the pane. `format!(" {}{} ", kind, row.name)` was written whole, so a
 long channel ran off the edge and lost its end with nothing to show it had been cut - the last of the class
 223, 225, 226, 227 opened, and the one place where the start is the identifying part, so it is cut at the end
