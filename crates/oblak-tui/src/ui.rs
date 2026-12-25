@@ -35,12 +35,58 @@ pub fn draw(f: &mut Frame, app: &App) {
     ])
     .areas(body);
 
+    // Nothing stored yet: there is no workspace to draw, and a sidebar of nothing with a
+    // spinner is the screen that leaves a person wondering whether it is broken. Say what
+    // to do instead. Login is the sidecar's own command, by its own design.
+    if app.team_id.is_empty() && app.rows.is_empty() {
+        draw_first_run(f, main, app);
+        draw_status(f, status, app);
+        return;
+    }
     draw_rail(f, rail, app);
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
     }
     draw_main(f, main, app);
     draw_status(f, status, app);
+}
+
+/// The first run: no workspace has been stored, so there is nothing to show and one thing to
+/// do. The command is the sidecar's, verbatim, because it is the thing that works.
+fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
+    let lines = vec![
+        Line::from(Span::styled(
+            " oblak",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            " no workspace stored yet",
+            Style::default().fg(palette::dim()).bg(palette::ground()),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            " run: oblak-sidecar.exe login",
+            Style::default().fg(palette::accent()).bg(palette::ground()),
+        )),
+        Line::from(Span::styled(
+            " then start oblak again. signing in is the sidecar's job: it opens the",
+            Style::default().fg(palette::faint()).bg(palette::ground()),
+        )),
+        Line::from(Span::styled(
+            " browser and keeps the session, and this window never sees a password.",
+            Style::default().fg(palette::faint()).bg(palette::ground()),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            format!(" {}", app.status),
+            Style::default().fg(palette::faint()).bg(palette::ground()),
+        )),
+    ];
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::ground())),
+        area,
+    );
 }
 
 fn sidebar_width(total: u16) -> u16 {
@@ -1881,6 +1927,28 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    // The first run says what to do instead of drawing an empty sidebar: no workspace is
+    // stored, and the command that fixes it is the sidecar's own.
+    #[test]
+    fn the_first_run_says_what_to_do() {
+        let mut app = crate::fixture::app();
+        app.team_id.clear();
+        app.rows.clear();
+        app.sections.clear();
+        app.order.clear();
+        let text = frame_text(&app);
+        assert!(
+            text.contains("oblak-sidecar.exe login"),
+            "the command is on screen:\n{}",
+            text
+        );
+        assert!(text.contains("no workspace stored"), "and the reason");
+        // A workspace with channels is the normal screen, not this one.
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        assert!(!frame_text(&app).contains("no workspace stored"));
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not
