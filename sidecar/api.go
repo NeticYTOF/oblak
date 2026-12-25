@@ -182,9 +182,11 @@ type countItem struct {
 }
 
 type counts struct {
-	Channels []countItem `json:"channels"`
-	IMs      []countItem `json:"ims"`
-	MPIMs    []countItem `json:"mpims"`
+	// Lenient for the same reason as boot and history: one unread row with a field
+	// of an unexpected type used to cost every badge in the workspace.
+	Channels lenientList[countItem] `json:"channels"`
+	IMs      lenientList[countItem] `json:"ims"`
+	MPIMs    lenientList[countItem] `json:"mpims"`
 }
 
 func (a *api) clientCounts(ctx context.Context) (counts, error) {
