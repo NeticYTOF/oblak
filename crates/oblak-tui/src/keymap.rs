@@ -1223,6 +1223,49 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // Every key the help list names has a binding in this file. The list is what a person
+    // reads, so a key that is renamed or removed has to change the list with it.
+    #[test]
+    fn every_key_in_the_help_list_is_bound() {
+        // Only the code, not the tests: a letter that appears in a fixture is not a
+        // binding, and this check is worth nothing if a test's own text can satisfy it.
+        let source = include_str!("keymap.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default();
+        for (key, _) in crate::app::KEYS.iter() {
+            if key.is_empty() || *key == "any key" {
+                continue;
+            }
+            let first = key.split(" / ").next().unwrap_or(key);
+            let token = match first {
+                k if k.starts_with("ctrl+shift+") => format!(
+                    "KeyCode::Char('{}')",
+                    k.chars().last().unwrap().to_ascii_uppercase()
+                ),
+                k if k.starts_with("ctrl+") => {
+                    format!("KeyCode::Char('{}')", k.chars().last().unwrap())
+                }
+                "alt+down" => "KeyCode::Down".to_string(),
+                "alt+up" => "KeyCode::Up".to_string(),
+                "enter" => "KeyCode::Enter".to_string(),
+                "esc" => "KeyCode::Esc".to_string(),
+                "tab" => "KeyCode::Tab".to_string(),
+                "space" => "KeyCode::Char(' ')".to_string(),
+                "backspace" => "KeyCode::Backspace".to_string(),
+                "up" => "KeyCode::Up".to_string(),
+                "down" => "KeyCode::Down".to_string(),
+                other => format!("KeyCode::Char('{}')", other.chars().next().unwrap()),
+            };
+            assert!(
+                source.contains(&token),
+                "the help list names {} but nothing binds {}",
+                key,
+                token
+            );
+        }
+    }
+
     // A mention in another channel is noticed: the status line names the channel and the
     // loop rings once. A mention in the open channel is just a message.
     #[test]

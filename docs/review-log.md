@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+144. a test that the help list and the keymap cannot drift apart: every key the `?` list
+     names has a binding in keymap.rs, checked by turning each name into the token the
+     code would use (ctrl+k -> KeyCode::Char('k'), alt+down -> KeyCode::Down, and so on)
+     and looking for it in the source. the source is cut at `#[cfg(test)]` first, and that
+     is the whole point: the first version searched the whole file and a planted
+     `ctrl+z` passed, because a `z` in a test fixture satisfied it. cut at the tests, the
+     same plant fails with "the help list names ctrl+z but nothing binds
+     KeyCode::Char('z')". weak in one direction on purpose: it proves the list has a
+     binding behind it, not that the binding is reachable in the pane the list says.
+
 143. tui: a mention somewhere else is noticed. a message that carries `<@our own id>` in a
      channel that is not on screen sets the status line to "mentioned in #name" and hands
      the loop a notice to ring the terminal bell once, which is the only sound a terminal
