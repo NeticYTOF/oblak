@@ -2571,3 +2571,10 @@ clean, so its tree is never left dirty for someone else to sweep up.
   respectively because a live reconnect goroutine from one test can read them
   while the next test writes. That is fixed, but it is the shape of thing to
   avoid adding.
+- **The react picker says its keys twice.** With the picker open, the composer row repeats the
+  pane's own footer (`⏎ react · ⌫ unreact · arrows move · esc cancel`), so at 80x20 the same line is on
+  the screen twice - found by the 80x20 sweep on 26 dec. The fix is to leave the composer row
+  saying `react to this message` and drop its help line while reacting, in `draw_composer`'s
+  picker branch; it was not done in the same pass because that arm's string carries the glyphs
+  and a plain replace there is not safe.
+
