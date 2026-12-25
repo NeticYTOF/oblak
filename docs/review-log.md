@@ -138,17 +138,28 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     user refreshed the channel, and a busy channel looked dead until then. Allowed
     now, with `user_id` falling back to `bot_id` exactly as history does.
 
-25. **open: a `user_change` frame did nothing, and I do not know why.** I added a
-    case to `dispatch` that forgets the cached profile on `user_change` and drops
-    the cached page on `channel_rename`, because a profile that changes mid-session
-    was served from memory until the process restarted. It compiled and the test
-    showed the case had no effect at all: the cache still held the user and no
-    event was emitted. A `reaction_added` frame through the same `dispatch`, built
-    the same way, works; the same json parses into the same nested struct in the
-    test. So the switch, the frame shape and the parse are all fine, which leaves
-    something I have not found, and a fix I cannot explain is not a fix. Backed out
-    rather than committed. Next run: a temporary emit at the top of `dispatch` and
-    one inside the case, and see which one fires.
+25. **One field of an unexpected type dropped the whole frame, silently.**
+    `dispatch` parses every frame into one struct where `user` and `channel` are
+    strings. `user_change` carries `user` as an object and `channel_rename` carries
+    `channel` as an object, so `json.Unmarshal` returned a type error, the function
+    returned, and the frame vanished before the switch that knows what to do with
+    it. Nothing logged it, because dropping frames quietly is the rule for unknown
+    types and this looked like the same thing.
+
+    I found it the slow way: I added a case for both frames, the test said the case
+    never ran, and every theory I had (the switch, the frame shape, the parse) was
+    wrong until I put an emit at the top of `dispatch` and saw that `reaction_added`
+    printed and `user_change` printed nothing at all. The emit sits after the
+    parse, so the parse was the failure, and the only field that differs between
+    those two payloads is the type of `user`.
+
+    Fixed by taking `type` and `subtype` - the two that are always strings - when
+    the full parse fails, so the frame reaches the switch. Both frames now drop the
+    cache entry that had gone stale: a renamed channel no longer keeps its old name
+    in a cached page, and a changed profile is no longer served from memory for the
+    rest of the session. The lesson worth keeping: a parser that returns one error
+    for a whole document turns one odd field into a missing event, and dropping
+    things quietly is where that goes to hide.
 
 ## a disagreement worth recording
 

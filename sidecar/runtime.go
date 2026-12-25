@@ -619,7 +619,21 @@ func (m *manager) dispatch(teamID string, f frame) {
 		Presence  string `json:"presence"`
 	}
 	if err := json.Unmarshal(payload, &base); err != nil {
-		return
+		// One field of an unexpected type used to drop the whole frame. Slack's
+		// envelope is not a schema: user_change carries `user` as an object and
+		// channel_rename carries `channel` as an object, and both failed to parse
+		// into this struct, so the frame vanished before the switch that knows
+		// what to do with it. Take the two fields that are always strings and
+		// carry on; a frame that will not even give those is the only one worth
+		// dropping.
+		var loose struct {
+			Type    string `json:"type"`
+			Subtype string `json:"subtype"`
+		}
+		if err := json.Unmarshal(payload, &loose); err != nil || loose.Type == "" {
+			return
+		}
+		base.Type, base.Subtype = loose.Type, loose.Subtype
 	}
 	channel := base.Channel
 	if channel == "" {
@@ -676,6 +690,32 @@ func (m *manager) dispatch(teamID string, f frame) {
 			"channel_id": channel, "ts": base.TS,
 			"action": strings.TrimPrefix(base.Type, "reaction_"),
 		})
+	case "user_change", "channel_rename", "channel_archive", "channel_unarchive":
+		// These carry their subject one level down, so the flat parse above
+		// cannot read it. The cache is what goes stale: a renamed channel keeps
+		// its old name in a cached page, and a changed profile is served from
+		// memory for the rest of the session.
+		var nested struct {
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
+			Channel struct {
+				ID string `json:"id"`
+			} `json:"channel"`
+		}
+		if err := json.Unmarshal(payload, &nested); err != nil {
+			return
+		}
+		l := m.get(teamID)
+		if l == nil {
+			return
+		}
+		if id := nested.User.ID; id != "" && l.cache != nil {
+			l.cache.forgetUser(id)
+		}
+		if id := nested.Channel.ID; id != "" && l.pages != nil {
+			l.pages.drop(id)
+		}
 	case "presence_change":
 		m.emit("presence_changed", map[string]interface{}{"user_id": base.User, "presence": base.Presence})
 	case "user_typing":
