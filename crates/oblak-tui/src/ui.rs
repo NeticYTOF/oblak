@@ -1404,6 +1404,9 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             if r.mention > 0 {
                 parts.push(format!("{} {}", glyph::UNREAD, r.mention));
             }
+            if app.head_members >= 0 {
+                parts.push(format!("{} members", app.head_members));
+            }
             if app.head_pins >= 0 {
                 parts.push(format!("{} pins", app.head_pins));
             }
@@ -2462,6 +2465,19 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         assert!(frame.contains("more lines"), "the row says there is more:\n{}", frame);
         assert!(frame.contains("space closes"), "and what closes it:\n{}", frame);
+    }
+
+    // The header shows the member count the open reply carried, and claims nothing when it did not
+    // carry one: "0 members" for an unknown number is a lie.
+    #[test]
+    fn the_header_shows_the_member_count_it_was_given() {
+        let mut app = crate::fixture::app();
+        app.head_members = 48;
+        let frame = frame_text(&app);
+        assert!(frame.contains("48 members"), "the count is in the header:\n{}", frame);
+        app.head_members = -1;
+        let frame = frame_text(&app);
+        assert!(!frame.contains("members"), "and nothing is claimed when it is unknown:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the

@@ -160,6 +160,10 @@ struct OpenChannel {
     bookmarks: Option<serde_json::Value>,
     #[serde(default)]
     topic: Option<serde_json::Value>,
+    // How many people are in it, read the same way as the counts: a member count that arrives
+    // as a string is still a member count.
+    #[serde(default)]
+    members: Option<serde_json::Value>,
 }
 
 /// A count from the header, or -1 when it is missing or is not a number at all.
@@ -1203,6 +1207,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     if let Some(channel) = payload.channel.as_ref() {
         app.head_pins = count_of(&channel.pins);
         app.head_bookmarks = count_of(&channel.bookmarks);
+        app.head_members = count_of(&channel.members);
         app.head_topic = channel
             .topic
             .as_ref()
