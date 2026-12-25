@@ -1200,10 +1200,13 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         input,
     );
 
-    let hint = app
-        .typing
-        .clone()
-        .unwrap_or_else(|| "⏎ send · ⇧⏎ newline · ctrl+o attach".to_string());
+    let hint = app.typing.clone().unwrap_or_else(|| {
+        if app.writing {
+            "⏎ send · esc stops writing · ctrl+o attach".to_string()
+        } else {
+            "⏎ write · t thread · r react · i person".to_string()
+        }
+    });
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" {}", fit(&hint, area.width as usize - 1)),
