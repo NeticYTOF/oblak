@@ -1068,6 +1068,11 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	// Slack needs both. An empty ts used to go to conversations.mark, which
+	// refused it, so the UI showed a Slack error for what is a caller mistake.
+	if channelID == "" || ts == "" {
+		return errBadArgs
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := l.api.markRead(ctx, channelID, ts); err != nil {
