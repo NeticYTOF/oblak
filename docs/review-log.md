@@ -549,6 +549,24 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestANumericEnvelopeVersionStillParses`, which parses a frame with a numeric
     version and checks the type and the describe string survive it.
 
+65. **A UI that stopped reading its pipe could kill the socket.** Handling a frame
+    writes to stdout. `conn.write` holds the connection mutex across that write, and
+    a pipe the UI has stopped reading blocks until it reads again. That happened on
+    the socket's own read goroutine: it blocked inside the write, stopped reading
+    frames, and Slack dropped a connection whose client had stopped reading. This
+    was written down as known and not fixed because the honest fixes change the
+    protocol's failure story. It is fixed now: the socket's `onFrame` only queues a
+    frame, and one goroutine drains the queue and handles them in arrival order, so
+    a stuck write blocks that goroutine and nothing else. The queue holds 1024
+    frames; past that a frame is dropped and counted, and the next event written
+    burns a sequence number for each drop, which is the gap the UI already reads as
+    "reload". `protocol.md` says so where it used to say gaps were impossible.
+    Proved by `TestADroppedFrameLeavesAGap` (two drops between two events make the
+    seqs 1 and 4) and `TestQueueingNeverWaitsOnAStuckWriter`, which wedges the
+    writer, queues 1044 frames, and asserts the queueing returns and the drops are
+    counted. Command replies still write synchronously: a reply to a command that
+    asked for one must not be dropped, so a stuck pipe still holds that command.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
@@ -569,15 +587,11 @@ clean, so its tree is never left dirty for someone else to sweep up.
 
 ## known, not fixed
 
-- **A blocked stdout stalls the socket.** `conn.write` holds the connection mutex
-  across a blocking write to the pipe. If the UI stops reading, the socket
-  goroutine blocks on its next emit, stops reading frames, and Slack eventually
-  drops the connection. This is a property of NDJSON on a pipe, not a typo; the
-  honest fixes are a bounded queue with a drop policy or a writer goroutine with
-  a deadline, and both change the protocol's failure story. Written down, not
-  papered over.
-- **`emit` can block a command.** Same cause: a command that emits while the pipe
-  is full waits. Same fix.
+- **A reply can still block on a stuck pipe.** Events no longer do (see 65), but a
+  command's reply is written on the command goroutine, and it must not be dropped.
+  If the UI stops reading, the command that is replying waits, and so does the next
+  command, because the loop reads one line at a time. The socket keeps going, which
+  is the part that mattered: Slack no longer drops the connection.
 - **Test-only globals** (`wsBase`, `backoffBase`) are behind a mutex and an atomic
   respectively because a live reconnect goroutine from one test can read them
   while the next test writes. That is fixed, but it is the shape of thing to
