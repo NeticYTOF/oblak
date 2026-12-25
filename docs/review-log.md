@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+146. diagnostics, ctrl+shift+d: the sidecar's own report as label/value rows, in a fixed
+     order, from `diagnostics`. it is the screen a person is sent to when something is
+     wrong, so it says "asking the sidecar" until the answer lands rather than showing an
+     empty box, and a field of an unexpected type costs its own row and never the pane
+     (a number sent as a string is drawn as it came, not dropped). planted the object
+     summary as "-" and `diagnostics_reply_fills_the_pane` failed on the cache row, then
+     reverted. the frame from `--keys ctrl+D --dump-frame 100x20` shows the pane before
+     its first answer, which is the state a real workspace would show first.
+
 145. settings, first slice: Ctrl+, opens a list, j/k moves, enter changes, esc closes. only
      the rows that do something are drawn - presence (set_presence), do not disturb
      (snooze/unsnooze), and the about row - because the other groups in 10.15 would write
