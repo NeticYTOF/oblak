@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -52,6 +53,10 @@ type conn struct {
 	mu  sync.Mutex
 	w   *bufio.Writer
 	seq uint64
+	// dropped counts events given up on because the UI stopped reading its pipe.
+	// It is atomic on purpose: the drop happens on the socket's read goroutine,
+	// and waiting for mu there is the very block this avoids.
+	dropped atomic.Uint64
 }
 
 func newConn(w io.Writer) *conn {
@@ -100,7 +105,23 @@ func (c *conn) emit(name string, data interface{}) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.seq++
+	if d := c.dropped.Swap(0); d > 0 {
+		// Burn one number per dropped event. A gap in seq is how the UI is told it
+		// missed something, and a dropped event is exactly that.
+		c.seq += d
+	}
 	return c.writeLocked(event{Kind: "event", Seq: c.seq, Event: name, Data: data})
+}
+
+// noteDropped records one event that never reached the pipe. It never blocks, so
+// it is safe to call while a write is stuck.
+func (c *conn) noteDropped() {
+	if c == nil {
+		return
+	}
+	if c.dropped.Add(1) == 1 {
+		logf("the ui is not reading its pipe; dropping events until it does")
+	}
 }
 
 // server routes commands to the session manager. One per process.

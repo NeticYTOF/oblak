@@ -17,8 +17,11 @@ Three kinds of line:
 ```
 
 - `id` is a UI-side integer, monotonically increasing, never reused.
-- `seq` is a sidecar-side integer, monotonically increasing per process. Gaps are
-  impossible; a gap means the sidecar died.
+- `seq` is a sidecar-side integer, monotonically increasing per process. A gap
+  means events were dropped: the UI stopped reading its pipe long enough that the
+  socket's queue filled, and each dropped event burns its number. Treat a gap as
+  "reload, you missed something" - the same thing a reconnect means. A gap cannot
+  mean the sidecar died, because a dead sidecar writes nothing.
 - The UI sends one command at a time in order, and reads continuously. It may
   have several commands in flight; replies can come back out of order.
 - Every command returns exactly one reply. Slow work does not hold the reply: the

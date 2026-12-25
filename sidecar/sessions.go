@@ -108,6 +108,64 @@ type manager struct {
 	// lastErrs is the newest Slack error per workspace. It is kept here and not
 	// on live because a refused sign-in leaves no live session behind.
 	lastErrs map[string]lastError
+
+	// frames is the socket's queue of frames waiting to be handled, drained by
+	// one goroutine. See queueFrame for why the read loop must not handle them
+	// itself.
+	frameMu   sync.Mutex
+	frames    chan frameJob
+	frameQuit chan struct{}
+	framesOff bool
+}
+
+// frameJob is one socket frame waiting for the dispatch goroutine.
+type frameJob struct {
+	teamID string
+	f      frame
+}
+
+// frameQueueMax is how many socket frames may wait to be handled. Past it, frames
+// are dropped with their sequence number burnt.
+const frameQueueMax = 1024
+
+// queueFrame hands one frame to the dispatch goroutine and never blocks.
+//
+// Handling a frame writes to stdout, and a write to a pipe the UI has stopped
+// reading blocks until the UI reads again. That used to happen on the socket's
+// own read goroutine: the write blocked, the read loop blocked behind it, frames
+// piled up in the socket, and Slack dropped a connection whose client had
+// stopped reading. Now only this one goroutine can block, and a frame that cannot
+// be queued is dropped and counted.
+func (m *manager) queueFrame(teamID string, f frame) {
+	m.frameMu.Lock()
+	if m.frames == nil && !m.framesOff {
+		m.frames = make(chan frameJob, frameQueueMax)
+		m.frameQuit = make(chan struct{})
+		go m.frameLoop(m.frames, m.frameQuit)
+	}
+	ch, off := m.frames, m.framesOff
+	m.frameMu.Unlock()
+	if ch == nil || off {
+		m.conn.noteDropped()
+		return
+	}
+	select {
+	case ch <- frameJob{teamID: teamID, f: f}:
+	default:
+		m.conn.noteDropped()
+	}
+}
+
+// frameLoop handles queued frames in arrival order, one at a time.
+func (m *manager) frameLoop(ch chan frameJob, quit chan struct{}) {
+	for {
+		select {
+		case <-quit:
+			return
+		case job := <-ch:
+			m.dispatchSafe(job.teamID, job.f)
+		}
+	}
 }
 
 // lastError is what diagnostics reports about the last command Slack refused.
@@ -322,7 +380,7 @@ func (m *manager) startSocket(teamID string) error {
 				note.abortCounts()
 			}
 
-			s.onFrame = func(f frame) { m.dispatchSafe(teamID, f) }
+			s.onFrame = func(f frame) { m.queueFrame(teamID, f) }
 			err = s.run(ctx)
 			l.setSock(nil)
 			if ctx.Err() != nil {
@@ -390,6 +448,16 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 }
 
 func (m *manager) closeAll() {
+	// Stop taking frames first, so nothing new queues while the sessions go.
+	m.frameMu.Lock()
+	if !m.framesOff {
+		m.framesOff = true
+		if m.frameQuit != nil {
+			close(m.frameQuit)
+		}
+	}
+	m.frameMu.Unlock()
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, l := range m.sessions {
