@@ -634,6 +634,19 @@ func permalinkTS(ts string) string {
 	return whole + frac
 }
 
+// liveMessageData is the payload of a message that arrived over the socket: the row
+// toWireMessage built, with the channel it belongs to added. Marshalling the struct
+// rather than copying its fields by hand is the point - a field added to the row
+// appears on the live event the same day, instead of being remembered.
+func liveMessageData(channel string, w wireMessage) map[string]interface{} {
+	data := map[string]interface{}{}
+	if raw, err := json.Marshal(w); err == nil {
+		_ = json.Unmarshal(raw, &data)
+	}
+	data["channel_id"] = channel
+	return data
+}
+
 // toWireMessage is the one place a Slack message becomes a UI message. Names are
 // left to the UI's user table: the sidecar does not spend a request per row
 // resolving them, and the sidebar has already given it the names it shows.
@@ -796,6 +809,31 @@ func (t *tsField) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// socketFrame is one frame from Slack's socket: a message plus the few fields only
+// events carry - the channel, a presence, the latest reply on a channel. It decodes
+// through slackMessage's field-by-field decoder, so an odd field costs that field and
+// not the frame, and a frame's message fields are then exactly the fields a fetched
+// page row has, which is what lets the live event carry the same row.
+type socketFrame struct {
+	slackMessage
+	Channel   string  `json:"channel"`
+	ChannelID string  `json:"channel_id"`
+	Latest    tsField `json:"latest"`
+	Presence  string  `json:"presence"`
+}
+
+func (f *socketFrame) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	f.Channel = rawString(fields["channel"])
+	f.ChannelID = rawString(fields["channel_id"])
+	f.Presence = rawString(fields["presence"])
+	_ = json.Unmarshal(fields["latest"], &f.Latest)
+	return json.Unmarshal(b, &f.slackMessage)
+}
+
 // dispatch turns one socket frame into one UI event. Unknown types are dropped
 // quietly: Slack adds them all the time and none of them should stop the socket.
 func (m *manager) dispatch(teamID string, f frame) {
@@ -803,19 +841,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 	if len(payload) == 0 {
 		payload = f.raw
 	}
-	var base struct {
-		Type      string  `json:"type"`
-		Subtype   string  `json:"subtype"`
-		Channel   string  `json:"channel"`
-		ChannelID string  `json:"channel_id"`
-		TS        string  `json:"ts"`
-		ThreadTS  string  `json:"thread_ts"`
-		User      string  `json:"user"`
-		BotID     string  `json:"bot_id"`
-		Latest    tsField `json:"latest"`
-		Text      string  `json:"text"`
-		Presence  string  `json:"presence"`
-	}
+	var base socketFrame
 	if err := json.Unmarshal(payload, &base); err != nil {
 		// One field of an unexpected type used to drop the whole frame. Slack's
 		// envelope is not a schema: user_change carries `user` as an object and
@@ -887,13 +913,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if user == "" && base.BotID != "" {
 			user = base.BotID
 		}
-		m.emit("message_new", map[string]interface{}{
-			"channel_id": channel,
-			"ts":         base.TS,
-			"user_id":    user,
-			"text":       base.Text,
-			"thread_ts":  base.ThreadTS,
-		})
+		// The live row is the row history draws, plus the channel it belongs to.
+		// It was built by hand here with five fields, so a file, a card, a pin or a
+		// link was on the fetched row and missing from the row that arrived while
+		// the user was looking at the channel. One constructor now, not two.
+		link := ""
+		if l := m.get(teamID); l != nil {
+			link = permalinkBase(l.rec.TeamDomain, channel)
+		}
+		m.emit("message_new", liveMessageData(channel, toWireMessage(base.slackMessage, link)))
 		// The cached page for this channel is now stale by exactly one message.
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)

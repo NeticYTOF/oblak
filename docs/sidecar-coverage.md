@@ -103,7 +103,7 @@ Slack adds them all the time and none of them may stop the socket.
 
 | frame | event | what it carries |
 | --- | --- | --- |
-| `message` | `message_new` | `channel_id`, `ts`, `user_id`, `text`, `thread_ts`; plus `notify` when there is a reason (see below) |
+| `message` | `message_new` | `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
 | `message` with subtype `message_changed` | `message_changed` | `channel_id`, `ts` of the changed message, `subtype`, `text` |
 | `message` with subtype `message_deleted` | `message_changed` | `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |

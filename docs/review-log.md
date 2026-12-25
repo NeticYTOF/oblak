@@ -31,16 +31,6 @@ laptop, by this sidecar's own review pass.
 
 ## where to look next
 
-- **A message that arrives live is not the row history draws.** The socket path emits
-  `message_new` with `channel_id`, `ts`, `user_id`, `text` and `thread_ts` only, built by
-  hand at the emit site, while `conversations.history` and `conversations.replies` go
-  through `toWireMessage`. So a file or a link preview posted while the user is looking
-  at the channel arrives with no `files` and no `cards`, and after entries 94 and 96 it
-  also carries no `deleted`, `is_system`, `pinned` or `permalink`. It shows up correctly
-  on the next page fetch, which is exactly the kind of difference nobody notices until
-  they do. The fix is to build the live row through `toWireMessage` too, which changes
-  the event's payload shape, so it needs `protocol.md`'s `MessageNew` block and the doc
-  test updated in the same commit - next item, not a patch at the end of a run.
 
 
 Not bugs, just the places the next pass should start. Each one is something this
@@ -1062,6 +1052,34 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestAnOrdinaryUserDecodesAsBefore` pins the ordinary shape. Checked that it can
     fail: with `is_bot` decoded by a plain `json.Unmarshal` into a bool, the test reports
     "is_bot sent as a string read as false", and the planted lines are gone again.
+
+97. **A message that arrived live was not the row history drew.** Found while writing
+    entry 96 down: the socket path emitted `message_new` from a hand-built map of five
+    fields - `channel_id`, `ts`, `user_id`, `text`, `thread_ts` - while
+    `conversations.history` and `conversations.replies` went through `toWireMessage`. So
+    a file or a link preview posted while the user was looking at the channel arrived
+    with no `files` and no `cards`, and after entries 94 and 96 a live row also carried
+    no `deleted`, `is_system`, `pinned` or `permalink`. It was right after the next page
+    fetch, which is the kind of difference that reads as a glitch and is really two
+    constructors for one row.
+    The frame now decodes into `socketFrame`, which embeds `slackMessage` and adds the
+    four fields only events carry (`channel`, `channel_id`, `latest`, `presence`), and
+    the event is `liveMessageData(channel, toWireMessage(base.slackMessage, link))`:
+    the struct is marshalled rather than copied by hand, so a field added to the row
+    shows up on the live event the same day instead of being remembered. That also puts
+    the frame on the field-by-field decoder, so an odd `reply_count` costs its own value
+    instead of dropping the frame - which it used to do, and a frame that is dropped is
+    a message that silently never arrives.
+    `TestALiveMessageCarriesItsFilesAndCards` posts a frame with a file and a card and
+    checks the event carries both plus the fields it always had;
+    `TestALiveMessageCarriesItsPin` checks `pinned` on the live row;
+    `TestAFrameWithAnOddFieldStillArrives` sends `reply_count` as a string and expects
+    the message anyway. Checked that all three can fail: with the hand-built map put
+    back the file test reports "files on the live row: <nil>"; with a strict decode of
+    `reply_count` planted ahead of the field map the frame test reports the row emptied
+    to `map[channel_id: text: ts:]`. Both plants are gone again. `protocol.md` says
+    `MessageNew{channel_id, then every field of Message}` and the coverage table's
+    `message` row says the same.
 
 ## a disagreement worth recording
 
