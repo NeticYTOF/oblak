@@ -427,6 +427,28 @@ func (l *live) presenceOf(users []string) map[string]string {
 	return out
 }
 
+// setPresence records a presence that arrived on the socket. Without it the
+// sidebar answers from the value it cached before the change, so the dot the UI
+// just moved goes back the way it was on the next redraw, and the person looks
+// like they came back online when they did not.
+func (l *live) setPresence(user, state string) {
+	if user == "" || state == "" {
+		return
+	}
+	l.presMu.Lock()
+	defer l.presMu.Unlock()
+	if l.pres == nil {
+		l.pres = make(map[string]presenceEntry)
+	}
+	if _, known := l.pres[user]; !known && len(l.pres) >= maxCachedPresence {
+		for k := range l.pres {
+			delete(l.pres, k)
+			break
+		}
+	}
+	l.pres[user] = presenceEntry{state: state, at: time.Now()}
+}
+
 func boolToInt(b bool) int {
 	if b {
 		return 1
@@ -777,6 +799,9 @@ func (m *manager) dispatch(teamID string, f frame) {
 			l.emojiMu.Unlock()
 		}
 	case "presence_change":
+		if l := m.get(teamID); l != nil {
+			l.setPresence(base.User, base.Presence)
+		}
 		m.emit("presence_changed", map[string]interface{}{"user_id": base.User, "presence": base.Presence})
 	case "user_typing":
 		m.emit("typing_start", map[string]interface{}{
