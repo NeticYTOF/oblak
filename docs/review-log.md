@@ -781,6 +781,12 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestEveryMutationChecksItsIds`, whose fake fails the test if any of the nine
     endpoints is reached.
 
+82. **The coverage page described the old upload.** It said `upload` is "one call
+    (ticket, bytes, complete, post)" and a wrapper over begin + commit. After entry 67
+    that call completes every file in one request with one message, which is the
+    difference between two screenshots sending their caption once and twice, and its
+    progress is quiet. The paragraph says both now.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
