@@ -1220,6 +1220,11 @@ func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 			continue
 		}
 		if len(page.Messages) == 0 {
+			// An unread channel with nothing in it: every message was deleted, or
+			// Slack's count is ahead of its history. It used to land in none of the
+			// three lists - not marked, not skipped, not failed - so it stayed
+			// unread with nothing said about why.
+			failed = append(failed, map[string]interface{}{"channel_id": it.ID, "error": "no messages to mark"})
 			continue
 		}
 		ts := page.Messages[0].TS
