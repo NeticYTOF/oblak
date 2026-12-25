@@ -674,6 +674,15 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestARenameForgetsTheCachedChannelName`, and the profile half of the same case is
     covered by `TestAProfileChangeForgetsTheCachedPerson`.
 
+74. **An unknown argument started the protocol loop.** `main` matched its
+    subcommands and fell through to the stdin loop for anything else, so
+    `oblak-sidecar.exe help` waited on a stdin that was a terminal: it looked like a
+    hung process. `logout` with no workspace id did the same. An unknown argument now
+    prints usage on stderr and exits 2, and a bare `logout` says what it needs.
+    Checked by running the built binary: `help` prints the usage block, `logout`
+    prints the id message, `status` still lists nothing on a machine with no stored
+    session, and the protocol loop still answers `hello` with a reply and an event.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
