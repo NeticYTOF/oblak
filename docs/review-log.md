@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+194. the thread header stopped mid-separator at 80x20. ` thread · 3 replies · not following` was one
+unwrapped line in a pane narrower than that, so the frame clipped it where the pane ended and the header
+read ` thread · 0 replies ·` - a header that stops on a `·` looks like the rest of it is missing rather
+than cut. it now goes through `fit(.., head.width)`, the same ellipsis the sidebar and the person card use,
+so it ends in `…` when it does not fit and reads whole when it does.
+
+proved by `the_thread_header_is_cut_with_an_ellipsis`, a 60x16 frame with a thread open, seen failing with
+the cut width raised to `head.width + 80` (the frame then clipped it and the assertion caught the missing
+`…`). suite 137 (13 bin, 2 protocol, 11 store, 111 tui). the built exe at 60x16 and 100x30 shows
+`thread · 0 replies ·…` and `· not…` - cut, not clipped. that closes the last line of 192's list.
+
 193. `P` and `b` looked like dead keys. both panes opened on the reply, not on the press, so with a
 sidecar that is slow - or that answers nothing at all - pressing them changed nothing on the screen. the
 key was not broken and it was not bound to nothing; it just had no visible effect until the answer came
