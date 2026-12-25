@@ -794,6 +794,18 @@ fn person_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             _ => Action::None,
         },
+        // `@` puts a mention of this person into the composer, which is the card's other line
+        // from 10.9. The composer takes the keys afterwards, because that is where the next
+        // keystroke belongs once a name has been dropped into a sentence.
+        KeyCode::Char('@') => match app.person.as_ref().map(|p| p.id.clone()) {
+            Some(id) if !id.is_empty() => {
+                app.draft.push_str(&format!("<@{}> ", id));
+                app.person_open = false;
+                app.composer_focus = true;
+                Action::Typing
+            }
+            _ => Action::None,
+        },
         _ => Action::None,
     }
 }
@@ -2572,6 +2584,30 @@ mod tests {
             other => panic!("expected the DM with U9, got {:?}", other),
         }
         assert!(!app.person_open, "the card closes behind the DM");
+    }
+
+    // `@` on a person card drops a mention of them into the composer and hands the keys back
+    // to it, which is the card's `@ mention` line.
+    #[test]
+    fn at_on_a_person_card_mentions_them() {
+        let mut app = crate::fixture::app();
+        app.person = Some(crate::app::Person {
+            id: "U9".to_string(),
+            display_name: "Alice".to_string(),
+            real_name: "Alice Chen".to_string(),
+            title: String::new(),
+            email: String::new(),
+            timezone: String::new(),
+            status: String::new(),
+            is_bot: false,
+            deleted: false,
+        });
+        app.person_open = true;
+        app.draft.clear();
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('@'))), Action::Typing));
+        assert_eq!(app.draft, "<@U9> ");
+        assert!(!app.person_open);
+        assert!(app.composer_focus, "the composer takes the next keystroke");
     }
 
     // `p` pins the message under the cursor: the ts is the selected one, and a message the
