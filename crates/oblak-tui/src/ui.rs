@@ -324,12 +324,21 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     let rows = app.settings();
     let width = area.width as usize;
     let mut lines: Vec<Line> = Vec::new();
+    // Which line the cursor's row landed on, so the window below can keep it in view: a
+    // list longer than the pane used to run off the bottom with the cursor on a row that
+    // was not drawn at all.
+    let mut cursor_line = 0;
     for (i, row) in rows.iter().enumerate() {
         if i == 0 || rows[i - 1].group != row.group {
             lines.push(Line::from(Span::styled(
                 format!(" {}", row.group),
                 Style::default().fg(palette::accent()).bg(palette::panel()),
             )));
+        }
+        // Taken after the group heading, so the line remembered is the row's own and not
+        // the heading's: the heading is one line higher and would scroll a row early.
+        if i == app.settings_cursor {
+            cursor_line = lines.len();
         }
         let here = i == app.settings_cursor;
         let fg = if here { palette::text() } else { palette::dim() };
@@ -355,12 +364,20 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(tail, Style::default().fg(palette::faint()).bg(bg)),
         ]));
     }
-    lines.push(Line::from(Span::styled(
+    // The hint keeps its line and the rows take what is left of the pane.
+    let room = (body.height as usize).saturating_sub(1).max(1);
+    let start = if cursor_line >= room {
+        cursor_line + 1 - room
+    } else {
+        0
+    };
+    let mut shown: Vec<Line> = lines.into_iter().skip(start).take(room).collect();
+    shown.push(Line::from(Span::styled(
         " j/k moves · enter changes · esc closes",
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        Paragraph::new(shown).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -1770,6 +1787,28 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    // The settings list scrolls: in a window too short for it, the row under the cursor is
+    // still drawn and the hint keeps its line. A list that runs off the bottom leaves the
+    // cursor on a row nobody can see.
+    #[test]
+    fn the_settings_list_keeps_the_cursor_in_view() {
+        let mut app = crate::fixture::app();
+        app.settings_open = true;
+        app.settings_cursor = app.settings().len() - 1;
+        let mut term = Terminal::new(TestBackend::new(60, 10)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut text = String::new();
+        for y in 0..10 {
+            for x in 0..60 {
+                text.push_str(buf[(x, y)].symbol());
+            }
+            text.push('\n');
+        }
+        assert!(text.contains("esc closes"), "the hint is drawn");
+        assert!(text.contains("oblak"), "the last row is on screen");
     }
 
     // Compact density names a run of messages from one person once, and comfortable names
