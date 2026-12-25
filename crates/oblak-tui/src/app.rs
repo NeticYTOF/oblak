@@ -81,6 +81,9 @@ pub struct App {
     pub search_total: u64,
     pub search_hits: Vec<SearchHit>,
     pub search_cursor: usize,
+    /// Which page of results is on screen, and which kind of thing was asked for.
+    pub search_page: u64,
+    pub search_kind: String,
     pub quit: bool,
 }
 
@@ -108,6 +111,8 @@ impl App {
             search_total: 0,
             search_hits: Vec::new(),
             search_cursor: 0,
+            search_page: 1,
+            search_kind: "messages".to_string(),
             quit: false,
         }
     }

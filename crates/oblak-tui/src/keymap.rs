@@ -11,6 +11,7 @@ pub enum Action {
     OpenChannel(String),
     MarkRead(String),
     Search(String),
+    SearchPage(u64),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -61,6 +62,16 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Backspace => {
             app.search_query.pop();
+            Action::None
+        }
+        // Tab flips between messages and files, which is the one filter the sidecar
+        // takes today (`search{query, kind}`).
+        KeyCode::Tab => {
+            app.search_kind = if app.search_kind == "messages" {
+                "files".to_string()
+            } else {
+                "messages".to_string()
+            };
             Action::None
         }
         KeyCode::Char(c) => {
@@ -117,6 +128,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             KeyCode::Down | KeyCode::Char('j') => {
                 if app.search_cursor + 1 < app.search_hits.len() {
                     app.search_cursor += 1;
+                } else if (app.search_hits.len() as u64) < app.search_total {
+                    // The end of the page is not the end of the results.
+                    return Action::SearchPage(app.search_page + 1);
                 }
                 return Action::None;
             }
@@ -217,6 +231,25 @@ mod tests {
     // a query typed into the composer would otherwise be sent as a message.
     // Enter on a result opens the channel it came from and puts the pane away; the
     // result is only useful if it leads somewhere.
+    // The end of a page is not the end of the results: the last row asks for the next
+    // page instead of stopping the scroll.
+    #[test]
+    fn down_at_the_end_asks_for_the_next_page() {
+        let mut app = App::new("x");
+        app.search_open = true;
+        app.search_total = 5;
+        app.search_page = 1;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".into(),
+            channel_name: "general".into(),
+            user_id: None,
+            ts: "1.0".into(),
+            text: "one".into(),
+        }];
+        let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(handle(&mut app, down), Action::SearchPage(2));
+    }
+
     #[test]
     fn enter_on_a_result_opens_that_channel() {
         let mut app = App::new("x");

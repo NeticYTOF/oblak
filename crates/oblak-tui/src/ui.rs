@@ -186,7 +186,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     if app.search_open {
         let left = format!(" search: {} ", app.search_query);
-        let right = format!(" {} found ", app.search_total);
+        let right = format!(" {} · {} found ", app.search_kind, app.search_total);
         let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
         let line = Line::from(vec![
             Span::styled(
