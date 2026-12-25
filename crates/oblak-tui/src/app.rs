@@ -147,6 +147,11 @@ pub struct App {
     pub activity_open: bool,
     pub activity_cursor: usize,
     pub activity_stale: bool,
+    /// Set when `M` has been pressed once, so a second press is what marks everything
+    /// read: one key that clears every unread badge should never be a slip.
+    pub mark_armed: bool,
+    /// Set when a reply makes the sidebar stale, so the loop asks for it again.
+    pub sidebar_wanted: bool,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -298,6 +303,8 @@ impl App {
             activity_open: false,
             activity_cursor: 0,
             activity_stale: false,
+            mark_armed: false,
+            sidebar_wanted: false,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
