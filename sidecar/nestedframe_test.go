@@ -93,4 +93,7 @@ func TestAChangedMessageReportsTheMessageTs(t *testing.T) {
 	if got["ts"] != "1358878749.000002" {
 		t.Errorf("ts = %v, want the message's ts", got["ts"])
 	}
+	if got["text"] != "edited" {
+		t.Errorf("text = %v, want the new text the frame carried", got["text"])
+	}
 }

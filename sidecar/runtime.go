@@ -744,7 +744,8 @@ func (m *manager) dispatch(teamID string, f frame) {
 			var sub struct {
 				DeletedTS string `json:"deleted_ts"`
 				Message   struct {
-					TS string `json:"ts"`
+					TS   string `json:"ts"`
+					Text string `json:"text"`
 				} `json:"message"`
 			}
 			_ = json.Unmarshal(payload, &sub)
@@ -758,9 +759,16 @@ func (m *manager) dispatch(teamID string, f frame) {
 			if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 				l.pages.drop(channel)
 			}
-			m.emit("message_changed", map[string]interface{}{
+			data := map[string]interface{}{
 				"channel_id": channel, "ts": ts, "subtype": base.Subtype,
-			})
+			}
+			// An edit carries the new text, the same field the edit command emits,
+			// so the row can be redrawn without fetching the page again. A delete
+			// carries the old text in previous_message, which the UI does not want.
+			if base.Subtype == "message_changed" && sub.Message.Text != "" {
+				data["text"] = sub.Message.Text
+			}
+			m.emit("message_changed", data)
 			return
 		}
 		// A bot_message is an app's post, and it is most of what some channels
