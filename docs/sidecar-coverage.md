@@ -113,7 +113,7 @@ Slack adds them all the time and none of them may stop the socket.
 | `read_state_changed`, `channel_marked` | `read_state_changed` | `channel_id` and `latest`; the badge and the channel's hints are cleared first |
 | `emoji_changed` | - | the emoji table is emptied, so the next picker asks again |
 | `user_change`, `team_join` | - | the person is dropped from the profile cache |
-| `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page is dropped |
+| `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page and its cached name are dropped |
 
 The last three rows fix a cache and emit nothing: the UI learns the new name or
 profile on its next `sidebar` or `person` call, which it makes anyway. Emitting a
