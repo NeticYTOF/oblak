@@ -179,6 +179,9 @@ pub struct App {
     /// Text the loop should put on the clipboard: a copied message, or the permalink the
     /// sidecar just answered with.
     pub pending_copy: Option<String>,
+    /// Who reacted with what on one message: the emoji and the people, as names.
+    pub reactions_detail: Vec<(String, Vec<String>)>,
+    pub reactions_open: bool,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -346,6 +349,8 @@ impl App {
             draft_cursor: 0,
             drafts_pane_wanted: false,
             pending_copy: None,
+            reactions_detail: Vec::new(),
+            reactions_open: false,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),

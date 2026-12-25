@@ -362,6 +362,25 @@ fn run(
                             }
                         }
                     }
+                    Action::Reactions(ts) => {
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, conn.as_deref_mut()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    "reactions",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                        "ts": ts,
+                                    }),
+                                );
+                            }
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::Copy(text) => match copy(&text) {
                         Ok(()) => app.status = "copied".into(),
                         Err(e) => app.status = format!("no clipboard: {}", e),

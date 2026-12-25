@@ -31,6 +31,7 @@ pub enum Action {
     Drafts,
     Copy(String),
     Permalink(String),
+    Reactions(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -134,6 +135,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     // The search line takes every key while it is open, the way a prompt does.
     if app.searching {
         return search_keys(app, key);
+    }
+    if app.reactions_open {
+        return reactions_keys(app, key);
     }
     if app.drafts_open {
         return drafts_keys(app, key);
@@ -262,6 +266,17 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 /// and joins one they are not, and moving past the last row asks for the next page.
 /// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
 /// the composer, esc or `D` closes.
+/// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
+fn reactions_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('R') => {
+            app.reactions_open = false;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('D') => {
@@ -912,6 +927,15 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // `R` shows who reacted with what: the sidecar resolves the names, so the pane
+        // does not have to look them up.
+        KeyCode::Char('R') => match app.messages.get(app.msg_cursor) {
+            Some(m) if !m.ts.is_empty() => Action::Reactions(m.ts.clone()),
+            _ => {
+                app.status = "no message selected".into();
+                Action::None
+            }
+        },
         // `l` asks for the message's canonical link and copies it: the sidecar's
         // `permalink` command, which is one request and the link Slack itself would give.
         KeyCode::Char('l') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -1060,6 +1084,31 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `R` asks for who reacted with what, and the reply fills the pane with the names the
+    // sidecar already resolved.
+    #[test]
+    fn r_shows_who_reacted_with_what() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let ts = app.messages[0].ts.clone();
+        match handle(&mut app, key(KeyCode::Char('R'))) {
+            Action::Reactions(t) => assert_eq!(t, ts),
+            other => panic!("expected reactions, got {:?}", other),
+        }
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":18,"ok":true,"data":{"channel_id":"C1","ts":"100.0","reactions":[{"name":"tada","count":2,"users":["alice","bob"]},{"name":"heart","count":1,"users":[]},{"name":"","count":1,"users":["x"]}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.reactions_open);
+        assert_eq!(app.reactions_detail.len(), 2, "the row with no emoji is dropped");
+        assert_eq!(app.reactions_detail[0].0, "tada");
+        assert_eq!(app.reactions_detail[0].1, vec!["alice", "bob"]);
+        assert!(app.reactions_detail[1].1.is_empty());
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.reactions_open);
     }
 
     // `l` asks the sidecar for the message's canonical link; the reply puts it in hand for
