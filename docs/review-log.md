@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+118. tui: `p` lists the channel's pinned messages. the sidecar already had the `pins`
+     command and answers {channel_id, pins[]}; the ui asks for it, draws the list in
+     place of the message pane with who wrote each pin, j/k or the arrows move, enter
+     jumps to that message when it is in the page on screen and says so when it is not,
+     esc or a second `p` closes. rows are read field by field off a generic value and a
+     pin with no ts is dropped, because a pin whose message did not come through is a
+     row with nothing to jump to; a number where the ts belongs costs that pin only.
+     protocol.md now documents the reply, which it did not before. test: `p` asks for
+     pins, the reply opens the list, a row with a number for a ts is dropped, enter
+     jumps to the message and closes the pane. seen failing with the empty-ts filter
+     removed. seen on the built exe: a fake file carrying a pins reply draws the list
+     with both pins, the cursor on the first and the hint line.
+
 117. tui: `n` and `N` jump to the next and previous row with something unread, wrapping
      at the end, with a mention counting as unread because that is the row most likely
      to need a person. with nothing unread anywhere the status line says "nothing
