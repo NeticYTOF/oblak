@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+167. there is no CI. two pages promised one - memory.md's "a regression over 10% fails CI" and
+     ui-spec's "`perf_rss_idle` in CI on a fixed fixture" - and the repository has no
+     `.github` directory at all. what exists is the local gate: `scripts/check.cmd`, called by
+     `scripts/push.cmd` and by the pre-push hook, which is what refused two pushes today. that
+     is a real guard and it is not CI: it runs on this machine, with these toolchains, when
+     someone pushes. both pages now say that, and the perf row says the test is not written.
+     a promise of automation that does not exist is worse than no promise, because it is the
+     reason nobody writes the test.
+
 166. correcting 164: the choice I said was open is narrower than I made it sound. entry 164
      said 10.1 could only be built by changing the section or by giving the sidecar an IPC
      login; `docs/sidecar-coverage.md` already documents the third way, which needs neither:

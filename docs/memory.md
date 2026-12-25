@@ -87,7 +87,10 @@ one lives, and how a test catches it.
 | Channel switch, cold | ≤ 400 ms to first paint | `perf_switch_cold` |
 
 These are printed in the commit message whenever they move, and a regression
-over 10% fails CI.
+over 10% fails the check. There is no CI: nothing runs on a push but the local gate
+(`scripts/check.cmd`, called by `scripts/push.cmd` and by the pre-push hook). Until there is
+CI, "fails CI" means "fails when someone runs the gate on a machine that has the toolchains",
+which is a weaker promise and should be read as one.
 
 ## Which of the tests named here exist
 

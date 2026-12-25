@@ -443,7 +443,7 @@ names where it is enforced and how a test catches it.
 
 | Budget | Value | Enforced in | Test |
 |---|---|---|---|
-| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle` in CI on a fixed fixture |
+| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written, and there is no CI to run it |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
