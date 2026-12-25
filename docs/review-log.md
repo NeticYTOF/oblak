@@ -88,6 +88,22 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     then failed to decode. Both save paths now write a temp file in the same
     directory and rename it, so a file appears whole or not at all.
 
+17. **A frame delivered twice counted twice.** The notification was deduped by
+    message, the unread hint was not, so a reconnect replay or a flapping link put
+    a badge on a channel nobody had written to. Dedupe now happens before the
+    count, so one message is one message however many times it arrives.
+
+18. **The session lived in the roaming profile.** The docs name
+    `%LOCALAPPDATA%\oblak\session\`; the code called `os.UserConfigDir`, which on
+    Windows is `%APPDATA%`. A workspace token was therefore in the part of the
+    profile a domain or a backup tool copies between machines, in the wrong place
+    from the one every doc says. Now `%LOCALAPPDATA%`, with a fallback for a
+    non-Windows build.
+
+19. **A workspace id could name a path.** `oblak logout <id>` passed the argument
+    straight into `filepath.Join`, so `..\..\something` deleted a file oblak never
+    wrote. Ids are now checked against what Slack actually issues.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

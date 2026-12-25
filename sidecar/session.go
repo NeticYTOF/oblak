@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -24,10 +25,19 @@ type session struct {
 	CreatedAt  int64  `json:"created_at"`
 }
 
+// sessionDir is the folder the docs name. os.UserConfigDir is %APPDATA% on
+// Windows - the roaming profile - so a workspace token saved through it lands in
+// the part of the profile a domain or a backup tool copies between machines.
+// %LOCALAPPDATA% is what architecture.md and backend.md both say, and it is what
+// the UI's own files sit under. The fallback keeps a non-Windows build working.
 func sessionDir() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		var err error
+		base, err = os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
 	}
 	dir := filepath.Join(base, "oblak", "session")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -36,7 +46,27 @@ func sessionDir() (string, error) {
 	return dir, nil
 }
 
+// validTeamID keeps a workspace id from becoming a path. Slack's ids are
+// uppercase alphanumerics; a separator or a dot in one would write outside the
+// session folder, and `oblak logout <id>` would delete a file oblak never made.
+func validTeamID(teamID string) bool {
+	if teamID == "" || len(teamID) > 64 {
+		return false
+	}
+	for _, r := range teamID {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_', r == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func sessionPath(teamID string) (string, error) {
+	if !validTeamID(teamID) {
+		return "", errors.New("team id is not a workspace id")
+	}
 	dir, err := sessionDir()
 	if err != nil {
 		return "", err
@@ -101,6 +131,9 @@ func saveSession(s session) error {
 }
 
 func deleteSession(teamID string) error {
+	if !validTeamID(teamID) {
+		return errors.New("team id is not a workspace id")
+	}
 	p, err := sessionPath(teamID)
 	if err != nil {
 		return err
