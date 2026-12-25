@@ -101,6 +101,50 @@ func TestUploadCommitReportsProgressAndPosts(t *testing.T) {
 	}
 }
 
+// Two files and one caption are one message. Completing each file separately
+// posted the caption once per file, so a pair of screenshots said the same thing
+// twice and drew as two messages.
+func TestUploadingTwoFilesPostsOneMessage(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.txt")
+	b := filepath.Join(dir, "b.txt")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte("hello"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := m.upload("T1", "C1", "both of them", "", []string{a, b})
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	if got["files"] != 2 {
+		t.Errorf("got = %+v", got)
+	}
+	if f.completeCalls != 1 {
+		t.Errorf("complete called %d times, want 1", f.completeCalls)
+	}
+	if f.posted["complete_comment"] != "both of them" {
+		t.Errorf("comment = %q", f.posted["complete_comment"])
+	}
+	results := 0
+	for _, e := range events(t, buf) {
+		if e["event"] == "send_result" {
+			results++
+			data := e["data"].(map[string]interface{})
+			if data["files"] != float64(2) {
+				t.Errorf("send_result files = %v", data["files"])
+			}
+		}
+	}
+	if results != 1 {
+		t.Errorf("send_result events = %d, want 1", results)
+	}
+}
+
 // The old one-shot upload has to keep working, because a UI is being written
 // against it right now.
 func TestOldUploadStillWorks(t *testing.T) {
