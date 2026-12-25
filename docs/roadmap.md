@@ -57,6 +57,21 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## Waiting on a person, not on code
+
+- **The first real run.** `oblak-sidecar.exe login`, then `status`, then start the client.
+  Nothing in the tree has ever seen real Slack: every screen has drawn fixtures. This is the
+  one thing that cannot be done from here and it unblocks everything else.
+- **The notification group in settings** needs the shape of a real `prefs` reply before its
+  rows can be drawn honestly. `prefs` answers `{prefs: {...}}`; which keys Slack sends, and
+  with what types, is not documented anywhere we can trust.
+- **The rail.** The spec wants one column per workspace; today it draws one letter for the
+  workspace on screen and the picker is how you switch. Which is better for three
+  workspaces is a taste question, not a technical one.
+- **Message persistence.** The store keeps settings (`ui_state`) and a message window in
+  memory. Keeping messages across a restart is what turns "does not lose his place" from a
+  sentence about the sidecar into a sentence about the app.
+
 ## Broken now: `m` marks read on screen and never tells Slack
 
 Found by diffing the commands the sidecar answers against the ones the client sends
