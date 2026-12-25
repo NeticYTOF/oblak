@@ -252,7 +252,9 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	})
 	mux.HandleFunc("/api/drafts.create", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
-		f.posted["draft_text"] = r.Form.Get("text")
+		f.posted["draft_blocks"] = r.Form.Get("blocks")
+		f.posted["draft_destinations"] = r.Form.Get("destinations")
+		f.posted["draft_composer"] = r.Form.Get("is_from_composer")
 		writeJSON(w, `{"ok":true,"draft":{"id":"D2","channel_id":"C1","text":"saved"}}`)
 	})
 	mux.HandleFunc("/api/conversations.create", func(w http.ResponseWriter, r *http.Request) {
@@ -896,7 +898,7 @@ func TestDraftsListAndSave(t *testing.T) {
 	if _, err := m.saveDraft("T1", "C1", "saved", ""); err != nil {
 		t.Fatalf("save draft: %v", err)
 	}
-	if f.posted["draft_text"] != "saved" {
+	if !strings.Contains(f.posted["draft_blocks"], `"text":"saved"`) {
 		t.Errorf("posted = %+v", f.posted)
 	}
 }

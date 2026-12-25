@@ -1079,17 +1079,50 @@ func (a *api) draftsList(ctx context.Context) ([]draft, error) {
 	return out.Drafts, err
 }
 
+// draftCreate writes a cloud draft the way Slack's own client does.
+//
+// The flat shape this used to send - channel_id, text, thread_ts - is not what
+// drafts.create takes: the draft's words go in `blocks` as a rich text section, its
+// target in `destinations`, and `is_from_composer` must be present or the request is
+// refused with invalid_arguments. The shape here is the one a working client sends
+// (c3-oss/slack-mcp-server, pkg/provider/edge/drafts.go, which says it was verified
+// live: an API-created draft only shows in the conversation composer, and not just
+// in the drafts list, when the request has this shape).
 func (a *api) draftCreate(ctx context.Context, channel, text, threadTS string) (draft, error) {
-	form := url.Values{}
-	form.Set("channel_id", channel)
-	form.Set("text", text)
-	if threadTS != "" {
-		form.Set("thread_ts", threadTS)
+	if channel == "" {
+		return draft{}, errors.New("a draft needs a channel")
 	}
+	blocks, err := json.Marshal([]map[string]interface{}{{
+		"type": "rich_text",
+		"elements": []map[string]interface{}{{
+			"type":     "rich_text_section",
+			"elements": []map[string]interface{}{{"type": "text", "text": text}},
+		}},
+	}})
+	if err != nil {
+		return draft{}, err
+	}
+	destination := map[string]interface{}{"channel_id": channel}
+	if threadTS != "" {
+		destination["thread_ts"] = threadTS
+		destination["broadcast"] = false
+	}
+	destinations, err := json.Marshal([]map[string]interface{}{destination})
+	if err != nil {
+		return draft{}, err
+	}
+	form := url.Values{}
+	form.Set("blocks", string(blocks))
+	form.Set("destinations", string(destinations))
+	form.Set("file_ids", "[]")
+	form.Set("client_msg_id", newClientID())
+	// Required for the draft to appear in the conversation composer; omitting it is
+	// refused outright.
+	form.Set("is_from_composer", "false")
 	var out struct {
 		Draft draft `json:"draft"`
 	}
-	err := a.call(ctx, "drafts.create", form, &out)
+	err = a.call(ctx, "drafts.create", form, &out)
 	return out.Draft, err
 }
 
