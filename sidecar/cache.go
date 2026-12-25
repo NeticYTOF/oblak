@@ -239,6 +239,17 @@ func (p *pageCache) messages() int {
 	return n
 }
 
+// clear forgets every page. A socket that came back is the one moment the cache
+// is certainly wrong about the channel on screen: backend.md tells the UI to
+// refetch the open channel's last page after a reconnect, and a cached page
+// served to that refetch is the messages missed during the outage.
+func (p *pageCache) clear() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pages = make(map[string]cachedPage)
+	p.order = nil
+}
+
 func (p *pageCache) len() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

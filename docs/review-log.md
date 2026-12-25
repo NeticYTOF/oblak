@@ -200,6 +200,13 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     showed it without the message just sent, or with the text just edited. All four
     paths drop the page themselves now.
 
+30. **A reconnect served the stale page the UI was told to refetch.** backend.md tells
+    the UI to refetch the open channel's last page after a socket comes back, which
+    is right; the sidecar then answered that refetch from its 45 second page cache,
+    which was filled before the outage. So the one request whose whole purpose was
+    to close the gap returned the page from before it. The page cache is emptied
+    when the socket goes live again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

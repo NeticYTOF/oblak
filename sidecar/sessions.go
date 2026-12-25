@@ -223,6 +223,12 @@ func (m *manager) startSocket(teamID string) error {
 			attempt = 0
 			l.setSock(s)
 			l.setState("live")
+			// Whatever was cached before the socket dropped is older than the gap
+			// the user is about to be told about, and the UI's first act after a
+			// reconnect is to ask for the open channel again.
+			if l.pages != nil {
+				l.pages.clear()
+			}
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "live"})
 			if counts, err := l.api.clientCounts(ctx); err == nil {
 				l.cache.putCounts(counts)
