@@ -1012,6 +1012,8 @@ dms | all | nothing`, keywords, quiet hours.
   Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
 - Wired today: `presence` (`set_presence`), `do not disturb` (`snooze` / `unsnooze`),
   `theme` (`slack dark` / `slack light`, applied to every colour and kept in `ui_state`),
+  `timestamps` (`auto` / `clock` / `date`, kept in `ui_state`; `auto` is Slack's rule -
+  the time for today, the day and month before that, the full date once the year turns),
   `thread pane width` (50 / 62 / 75, kept in `ui_state` and clamped to 30-80 so a value
   typed into the file by hand cannot leave the channel a sliver) and the `about` row. The appearance, reading and files groups wait on the store's
   `ui_state`; the notification rows wait on what the `prefs` reply actually carries

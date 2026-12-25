@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+152. `timestamps` as a setting: auto, clock or date, kept in `ui_state`. auto is Slack's own
+     rule - the clock time for today, the day and month for something older this year, the
+     whole date once the year turns - and it moves with the offset, so a row written at
+     01:03 in Kolkata is dated the day Kolkata is on. `now` is passed into the formatter
+     instead of being read inside it, so all three modes and the day and year boundaries
+     are tested against a fixed instant rather than against whatever time the suite runs.
+     planted auto as "always the clock" and the tomorrow case failed (19:33 against
+     Dec 17), then reverted. a value the file does not name, or names wrongly, reads as
+     auto: a hand-edited settings file must not leave rows without a timestamp.
+
 151. message times were five and a half hours wrong: `time_of` printed the epoch hour and
      called it UTC, left from the first skeleton. it now converts through the system's local
      offset (chrono, `clock` only - the one thing a date library is here for), asked once per
