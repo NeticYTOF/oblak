@@ -355,14 +355,56 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
                         return None;
                     }
                     Some(crate::app::ActivityRow {
+                        kind: crate::app::ActivityKind::Unread,
                         channel_id: id.to_string(),
+                        channel_name: String::new(),
                         mentions: num(r.get("mentions")),
                         muted: r.get("muted").and_then(|v| v.as_bool()).unwrap_or(false),
+                        last_read: r
+                            .get("last_read")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        root_ts: String::new(),
+                        last_ts: String::new(),
                     })
                 })
                 .collect()
         })
         .unwrap_or_default();
+    // The threads being followed are rows of their own: a thread is opened, not expanded, and
+    // it has no unread count of its own. The sidecar sends channel, root and the newest reply.
+    let threads = data
+        .get("threads")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    app.activity
+        .extend(threads.iter().filter_map(|r| {
+            let id = r.get("channel_id").and_then(|v| v.as_str())?;
+            let root = r.get("root_ts").and_then(|v| v.as_str()).unwrap_or_default();
+            if id.is_empty() || root.is_empty() {
+                return None;
+            }
+            Some(crate::app::ActivityRow {
+                kind: crate::app::ActivityKind::Thread,
+                channel_id: id.to_string(),
+                channel_name: r
+                    .get("channel_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                mentions: 0,
+                muted: false,
+                last_read: String::new(),
+                root_ts: root.to_string(),
+                last_ts: r
+                    .get("last_ts")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            })
+        }));
     app.activity_stale = data
         .get("stale")
         .and_then(|v| v.as_bool())

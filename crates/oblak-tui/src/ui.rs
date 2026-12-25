@@ -1967,9 +1967,14 @@ fn an_empty_dm_is_the_start_of_a_conversation() {
 fn an_expanded_unread_row_shows_its_messages() {
     let mut app = crate::fixture::app();
     app.activity = vec![crate::app::ActivityRow {
+        kind: crate::app::ActivityKind::Unread,
         channel_id: "C2".to_string(),
+        channel_name: String::new(),
         mentions: 3,
         muted: false,
+        last_read: String::new(),
+        root_ts: String::new(),
+        last_ts: String::new(),
     }];
     app.activity_open = true;
     app.activity_expanded = Some("C2".to_string());
