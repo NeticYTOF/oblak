@@ -284,6 +284,14 @@ pass saw and did not fix, with the reason it was left.
     way the page cache does, and the order is compacted so a profile that is
     forgotten and cached again cannot leave the bookkeeping growing behind it.
 
+40. **A latent one, from reading the two caps together.** `sawReply` keeps the newest
+    reply time per thread and makes room by evicting the oldest thread nobody
+    follows. That works because the follow cap (200) is below the reply table's cap
+    (512), so there is always an unfollowed entry to drop. Nothing said so. Raise the
+    follow cap past the reply cap and the eviction finds nothing, silently, and the
+    table grows with the workspace for the rest of the session. The relation is a
+    test now instead of a coincidence.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
