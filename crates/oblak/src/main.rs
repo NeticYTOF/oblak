@@ -82,6 +82,7 @@ fn run(
     let mut asked_connect = false;
     let mut asked_sidebar = false;
     let mut last_typing: Option<std::time::Instant> = None;
+    let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         if let Some(c) = conn.as_deref_mut() {
@@ -108,6 +109,41 @@ fn run(
             {
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
+            }
+        }
+        // The composer's text is written back as a cloud draft two seconds after the
+        // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
+        // not worth one. An emptied composer deletes the draft instead.
+        let dirty_since = match (app.draft_dirty, dirty_since) {
+            (false, _) => None,
+            (true, None) => Some(std::time::Instant::now()),
+            (true, Some(at)) => Some(at),
+        };
+        if let Some(at) = dirty_since {
+            if at.elapsed() >= Duration::from_secs(2) {
+                if let Some((channel_id, text)) = app.draft_to_save() {
+                    if let Some(c) = conn.as_deref_mut() {
+                        let _ = c.send(
+                            "save_draft",
+                            serde_json::json!({
+                                "team_id": app.team_id,
+                                "channel_id": channel_id,
+                                "text": text,
+                            }),
+                        );
+                    }
+                } else if let Some(draft_id) = app.draft_to_delete() {
+                    if let Some(c) = conn.as_deref_mut() {
+                        let _ = c.send(
+                            "delete_draft",
+                            serde_json::json!({
+                                "team_id": app.team_id,
+                                "draft_id": draft_id,
+                            }),
+                        );
+                    }
+                }
+                app.draft_dirty = false;
             }
         }
         // Cloud drafts are asked for once per open: one request, and the reply fills
