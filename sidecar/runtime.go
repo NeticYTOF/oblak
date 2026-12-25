@@ -178,6 +178,11 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		switch {
 		case c.IsIM:
 			kind = "dm"
+			// Boot already says which conversations are DMs, so the notifier
+			// knows them from the first sidebar instead of only after someone
+			// opens one. A DM from somebody new used to arrive with no reason and
+			// so no notification at all.
+			l.setChannelKind(c.ID, "dm")
 			people[c.ID] = []string{c.User}
 			if n, ok := names[c.User]; ok {
 				name = n
@@ -186,6 +191,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			}
 		case c.IsMpIM:
 			kind = "group_dm"
+			l.setChannelKind(c.ID, "mpdm")
 			people[c.ID] = c.Members
 			if name == "" {
 				name = "group"
