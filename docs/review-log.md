@@ -1012,7 +1012,9 @@ useful, so one of them had to move.
 
 proved by `an_expanded_unread_row_shows_its_messages` - a page for the expanded channel fills the row, the
 channel on the right is left alone, and the text reaches an 80x20 frame - seen failing with the routing
-disabled. suite 129.
+disabled. suite 128, and one existing test changed its subject rather than being weakened:
+`a_opens_the_activity_view` pressed Enter and expected an open, because that was the only thing Enter did
+there.
 
 still missing from 10.11, and it is bigger than it looks: the activity view only has unread rows. the
 threads and mentions filters, and the rows for a thread reply or a mention of you, are not modelled at all
