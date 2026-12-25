@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 )
@@ -118,6 +119,21 @@ func (s *server) failErr(id uint64, teamID string, err error) {
 	s.markSessionDead(teamID, err)
 	s.m.noteError(teamID, err)
 	_ = s.c.fail(id, errorCode(err), err.Error())
+}
+
+// guard runs one command and turns a panic into a reply. A panic in a handler used
+// to end the process, and the process is every workspace the person has open: one
+// unexpected nil closes the whole client with nothing said. The reply carries the
+// panic so it is visible instead of mysterious, and the loop keeps going.
+func (s *server) guard(cmd command, run func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			_ = s.c.fail(cmd.ID, "failed", fmt.Sprintf("internal error: %v", r))
+			ok = false
+		}
+	}()
+	run()
+	return true
 }
 
 func (s *server) markSessionDead(teamID string, err error) {
@@ -774,7 +790,7 @@ func serveWith(r io.Reader, s *server) error {
 			_ = s.c.emit("error", map[string]string{"code": "bad_json", "message": err.Error()})
 			continue
 		}
-		s.handle(cmd)
+		s.guard(cmd, func() { s.handle(cmd) })
 	}
 	return sc.Err()
 }

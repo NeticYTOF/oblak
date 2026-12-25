@@ -321,6 +321,14 @@ pass saw and did not fix, with the reason it was left.
     is the process dying and every open workspace going with it. Comma-ok, with a
     fallback, on all three.
 
+44. **A panic was the end of the process.** `serveWith` called `handle` directly, so
+    any panic in any handler - a nil map, an unexpected shape, the sort comparator
+    above - closed the sidecar, and the sidecar is every workspace the person has
+    open. One bad command should cost one failed reply. `guard` now recovers, answers
+    `failed` with the panic in the message so it is visible rather than mysterious,
+    and leaves the loop running for the next line. Proved by driving a panicking
+    handler through it and then a real command after.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
