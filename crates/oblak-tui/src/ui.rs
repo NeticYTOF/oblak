@@ -676,7 +676,12 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     );
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
-    if app.browse.is_empty() {
+    if !app.browse_asked {
+        lines.push(Line::from(Span::styled(
+            "  loading",
+            Style::default().fg(palette::faint()),
+        )));
+    } else if app.browse.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing came back",
             Style::default().fg(palette::faint()),
@@ -2180,6 +2185,23 @@ fn frame_text(app: &App) -> String {
         }
         let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
         assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
+    }
+
+    // The channel browser says `loading` until its answer lands: an empty browser before the reply
+    // reads as a workspace with no channels, which is a lie.
+    #[test]
+    fn an_unanswered_channel_browser_says_loading() {
+        let mut app = crate::fixture::app();
+        app.browse_open = true;
+        app.browse_asked = false;
+        app.browse.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("loading"), "the browser says it is waiting:\n{}", frame);
+        assert!(!frame.contains("nothing came back"), "and does not call it empty:\n{}", frame);
+        app.browse_asked = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("nothing came back"), "an answered empty browser says so:\n{}", frame);
+        assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
     }
 
     // A card that is open and unanswered says `loading`, and a card that has been answered draws

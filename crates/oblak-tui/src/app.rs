@@ -300,6 +300,9 @@ pub struct App {
     /// user is in it.
     pub browse: Vec<BrowseRow>,
     pub browse_open: bool,
+    /// Whether the open browser has its answer yet. Open and unanswered says `loading`: an empty
+    /// browser before the reply reads as "no channels in this workspace", which is a lie.
+    pub browse_asked: bool,
     pub browse_cursor: usize,
     pub browse_next: String,
     /// Set when the next channels page should be appended rather than replace the list.
@@ -874,6 +877,7 @@ impl App {
             sidebar_wanted: false,
             browse: Vec::new(),
             browse_open: false,
+            browse_asked: false,
             browse_cursor: 0,
             browse_next: String::new(),
             browse_more: false,

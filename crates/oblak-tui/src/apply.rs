@@ -307,6 +307,7 @@ fn apply_browse(app: &mut App, data: &serde_json::Value) {
     }
     app.browse_more = false;
     app.browse_open = true;
+    app.browse_asked = true;
     if app.browse.is_empty() {
         app.status = "no channels came back".into();
     }

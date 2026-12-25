@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+196. the channel browser did the same thing. `C` (and the spec's Ctrl+Shift+L) cleared the list and
+waited for the reply, so on a slow sidecar the key changed nothing on the screen, and an empty list with
+`nothing came back` on it was the pane saying the workspace has no channels - a claim it had no answer for
+yet. it now opens on the press and says `loading`, and `nothing came back` is only said once an answer has
+actually come back empty.
+
+proved by `an_unanswered_channel_browser_says_loading` (80x20: `loading` and not `nothing came back`, then
+the empty answer said properly once it lands), seen failing with the waiting line disabled, and by the `C`
+test now asserting the browser is open and does not yet claim the workspace is empty. suite 137 (13 bin, 2
+protocol, 11 store, 113 tui). the built exe at 80x20 shows `channels · 0` with `loading` on the press.
+
+still on the list: the activity view and the drafts pane.
+
 195. `i` opened the person card on the reply, not on the press. with a sidecar that answers slowly - or
 not at all - pressing `i` left the screen unchanged, which is the dead-key look 193 fixed for `p` and `b`.
 it now opens on the press, clears the last card so no stale facts sit under a new name, and says `loading`
