@@ -153,12 +153,8 @@ func TestHistoryPageIsClampedAndCachedBounded(t *testing.T) {
 	if n := l.pages.count(); n > maxCachedChannels {
 		t.Errorf("page cache grew to %d, cap is %d", n, maxCachedChannels)
 	}
-	occ := l.cache.occupancy()
-	if chans := occ["channels"].(int); chans > maxCachedChannels {
-		t.Errorf("message cache holds %d channels, cap is %d", chans, maxCachedChannels)
-	}
-	if msgs := occ["messages"].(int); msgs > maxCachedChannels*maxMessagesPerCache {
-		t.Errorf("message cache holds %d messages, cap is %d", msgs, maxCachedChannels*maxMessagesPerCache)
+	if msgs := l.pages.messages(); msgs > maxCachedChannels*maxMessagesPerCache {
+		t.Errorf("page cache holds %d messages, cap is %d", msgs, maxCachedChannels*maxMessagesPerCache)
 	}
 }
 
