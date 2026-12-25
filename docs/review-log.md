@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+185. the settings screen had no status row, so `set_status` was never sent (found in the coverage
+audit). the account section has one now: it shows what is set or `not set`, and Enter opens the same
+one-line prompt the save-to path uses - a status is free text on one line, which is the shape that
+prompt already has - with the current status already in it. Enter sends `set_status` with the text, an
+empty emoji and no expiry; an empty text is a cleared status, which is a thing Slack understands.
+
+proved by `the_status_row_sets_a_status` (the row opens the prompt with the current text, the list
+closes behind it, Enter sends what was typed and the row follows), seen failing with the prompt branch
+disabled. suite 127. the settings frame was dumped from the built exe and the row is there, between
+`do not disturb` and the appearance section.
+
+the notification rows from 10.14 are a different problem and are not built: they would have to map
+Slack's own preference names, and Slack's `prefs` reply is a large flat map of names this client has
+never seen a real copy of. guessing those names would be exactly the plausible-but-wrong thing the
+first rule is about. they wait for a live session, where one `prefs` reply settles it.
+
 184. `follow_thread` was never sent, so 10.4's `f` follow/unfollow did not exist. now `f` inside a
 thread sends `follow_thread` with the team, the channel, the root ts and an `on` bool - following and
 unfollowing are one command, which is why the sidecar takes the flag rather than having two cases. the

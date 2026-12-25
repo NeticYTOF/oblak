@@ -343,6 +343,12 @@ pub struct App {
     /// `active`, `away`, or empty until Slack has answered.
     pub own_presence: String,
     pub dnd_on: bool,
+    /// Our own status line, as the client last set it. Empty means none, which is also what
+    /// Slack means by an empty status.
+    pub own_status: String,
+    /// The status prompt is the path prompt with a different thing to do at Enter: a status is
+    /// free text on one line, which is the same shape as a path.
+    pub status_prompt: bool,
     /// Whole minutes left on a snooze, 0 when none. Slack counts in seconds; a row that
     /// says "42m left" is read, a row that says "2519" is arithmetic.
     pub dnd_minutes_left: i64,
@@ -403,6 +409,7 @@ pub const EMOJI_COLS: usize = 4;
 pub enum SettingKind {
     Presence,
     Dnd,
+    Status,
     /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
     ThreadWidth,
     /// How a message time is written, kept in `ui_state`.
@@ -596,6 +603,16 @@ impl App {
                 kind: SettingKind::Dnd,
             },
             Setting {
+                group: "account",
+                label: "status",
+                value: if self.own_status.is_empty() {
+                    "not set".to_string()
+                } else {
+                    self.own_status.clone()
+                },
+                kind: SettingKind::Status,
+            },
+            Setting {
                 group: "appearance",
                 label: "theme",
                 value: crate::palette::theme_name().to_string(),
@@ -729,6 +746,8 @@ impl App {
             settings_cursor: 0,
             own_presence: String::new(),
             dnd_on: false,
+        own_status: String::new(),
+        status_prompt: false,
             dnd_minutes_left: 0,
             diag_open: false,
             diag: Vec::new(),
