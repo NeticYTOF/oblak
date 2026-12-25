@@ -100,9 +100,19 @@ fn run(
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
+        let mut sidecar_dead = false;
         if let Some(c) = conn.as_deref_mut() {
-            while let Some(line) = drain(c) {
-                oblak_tui::apply_line(app, &line);
+            loop {
+                match c.next() {
+                    ipc::Drain::Line(line) => oblak_tui::apply_line(app, &line),
+                    ipc::Drain::Empty => break,
+                    // The reader thread ends when the sidecar's stdout closes, which is
+                    // what a sidecar that died looks like from here.
+                    ipc::Drain::Closed => {
+                        sidecar_dead = true;
+                        break;
+                    }
+                }
             }
             // A saved file is handed to the desktop's own opener, which is what a
             // terminal client can do: it cannot draw the picture itself.
@@ -132,6 +142,14 @@ fn run(
                 let _ = c.send("workspaces", serde_json::json!({}));
                 asked_workspaces = true;
             }
+        }
+        if sidecar_dead {
+            // Say it once and stop pretending: every send from here would fail silently,
+            // and a status line that says the sidecar stopped is the truth the person can
+            // act on. Respawning is the next item, not this one.
+            conn = None;
+            app.state = oblak_protocol::SessionState::Dead;
+            app.status = "sidecar stopped".into();
         }
         // A preview is asked for when the message being read has an image and there is no
         // picture on disk yet, then decoded once. Nothing here runs for a message nobody is
@@ -907,6 +925,4 @@ fn sidecar_path(args: &[String]) -> String {
 }
 
 /// One line from the sidecar, or nothing if the UI is ahead of it.
-fn drain(_conn: &mut ipc::Ipc) -> Option<Line> {
-    _conn.rx.try_recv().ok()
-}
+

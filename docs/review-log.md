@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+162. a dead sidecar stops looking like a quiet one. `drain` was `try_recv().ok()`, which turns
+     both "nothing right now" and "the channel is closed" into `None`; the loop broke out of
+     the read either way, so a sidecar that exited left the UI silent forever - no state, no
+     status, no hint that every send from then on would fail. now `Ipc::next` answers one of
+     three things (`Line`, `Empty`, `Closed`), the mapping is a separate function so it can
+     be tested without a process, and a closed channel puts the client in `Dead` with
+     "sidecar stopped" in the status line and drops the connection.
+     written during a no-compile window, so it has not been compiled or run yet: the next
+     build window compiles it, and the respawn (backoff, re-boot, re-open the channel that
+     was open) is still to do - the roadmap says so.
+
 161. audit of the keymap, done the way the test-name audit was done: grep the keymap for the
      key rather than read the spec's list. not bound, though 8.3-8.5 names them: `g g` / `G`,
      `Ctrl+U` / `Ctrl+D`, `:` (emoji picker) and `Ctrl+E` (edit last). `Shift+Esc` is not
