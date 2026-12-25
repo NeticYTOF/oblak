@@ -18,6 +18,17 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// One row of the channel browser: what to call the channel and whether the user is
+/// already in it, which is what decides whether enter opens it or joins it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BrowseRow {
+    pub id: String,
+    pub name: String,
+    pub member: bool,
+    pub archived: bool,
+    pub topic: String,
+}
+
 /// One row of the activity view: a channel Slack reports as unread.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivityRow {
@@ -152,6 +163,14 @@ pub struct App {
     pub mark_armed: bool,
     /// Set when a reply makes the sidebar stale, so the loop asks for it again.
     pub sidebar_wanted: bool,
+    /// The channel browser: every channel in the workspace, paged, with whether the
+    /// user is in it.
+    pub browse: Vec<BrowseRow>,
+    pub browse_open: bool,
+    pub browse_cursor: usize,
+    pub browse_next: String,
+    /// Set when the next channels page should be appended rather than replace the list.
+    pub browse_more: bool,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -305,6 +324,11 @@ impl App {
             activity_stale: false,
             mark_armed: false,
             sidebar_wanted: false,
+            browse: Vec::new(),
+            browse_open: false,
+            browse_cursor: 0,
+            browse_next: String::new(),
+            browse_more: false,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),

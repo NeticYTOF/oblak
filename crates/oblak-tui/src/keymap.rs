@@ -26,6 +26,8 @@ pub enum Action {
     Person(String),
     Activity,
     MarkAllRead,
+    Browse(String),
+    JoinChannel(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -45,9 +47,22 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             };
             return Action::None;
         }
+        // `C` browses every channel in the workspace, not only the ones in the sidebar.
+        // The plain-letter globals stay out of the way of anything that is typing into
+        // a prompt of its own; the path prompt takes every key while it is open.
+        (KeyCode::Char('C'), false) if !prompting(app) => {
+            if app.browse_open {
+                app.browse_open = false;
+                return Action::None;
+            }
+            app.browse.clear();
+            app.browse_next.clear();
+            app.browse_more = false;
+            return Action::Browse(String::new());
+        }
         // `M` marks every unread channel read, on a second press only, and it is global
         // because clearing every badge is not a per-pane action.
-        (KeyCode::Char('M'), false) => {
+        (KeyCode::Char('M'), false) if !prompting(app) => {
             if app.mark_armed {
                 app.mark_armed = false;
                 return Action::MarkAllRead;
@@ -79,6 +94,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.browse_open {
+        return browse_keys(app, key);
+    }
     if app.activity_open {
         return activity_keys(app, key);
     }
@@ -109,11 +127,70 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// Whether something else on screen is taking the keys: a prompt or a pane with its own
+/// key handling. The plain-letter global keys must not fire while one is open.
+fn prompting(app: &App) -> bool {
+    app.searching
+        || app.switching
+        || app.path_prompt
+        || app.picking
+        || app.reacting
+        || app.pins_open
+        || app.bookmarks_open
+        || app.person_open
+        || app.activity_open
+        || app.browse_open
+        || app.editing.is_some()
+}
+
 /// The quick switcher: letters narrow the list, arrows move, enter opens the row
 /// under the cursor, esc closes without opening anything.
 /// The person card closes on esc or a second `i`; there is nothing to move in it.
 /// The activity view: j/k or the arrows move, enter opens that channel, esc or `A`
 /// closes.
+/// The channel browser: j/k or the arrows move, enter opens a channel the user is in
+/// and joins one they are not, and moving past the last row asks for the next page.
+fn browse_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('C') => {
+            app.browse_open = false;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.browse_cursor = app.browse_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.browse_cursor + 1 < app.browse.len() {
+                app.browse_cursor += 1;
+                return Action::None;
+            }
+            // The last row and more pages behind it: ask for the next page instead of
+            // sitting at the bottom.
+            if !app.browse_next.is_empty() {
+                app.browse_more = true;
+                return Action::Browse(app.browse_next.clone());
+            }
+            Action::None
+        }
+        KeyCode::Enter => match app.browse.get(app.browse_cursor) {
+            Some(row) if row.member => {
+                let id = row.id.clone();
+                app.browse_open = false;
+                Action::OpenChannel(id)
+            }
+            Some(row) => {
+                let id = row.id.clone();
+                let name = row.name.clone();
+                app.status = format!("joining #{}", name);
+                Action::JoinChannel(id)
+            }
+            None => Action::None,
+        },
+        _ => Action::None,
+    }
+}
+
 fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('A') => {
@@ -803,6 +880,46 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `C` asks for every channel; enter opens one the user is in, joins one they are
+    // not, and moving past the last row asks for the next page instead of stopping.
+    #[test]
+    fn c_browses_channels_and_joins_the_ones_outside() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        match handle(&mut app, key(KeyCode::Char('C'))) {
+            Action::Browse(cursor) => assert!(cursor.is_empty()),
+            other => panic!("expected a browse, got {:?}", other),
+        }
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":14,"ok":true,"data":{"channels":[{"id":"C1","name":"general","member":true},{"id":"C9","name":"random","member":false},{"id":"C8","name":"old","member":true,"archived":true},{"id":"","name":"nameless","member":true}],"next_cursor":"p2"}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.browse_open);
+        assert_eq!(app.browse.len(), 3, "the row with no id is dropped");
+        assert_eq!(app.browse_next, "p2");
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, "C1"),
+            other => panic!("expected an open, got {:?}", other),
+        }
+        handle(&mut app, key(KeyCode::Char('C')));
+        crate::apply::apply_line(&mut app, &line);
+        handle(&mut app, key(KeyCode::Char('j')));
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::JoinChannel(id) => assert_eq!(id, "C9"),
+            other => panic!("expected a join, got {:?}", other),
+        }
+        assert_eq!(app.status, "joining #random");
+        // Past the last row with a cursor in hand: the next page is asked for.
+        app.browse_open = true;
+        app.browse_cursor = app.browse.len() - 1;
+        match handle(&mut app, key(KeyCode::Char('j'))) {
+            Action::Browse(cursor) => assert_eq!(cursor, "p2"),
+            other => panic!("expected a page, got {:?}", other),
+        }
+        assert!(app.browse_more, "the next page is appended, not swapped in");
     }
 
     // `M` marks everything read only on the second press, esc calls it off, and the

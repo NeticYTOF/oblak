@@ -354,6 +354,33 @@ fn run(
                             }
                         }
                     }
+                    Action::Browse(cursor) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let mut args = serde_json::json!({
+                                "team_id": app.team_id,
+                                "limit": 200,
+                            });
+                            if !cursor.is_empty() {
+                                args["cursor"] = serde_json::Value::String(cursor);
+                            }
+                            let _ = c.send("channels", args);
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::JoinChannel(channel_id) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "join",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                }),
+                            );
+                            // The sidebar does not hold a channel the user just joined.
+                            app.sidebar_wanted = true;
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::MarkAllRead => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(

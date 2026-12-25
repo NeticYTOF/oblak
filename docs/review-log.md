@@ -999,6 +999,25 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+131. tui: `C` is the channel browser. the sidecar's `channels` pages every conversation in
+     the workspace with id, name, kind, member, archived, topic and a next cursor; the ui
+     asks for page one, appends each further page as the cursor walks past the last row,
+     and marks a row the user is not in with "join" instead of pretending it is theirs.
+     enter opens a channel the user is in and joins one they are not, and a join asks for
+     the sidebar again because the sidebar does not hold a channel that was joined a
+     moment ago. rows with no id are dropped.
+     found while doing it, and not fixed yet: the plain-letter keys in the message pane
+     (`t`, `r`, `e`, `d`, `i`, `p`, `b`, `n`, `o`, `a`, and now `A`, `C`, `M`) are read
+     before the composer sees them, so typing a sentence in a channel runs commands
+     instead of writing words. the composer needs a mode of its own - enter to start
+     writing, esc to leave it, every printable key going to the draft while it is on - and
+     the command letters only when it is off. the three new uppercase keys were gated
+     behind `prompting()` in the meantime so they cannot fire while a prompt or pane is
+     open, which is what made the path-prompt test fail; that is a stopgap, not the fix.
+     test for the browser: `C` asks for page one, the reply fills the list and drops the
+     row with no id, enter opens a member channel, enter joins a non-member one and says
+     so, and moving past the last row asks for the next page and marks it as an append.
+
 130. tui: `M` marks every unread channel read, on a second press only, and esc calls it
      off. the sidecar's `mark_all_read` walks the unread channels one history call and
      one mark each, capped, and answers three lists - marked, skipped, failed - so the
