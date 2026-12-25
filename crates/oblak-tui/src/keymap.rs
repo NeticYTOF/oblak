@@ -48,6 +48,18 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             return Action::None;
         }
         // `C` browses every channel in the workspace, not only the ones in the sidebar.
+        // The channel browser is Ctrl+Shift+L in the spec; `C` stays as the one-key
+        // alias because the browser is a place people go often.
+        (KeyCode::Char('L'), true) if !prompting(app) => {
+            if app.browse_open {
+                app.browse_open = false;
+                return Action::None;
+            }
+            app.browse.clear();
+            app.browse_next.clear();
+            app.browse_more = false;
+            return Action::Browse(String::new());
+        }
         // The plain-letter globals stay out of the way of anything that is typing into
         // a prompt of its own; the path prompt takes every key while it is open.
         (KeyCode::Char('C'), false) if !prompting(app) => {
@@ -80,6 +92,22 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             return Action::None;
         }
         _ => {}
+    }
+
+    // Alt+up and Alt+down are the spec's next and previous unread channel, and they are
+    // global because the sidebar is not always where the hand is.
+    if key.modifiers.contains(KeyModifiers::ALT) {
+        match key.code {
+            KeyCode::Up => {
+                app.move_unread(false);
+                return Action::None;
+            }
+            KeyCode::Down => {
+                app.move_unread(true);
+                return Action::None;
+            }
+            _ => {}
+        }
     }
 
     // An armed mark-all-read is called off by esc wherever the focus is, before any
@@ -808,8 +836,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         // `d` deletes the message under the cursor, but only on a second press: one
-        // key that erases a message for everyone should never be a slip.
-        KeyCode::Char('d') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+        // key that erases a message for everyone should never be a slip. Backspace is
+        // the same key in the spec's terms, so it does the same thing.
+        KeyCode::Char('d') | KeyCode::Backspace if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             let mine = app.messages.get(app.msg_cursor).map(|m| app.mine(m));
             let ts = match mine {
                 Some(true) => app.messages.get(app.msg_cursor).map(|m| m.ts.clone()),
@@ -950,6 +979,37 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // The spec's next and previous unread channel are Alt+down and Alt+up, and they work
+    // from wherever the hand is.
+    #[test]
+    fn alt_down_walks_the_unread_channels() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.cursor = 0;
+        handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::ALT));
+        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
+        let first = app.cursor;
+        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
+        assert_ne!(app.cursor, first, "alt+up goes back to another unread row");
+    }
+
+    // Backspace on a message arms the same confirm `d` does, because that is the key the
+    // spec names for deleting.
+    #[test]
+    fn backspace_arms_the_delete_confirm() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        app.focus = Focus::Main;
+        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
+        let ts = app.messages[0].ts.clone();
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
+        match handle(&mut app, key(KeyCode::Backspace)) {
+            Action::Delete(t) => assert_eq!(t, ts),
+            other => panic!("expected a delete, got {:?}", other),
+        }
     }
 
     // Composer mode: enter starts writing, and while it is on the command letters are
