@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+195. `i` opened the person card on the reply, not on the press. with a sidecar that answers slowly - or
+not at all - pressing `i` left the screen unchanged, which is the dead-key look 193 fixed for `p` and `b`.
+it now opens on the press, clears the last card so no stale facts sit under a new name, and says `loading`
+until the reply lands; the facts appear only once the answer is in.
+
+proved by `an_unanswered_person_card_says_loading` (80x20: `loading` and no facts, then the name drawn
+once the answer is in), seen failing with the waiting line disabled, and by the `i` key test now asserting
+the card is open and does not yet claim to know who it is. suite 137 (13 bin, 2 protocol, 11 store, 112
+tui). the built exe at 80x20 shows `person ·` with `loading` on the press.
+
+still on the list: the channel browser (`C`), the activity view and the drafts pane open the same way.
+
 194. the thread header stopped mid-separator at 80x20. ` thread · 3 replies · not following` was one
 unwrapped line in a pane narrower than that, so the frame clipped it where the pane ended and the header
 read ` thread · 0 replies ·` - a header that stops on a `·` looks like the rest of it is missing rather

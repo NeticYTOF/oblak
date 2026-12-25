@@ -523,6 +523,7 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         deleted: flag("deleted"),
     });
     app.person_open = true;
+    app.person_asked = true;
 }
 
 /// The bookmarks reply, read the same way as the pins one: field by field off a
