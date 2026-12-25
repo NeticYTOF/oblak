@@ -406,6 +406,12 @@ Esc           leave composer, keep the draft
 Tab           accept completion
 ```
 
+**Not bound yet**, checked by grepping the keymap for the key rather than by reading the
+list above (review-log 161): `g g` / `G` (first and last loaded), `Ctrl+U` / `Ctrl+D`
+(paging), `:` (emoji picker in the composer) and `Ctrl+E` (edit the last message). Every
+other key in 8.3-8.5 is bound in some form. `Shift+Esc` (mark all read in this section) is
+not: mark-all-read is `M`, pressed twice, which is the confirm.
+
 ### 8.6 Forbidden
 
 - No key that only works with a mouse.
