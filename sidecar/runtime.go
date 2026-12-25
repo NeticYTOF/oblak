@@ -1445,6 +1445,29 @@ func (m *manager) uploadCancel(teamID, uploadID string) error {
 	return nil
 }
 
+// writeWholeFile writes body to dest so a reader never sees a half-written file.
+// A download that dies mid-write used to leave a truncated image that the UI then
+// failed to decode, which looks like a broken client rather than a broken network.
+func writeWholeFile(dest string, body []byte) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".oblak-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(body); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, dest)
+}
+
 // saveThumb fetches a file's thumbnail instead of the file.
 //
 // The message list already carries thumbnail urls, but those urls need the
@@ -1483,10 +1506,7 @@ func (m *manager) saveThumb(teamID, fileID, dest string) (map[string]interface{}
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(dest, body, 0o644); err != nil {
+	if err := writeWholeFile(dest, body); err != nil {
 		return nil, err
 	}
 	return map[string]interface{}{"path": dest, "bytes": len(body), "available": true, "name": info.Name}, nil
@@ -1517,10 +1537,7 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(dest, body, 0o644); err != nil {
+	if err := writeWholeFile(dest, body); err != nil {
 		return nil, err
 	}
 	return map[string]interface{}{"path": dest, "bytes": len(body), "name": info.Name}, nil
