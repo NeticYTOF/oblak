@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+164. the login screen in 10.1 cannot be built as written, and the reason is a decision, not
+     an omission: the sidecar answers `login` over the line protocol with `use_cli` and the
+     message "run oblak-sidecar.exe login; the UI never drives a sign-in". so the boot
+     screen, the browser sign-in and the boot-time workspace picker in 10.1 have nothing to
+     talk to, and the client's first run is an empty sidebar. the spec now says that at the
+     top of the section, with the choice it implies left open: change the section to match
+     the sidecar, or give the sidecar a login the UI can drive. that is the person's call,
+     because it is about how he signs in, not about how the code is arranged.
+
 163. the overlay table in 7.2 audited the same way as the keys: look for each pane's state
      in `app.rs` rather than trusting the table. every overlay in it exists except two - the
      message-actions list (`\` / ctrl+enter) and the `y/n` confirmations. destructive keys

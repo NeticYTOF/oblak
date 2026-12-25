@@ -489,6 +489,15 @@ and commands; nothing else may be read.
 
 ### 10.1 Boot, login, workspaces
 
+**Not built, and the sidecar refuses it.** `login` over the line protocol answers
+`use_cli`: "run oblak-sidecar.exe login; the UI never drives a sign-in". So the two
+screens below - the browser sign-in and the workspace picker at boot - cannot be drawn
+against today's sidecar, and the first run of the client is an empty sidebar with a status
+line. Either this section changes to match that decision, or the sidecar grows a login the
+UI can drive; that is a choice for the person, not a thing to settle in the code. What the
+client does today: the settings row `workspaces` says "none stored", and its status line
+says to run the CLI login.
+
 **Layout**
 
 ```
