@@ -1226,6 +1226,22 @@ Not checked this way, and still only as good as the fake that answers them:
     Checked that the extended test can fail: with `snooze_minutes?` removed from the
     Session list it reports the page's list against the emits', and the word is back.
 
+106. **The last three events that could not be checked are checked.** Entry 105 left four
+    out. `Notify` was left out on the guess that it was attached to another event's
+    payload; it is emitted on its own, from `notify.go`, and it carries ten fields where
+    the page listed six - `user_id`, `text`, `thread_ts` and `at` were missing, and a
+    notification row without `text` or `at` is a notification a UI cannot draw or order.
+    `MembersChanged` was written `added[]? | removed[]?`, which is prose, not a list; it
+    is `added[]?, removed[]?` and it is checked. `UserUpsert{id, ...}` is
+    `{id, status_text?, status_emoji?, status_expires?}`, which is what setting a status
+    sends, and the `...` was standing in for a field list nobody had written down.
+    That leaves `MessageNew` as the only event outside the check, and it is outside for a
+    real reason rather than a guess: its payload is built by marshalling the wireMessage
+    struct, so the page's "every field of Message" is kept true by the Message block's own
+    diff, and a second check of the same fields would only be a second way to fail.
+    Checked that the widened test can fail: with `at` removed from the Notify list it
+    reports the page's list against the emit's, and the word is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
