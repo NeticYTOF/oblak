@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+160. the workspace picker: `workspaces` asks the sidecar what it holds, the settings row
+     shows the count and opens a list only when there is more than one - one workspace is a
+     fact, not a choice, and the row says "one workspace connected" rather than opening an
+     empty list. enter on a row switches the whole client: the old workspace's sidebar,
+     messages, thread, drafts in memory and cursors are dropped first (`leave_workspace`),
+     so a frame drawn before the new sidebar arrives cannot show one workspace's channels
+     under another's name; then `connect` and `sidebar` are asked for, and the choice is
+     remembered in `ui_state`. a row without a team id is dropped from the list rather than
+     drawn, because every command needs the id.
+     two things the tests caught: the picker was opened without closing the settings list,
+     so esc closed the list and left the picker open - the same ordering bug as the save-to
+     prompt, and the fix is the same one line; and the settings groups had `session`
+     appearing twice because the row was inserted before the files group.
+     not done: the rail still shows one workspace, and `1..9` / ctrl+tab from 8.2 are not
+     wired - the picker is the way to switch until the rail draws every workspace.
+
 159. previews, second half: a budgeted cache and the wiring. `imgcache.rs` holds decoded
      previews keyed by file id and the size they were decoded for, evicts least-recently-used
      inside `put` before counting the new entry, and refuses an entry bigger than the whole

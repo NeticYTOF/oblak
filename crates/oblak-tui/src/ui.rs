@@ -189,6 +189,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_composer(f, composer, app);
         return;
     }
+    if app.ws_open {
+        draw_workspaces(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.help_open {
         draw_help(f, list, app);
         draw_composer(f, composer, app);
@@ -259,6 +264,67 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The workspace picker: every workspace the sidecar holds, the one on screen marked. A
+/// switch moves the whole client, so the pane says what it is about to do rather than
+/// looking like a filter.
+fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" workspaces · {}", app.workspaces.len()),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    if app.workspaces.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " none stored. run oblak-sidecar.exe login",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    for (i, ws) in app.workspaces.iter().enumerate() {
+        let here = i == app.ws_cursor;
+        let current = ws.team_id == app.team_id;
+        let bg = if here { palette::raised() } else { palette::panel() };
+        let name = if ws.name.is_empty() {
+            ws.domain.clone()
+        } else {
+            ws.name.clone()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(
+                if current { " ● " } else { "   " }.to_string(),
+                Style::default().fg(palette::accent()).bg(bg),
+            ),
+            Span::styled(
+                format!("{:<24}", fit(&name, 24)),
+                Style::default()
+                    .fg(if here { palette::text() } else { palette::dim() })
+                    .bg(bg),
+            ),
+            Span::styled(
+                format!(" {} ", fit(&ws.user, 18)),
+                Style::default().fg(palette::faint()).bg(bg),
+            ),
+            Span::styled(
+                format!("{} ", ws.state),
+                Style::default().fg(palette::faint()).bg(bg),
+            ),
+        ]));
+    }
+    lines.push(Line::from(Span::styled(
+        " enter switches · esc closes",
+        Style::default().fg(palette::faint()),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        body,
+    );
 }
 
 /// The diagnostics pane: what the sidecar says about itself, one label and value per

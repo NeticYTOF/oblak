@@ -78,6 +78,17 @@ pub struct BrowseRow {
     pub topic: String,
 }
 
+/// One workspace the sidecar holds a session for: what the picker lists and what a switch
+/// needs. The name is what a person recognises; the id is what every command takes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Workspace {
+    pub team_id: String,
+    pub name: String,
+    pub domain: String,
+    pub user: String,
+    pub state: String,
+}
+
 /// One row of the activity view: a channel Slack reports as unread.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivityRow {
@@ -334,6 +345,12 @@ pub struct App {
     /// from. `thumb_asks` is the requests that have not answered yet, so a redraw does not
     /// ask twice for the same file.
     pub previews: crate::imgcache::ImageCache,
+    /// The workspaces the sidecar holds, which one is on screen, and whether the picker is
+    /// open. Switching is a whole-client thing: the sidebar, the messages and the open
+    /// channel all belong to one workspace at a time.
+    pub workspaces: Vec<Workspace>,
+    pub ws_open: bool,
+    pub ws_cursor: usize,
     pub thumbs: Vec<(String, String)>,
     pub thumb_asks: Vec<(u64, String)>,
     pub quit: bool,
@@ -381,6 +398,8 @@ pub enum SettingKind {
     Density,
     /// Where a saved file goes: a path typed once, kept in `ui_state`.
     SaveTo,
+    /// Which workspace the window is showing.
+    Workspaces,
     /// Whether a message being read shows its picture.
     Previews,
     /// How much memory decoded pictures may take, in MiB.
@@ -471,6 +490,38 @@ impl App {
     pub fn note_thumb(&mut self, file_id: &str, path: &str) {
         self.thumbs.retain(|(id, _)| id != file_id);
         self.thumbs.push((file_id.to_string(), path.to_string()));
+    }
+
+    /// Forget everything that belongs to the workspace that was open: the sidebar, the
+    /// messages, the thread, the drafts in memory and the cursor. The store of settings and
+    /// the people directory stay, because they are the person's, not the workspace's.
+    pub fn leave_workspace(&mut self) {
+        self.sections.clear();
+        self.rows.clear();
+        self.order.clear();
+        self.cursor = 0;
+        self.open_channel = None;
+        self.messages.clear();
+        self.msg_cursor = 0;
+        self.thread_open = false;
+        self.thread_root = None;
+        self.thread_messages.clear();
+        self.thread_participants.clear();
+        self.drafts.clear();
+        self.cloud_drafts.clear();
+        self.pins.clear();
+        self.bookmarks.clear();
+        self.activity.clear();
+        self.browse.clear();
+        self.expanded = None;
+        self.drafts_wanted = true;
+        self.sidebar_wanted = true;
+        self.names_wanted = true;
+    }
+
+    /// The workspace on screen, as the picker should mark it.
+    pub fn current_workspace(&self) -> Option<&Workspace> {
+        self.workspaces.iter().find(|w| w.team_id == self.team_id)
     }
 
     /// Where a file someone sent is saved. The default is a folder of oblak's own inside
@@ -575,6 +626,16 @@ impl App {
             },
             Setting {
                 group: "session",
+                label: "workspaces",
+                value: match self.workspaces.len() {
+                    0 => "none stored".to_string(),
+                    1 => "1".to_string(),
+                    n => format!("{} · {}", n, self.team),
+                },
+                kind: SettingKind::Workspaces,
+            },
+            Setting {
+                group: "session",
                 label: "diagnostics",
                 value: "sidecar, cache, last error".to_string(),
                 kind: SettingKind::Diagnostics,
@@ -653,6 +714,9 @@ impl App {
             ui: oblak_store::UiState::new(),
             ui_path: None,
             previews: crate::imgcache::ImageCache::default(),
+            workspaces: Vec::new(),
+            ws_open: false,
+            ws_cursor: 0,
             thumbs: Vec::new(),
             thumb_asks: Vec::new(),
             head_pins: -1,

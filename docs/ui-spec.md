@@ -1034,10 +1034,11 @@ dms | all | nothing`, keywords, quiet hours.
   `%USERPROFILE%\Downloads\oblak`, which is where a saved file now goes instead of
   `%TEMP%`), `image previews` and `image cache budget` (16 / 32 / 64 / 128 MiB, applied
   to the live cache and clamped to 4-256 when read from the file) and the `about` row.
+  `workspaces` (how many the sidecar holds; enter opens the picker when there is more
+  than one, and says so when there is not).
 - What is still not drawn: the notification group, which waits on what the `prefs` reply
-  actually carries from a real workspace, and `workspaces` / `sign out`, which need the
-  multi-workspace work. A row appears when it can move, so the list never shows a value
-  that will not change. Ctrl+, opens over an open list (the list is
+  actually carries from a real workspace, and `sign out`, which needs the login flow. A row
+  appears when it can move, so the list never shows a value that will not change. Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
 - `theme` offers `slack dark` and `slack light`; nothing else in v1.
 - Changing `history per channel` or `image cache budget` takes effect

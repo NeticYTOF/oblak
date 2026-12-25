@@ -95,6 +95,7 @@ fn run(
 ) -> std::io::Result<()> {
     let mut asked_connect = false;
     let mut asked_sidebar = false;
+    let mut asked_workspaces = false;
     let mut last_typing: Option<std::time::Instant> = None;
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
@@ -123,6 +124,13 @@ fn run(
             {
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
+            }
+            // Which workspaces exist is not part of the four things startup loads: it is
+            // asked once the session is live, and it is what the picker lists.
+            if asked_connect && !asked_workspaces && app.state == oblak_protocol::SessionState::Live
+            {
+                let _ = c.send("workspaces", serde_json::json!({}));
+                asked_workspaces = true;
             }
         }
         // A preview is asked for when the message being read has an image and there is no
@@ -657,6 +665,35 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Workspaces => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send("workspaces", serde_json::json!({}));
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::SwitchWorkspace(team_id) => {
+                        // The whole client moves: forget the old workspace's state first, so
+                        // a frame drawn before the new sidebar arrives cannot show one
+                        // workspace's channels under another's name.
+                        app.leave_workspace();
+                        app.team_id = team_id.clone();
+                        app.state = oblak_protocol::SessionState::Connecting;
+                        app.ui.set("workspace", &team_id);
+                        app.save_ui();
+                        match conn.as_deref_mut() {
+                            Some(c) => {
+                                let _ = c.send(
+                                    "connect",
+                                    serde_json::json!({ "team_id": app.team_id }),
+                                );
+                                let _ = c.send(
+                                    "sidebar",
+                                    serde_json::json!({ "team_id": app.team_id }),
+                                );
+                            }
+                            None => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::Diagnostics => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(

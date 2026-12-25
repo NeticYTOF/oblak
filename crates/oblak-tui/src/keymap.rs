@@ -39,6 +39,10 @@ pub enum Action {
     Dnd(bool),
     /// Settings was opened: ask Slack for the account facts it shows.
     Settings,
+    /// Ask the sidecar which workspaces it holds, for the picker.
+    Workspaces,
+    /// Show another workspace: the whole client moves, not one pane.
+    SwitchWorkspace(String),
     /// Diagnostics was opened: ask the sidecar what it knows about itself.
     Diagnostics,
 }
@@ -182,6 +186,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     if app.settings_open {
         return settings_keys(app, key);
+    }
+    if app.ws_open {
+        return ws_keys(app, key);
     }
     if app.diag_open {
         return diag_keys(app, key);
@@ -420,6 +427,43 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
 /// the composer, esc or `D` closes.
 /// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
+/// The workspace picker: j/k or the arrows move, enter switches the whole client to the
+/// workspace under the cursor, esc or the settings row closes it.
+fn ws_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = app.workspaces.len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.ws_open = false;
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.ws_cursor < last {
+                app.ws_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.ws_cursor = app.ws_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Enter => {
+            let Some(ws) = app.workspaces.get(app.ws_cursor) else {
+                return Action::None;
+            };
+            let id = ws.team_id.clone();
+            if id.is_empty() || id == app.team_id {
+                // Already here: nothing moves, and the picker closes rather than looking
+                // like the key did nothing.
+                app.ws_open = false;
+                return Action::None;
+            }
+            app.ws_open = false;
+            Action::SwitchWorkspace(id)
+        }
+        _ => Action::None,
+    }
+}
+
 /// The diagnostics pane: it is a report, so esc or ctrl+shift+d closes it and nothing
 /// inside it moves.
 fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -508,6 +552,28 @@ fn settings_change(app: &mut App) -> Action {
             // The list closes behind the prompt: the prompt is the thing taking the keys
             // now, and a pane still open would keep them.
             app.settings_open = false;
+            Action::None
+        }
+        SettingKind::Workspaces => {
+            // One workspace is a fact, not a choice: the row says how many there are and
+            // only opens the picker when there is something to pick.
+            if app.workspaces.is_empty() {
+                app.status = "no workspaces stored. run oblak-sidecar.exe login".into();
+                return Action::None;
+            }
+            if app.workspaces.len() == 1 {
+                app.status = "one workspace connected".into();
+                return Action::None;
+            }
+            // The list closes behind the picker: the picker takes the keys now, and a list
+            // still open would keep them - the same ordering that bit the save-to prompt.
+            app.settings_open = false;
+            app.ws_open = true;
+            app.ws_cursor = app
+                .workspaces
+                .iter()
+                .position(|w| w.team_id == app.team_id)
+                .unwrap_or(0);
             Action::None
         }
         SettingKind::Previews => {
@@ -1714,6 +1780,64 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // The workspace row opens a picker only when there is something to pick, the cursor
+    // starts on the workspace on screen, and enter asks for a switch to another one.
+    #[test]
+    fn the_workspace_row_switches_the_whole_client() {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.workspaces = vec![
+            crate::app::Workspace {
+                team_id: "T1".to_string(),
+                name: "hackclub".to_string(),
+                ..Default::default()
+            },
+            crate::app::Workspace {
+                team_id: "T2".to_string(),
+                name: "other".to_string(),
+                ..Default::default()
+            },
+        ];
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "workspaces")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(app.ws_open, "the picker opens");
+        assert_eq!(app.ws_cursor, 0, "the cursor starts on the one on screen");
+        // Esc leaves without moving anything.
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.ws_open);
+        // Down, then enter: a switch to the other workspace. The list has to be opened
+        // again first, because opening the picker closed it.
+        app.settings_open = true;
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.ws_open, "the picker opens again");
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::SwitchWorkspace("T2".to_string())
+        );
+        assert!(!app.ws_open);
+        // Enter on the workspace already on screen does nothing and closes the picker.
+        app.ws_open = true;
+        app.settings_open = false;
+        app.ws_cursor = 0;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(!app.ws_open);
+        // One workspace is a fact, not a choice: the row says so instead of opening.
+        app.workspaces.truncate(1);
+        app.settings_open = true;
+        app.settings_cursor = row;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(!app.ws_open);
+        assert_eq!(app.status, "one workspace connected");
     }
 
     // The two picture rows: previews off gives the memory back at once, and the budget
