@@ -159,12 +159,20 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	out := sidebarPayload{}
 	seen := make(map[string]bool, len(boot.Channels)+len(boot.IMs))
 	people := map[string][]string{} // DM or group DM id -> who is in it
+	chNames := map[string]string{}  // the names worth keeping, see channelName
 
 	add := func(c bootChannel) {
 		if c.IsArchived || seen[c.ID] || c.ID == "" {
 			return
 		}
 		seen[c.ID] = true
+		known := c.Name
+		if c.IsIM {
+			known = names[c.User]
+		}
+		if known != "" && len(chNames) < maxCachedChannelIDs {
+			chNames[c.ID] = known
+		}
 		kind := "channel"
 		name := c.Name
 		switch {
@@ -202,6 +210,9 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	for _, c := range boot.IMs {
 		add(c)
 	}
+	l.nameMu.Lock()
+	l.chNames = chNames
+	l.nameMu.Unlock()
 
 	// Sections come from Slack when it answers; the fallback keeps the sidebar
 	// usable on a workspace where that endpoint is unavailable.
@@ -247,6 +258,27 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		l.note.clearHints("")
 	}
 	return out, nil
+}
+
+// channelName is what the last boot called a conversation, or empty when no boot
+// has been fetched or it did not name this one. It never asks Slack.
+func (l *live) channelName(id string) string {
+	l.nameMu.Lock()
+	defer l.nameMu.Unlock()
+	return l.chNames[id]
+}
+
+// userName is a person's name from the users cache, or from the sidebar's own
+// list, or empty when neither knows them. It never asks Slack.
+func (l *live) userName(id string) string {
+	if row, _ := l.cache.user(id); row != nil {
+		if name, _ := row["display_name"].(string); name != "" {
+			return name
+		}
+	}
+	l.nameMu.Lock()
+	defer l.nameMu.Unlock()
+	return l.names[id]
 }
 
 // ownPresence is our presence if this session already holds a fresh answer. It
@@ -405,10 +437,19 @@ func boolToInt(b bool) int {
 // userNames resolves DM names once per session. One paged call, capped, and a
 // failure is not fatal: a DM shows its id rather than not showing at all.
 func (l *live) userNames(ctx context.Context) map[string]string {
-	if l.names != nil {
-		return l.names
+	l.nameMu.Lock()
+	known := l.names
+	l.nameMu.Unlock()
+	if known != nil {
+		return known
 	}
-	l.names = map[string]string{}
+	// Filled before it is shared: the socket reads this map to name a sender.
+	names := map[string]string{}
+	defer func() {
+		l.nameMu.Lock()
+		l.names = names
+		l.nameMu.Unlock()
+	}()
 	var page struct {
 		Members []struct {
 			ID       string `json:"id"`
@@ -420,7 +461,7 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 		} `json:"members"`
 	}
 	if err := l.api.call(ctx, "users.list", url.Values{"limit": {"200"}}, &page); err != nil {
-		return l.names
+		return names
 	}
 	for _, u := range page.Members {
 		n := u.Profile.DisplayName
@@ -430,9 +471,9 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 		if n == "" {
 			n = u.Name
 		}
-		l.names[u.ID] = n
+		names[u.ID] = n
 	}
-	return l.names
+	return names
 }
 
 // history returns one page, newest first from Slack, oldest first to the UI.
@@ -910,11 +951,15 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	if l == nil {
 		// Not an error: a workspace that is not connected is exactly the state a
 		// diagnostics screen needs to be able to draw.
-		return map[string]interface{}{
+		out := map[string]interface{}{
 			"sidecar": version, "protocol": protocolVersion,
 			"team_id": teamID, "state": "idle", "socket": false,
 			"connected": false,
-		}, nil
+		}
+		if e, ok := m.lastErrorFor(teamID); ok {
+			out["last_error"] = e
+		}
+		return out, nil
 	}
 	occ := map[string]interface{}{}
 	if l.cache != nil {
@@ -930,7 +975,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	if l.note != nil {
 		threads = len(l.note.followedThreads())
 	}
-	return map[string]interface{}{
+	out := map[string]interface{}{
 		"sidecar":          version,
 		"protocol":         protocolVersion,
 		"team_id":          teamID,
@@ -949,7 +994,11 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
 			"mark_all_read": 25,
 		},
-	}, nil
+	}
+	if e, ok := m.lastErrorFor(teamID); ok {
+		out["last_error"] = e
+	}
+	return out, nil
 }
 
 // conversationOpen is the one call the conversation screen makes when a channel
@@ -1039,6 +1088,9 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 	threads := []map[string]interface{}{}
 	if l.note != nil {
 		threads = l.note.followedThreads()
+	}
+	for _, row := range threads {
+		row["channel_name"] = l.channelName(row["channel_id"].(string))
 	}
 	return map[string]interface{}{
 		"channels":        rows,
@@ -1926,6 +1978,7 @@ func (m *manager) connectAll() map[string]interface{} {
 			continue
 		}
 		if err := m.connect(rec.TeamID); err != nil {
+			m.noteError(rec.TeamID, err)
 			failed[rec.TeamID] = err.Error()
 			continue
 		}

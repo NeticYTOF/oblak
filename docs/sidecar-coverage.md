@@ -17,7 +17,7 @@ line out, newline-delimited JSON on stdin/stdout.
   `{"ok":false,"error":{"code":...,"message":...}}`, in any order, so match on
   `id`, never on arrival order. `id` is yours to allocate and only has to be
   unique within the process.
-- Events arrive unsolicited as `{"kind":"event","seq":N,"event":"message_new",...}`.
+- Events arrive unsolicited as `{"kind":"event","seq":N,"event":"message",...}`.
   `seq` is monotonic per process: if a gap appears, the UI reloads the channel
   it is showing instead of guessing what it missed. Events never carry a reply
   `id`.
@@ -83,8 +83,8 @@ line out, newline-delimited JSON on stdin/stdout.
 | `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `members_changed` |
 | `kick` | remove one person from a channel | `conversations.kick` | `members_changed` |
-| `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle | - | - |
-| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed | `client.counts` | - |
+| `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle; `last_error` is `{code, message, at}` for the newest command Slack refused in this workspace (the reply's code, `at` in unix seconds), kept through later successes and a failed sign-in, absent when there is none; text is cut at 200 characters with tokens and URLs replaced by `[removed]`; failures that never came from Slack are not recorded | - | - |
+| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
 | `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
@@ -115,6 +115,10 @@ DM is one notification with two reasons, not two.
 - A `G...` channel id is not guessed into a DM. Only ids confirmed by `open_dm`
   or `channel_info` (`is_im` / `is_mpim`) count, because guessing there is how a
   private channel turns into a notification for no reason.
+- The payload carries `channel_name` and `user_name` when this session already
+  knows them: the channel as of the last `sidebar` (a DM by the person's name),
+  the sender from `person` / `people` or that same `sidebar`. Unknown is an empty
+  string, never a request, so show the id or ask `people` for it.
 - The payload carries `unread_hint`, a count of messages seen in that channel
   since Slack's own counts were last read. It is a hint, not truth: `sidebar`
   resets every hint when `client.counts` comes back, and `mark_read` resets the
@@ -157,34 +161,6 @@ A dead session is noticed in one place, so it is reported once no matter how man
 commands were in flight. Every one of these rows has a test in
 `slackerrors_test.go` that drives the real command loop against a fake Slack that
 answers the way a real one does on a bad day.
-
-
-## Every event, in one place
-
-The table above says which command emits what; this is the whole set, because a UI
-has to listen for all of them and a name that is wrong here is a screen that never
-updates.
-
-| Event | When | Carries |
-|---|---|---|
-| `hello` | once, at start-up | `protocol`, `sidecar` |
-| `session` | a workspace changes state: `connecting`, `live`, `reconnecting`, `expired` | `team_id`, `state`, `error` when there is one |
-| `error` | a failure with no reply to attach it to, such as the socket failing to start | `code`, `message` |
-| `message_new` | a message arrived over the socket, including an app's `bot_message` | `channel_id`, `ts`, `user_id` (a bot id for an app), `text`, `thread_ts` |
-| `message_changed` | a message was edited, from the socket or from `edit` | `channel_id`, `ts`, `subtype` or `text` |
-| `message_deleted` | a message was deleted | `channel_id`, `ts` |
-| `reactions_changed` | a reaction was added or removed | `channel_id`, `ts`, `action` |
-| `presence_changed` | someone's presence changed | `user_id`, `presence` |
-| `typing_start` | someone is typing | `channel_id`, `user_id`, `thread_ts`, `expires_at` |
-| `notify` | a message is worth surfacing | `channel_id`, `ts`, `user_id`, `text`, `thread_ts`, `reasons`, `unread_hint`, `at` |
-| `send_result` | a send or an upload finished or failed | `client_id`, `channel_id`, `ts` or `error`, `files` |
-| `upload_progress` | one whole percent of an upload | `upload_id`, `name`, `sent`, `total`, `percent` |
-| `upload_failed` | an upload stopped | `upload_id`, `name`, `error` |
-| `read_state_changed` | a read cursor moved | `channel_id`, `latest` |
-| `channel_upsert` | a channel was joined, left, created, renamed, retopiced, opened as a DM or archived | `id` plus whichever of `name`, `topic`, `is_member`, `archived` changed |
-| `user_upsert` | your custom status was set | `id`, `status_text`, `status_emoji`, `status_expires` |
-| `thread_upsert` | a thread was followed or unfollowed | `channel_id`, `root_ts`, `subscribed` |
-| `members_changed` | `invite` or `kick` changed who is in a channel | `channel_id`, `added` or `removed` |
 
 ## Names the spec uses
 

@@ -143,7 +143,7 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 | needs | answered by | state |
 |---|---|---|
 | unread channels with mention counts | `activity` | ok |
-| followed threads | `activity` (`threads`) | ok |
+| followed threads, with channel name and time of the last reply | `activity` (`threads`: `channel_name`, `last_ts`, both empty when not known yet) | ok |
 | expand a channel's unreads | `history{oldest:last_read}` | ok |
 | mark one read | `mark_read` | ok |
 | mark all read | `mark_all_read`, capped at 25, reports skips | ok |
@@ -173,6 +173,7 @@ returns, and says so.
 | needs | answered by | state |
 |---|---|---|
 | mention, dm, thread reply, as events | `notify` with reasons | ok |
+| who and where, for the toast | `notify.user_name`, `notify.channel_name`, empty when not known yet | ok |
 | unread hint for a badge | `notify.unread_hint`, reset by `sidebar` | ok |
 | dnd state | `dnd` | ok |
 | snooze, unsnooze | `snooze`, `unsnooze` | ok |
@@ -180,6 +181,7 @@ returns, and says so.
 | notification prefs | `prefs`, `set_pref` (aliases `notify_settings_get/set`) | ok |
 | custom status | `set_status` | ok |
 | diagnostics | `diagnostics` | ok |
+| the last thing Slack refused, per workspace | `diagnostics` (`last_error`, absent when nothing has failed) | ok |
 
 **Gap: muting a channel.** Slack's web client stores channel mutes somewhere the
 documented API does not expose; `users.prefs.set` takes a named preference, and

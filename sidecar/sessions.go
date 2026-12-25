@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"errors"
+	"regexp"
 	"sync"
 	"time"
 )
@@ -27,7 +28,14 @@ type live struct {
 	cancel context.CancelFunc
 	state  string // connecting | live | reconnecting | expired | dead
 	sock   *socket
-	names  map[string]string
+
+	// nameMu guards names and chNames: commands fill them, the socket reads them.
+	// names is user id to name from users.list. chNames is what the last
+	// sidebar's boot called each conversation, a DM by the person's name. Both are
+	// nil until fetched.
+	nameMu  sync.Mutex
+	names   map[string]string
+	chNames map[string]string
 
 	note    *notifier
 	presMu  sync.Mutex
@@ -96,6 +104,57 @@ type manager struct {
 	conn     *conn
 	sessions map[string]*live
 	seq      int
+	// lastErrs is the newest Slack error per workspace. It is kept here and not
+	// on live because a refused sign-in leaves no live session behind.
+	lastErrs map[string]lastError
+}
+
+// lastError is what diagnostics reports about the last command Slack refused.
+type lastError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	At      int64  `json:"at"`
+}
+
+// maxErrorText bounds each field of a lastError, in characters.
+const maxErrorText = 200
+
+// secretRE matches what must not reach a diagnostics screen: URLs, and Slack
+// tokens and cookies (xoxc-, xoxd-, xoxe.xoxp-, xapp-).
+var secretRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://\S+|(?:xox[a-z0-9.]*|xapp)-\S+`)
+
+// safeErrorText cleans before it cuts, so a cut cannot hide a token's prefix.
+func safeErrorText(s string) string {
+	r := []rune(secretRE.ReplaceAllString(s, "[removed]"))
+	if len(r) > maxErrorText {
+		r = r[:maxErrorText]
+	}
+	return string(r)
+}
+
+// noteError remembers err as the workspace's last one if Slack is who said no.
+// A missing argument, a local file or a dropped link is not a Slack error.
+func (m *manager) noteError(teamID string, err error) {
+	var ae *apiError
+	if !errors.As(err, &ae) && !errors.Is(err, errRateLimited) &&
+		!errors.Is(err, errSessionDead) && !errors.Is(err, errNotAJSON) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastErrs == nil {
+		m.lastErrs = make(map[string]lastError)
+	}
+	m.lastErrs[teamID] = lastError{
+		Code: safeErrorText(errorCode(err)), Message: safeErrorText(err.Error()), At: time.Now().Unix(),
+	}
+}
+
+func (m *manager) lastErrorFor(teamID string) (lastError, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.lastErrs[teamID]
+	return e, ok
 }
 
 func newManager(c *conn) *manager {
