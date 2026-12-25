@@ -498,6 +498,14 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::Density => {
+            const MODES: [&str; 2] = ["comfortable", "compact"];
+            let at = MODES.iter().position(|m| *m == app.density()).unwrap_or(0);
+            let next = MODES[(at + 1) % MODES.len()];
+            app.ui.set("density", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::Timestamps => {
             const MODES: [&str; 3] = ["auto", "clock", "date"];
             let at = MODES
@@ -1663,6 +1671,28 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // Density is a real setting: compact is kept in `ui_state` and cycles back.
+    #[test]
+    fn the_density_row_cycles_and_is_kept() {
+        let mut app = fixture::app();
+        assert_eq!(app.density(), "comfortable");
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "density")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.density(), "compact");
+        assert_eq!(app.ui.get("density"), Some("compact"));
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.density(), "comfortable");
+        // A word the file does not name reads as comfortable rather than as nothing.
+        app.ui.set("density", "cramped");
+        assert_eq!(app.density(), "comfortable");
     }
 
     // The theme row is a real setting: it changes the colours in force as well as the value

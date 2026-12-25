@@ -1218,6 +1218,21 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 _ => "?".to_string(),
             };
             let author = format!(" {} ", fit(&who, 12));
+            // Compact density names a run of messages from one person once: the space is
+            // kept so the text still lines up column for column, and the first row of the
+            // run is the one that says who it is.
+            let repeat = i > 0
+                && app.density() == "compact"
+                && app
+                    .messages
+                    .get(i - 1)
+                    .map(|p| p.user_id == m.user_id)
+                    .unwrap_or(false);
+            let author = if repeat {
+                " ".repeat(crate::text::width(&author))
+            } else {
+                author
+            };
             let stamp = time_of(&m.ts, app.timestamp_mode());
             let text_w = (area.width as usize)
                 .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
@@ -1740,6 +1755,45 @@ mod tests {
             .format("%H:%M")
             .to_string();
         assert_eq!(time_of("1766000000.000200", "clock"), expect);
+    }
+
+    /// Every row of a frame drawn off-screen, as text.
+    fn frame_text(app: &App) -> String {
+        let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
+        term.draw(|f| draw(f, app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..20 {
+            for x in 0..80 {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    // Compact density names a run of messages from one person once, and comfortable names
+    // every row: the difference is on the screen, not only in the setting.
+    #[test]
+    fn compact_density_names_a_run_once() {
+        let mut app = crate::fixture::app();
+        app.messages = vec![
+            oblak_store::Message::text("C1", "1766000000.000100", "U1", "first thing"),
+            oblak_store::Message::text("C1", "1766000060.000100", "U1", "second thing"),
+        ];
+        app.names = vec![("U1".to_string(), "alice".to_string())];
+        app.ui.set("density", "comfortable");
+        let comfortable = frame_text(&app).matches("alice").count();
+        app.ui.set("density", "compact");
+        let compact_text = frame_text(&app);
+        let compact = compact_text.matches("alice").count();
+        // Counted as a difference, because the sidebar names a DM's person too and this
+        // test is about the message rows.
+        assert_eq!(comfortable, compact + 1, "one row stops naming the author");
+        assert!(
+            compact_text.contains("second thing"),
+            "the second message is still there"
+        );
     }
 
     // The theme reaches the pixels, not only the settings row: a frame drawn in the light

@@ -367,6 +367,8 @@ pub enum SettingKind {
     ThreadWidth,
     /// How a message time is written, kept in `ui_state`.
     Timestamps,
+    /// How tightly the message list packs: `comfortable` or `compact`, in `ui_state`.
+    Density,
     /// The screen's colours, which live in the palette rather than in `ui_state` alone:
     /// the row changes the theme in force as well as remembering it.
     Theme,
@@ -408,6 +410,16 @@ impl App {
             "clock" => "clock",
             "date" => "date",
             _ => "auto",
+        }
+    }
+
+    /// How tightly the message list packs. `compact` names a run of messages from one
+    /// person once instead of on every row; anything else reads as comfortable, because a
+    /// settings file edited by hand must not leave the list unreadable.
+    pub fn density(&self) -> &'static str {
+        match self.ui.get_or("density", "comfortable") {
+            "compact" => "compact",
+            _ => "comfortable",
         }
     }
 
@@ -457,6 +469,12 @@ impl App {
                 label: "theme",
                 value: crate::palette::theme_name().to_string(),
                 kind: SettingKind::Theme,
+            },
+            Setting {
+                group: "appearance",
+                label: "density",
+                value: self.density().to_string(),
+                kind: SettingKind::Density,
             },
             Setting {
                 group: "reading",
