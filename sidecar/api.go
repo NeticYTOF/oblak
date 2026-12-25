@@ -258,9 +258,33 @@ type slackFile struct {
 	URL      string `json:"url_private"`
 }
 
+// messageList decodes one message at a time, so a single row with a field of an
+// unexpected type costs that row and not the page. Before this, one odd message -
+// a `reply_count` as a string, an `edited` that was not an object - failed the
+// decode of the whole response, and the channel the person was reading came back
+// empty with nothing to explain it.
+type messageList []slackMessage
+
+func (l *messageList) UnmarshalJSON(b []byte) error {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(b, &raws); err != nil {
+		return err
+	}
+	out := make([]slackMessage, 0, len(raws))
+	for _, r := range raws {
+		var m slackMessage
+		if err := json.Unmarshal(r, &m); err != nil {
+			continue
+		}
+		out = append(out, m)
+	}
+	*l = out
+	return nil
+}
+
 type historyPage struct {
-	Messages         []slackMessage `json:"messages"`
-	HasMore          bool           `json:"has_more"`
+	Messages         messageList `json:"messages"`
+	HasMore          bool        `json:"has_more"`
 	ResponseMetadata struct {
 		NextCursor string `json:"next_cursor"`
 	} `json:"response_metadata"`
