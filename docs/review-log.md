@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+127. tui: slack's own cloud drafts come back into the composer. the open reply sets a
+     flag, the loop asks `drafts` once for the team, and a draft for the channel that is
+     open fills an empty composer and says so in the status line. it never overwrites
+     words already typed: a local draft is what the user typed here, and the cloud one is
+     what they typed on another machine. a workspace whose drafts call Slack refused
+     reports the code ("cloud drafts unavailable (invalid_arguments)") instead of looking
+     like a workspace with no drafts, which is the difference the sidecar's `available`
+     flag exists for. still unwired: writing the draft back as it is typed, and deleting
+     it after a send, so a cloud draft outlives the message it became. test: the reply
+     fills the empty composer, leaves typing alone, names the other channel's draft, and
+     the refused reply carries its code. seen failing with the empty-composer guard
+     removed.
+
 126. the push gate. `scripts/check.cmd` runs cargo test, go vet and go test and exits
      non-zero on the first failure; `scripts/push.cmd` runs it and only then pushes; and
      `.githooks/pre-push` runs the same script, so a bare `git push` typed by hand is

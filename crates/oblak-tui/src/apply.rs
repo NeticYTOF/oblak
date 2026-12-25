@@ -191,6 +191,53 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The cloud drafts reply: {drafts[], available, error?}. A workspace whose drafts
+/// call was refused says so with the code instead of looking like no drafts.
+#[derive(serde::Deserialize)]
+struct DraftsPayload {
+    #[serde(default)]
+    drafts: Vec<serde_json::Value>,
+    #[serde(default = "yes")]
+    available: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::Value) {
+    if !payload.available {
+        let code = data.get("error").and_then(|v| v.as_str()).unwrap_or("unknown");
+        app.status = format!("cloud drafts unavailable ({})", code);
+        return;
+    }
+    let field = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    app.cloud_drafts = payload
+        .drafts
+        .iter()
+        .map(|v| (field(v, "id"), field(v, "channel_id"), field(v, "text")))
+        .filter(|(id, channel, _)| !id.is_empty() && !channel.is_empty())
+        .collect();
+    // A draft is worth more than an empty composer: it is what the user last typed
+    // here on another machine. It never overwrites something already typed.
+    let open = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    if let Some(channel) = open {
+        if app.draft.is_empty() {
+            if let Some((_, text)) = app.cloud_draft(&channel) {
+                app.draft = text;
+                app.status = "cloud draft restored".into();
+            }
+        }
+    }
+}
+
 /// The people reply: a page's senders, each row the same shape as the person card.
 #[derive(serde::Deserialize)]
 struct PeoplePayload {
@@ -318,6 +365,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if let Some(payload) = data
+                .get("drafts")
+                .and_then(|_| serde_json::from_value::<DraftsPayload>(data.clone()).ok())
+            {
+                apply_cloud_drafts(app, payload, data);
             } else if let Some(payload) = data
                 .get("people")
                 .and_then(|_| serde_json::from_value::<PeoplePayload>(data.clone()).ok())
@@ -707,6 +759,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it.
     app.draft = app.kept_draft(&id);
+    app.drafts_wanted = true;
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }

@@ -735,6 +735,32 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // Slack's own cloud draft comes back into an empty composer, and never over words
+    // already typed; a refused drafts call says which code refused it.
+    #[test]
+    fn a_cloud_draft_fills_an_empty_composer() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":10,"ok":true,"data":{"drafts":[{"id":"D1","channel_id":"C1","text":"half written on the laptop"},{"id":"D2","channel_id":"C2","text":"elsewhere"}],"available":true}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.draft, "half written on the laptop");
+        assert_eq!(app.status, "cloud draft restored");
+        assert_eq!(app.cloud_draft("C1").map(|(_, t)| t), Some("half written on the laptop".to_string()));
+        assert_eq!(app.cloud_draft("C2").map(|(id, _)| id), Some("D2".to_string()));
+        app.draft = "typed here".to_string();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.draft, "typed here", "a draft never overwrites typing");
+        let refused: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":11,"ok":true,"data":{"drafts":[],"available":false,"error":"invalid_arguments"}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &refused);
+        assert_eq!(app.status, "cloud drafts unavailable (invalid_arguments)");
+    }
+
     // A half-written message survives switching away and back, and an empty composer
     // leaves no draft behind.
     #[test]

@@ -143,6 +143,11 @@ pub struct App {
     /// Half-written messages per channel, so switching away and back does not throw
     /// away what was typed. In memory only: nothing writes these to disk yet.
     pub drafts: Vec<(String, String)>,
+    /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
+    /// composer when a channel opens, and left on Slack until something deletes them.
+    pub cloud_drafts: Vec<(String, String, String)>,
+    /// Set when the open reply wants the cloud drafts asked for.
+    pub drafts_wanted: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -275,6 +280,8 @@ impl App {
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
+            cloud_drafts: Vec::new(),
+            drafts_wanted: false,
             pin_cursor: 0,
             editing: None,
             deleting: None,
@@ -379,6 +386,14 @@ impl App {
             .find(|(id, _)| id == channel_id)
             .map(|(_, text)| text.clone())
             .unwrap_or_default()
+    }
+
+    /// The cloud draft for a channel, if Slack has one: its id and its text.
+    pub fn cloud_draft(&self, channel_id: &str) -> Option<(String, String)> {
+        self.cloud_drafts
+            .iter()
+            .find(|(_, ch, text)| ch == channel_id && !text.is_empty())
+            .map(|(id, _, text)| (id.clone(), text.clone()))
     }
 
     /// The name to draw for an author: the display name when the people reply brought

@@ -110,6 +110,14 @@ fn run(
                 asked_sidebar = true;
             }
         }
+        // Cloud drafts are asked for once per open: one request, and the reply fills
+        // the composer if Slack has something half-written for that channel.
+        if app.drafts_wanted {
+            app.drafts_wanted = false;
+            if let Some(c) = conn.as_deref_mut() {
+                let _ = c.send("drafts", serde_json::json!({ "team_id": app.team_id }));
+            }
+        }
         // A page whose authors nobody has named asks for their names once. The
         // sidecar takes at most fifty ids a call and caches what it has resolved, so
         // this is one request per page at most.
