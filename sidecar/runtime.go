@@ -697,7 +697,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 			"channel_id": channel, "ts": base.TS,
 			"action": strings.TrimPrefix(base.Type, "reaction_"),
 		})
-	case "user_change", "channel_rename", "channel_archive", "channel_unarchive":
+	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
 		// These carry their subject one level down, so the flat parse above
 		// cannot read it. The cache is what goes stale: a renamed channel keeps
 		// its old name in a cached page, and a changed profile is served from
@@ -718,6 +718,9 @@ func (m *manager) dispatch(teamID string, f frame) {
 			return
 		}
 		if id := nested.User.ID; id != "" && l.cache != nil {
+			// team_join is here for the same reason: people caches an id Slack
+			// said it did not know, so somebody who joined after the session
+			// started would have stayed "unknown" for the whole session.
 			l.cache.forgetUser(id)
 		}
 		if id := nested.Channel.ID; id != "" && l.pages != nil {
