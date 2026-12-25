@@ -78,6 +78,12 @@ pub struct App {
     pub thread_participants: Vec<String>,
     pub typing: Option<String>,
     /// The query being typed, and whether the search line has the keyboard.
+    /// The path prompt for ctrl+o, and the upload it started: name and percent, so
+    /// the composer can say what is happening while it happens.
+    pub path_prompt: bool,
+    pub path_input: String,
+    pub upload_name: Option<String>,
+    pub upload_percent: u32,
     pub searching: bool,
     pub search_query: String,
     /// The last answer: `search_open` says the pane is showing it, `search_total` is
@@ -113,6 +119,10 @@ impl App {
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
+            path_prompt: false,
+            path_input: String::new(),
+            upload_name: None,
+            upload_percent: 0,
             searching: false,
             search_query: String::new(),
             search_open: false,
