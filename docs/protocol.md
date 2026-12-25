@@ -227,6 +227,10 @@ pins          reply: Pins{channel_id, pins[]} where a pin is {ts?, text?, user_i
               created, created_by}, and a pin with no message carries no ts
 bookmarks     reply: Bookmarks{channel_id, bookmarks[]} where a bookmark is {id,
               title, link, type, emoji}
+person        reply: Person{id, name, display_name, real_name, title, email,
+              is_bot, deleted, timezone, status_emoji, status_text, avatar}; the
+              card's own shape, and display_name is the name to draw
+people        reply: People{people[]} of the same rows, for a page's senders
 save_file{file_id, to_path}
 diagnostics{}
 ```

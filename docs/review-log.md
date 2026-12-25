@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+123. tui: `i` on a message opens a person card for whoever wrote it. the sidecar
+     already had `person` (one users.info, cached, and a field-by-field decoder in
+     api.go), so nothing on the go side changed; the ui asks for it and draws the
+     fields that actually arrived, one line each, so an empty title is a line that is
+     not drawn rather than a blank. bot and deactivated are labelled because they
+     change how to read a message. the reply is recognised by carrying both `id` and
+     `display_name`, which no other reply does. protocol.md documents person and people
+     now. test: `i` returns the author's id, the reply opens the card with the name,
+     title and status, esc closes, and a message with no author says so. seen failing
+     with the open flag dropped. seen on the built exe with a fake person reply.
+
 122. tui: the unread divider. the sidebar's channel rows already carried `last_read`
      (protocol.md documents it) and the ui dropped it; a row now keeps it, and the
      message pane draws a `new ───` line above the first message newer than that
