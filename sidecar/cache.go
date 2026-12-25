@@ -22,9 +22,10 @@ const (
 const pageTTL = 45 * time.Second
 
 type cache struct {
-	mu     sync.Mutex
-	users  map[string]map[string]interface{}
-	counts map[string]countItem
+	mu        sync.Mutex
+	users     map[string]map[string]interface{}
+	counts    map[string]countItem
+	userOrder []string // ids in the order they were first cached, oldest first
 }
 
 func newCache() *cache {
@@ -34,16 +35,35 @@ func newCache() *cache {
 	}
 }
 
+// putUser caches one profile and evicts the oldest when the cap is reached. It
+// used to evict whichever id the map handed back first, which meant a page being
+// drawn could lose the profile it had just fetched and ask for it again on the
+// next redraw, while a profile nobody had looked at in an hour stayed.
 func (c *cache) putUser(id string, u map[string]interface{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.users) >= maxCachedUsers {
-		for k := range c.users {
-			delete(c.users, k)
-			break
-		}
+	if _, known := c.users[id]; !known {
+		c.userOrder = append(c.userOrder, id)
 	}
 	c.users[id] = u
+	for len(c.users) > maxCachedUsers && len(c.userOrder) > 0 {
+		oldest := c.userOrder[0]
+		c.userOrder = c.userOrder[1:]
+		delete(c.users, oldest)
+	}
+	// forgetUser leaves its id behind in the order; compact so the bookkeeping
+	// cannot outgrow the cache it describes.
+	if len(c.userOrder) > 4*maxCachedUsers {
+		live := c.userOrder[:0]
+		seen := make(map[string]bool, len(c.users))
+		for _, id := range c.userOrder {
+			if _, ok := c.users[id]; ok && !seen[id] {
+				seen[id] = true
+				live = append(live, id)
+			}
+		}
+		c.userOrder = live
+	}
 }
 
 // forgetUser drops one cached profile. A profile can change while the session
