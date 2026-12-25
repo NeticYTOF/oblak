@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+215. `collapse long messages` was the last row of 10.15's screen that the client could honour without a
+live session, and it was not a row at all: a message opened with space wrapped to its full length, so one
+long message could fill the list and push every other message off the screen. the row is in reading now,
+cycles 6, 12, 24, 40 lines (the spec's own default is 12), and an opened message past that says
+`\u{2026} N more lines: space closes this` rather than running on.
+
+the picture that hangs under an opened message is still drawn after the text, so an image does not get
+counted as text lines and does not disappear when the cap is reached.
+
+proved by `a_very_long_message_says_how_much_is_left` (a 400-word message, opened, capped at 6: the row says
+there is more and says what closes it), seen failing with the cap removed. suite 137 (14 bin, 2 protocol, 11
+store, 129 tui). the built exe with `fake_long` shows the short message opened to four wrapped lines, under
+the cap, with no note - which is the other half of the behaviour.
+
 214. the first-run screen clipped its own explanation. its prose is two hard-written lines of about
 seventy-four characters, and on an 80x20 window the pane beside the sidebar is fifty-eight wide, so the
 sentence that explains the login was cut at the edge - `...signing in is the sidecar's job: i` - which reads
