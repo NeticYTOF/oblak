@@ -999,6 +999,25 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+174. a message could draw its own escape sequences. nothing between Slack and a cell filtered
+control characters: `text::fit` measured them as zero columns and passed them through, and a
+terminal reads some characters as commands. an escape sequence can move the cursor, repaint the
+screen, or set the clipboard through OSC 52, so anyone who could post in a channel he reads
+could write to his terminal. this is the same class as 173 and it was found the same way, by
+asking what happens to text that came from the other side of the wire.
+
+now `text::visible` replaces every control character with the delete symbol (U+2421) and a tab
+with a space, and `fit` calls it first. `pad` calls `fit`, so the two of them are the funnel:
+`ui.rs` has no `set_string` calls at all, it builds `Line`/`Span` from strings that go through
+`text::`.
+
+proved by `escape_sequences_are_drawn_as_themselves` (OSC 52 sequence, tab, plain text, a fit
+that keeps the marker, and the marker being one column wide so layout stays honest). **not
+compiled.** the funnel is the part to check on the first build: the proof that no draw site
+skips `fit` is a frame test - a fixture message carrying an escape sequence, drawn to a
+`TestBackend`, asserting no escape character reaches the buffer. that test belongs with the
+first-run frame test's helpers and is not written yet.
+
 173. opening a link or a saved file ran a command. `OpenLink` was `cmd /C start "" <link>`,
 and the saved-file handover was the same shape with the path. cmd re-parses what it is given,
 so `https://example.com/?a=1&b=2` - an ordinary url with two parameters - ran `b=2` as a

@@ -8,16 +8,39 @@ pub fn width(s: &str) -> usize {
 }
 
 /// Cut to `max` display columns, appending `…` when something was removed.
+/// What a control character is drawn as. `\u{2421}` is the symbol for delete, which is
+/// the thing the terminal would otherwise do.
+const CONTROL: char = '\u{2421}';
+
+/// Text from Slack is drawn, never interpreted.
+///
+/// A message can hold any character it likes, and a terminal is a program that reads some
+/// of them as commands: an escape sequence can move the cursor, clear the screen, or set
+/// the clipboard through OSC 52. So every control character is replaced with a visible
+/// marker on its way to a cell. A tab becomes a space, because that is what it looks like.
+pub fn visible(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\t' => ' ',
+            c if c.is_control() => CONTROL,
+            c => c,
+        })
+        .collect()
+}
+
 pub fn fit(s: &str, max: usize) -> String {
+    // Everything drawn goes through here or through `pad`, which calls it, so this is the
+    // one place that has to be sure nothing from the wire reaches the terminal raw.
+    let clean = visible(s);
     if max == 0 {
         return String::new();
     }
-    if width(s) <= max {
-        return s.to_string();
+    if width(&clean) <= max {
+        return clean;
     }
     let mut out = String::new();
     let mut w = 0usize;
-    for ch in s.chars() {
+    for ch in clean.chars() {
         let cw = UnicodeWidthChar::width(ch).unwrap_or(0);
         if w + cw + 1 > max {
             break;
@@ -54,6 +77,19 @@ mod tests {
     fn wide_glyphs_count_two() {
         assert_eq!(width("日本"), 4);
         assert_eq!(fit("日本語", 4), "日…");
+    }
+
+    // A message can carry any character, and the terminal reads some of them as commands:
+    // an escape sequence can move the cursor, clear the screen or set the clipboard. So
+    // nothing that arrived over the wire is drawn as itself.
+    #[test]
+    fn escape_sequences_are_drawn_as_themselves() {
+        assert_eq!(visible("a\u{1b}]52;c;aGVsbG8=\u{7}b"), "a\u{2421}]52;c;aGVsbG8=\u{2421}b");
+        assert_eq!(visible("two\twords"), "two words");
+        assert_eq!(visible("plain"), "plain");
+        assert_eq!(fit("\u{1b}[2J", 10), "\u{2421}[2J");
+        // The marker is one column wide, so layout stays honest about what it is drawing.
+        assert_eq!(width(&visible("\u{1b}")), 1);
     }
 
     #[test]
