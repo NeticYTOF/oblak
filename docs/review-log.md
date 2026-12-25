@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+134. tui: `D` lists every cloud draft. the drafts reply already existed for the restore
+     path; now a list asked for is a list shown, with the channel each draft belongs to
+     and the first of its words, which is how a person recognises their own half-written
+     message. enter opens that channel, where the existing restore puts the words back in
+     the composer; esc or a second `D` closes. a listed draft is not shoved into the
+     composer: the list is a place to look, not an action. the pane flag is what tells the
+     reply apart from the restore path, and it is cleared on the reply so the next restore
+     behaves like a restore. test: `D` asks, the reply opens the list, the composer is left
+     alone, j moves, enter opens the second draft's channel and closes. drafts.delete is
+     still unwired - a draft is deleted when the composer that held it empties, not from
+     the list.
+
 133. tui: three keys brought back to the spec's own names, because ui-spec section 8 is
      the contract and the code had drifted into my convenience. the channel browser is
      Ctrl+Shift+L (the `C` alias stays, since it is a place people go often); next and

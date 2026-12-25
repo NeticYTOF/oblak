@@ -354,6 +354,12 @@ fn run(
                             }
                         }
                     }
+                    Action::Drafts => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send("drafts", serde_json::json!({ "team_id": app.team_id }));
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Browse(cursor) => match conn.as_deref_mut() {
                         Some(c) => {
                             let mut args = serde_json::json!({

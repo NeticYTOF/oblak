@@ -171,6 +171,11 @@ pub struct App {
     pub browse_next: String,
     /// Set when the next channels page should be appended rather than replace the list.
     pub browse_more: bool,
+    /// The drafts list: every cloud draft, so a message started on another machine is
+    /// findable without opening each channel to look.
+    pub drafts_open: bool,
+    pub draft_cursor: usize,
+    pub drafts_pane_wanted: bool,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -333,6 +338,9 @@ impl App {
             browse_cursor: 0,
             browse_next: String::new(),
             browse_more: false,
+            drafts_open: false,
+            draft_cursor: 0,
+            drafts_pane_wanted: false,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
