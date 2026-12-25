@@ -5,6 +5,30 @@ because a compile is not a test and a test is not a reading. Each entry says wha
 the code did, what it does now, and how it is proved. Everything here is fixed on
 `backend/sessions` unless it says otherwise.
 
+## rules this project works to
+
+Set by him on 25 dec, after a day of the same classes of mistake. They are rules for
+the rest of the project, not a description of one day's work.
+
+1. **Every external shape is decoded tolerantly, field by field, with a fallback.** One
+   wrong-typed field costs its own value and never the frame, the page, the channel or
+   the sidebar. `lenientList`, `tsField` and `draftSeconds` exist for this; any new
+   decode of a Slack payload follows the same rule.
+2. **No fixture is built from our own parser or from the shape we expect.** A fixture
+   comes from Slack's documented shape or from another client's working code, and the
+   entry says which. The drafts bug survived because the fixture agreed with the code.
+3. **Every command is driven through the real IPC loop at least once**, so a renamed
+   argument or a bad-arg path cannot break the UI silently.
+4. **Every claim in a doc is either diffed against the code by a test or marked
+   unverified in the doc itself.**
+5. **A test that has never failed has not been checked.** When a test guards something
+   important, plant the bug, watch it fail, remove it.
+6. **Anything that can be tried on the built exe rather than only in tests, gets tried
+   on the built exe**, and the entry says which.
+
+There is no Claude Code on this project from 25 dec: the work is done here, on his
+laptop, by this sidecar's own review pass.
+
 ## where to look next
 
 Not bugs, just the places the next pass should start. Each one is something this
