@@ -73,7 +73,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `create_channel` | create a public or private channel | `conversations.create` | `channel_upsert` |
 | `rename_channel` / `set_topic` | rename, set topic | `conversations.rename`, `conversations.setTopic` | `channel_upsert` |
 | `drafts` | Slack cloud drafts, `available:false` when the workspace has none | `drafts.list` | - |
-| `save_draft` | write one cloud draft | `drafts.create` | - |
+| `save_draft` | write one cloud draft. There is no way to delete one: a composer cleared to empty text writes an empty draft rather than removing it, because the delete endpoint is not one this sidecar has confirmed against a real workspace and guessing an endpoint is how a client starts silently failing | `drafts.create` | - |
 | `emoji` | workspace emoji table, kept on the session for 10 minutes; `refresh:true` fetches it again, and a refresh that fails is an error that leaves the previous table in place; a table that has expired is still served if the refetch fails, unless the session is dead | `emoji.list` | - |
 | `presence` | presence for up to 50 named users | `users.getPresence` | - |
 | `dnd` | do-not-disturb state | `dnd.info` | - |
