@@ -10,10 +10,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
-- `login.go` reads the workspace tokens from `localStorage['localConfig_v2']`. That
-  key is the whole login flow's one unverified assumption and only a real sign-in
-  can settle it. If it has been renamed, the failure is honest ("signed in, but no
-  workspace token was found") but the fix is one string.
+- `login.go` reads the workspace tokens from `localStorage.localConfig_v2`. The key
+  is now corroborated rather than assumed: mautrix-bridges documents the same path
+  for its Slack bridge (`JSON.parse(localStorage.localConfig_v2).teams.<team>.token`,
+  https://docs.mau.fi/bridges/go/slack/authentication.html, fetched 25 dec 2026) and
+  slackdump's issue thread says the same. What is still unproven is only whether his
+  browser still writes it today; a real sign-in settles that, and the failure if it
+  has moved is honest ("signed in, but no workspace token was found") with a one
+  string fix.
 - `activity` clears every hint when Slack's counts arrive, so a message that lands
   during that request is counted and then cleared. The badge is right again on the
   next message; making it exact needs a generation counter per channel.
@@ -182,12 +186,13 @@ pass saw and did not fix, with the reason it was left.
     login file promises not to leave behind. It now retries for two seconds and, if
     it still cannot delete it, prints the path and says to remove it by hand.
 
-    Also written down because only a real sign-in can settle it: `capture` reads the
-    workspace tokens out of `localStorage['localConfig_v2']`, which is the key the
-    web client has used for years. If Slack has renamed it, login will report
-    "signed in, but no workspace token was found" while everything else works. The
-    error is honest and the browser stays open long enough to see it, but the fix
-    would be one string. Not verifiable without signing in, and that stays his.
+    The login flow reads the workspace tokens out of
+    `localStorage.localConfig_v2`, and at the time this was written that was an
+    assumption. It is now corroborated by two independent sources: mautrix-bridges
+    documents the same path for its Slack bridge (fetched 25 dec 2026,
+    https://docs.mau.fi/bridges/go/slack/authentication.html) and slackdump's issue
+    tracker describes the same key. Still unproven is whether his browser writes it
+    today; only a real sign-in settles that, and that stays his to run.
 
 27. **Opening a channel cost two round trips in a row.** `conversationOpen` asks
     Slack for the page and then, in sequence, for the header - two independent
