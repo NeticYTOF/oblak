@@ -384,6 +384,7 @@ than one column per workspace, so the picker is the way to switch until those la
 Enter         open channel
 Alt+↑ Alt+↓   next/previous unread channel
 m             mark read
+x             leave channel (confirm)
 Shift+Esc     mark all read in this section (confirm)
 ```
 

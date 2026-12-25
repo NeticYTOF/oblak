@@ -44,7 +44,7 @@ Needed, and missing:
 | `open_dm` | opening a DM from a person's profile | 10.9. done in 182; the people picker for starting a DM with somebody who is not on screen is still missing |
 | `pin`, `unpin` | pinning a message and taking it back (`pins` lists them) | 10.12. both were missing; a grep for `case "x"` counted only the first label on `case "pin", "unpin"`, so the coverage list said one command where there were two |
 | `follow_thread` | following a thread so its replies reach activity | 10.11 |
-| `leave` | leaving a channel | 10.12 |
+| `leave` | leaving a channel | 8.3. done in 190 |
 | `prefs`, `set_pref` | the notification rows doing something | 10.14 |
 | `set_status` | a status row in settings | 10.15 |
 
