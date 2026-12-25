@@ -128,26 +128,34 @@ Draft
 
 Event (pushed to the UI)
   On the wire every one of these is its snake_case name: `MessageNew` arrives as
-  `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. The full set
-  with the fields each carries is the table in `sidecar-coverage.md`.
-  SessionState{state, error?}
-  ChannelUpsert{channel}
-  ChannelListPage{section_id, channels[], next_cursor?}
-  MessageNew{message}
-  MessageChanged{channel_id, ts, text, blocks?, edited_ts, files?, reactions?}
+  `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. This is the
+  set the sidecar emits; the frame each one comes from, and every field it carries,
+  is the table in `sidecar-coverage.md`.
+  SessionState{team_id, state, error?, snooze_minutes?}
+  ChannelUpsert{id, name?, topic?, is_member?, archived?}
+  MessageNew{channel_id, ts, user_id, text, thread_ts}
+  MessageChanged{channel_id, ts, subtype, text?}
   MessageDeleted{channel_id, ts}
-  ReactionsChanged{channel_id, ts, reactions[]}
-  ReadStateChanged{channel_id, unread}
+  ReactionsChanged{channel_id, ts, emoji, action}
+  ReadStateChanged{channel_id, latest}   or {all, channels[], skipped[]}
   TypingStart{channel_id, thread_ts?, user_id, expires_at}
   PresenceChanged{user_id, presence}
-  UserUpsert{user}
-  ThreadUpsert{thread}
-  FileShared{channel_id, ts, files[]}
-  HistoryPage{channel_id, messages[], next_cursor?, reached_start}
-  ThreadPage{channel_id, root_ts, replies[], participants[], next_cursor?}
-  SendResult{client_id, channel_id, ts?, error?}
-  RateLimited{method, retry_after}
-  Error{code, message, fatal}
+  UserUpsert{id, ...}
+  ThreadUpsert{channel_id, root_ts, subscribed}
+  MembersChanged{channel_id, added[]? | removed[]?}
+  Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name}
+  SendResult{channel_id, files, client_id}
+  UploadProgress{upload_id, name, sent, total, percent}
+  UploadFailed{upload_id, name, error}
+  Hello{protocol, sidecar}
+  Error{code, message}
+
+  Three names an earlier version of this page listed as events are reply payloads:
+  `channels_page` answers with `ChannelListPage`, `history` with `HistoryPage` and
+  `thread` with `ThreadPage`. `FileShared` is not emitted at all - a shared file
+  arrives inside `MessageNew`'s message - and rate limiting is not an event either:
+  it is a reply with `"ok":false`, `code:"ratelimited"` and `retry_after` in the
+  error object.
 ```
 
 ## 2. Commands
