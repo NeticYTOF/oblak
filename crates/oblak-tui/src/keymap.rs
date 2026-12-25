@@ -498,6 +498,13 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::Diagnostics => {
+            // The spec reaches diagnostics from here as well as from ctrl+shift+d: a person
+            // looking for it in a list should not have to know a key.
+            app.diag_open = true;
+            app.settings_open = false;
+            Action::Diagnostics
+        }
         SettingKind::ReadOnly => Action::None,
     }
 }
@@ -1633,6 +1640,26 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // The diagnostics row opens the diagnostics pane and closes the list, because the pane
+    // it opens is what the person was looking for.
+    #[test]
+    fn the_diagnostics_row_opens_the_pane() {
+        let mut app = fixture::app();
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "diagnostics")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::Diagnostics);
+        assert!(app.diag_open);
+        assert!(!app.settings_open, "the list closes behind it");
+        // Esc comes back to where the person was, not to nothing.
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.diag_open);
     }
 
     // Space opens the selected message in full and a second press folds it back, so
