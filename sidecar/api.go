@@ -753,8 +753,36 @@ type channelSection struct {
 	} `json:"channel_ids_page"`
 }
 
+// UnmarshalJSON decodes a section field by field. A section is a heading in the
+// sidebar and Slack sends all of them in one list: one section with an odd field used
+// to fail the decode of the whole list, which is a sidebar with no headings at all -
+// the channels are then drawn under the fallback heading, in the wrong groups.
+func (s *channelSection) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	s.ID = rawString(fields["channel_section_id"])
+	s.Name = rawString(fields["name"])
+	s.Type = rawString(fields["type"])
+	var page map[string]json.RawMessage
+	if err := json.Unmarshal(fields["channel_ids_page"], &page); err == nil {
+		var ids []json.RawMessage
+		if err := json.Unmarshal(page["channel_ids"], &ids); err == nil {
+			s.Page.ChannelIDs = make([]string, 0, len(ids))
+			for _, id := range ids {
+				var v string
+				if err := json.Unmarshal(id, &v); err == nil {
+					s.Page.ChannelIDs = append(s.Page.ChannelIDs, v)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 type sectionsReply struct {
-	Sections []channelSection `json:"channel_sections"`
+	Sections lenientList[channelSection] `json:"channel_sections"`
 }
 
 func (a *api) channelSections(ctx context.Context) (sectionsReply, error) {

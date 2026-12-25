@@ -1008,6 +1008,29 @@ Not checked this way, and still only as good as the fake that answers them:
     text guard removed the deleted-message test reports "a deleted message still carried
     its text: \"the secret\"". Both plants are gone again.
 
+95. **One odd section took the sidebar's headings with it.** Rule 1 on the section list.
+    `sectionsReply.Sections` was a plain `[]channelSection` and `channelSection` had
+    struct tags only, with a nested `channel_ids_page` object. So a section with an odd
+    field, or a `channel_ids_page` that is not an object, failed the decode of the whole
+    reply - and a sidebar with no sections is not a visible error: every channel falls
+    back under "Channels" and "Direct messages", so a workspace's own groups silently
+    disappear and the wrong channels sit under the wrong heading. `channelSection`
+    decodes field by field now, `channel_ids_page.channel_ids` element by element, and
+    the list itself is a `lenientList`, so a section that is not an object costs only
+    itself.
+    The fixture is Slack's `users.channelSections.list` payload as its reference names
+    the fields (`channel_sections[]`, `channel_section_id`, `name`, `type`,
+    `channel_ids_page.channel_ids[]`), written out as JSON in `sectionsrow_test.go`.
+    This one was not cross-checked against another client's code the way entry 92's
+    shapes were, so it rests on the field names in the reference; that is worth saying
+    rather than implying otherwise. `TestASectionKeepsItsGoodFields` feeds a section
+    with one bad channel id, a string where a section should be, and a
+    `channel_ids_page` that is a string, and checks the good values survive;
+    `TestAnOrdinarySectionDecodesAsBefore` pins the ordinary shape. Checked that it can
+    fail: with `Sections` put back to `[]channelSection`, the test reports "the reply
+    did not decode at all: json: cannot unmarshal string into Go value of type
+    map[string]jsontext.Value", and the planted line is gone.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
