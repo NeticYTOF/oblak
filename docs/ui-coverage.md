@@ -9,7 +9,7 @@ reading during the compiler pause: none of it has been run since.
 
 | spec | surface | state | drawn by | sends | where it stands |
 | --- | --- | --- | --- | --- | --- |
-| 10.1 | first run, no workspace | (derived: `team_id` empty) | `draw_first_run` | - | read; review-log 172's neighbour, uncompiled |
+| 10.1 | first run, no workspace | (derived: `team_id` empty) | `draw_first_run` | - | read; `2cd4e03`, uncompiled |
 | 10.1 | workspace picker | `ws_open` | `draw_workspaces` | `workspaces`, `switch` | read; `0c9204a` |
 | 10.1 | login | - | - | - | **missing**: nothing spawns `oblak-sidecar.exe login` yet, roadmap |
 | 10.2 | rail, sidebar, header | rows, `sidebar_wanted` | `draw_rail`, `draw_sidebar`, `draw_header` | `sidebar`, `channels`, `presence` | read |
