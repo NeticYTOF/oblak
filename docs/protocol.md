@@ -119,9 +119,16 @@ WireCard          a link preview or a bot card, flattened: no fields, no buttons
   service  string?
   image    string?
 
-Thread
-  channel_id, root_ts, reply_count, unread int, subscribed bool,
-  last_reply_ts string?
+ThreadPage        what `thread` answers: one thread, paged
+  channel_id    string
+  root_ts       string
+  replies       Message[]
+  participants  string[]
+  next_cursor   string?
+
+There is no Thread row on the wire. A thread's reply count and unread state are the
+UI's own, kept from the page it fetched; the only other thing said about a thread is
+`ThreadUpsert{channel_id, root_ts, subscribed}`, when following one changes.
 
 Section           one sidebar heading; whether it is folded is the UI's own state
   id            string?       Slack's channel_section_id, what `channels_page` takes

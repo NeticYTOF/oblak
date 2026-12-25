@@ -73,6 +73,7 @@ func TestTheWireTypeBlocksMatchTheStructs(t *testing.T) {
 		{"Message", reflect.TypeOf(wireMessage{})},
 		{"Section", reflect.TypeOf(sidebarSection{})},
 		{"Draft", reflect.TypeOf(wireDraft{})},
+		{"ThreadPage", reflect.TypeOf(threadPayload{})},
 		{"WireFile", reflect.TypeOf(wireFile{})},
 		{"WireCard", reflect.TypeOf(wireCard{})},
 		{"WireReaction", reflect.TypeOf(wireReaction{})},

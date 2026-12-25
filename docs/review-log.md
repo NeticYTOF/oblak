@@ -1135,6 +1135,21 @@ Not checked this way, and still only as good as the fake that answers them:
     lists, and the planted line is back. Three existing tests read the rows as maps and
     were changed to read the struct - the shape change is the point, not a side effect.
 
+101. **The page's Thread block was a row nothing sends.** `protocol.md` said a Thread has
+    `channel_id`, `root_ts`, `reply_count`, `unread`, `subscribed` and `last_reply_ts`.
+    Nothing in the sidecar emits that: `thread` answers a `ThreadPage` - the channel, the
+    root ts, the replies, the participants and a cursor - and the only other thing said
+    about a thread is `ThreadUpsert{channel_id, root_ts, subscribed}` when following one
+    changes. A UI written from the block would wait for a thread row that never arrives,
+    and would look for unread counts the sidecar has never had a source for.
+    The page names `ThreadPage` now, field for field, and says plainly that a thread's
+    reply count and unread state are the UI's own, kept from the page it fetched. That is
+    the honest answer: Slack's web session does not hand this client a thread row, and a
+    page that pretends otherwise invites a UI to wait for one. `ThreadPage` is in
+    `TestTheWireTypeBlocksMatchTheStructs`, so its block cannot drift either.
+    Checked that the test can fail: with the `participants` line removed from the page it
+    reports the block's field lists, and the planted line is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
