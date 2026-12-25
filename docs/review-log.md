@@ -207,6 +207,12 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     to close the gap returned the page from before it. The page cache is emptied
     when the socket goes live again.
 
+31. **A reconnect kept the counted hints beside Slack's counts.** After a socket came
+    back the client refetched `client.counts` and stored them, and left the hints it
+    had been counting from message frames. A message that arrived during the outage
+    was in both, so a badge showed two for one message. Slack's counts win; the
+    hints go when they land.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
