@@ -91,6 +91,15 @@ The sidecar keeps nothing on disk except the session record. Everything else is
 the UI's, which means the store survives a sidecar restart and the sidecar can be
 wiped without losing anything the user can see.
 
+Today the store is in memory: a bounded window per channel and nothing else. The
+SQLite cells above are the plan for when messages are persisted, and nothing in
+them is built. The one exception is `ui_state`: the store keeps the settings list's
+values in a JSON object of short strings at `%LOCALAPPDATA%\oblak\ui_state.json`,
+written to a neighbour file and renamed over the old one, so a crash mid-write
+leaves the previous settings rather than half a file. A file that will not parse
+loads as empty and says why; a key this version does not know is kept and written
+back.
+
 ## The memory boundaries
 
 These are the rules a later contributor is not allowed to quietly break. Each one
