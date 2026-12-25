@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"sync"
 	"time"
@@ -266,7 +267,7 @@ func (m *manager) startSocket(teamID string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	l.setCancel(cancel)
 
-	go func() {
+	go m.guardLoop(teamID, l, func() {
 		attempt := 0
 		for ctx.Err() == nil {
 			s, err := dial(ctx, l.rec.TeamID, l.rec.Token, l.rec.Cookie)
@@ -324,8 +325,31 @@ func (m *manager) startSocket(teamID string) error {
 			}
 			attempt++
 		}
-	}()
+	})
 	return nil
+}
+
+// guardLoop is the same recover as a command and a frame, for the reconnect
+// goroutine - the last one that could take the process down, and the one that runs
+// while the network is already misbehaving. It leaves the workspace saying
+// `reconnecting` with the reason rather than the state it was in when it died: a
+// workspace that says `live` with no socket behind it is the worst answer.
+func (m *manager) guardLoop(teamID string, l *live, run func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			ok = false
+			func() {
+				defer func() { _ = recover() }()
+				l.setState("reconnecting")
+				m.emit("session", map[string]interface{}{
+					"team_id": teamID, "state": "reconnecting",
+					"error": fmt.Sprintf("internal error while reconnecting: %v", r),
+				})
+			}()
+		}
+	}()
+	run()
+	return true
 }
 
 // sleepCtx waits for d, or returns false at once if the context is done. A plain
