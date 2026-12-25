@@ -927,6 +927,18 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // Space draws the selected message in full, or folds it back to one row.
+        KeyCode::Char(' ') => match app.messages.get(app.msg_cursor) {
+            Some(m) if app.expanded.as_deref() == Some(m.ts.as_str()) => {
+                app.expanded = None;
+                Action::None
+            }
+            Some(m) if !m.ts.is_empty() => {
+                app.expanded = Some(m.ts.clone());
+                Action::None
+            }
+            _ => Action::None,
+        },
         // `R` shows who reacted with what: the sidecar resolves the names, so the pane
         // does not have to look them up.
         KeyCode::Char('R') => match app.messages.get(app.msg_cursor) {
@@ -1084,6 +1096,19 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // Space opens the selected message in full and a second press folds it back, so
+    // reading does not need a different key from opening.
+    #[test]
+    fn space_opens_a_message_in_full() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let ts = app.messages[0].ts.clone();
+        handle(&mut app, key(KeyCode::Char(' ')));
+        assert_eq!(app.expanded.as_deref(), Some(ts.as_str()));
+        handle(&mut app, key(KeyCode::Char(' ')));
+        assert!(app.expanded.is_none());
     }
 
     // `R` asks for who reacted with what, and the reply fills the pane with the names the

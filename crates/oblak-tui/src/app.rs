@@ -182,6 +182,9 @@ pub struct App {
     /// Who reacted with what on one message: the emoji and the people, as names.
     pub reactions_detail: Vec<(String, Vec<String>)>,
     pub reactions_open: bool,
+    /// The ts of the message drawn in full, when one is. A row is one line so a channel
+    /// stays scannable; this is how the rest of a long message is read.
+    pub expanded: Option<String>,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -351,6 +354,7 @@ impl App {
             pending_copy: None,
             reactions_detail: Vec::new(),
             reactions_open: false,
+            expanded: None,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
