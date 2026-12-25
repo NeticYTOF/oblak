@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.help_open {
+        draw_help(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.reactions_open {
         draw_reactions(f, list, app);
         draw_composer(f, composer, app);
@@ -241,6 +246,51 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The keymap, one page at a time. A line with no key is a group heading, so the list
+/// reads as four short lists rather than thirty rows.
+fn draw_help(f: &mut Frame, area: Rect, app: &App) {
+    let rows = crate::app::HELP_ROWS.max(1);
+    let pages = crate::app::KEYS.len().div_ceil(rows);
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" keys · page {} of {}", app.help_page + 1, pages.max(1)),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    for (key, what) in crate::app::KEYS.iter().skip(app.help_page * rows).take(rows) {
+        if key.is_empty() {
+            lines.push(Line::from(Span::styled(
+                format!(" {}", what),
+                Style::default().fg(palette::ACCENT).bg(palette::PANEL),
+            )));
+            continue;
+        }
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(" {:<18}", key),
+                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+            ),
+            Span::styled(
+                format!("{} ", fit(what, (area.width as usize).saturating_sub(21))),
+                Style::default().fg(palette::DIM).bg(palette::PANEL),
+            ),
+        ]));
+    }
+    lines.push(Line::from(Span::styled(
+        " j/k pages · esc closes",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the

@@ -124,6 +124,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         }
     }
 
+    // `?` is the keymap itself, from anywhere that is not a prompt.
+    if key.code == KeyCode::Char('?') && !prompting(app) && !typing_now(app) {
+        if app.help_open {
+            app.help_open = false;
+        } else {
+            app.help_open = true;
+            app.help_page = 0;
+        }
+        return Action::None;
+    }
+
     // An armed mark-all-read is called off by esc wherever the focus is, before any
     // pane gets the key.
     if key.code == KeyCode::Esc && app.mark_armed {
@@ -135,6 +146,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     // The search line takes every key while it is open, the way a prompt does.
     if app.searching {
         return search_keys(app, key);
+    }
+    if app.help_open {
+        return help_keys(app, key);
     }
     if app.reactions_open {
         return reactions_keys(app, key);
@@ -267,6 +281,28 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
 /// the composer, esc or `D` closes.
 /// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
+/// The keymap: j/k or the arrows page it, esc or `?` closes.
+fn help_keys(app: &mut App, key: KeyEvent) -> Action {
+    let pages = crate::app::KEYS.len().div_ceil(crate::app::HELP_ROWS.max(1));
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('?') => {
+            app.help_open = false;
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.help_page + 1 < pages {
+                app.help_page += 1;
+            }
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.help_page = app.help_page.saturating_sub(1);
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 fn reactions_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('R') => {
@@ -1096,6 +1132,37 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `?` opens the keymap and `?` closes it again; j pages forward and stops at the end,
+    // k comes back.
+    #[test]
+    fn question_mark_opens_the_keymap() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        handle(&mut app, key(KeyCode::Char('?')));
+        assert!(app.help_open);
+        // A question mark typed into a message is a question mark, not this list.
+        app.help_open = false;
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Char('?')));
+        assert!(!app.help_open);
+        assert_eq!(app.draft, "?");
+        app.draft.clear();
+        app.focus = Focus::Sidebar;
+        handle(&mut app, key(KeyCode::Char('?')));
+        assert!(app.help_open, "opened again for the paging half");
+        assert_eq!(app.help_page, 0);
+        for _ in 0..40 {
+            handle(&mut app, key(KeyCode::Char('j')));
+        }
+        let pages = crate::app::KEYS.len().div_ceil(crate::app::HELP_ROWS);
+        assert_eq!(app.help_page + 1, pages, "paging stops on the last page");
+        handle(&mut app, key(KeyCode::Char('k')));
+        assert_eq!(app.help_page + 2, pages);
+        handle(&mut app, key(KeyCode::Char('?')));
+        assert!(!app.help_open);
     }
 
     // Space opens the selected message in full and a second press folds it back, so
