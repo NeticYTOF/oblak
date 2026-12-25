@@ -731,6 +731,17 @@ Not checked this way, and still only as good as the fake that answers them:
     boot with one DM, an empty users.list, and the person cached) and
     `TestTheCapsTableNamesTheDMNameCap`.
 
+78. **`logout` was in the protocol's command list and is not a command.** The block in
+    `protocol.md` section 2 lists it next to `connect` and `login`, so a UI written
+    from that page sends `logout` and gets `unknown_cmd`. It is a command-line verb
+    (`oblak-sidecar.exe logout <team id>`), and `login` was already documented as one;
+    `logout` now says so too, with the note that a UI offering a sign-out has to run
+    the binary and should ask first. The section also says plainly that the block is
+    the shape of a command and the full list is the table in `sidecar-coverage.md`,
+    because 42 commands the sidecar answers are not shown in that block at all. Found
+    by pulling the names out of the block and diffing them against the `case` labels in
+    `ipc.go`: every other name matched.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
