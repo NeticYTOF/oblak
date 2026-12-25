@@ -1223,7 +1223,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" thread · {} replies{}{}", count, who, if app.thread_following { " · following" } else { " · not following" }),
+            // One line, cut to the pane with an ellipsis. The pane clips anything wider, and a
+            // header that stops on a separator looks like the rest of it is missing rather than cut.
+            fit(
+                &format!(" thread · {} replies{}{}", count, who, if app.thread_following { " · following" } else { " · not following" }),
+                head.width as usize,
+            ),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2147,6 +2152,28 @@ fn frame_text(app: &App) -> String {
             out.push('\n');
         }
         out
+    }
+
+    // The thread header is one line and it is cut with an ellipsis. The pane clips anything wider,
+    // and a header that stops on a separator reads as if the rest of it is missing.
+    #[test]
+    fn the_thread_header_is_cut_with_an_ellipsis() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_messages.clear();
+        let mut term = Terminal::new(TestBackend::new(60, 16)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..16 {
+            for x in 0..60 {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
+        assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
     }
 
     // The first run says what to do instead of drawing an empty sidebar: no workspace is
