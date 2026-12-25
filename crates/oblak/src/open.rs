@@ -21,7 +21,7 @@ pub fn link_allowed(link: &str) -> bool {
         return false;
     }
     let lower = link.to_ascii_lowercase();
-    SCHEMES.iter().any(|scheme| lower.starts_with(scheme))
+    SCHEMES.iter().any(|scheme| lower.starts_with(*scheme))
 }
 
 /// Hand a file or a link to the desktop's own opener. A terminal cannot draw a web page
@@ -42,7 +42,7 @@ pub fn with_desktop(target: &str) -> io::Result<()> {
 /// the caller falls back to the file id.
 pub fn safe_name(name: &str) -> String {
     let last = name
-        .rsplit(['/', '\\'])
+        .rsplit(|c| c == '/' || c == '\\')
         .next()
         .unwrap_or("")
         .trim();
