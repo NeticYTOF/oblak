@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+169. every `review-log N` citation in the docs checked against the log, mechanically: eight
+     citations, all eight resolve, and each points at the entry whose first line says what
+     the sentence claims it does. that is the citation half of the doc rule, and it passed -
+     but by hand, which is not the same as by test. the roadmap now carries the twenty-line
+     test that would do it: read the docs, read the log's numbered entries, assert every
+     citation points at an entry that exists. it would have caught the two citations I wrote
+     before writing the entries they pointed at, which is the mistake the habit is there to
+     prevent.
+
 168. `m` does not mark read. `keymap.rs` returns `Action::MarkRead(channel_id)` and
      `main.rs` answers `Action::MarkRead(_) | Action::None => {}`, so the badge clears on
      screen, Slack is never told, and the next sidebar refresh brings the count back - a key

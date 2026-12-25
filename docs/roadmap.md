@@ -57,6 +57,15 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## A guard worth having: citations that resolve
+
+Every document in here cites the review log by number, and a citation to an entry that does
+not exist - or to the wrong one - is the same class of drift as a claim about a test. Checked
+by hand once (review-log 169): all eight citations resolve and each points at the entry that
+says what the sentence claims. That should be a test, not a habit: read the docs, read the
+log's numbered entries, assert every `review-log N` points at an `N.` that exists. It is
+twenty lines and it would have caught the two citations I wrote before writing their entries.
+
 ## Waiting on a person, not on code
 
 - **The first real run.** `oblak-sidecar.exe login`, then `status`, then start the client.
