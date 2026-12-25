@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+186. an empty DM said `nothing here yet. say something.`, where 10.10 asks for `this is the start of
+your conversation with alice`. `App::empty_note` decides the line now: a DM row gets Slack's sentence
+with the person's name, anything else keeps the plain one, and `draw_messages` draws whichever it gets -
+the same place the empty list was already handled, so there is one empty case and not two.
+
+proved by a frame test rather than a string test: `an_empty_dm_is_the_start_of_a_conversation` renders an
+80x20 frame with a DM row and no messages and asserts the sentence reached the screen, then flips the row
+to a channel and asserts the plain line came back. seen failing with the DM branch made to say the plain
+line. suite 128.
+
 185. the settings screen had no status row, so `set_status` was never sent (found in the coverage
 audit). the account section has one now: it shows what is set or `not set`, and Enter opens the same
 one-line prompt the save-to path uses - a status is free text on one line, which is the shape that

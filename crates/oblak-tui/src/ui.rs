@@ -1318,7 +1318,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     if app.messages.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
-            "  nothing here yet. say something.",
+            app.empty_note(),
             Style::default().fg(palette::faint()),
         )));
     } else {
@@ -1915,7 +1915,33 @@ mod tests {
     }
 
     /// Every row of a frame drawn off-screen, as text.
-    fn frame_text(app: &App) -> String {
+    // A DM with nothing in it says what it is, in Slack's own words (10.10), and a channel with
+// nothing in it keeps the plain line. This is the frame, not the string: what matters is that
+// the words reach the screen.
+#[test]
+fn an_empty_dm_is_the_start_of_a_conversation() {
+    let mut app = crate::fixture::app();
+    app.open_channel = Some(0);
+    app.search_open = false;
+    app.rows[0].kind = crate::app::RowKind::Dm;
+    app.rows[0].name = "alice".to_string();
+    app.messages.clear();
+    let frame = frame_text(&app);
+    assert!(
+        frame.contains("this is the start of your conversation with alice"),
+        "the DM's first line was not drawn:\n{}",
+        frame
+    );
+    app.rows[0].kind = crate::app::RowKind::Channel;
+    let frame = frame_text(&app);
+    assert!(
+        frame.contains("nothing here yet"),
+        "a plain channel kept its line:\n{}",
+        frame
+    );
+}
+
+fn frame_text(app: &App) -> String {
         let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
         term.draw(|f| draw(f, app)).expect("draw");
         let buf = term.backend().buffer().clone();
