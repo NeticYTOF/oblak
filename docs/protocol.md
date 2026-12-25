@@ -151,7 +151,8 @@ Event (pushed to the UI)
   `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. This is the
   set the sidecar emits; the frame each one comes from, and every field it carries,
   is the table in `sidecar-coverage.md`.
-  Session{team_id, state, error?, snooze_minutes?}
+  Session{team_id, state, error?, snooze_minutes?, team_name?, team_domain?, user_id?, user_name?}
+  the last four when the session is being described, which is what the picker draws from
   ChannelUpsert{id, name?, topic?, kind?, is_member?, archived?, users?}   one field
   or several: opening a DM sends id, name, kind, is_member and users, a rename sends
   id and name, an archive sends id and archived
@@ -167,7 +168,8 @@ Event (pushed to the UI)
   ThreadUpsert{channel_id, root_ts, subscribed}
   MembersChanged{channel_id, added[]? | removed[]?}
   Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name}
-  SendResult{channel_id, files, client_id}
+  SendResult{channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
+  error is why it did not
   UploadProgress{upload_id, name, sent, total, percent}
   UploadFailed{upload_id, name, error}
   Hello{protocol, sidecar}
