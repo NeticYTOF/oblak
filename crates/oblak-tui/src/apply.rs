@@ -657,6 +657,33 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
+        Line::Reply(Reply { ok: false, error, .. }) => {
+            // A failure is the one thing a person must never have to guess at. The sidecar
+            // carries Slack's own code and words through, so the status line shows what Slack
+            // said; an expired session also moves the client to the state where it can ask
+            // for a sign-in, instead of leaving a screen that quietly stops working.
+            let (code, message, retry_after) = match error {
+                Some(e) => (e.code.clone(), e.message.clone(), e.retry_after),
+                None => (String::new(), String::new(), None),
+            };
+            app.status = if !message.is_empty() {
+                match retry_after {
+                    Some(secs) if secs > 0 => format!("{} (retry in {}s)", message, secs),
+                    _ => message,
+                }
+            } else if !code.is_empty() {
+                code.clone()
+            } else {
+                "the sidecar refused that".to_string()
+            };
+            if matches!(
+                code.as_str(),
+                "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
+            ) {
+                app.state = oblak_protocol::SessionState::Expired;
+            }
+            return;
+        }
         Line::Reply(Reply { id, ok: true, data: Some(data), .. }) => {
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
@@ -1159,6 +1186,33 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // A refused command says what Slack said, and an expired session asks for a sign-in
+    // instead of leaving a screen that quietly stops working.
+    #[test]
+    fn a_failed_reply_is_said_out_loud() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"ratelimited","message":"slow down","retry_after":30}}"#),
+        );
+        assert_eq!(app.status, "slow down (retry in 30s)");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"session_expired","message":"session expired"}}"#),
+        );
+        assert_eq!(app.status, "session expired");
+        assert_eq!(app.state, oblak_protocol::SessionState::Expired);
+        // A failure with no error object still says something rather than nothing.
+        apply_line(&mut app, &line(r#"{"kind":"reply","id":3,"ok":false}"#));
+        assert_eq!(app.status, "the sidecar refused that");
+        // And a code with no message is shown as the code, which is still better than silence.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":4,"ok":false,"error":{"code":"no_such_workspace","message":""}}"#),
+        );
+        assert_eq!(app.status, "no_such_workspace");
+    }
 
     // The workspace list: a row without a team id is dropped rather than drawn, because
     // every command needs the id and a row that cannot be opened is not a choice.
