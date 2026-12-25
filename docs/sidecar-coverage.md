@@ -128,6 +128,16 @@ DM is one notification with two reasons, not two.
   what a dead socket missed, so nothing here tries to reconstruct it.
 - Replying into a thread with `send` marks that thread followed locally, so the
   next reply there notifies without an explicit `follow_thread`.
+- A reconnect empties the cached pages: `backend.md` tells the UI to refetch the open
+  channel after a socket comes back, and that refetch must not be answered from a
+  page cached before the outage. Slack's counts land at the same moment and the
+  hints counted from frames go with them, so a message that arrived during the
+  outage is not counted twice.
+- Frames that change something already cached invalidate it instead of being
+  dropped: `user_change` and `team_join` forget that profile (an id Slack once said
+  it did not know would otherwise stay unknown for the session), `channel_rename`
+  and the archive frames drop that channel's page, and `emoji_changed` empties the
+  emoji table so a custom emoji added now is in the picker now.
 
 ## When Slack says no
 
@@ -142,6 +152,7 @@ silent no-op. What the user sees, per shape:
 | `channel_not_found` | nothing else changes | `channel_not_found` on that channel only |
 | `not_in_channel` | nothing else changes, no retry | `not_in_channel`, with the channel's join action offered |
 | a login page instead of JSON | treated as a dead session, not a parse bug | `session_expired` |
+| a proxy error page, a 5xx, a captive portal | reported as itself: only a JSON envelope gets to say the session is dead | `failed` with the status, the session stays `live` |
 | a socket closed with a close code | `auth.test` first, then reconnect with backoff | `reconnecting`, not a sign-in |
 | a socket that drops | same as above | `reconnecting` |
 | anything else | passed through unchanged | Slack's own code |
