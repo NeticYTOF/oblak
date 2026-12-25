@@ -11,3 +11,4 @@ oblak-protocol.workspace = true
 unicode-width = "0.2"
 serde.workspace = true
 serde_json.workspace = true
+chrono.workspace = true

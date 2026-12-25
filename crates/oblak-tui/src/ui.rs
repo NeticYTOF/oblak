@@ -1317,16 +1317,37 @@ fn reactions_summary(list: &[(String, u32)]) -> String {
     out
 }
 
+/// The clock time a Slack ts stands for, in the reader's own timezone. Slack sends unix
+/// seconds, so the offset is the only thing standing between the timestamp and a time the
+/// person recognises: printing the epoch hour was five and a half hours wrong here.
 fn time_of(ts: &str) -> String {
     let secs: u64 = ts
         .split('.')
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    // Skeleton: no chrono dependency yet, so print the raw epoch hour:minute in
-    // UTC and mark it as such. Replaced by a real local-time formatter in Tier 0.
-    let h = (secs / 3600) % 24;
-    let m = (secs / 60) % 60;
+    stamp_at(secs, local_offset_minutes())
+}
+
+/// The local offset from UTC, in minutes, asked of the system clock once per process. A
+/// timezone does not change under a running client often enough to ask twice, and asking
+/// per message would be a syscall per row.
+fn local_offset_minutes() -> i32 {
+    use std::sync::OnceLock;
+    static OFFSET: OnceLock<i32> = OnceLock::new();
+    *OFFSET.get_or_init(|| {
+        use chrono::Offset;
+        chrono::Local::now().offset().fix().local_minus_utc() / 60
+    })
+}
+
+/// Epoch seconds and an offset to a clock time. Split out from `time_of` so the arithmetic
+/// can be tested with an offset this machine does not have: a test that only ever runs in
+/// the reader's own timezone cannot tell a right answer from a lucky one.
+fn stamp_at(secs: u64, offset_minutes: i32) -> String {
+    let local = secs as i64 + offset_minutes as i64 * 60;
+    let h = local.rem_euclid(86_400) / 3600;
+    let m = local.rem_euclid(3600) / 60;
     format!("{:02}:{:02}", h, m)
 }
 
@@ -1633,6 +1654,26 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
         term.draw(|f| draw(f, app)).expect("draw");
         term.backend().buffer()[(x, y)].bg
+    }
+
+    // A message time is the reader's time, not UTC's: the same epoch is 18:37 in London and
+    // 00:07 in Kolkata, and the day rolls over with it.
+    #[test]
+    fn a_time_is_the_readers_own_clock() {
+        let secs = 1_766_000_000; // a fixed instant, not "now"
+        assert_eq!(stamp_at(secs, 0), "19:33", "UTC");
+        assert_eq!(stamp_at(secs, 330), "01:03", "Kolkata, and the day has rolled over");
+        assert_eq!(stamp_at(secs, -300), "14:33", "New York is five hours behind");
+        // A timestamp with Slack's fractional part is read as its whole seconds, and the
+        // clock time is the system's local one. Checked against a formatter that shares no
+        // arithmetic with `stamp_at`, so a UTC fallback cannot pass by agreeing with itself:
+        // on a machine at UTC this assertion is blind, and it says so here.
+        let expect = chrono::DateTime::from_timestamp(secs as i64, 0)
+            .expect("a real instant")
+            .with_timezone(&chrono::Local)
+            .format("%H:%M")
+            .to_string();
+        assert_eq!(time_of("1766000000.000200"), expect);
     }
 
     // The theme reaches the pixels, not only the settings row: a frame drawn in the light
