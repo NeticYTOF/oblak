@@ -192,6 +192,10 @@ Event (pushed to the UI)
 connect{team_id}                       resume a stored session
 login{start|pick{team_ids[]}|cancel}   run the browser login flow
 logout{team_id}
+workspaces{}                           reply: {workspaces[]} of {team_id, team_name,
+                                       team_domain, user_name, state}; every workspace
+                                       the sidecar holds a session for, which is what a
+                                       picker lists and what `connect` takes
 
 sidebar{}                              me + sections + counts, from cache, instant
 channels_page{section_id, cursor?, limit?}
