@@ -576,6 +576,19 @@ impl App {
     /// The settings list, built from what the app can actually change. A row that would
     /// write somewhere nothing reads yet is not here: the list shows what works, the same
     /// rule the keymap follows. The spec's other groups wait on the store's `ui_state`.
+    /// What an empty message list says. A DM with nothing in it is not an empty channel: it is
+    /// the beginning of a conversation, and 10.10 gives it Slack's own words.
+    pub fn empty_note(&self) -> String {
+        let dm = self
+            .open_channel
+            .and_then(|i| self.rows.get(i))
+            .filter(|row| row.kind == RowKind::Dm);
+        match dm {
+            Some(row) => format!("  this is the start of your conversation with {}", row.name),
+            None => "  nothing here yet. say something.".to_string(),
+        }
+    }
+
     pub fn settings(&self) -> Vec<Setting> {
         let presence = if self.own_presence.is_empty() {
             "unknown".to_string()
