@@ -1514,6 +1514,26 @@ mod tests {
         assert_eq!(app.typing.as_deref(), Some("someone is typing"));
     }
 
+    // A failed upload says why and takes the progress line away: an upload that failed must not look like
+    // one still running.
+    #[test]
+    fn a_failed_upload_says_so_and_clears_the_line() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"upload_progress","data":{"name":"big.png","percent":40}}"#),
+        );
+        assert_eq!(app.upload_name.as_deref(), Some("big.png"));
+        assert_eq!(app.upload_percent, 40);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"upload_failed","data":{"error":"too large"}}"#),
+        );
+        assert!(app.upload_name.is_none(), "the line is gone");
+        assert_eq!(app.upload_percent, 0);
+        assert!(app.status.contains("too large"), "and the reason is said: {}", app.status);
+    }
+
     fn line(text: &str) -> Line {
         serde_json::from_str(text).unwrap()
     }
