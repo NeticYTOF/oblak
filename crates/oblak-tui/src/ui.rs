@@ -1115,7 +1115,6 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    let width = (area.width as usize).saturating_sub(6);
     let first = app.pin_cursor.saturating_sub(height.saturating_sub(2));
     for (i, pin) in app.pins.iter().enumerate().skip(first) {
         let selected = i == app.pin_cursor;
@@ -1134,6 +1133,9 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         } else {
             format!("{}: ", pin.user_id)
         };
+        // The name is part of the row, so the room the text gets is what is left after it: a width
+        // that ignores the name cuts the last word off with no ellipsis.
+        let width = (area.width as usize).saturating_sub(4 + who.len());
         let text = fit(&pin.text.replace('\n', " "), width);
         lines.push(Line::from(vec![
             edge,
@@ -2342,6 +2344,28 @@ fn frame_text(app: &App) -> String {
         app.switch_query.clear();
         let frame = frame_text(&app);
         assert!(frame.contains("jump to: \u{258f}"), "the pane shows a cursor:\n{}", frame);
+    }
+
+    // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
+    // for the name in front of the text.
+    #[test]
+    fn a_long_pin_is_cut_with_an_ellipsis() {
+        let mut app = crate::fixture::app();
+        app.pins_open = true;
+        app.pins_loaded = true;
+        app.pins = vec![crate::app::Pin {
+            user_id: "alice".into(),
+            text: "the mock is here, and this is the long pinned sentence that does not fit".into(),
+            ..Default::default()
+        }];
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("alice:"))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        assert!(row.ends_with('\u{2026}'), "the pin row is cut with an ellipsis: {:?}", row);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
