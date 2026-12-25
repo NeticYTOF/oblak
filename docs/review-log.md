@@ -695,6 +695,22 @@ Not checked this way, and still only as good as the fake that answers them:
     failed once before it. A test that fails one run in three is worse than a failing
     one: it teaches everyone to run it again.
 
+76. **A draft was written in a shape Slack does not take.** `drafts.create` was sent
+    flat `channel_id`, `text` and `thread_ts`. Slack's client sends the words in
+    `blocks` as a rich text section, the target in `destinations`, `file_ids` as an
+    empty array, a `client_msg_id`, and `is_from_composer=false`, which it refuses the
+    request without. This is the same mistake entry 57 found on the read side, in the
+    write path, and it survived the same way: nothing checked the request against a
+    working client. The shape here is from c3-oss/slack-mcp-server's `drafts.go`, which
+    documents that Slack only shows an API-created draft in the conversation composer
+    with this shape. Proved by `TestTheDraftFormCarriesBlocksAndDestinations`, which
+    parses the form back and asserts each field, including that the old flat fields are
+    no longer sent.
+    Also: `drafts` answered `available:false` with no reason whether the workspace had
+    no drafts or the request was refused, which is how a wrong shape hides behind a
+    plausible empty list. It carries Slack's code as `error` in the second case now
+    (`TestDraftsFailureSaysWhy`, `TestDraftsSuccessCarriesNoError`).
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

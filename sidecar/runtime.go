@@ -2128,7 +2128,13 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 	defer cancel()
 	items, err := l.api.draftsList(ctx)
 	if err != nil {
-		return map[string]interface{}{"drafts": []interface{}{}, "available": false}, nil
+		// A workspace with no cloud drafts and a request Slack refused look the same
+		// from here, and this used to report both as "not available" with nothing to
+		// go on. The code is passed up so a wrong request shape cannot hide behind a
+		// plausible-looking empty list.
+		return map[string]interface{}{
+			"drafts": []interface{}{}, "available": false, "error": errorCode(err),
+		}, nil
 	}
 	rows := make([]map[string]interface{}, 0, len(items))
 	for _, d := range items {
