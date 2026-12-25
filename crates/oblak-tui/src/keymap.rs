@@ -735,6 +735,35 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // Names come off the people reply: a row draws the name it has and the id it does
+    // not, and the unnamed list is what the loop asks about.
+    #[test]
+    fn people_reply_names_the_page() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        // An open reply tells the loop to ask for the names of that page.
+        let open: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":8,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"100.0","user_id":"U1","text":"hi"}],"reached_start":true}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &open);
+        assert!(app.names_wanted);
+        app.messages.clear();
+        for (ts, id) in [("100.0", "U1"), ("101.0", "U2"), ("102.0", "U1")] {
+            app.messages.push(oblak_store::Message::text("C1", ts, id, "hi"));
+        }
+        assert_eq!(app.unnamed(), vec!["U1".to_string(), "U2".to_string()]);
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":7,"ok":true,"data":{"people":[{"id":"U1","display_name":"alice","real_name":"Alice Chen"},{"id":"U2","display_name":7,"real_name":"Bob Ray"}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.name_of("U1"), "alice");
+        assert_eq!(app.name_of("U2"), "Bob Ray", "a name sent as a number falls back");
+        assert_eq!(app.name_of("U9"), "U9", "an unknown id draws as itself");
+        assert!(app.unnamed().is_empty());
+    }
+
     // `i` asks for the author of the selected message and the reply opens the card;
     // esc closes it and a message with no author says so.
     #[test]

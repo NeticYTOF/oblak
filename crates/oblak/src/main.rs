@@ -110,6 +110,24 @@ fn run(
                 asked_sidebar = true;
             }
         }
+        // A page whose authors nobody has named asks for their names once. The
+        // sidecar takes at most fifty ids a call and caches what it has resolved, so
+        // this is one request per page at most.
+        if app.names_wanted {
+            let ids = app.unnamed();
+            app.names_wanted = false;
+            if !ids.is_empty() {
+                if let Some(c) = conn.as_deref_mut() {
+                    let _ = c.send(
+                        "people",
+                        serde_json::json!({
+                            "team_id": app.team_id,
+                            "user_ids": ids,
+                        }),
+                    );
+                }
+            }
+        }
         // A typing notice nobody refreshed is stale: six seconds of silence means
         // they stopped typing or sent, and the hint goes back to the key help.
         if app

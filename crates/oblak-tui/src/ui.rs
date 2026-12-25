@@ -707,7 +707,10 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Span::raw(" ")
             };
-            let who = hit.user_id.clone().unwrap_or_else(|| "?".to_string());
+            let who = match hit.user_id.as_deref() {
+                Some(id) if !id.is_empty() => app.name_of(id),
+                _ => "?".to_string(),
+            };
             let author = format!(" {} ", fit(&who, 12));
             let where_ = format!(" #{} ", hit.channel_name);
             let stamp = time_of(&hit.ts);
@@ -765,7 +768,10 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Span::raw(" ")
             };
-            let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
+            let who = match m.user_id.as_deref() {
+                Some(id) if !id.is_empty() => app.name_of(id),
+                _ => "?".to_string(),
+            };
             let author = format!(" {} ", fit(&who, 12));
             let stamp = time_of(&m.ts);
             let text_w = (area.width as usize)

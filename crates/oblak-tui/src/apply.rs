@@ -191,6 +191,33 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The people reply: a page's senders, each row the same shape as the person card.
+#[derive(serde::Deserialize)]
+struct PeoplePayload {
+    #[serde(default)]
+    people: Vec<serde_json::Value>,
+}
+
+fn apply_people(app: &mut App, payload: PeoplePayload) {
+    for row in &payload.people {
+        let id = row.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+        let name = row
+            .get("display_name")
+            .and_then(|v| v.as_str())
+            .filter(|n| !n.is_empty())
+            .or_else(|| row.get("real_name").and_then(|v| v.as_str()))
+            .unwrap_or_default();
+        if id.is_empty() {
+            continue;
+        }
+        match app.names.iter_mut().find(|(known, _)| known == id) {
+            Some((_, slot)) => *slot = name.to_string(),
+            None => app.names.push((id.to_string(), name.to_string())),
+        }
+    }
+    app.names_wanted = false;
+}
+
 /// The person reply. Read field by field off the generic value for the same reason as
 /// the others: a title sent as a number costs the title and not the card.
 fn apply_person(app: &mut App, data: &serde_json::Value) {
@@ -291,6 +318,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if let Some(payload) = data
+                .get("people")
+                .and_then(|_| serde_json::from_value::<PeoplePayload>(data.clone()).ok())
+            {
+                apply_people(app, payload);
             } else if data.get("display_name").is_some() && data.get("id").is_some() {
                 apply_person(app, data);
             } else if let Some(payload) = data
@@ -671,6 +703,8 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    // A page from senders nobody has named yet asks for the names once, not per row.
+    app.names_wanted = true;
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }

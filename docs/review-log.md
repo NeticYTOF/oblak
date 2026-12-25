@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+124. tui: names on rows instead of raw ids. message rows used to draw the slack user id,
+     which is "U04ABC" to everyone; the ui now asks the sidecar's `people` command for
+     the senders of a page (at most fifty ids a call, and the sidecar caches what it has
+     resolved), keeps id to display name, and draws the name when it has one and the id
+     when it does not - an id is ugly, a wrong name is worse. the request is one per
+     page: the open reply sets a flag, the loop turns it into one `people` command for
+     the ids nobody has named, and a page of unknown senders does not ask per row. a
+     display name sent as a number falls back to the real name, and a row with neither
+     is dropped rather than naming someone "". search results use the same lookup.
+     test: three messages from two senders ask for two ids, the reply names both, a
+     number for a name falls back to the real name, an unknown id draws as itself, and
+     the open reply is what sets the flag. seen failing with the id forced empty. seen
+     on the built exe: a fake page with U04ABC and U07XYZ draws alice and bob.
+
 123. tui: `i` on a message opens a person card for whoever wrote it. the sidecar
      already had `person` (one users.info, cached, and a field-by-field decoder in
      api.go), so nothing on the go side changed; the ui asks for it and draws the
