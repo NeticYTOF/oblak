@@ -9,6 +9,15 @@ pub enum Focus {
     Main,
 }
 
+/// One pinned message: enough to list it and jump to it, and nothing that has to be
+/// fetched again to draw the list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pin {
+    pub ts: String,
+    pub text: String,
+    pub user_id: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Channel,
@@ -80,6 +89,10 @@ pub struct App {
     /// Our own user id, from the session line: what says which messages are ours to
     /// edit or delete.
     pub self_id: String,
+    /// The channel's pinned messages, as the sidecar answered them.
+    pub pins: Vec<Pin>,
+    pub pins_open: bool,
+    pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
     /// The ts of the message waiting for a second `d` to delete it.
@@ -195,6 +208,9 @@ impl App {
             thread_participants: Vec::new(),
             typing: None,
             self_id: String::new(),
+            pins: Vec::new(),
+            pins_open: false,
+            pin_cursor: 0,
             editing: None,
             deleting: None,
             typing_at: None,

@@ -161,6 +161,38 @@ struct HistoryPayload {
     messages: Vec<WireMessage>,
 }
 
+/// The pins reply. Each row is read field by field off a generic value, so a pin with
+/// a count where a ts belongs costs that pin and not the list.
+#[derive(serde::Deserialize)]
+struct PinsPayload {
+    #[serde(default)]
+    pins: Vec<serde_json::Value>,
+}
+
+fn apply_pins(app: &mut App, payload: PinsPayload) {
+    let field = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    app.pins = payload
+        .pins
+        .iter()
+        .map(|v| crate::app::Pin {
+            ts: field(v, "ts"),
+            text: field(v, "text"),
+            user_id: field(v, "user_id"),
+        })
+        .filter(|p| !p.ts.is_empty())
+        .collect();
+    app.pins_open = true;
+    app.pin_cursor = 0;
+    if app.pins.is_empty() {
+        app.status = "nothing pinned here".into();
+    }
+}
+
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
 pub fn apply_line(app: &mut App, line: &Line) {
@@ -181,6 +213,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if let Some(payload) = data
+                .get("pins")
+                .and_then(|_| serde_json::from_value::<PinsPayload>(data.clone()).ok())
+            {
+                apply_pins(app, payload);
             } else if let Some(payload) = data
                 .get("sessions")
                 .and_then(|_| serde_json::from_value::<SessionsPayload>(data.clone()).ok())

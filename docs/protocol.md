@@ -223,6 +223,8 @@ snooze{minutes}                        unsnooze{}
 notify_settings_get{}                  notify_settings_set{...}
 
 typing{channel_id, thread_ts?, state}
+pins          reply: Pins{channel_id, pins[]} where a pin is {ts?, text?, user_id?,
+              created, created_by}, and a pin with no message carries no ts
 save_file{file_id, to_path}
 diagnostics{}
 ```

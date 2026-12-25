@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.pins_open {
+        draw_pins(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.reacting {
         draw_react(f, list, app);
         draw_composer(f, composer, app);
@@ -201,6 +206,68 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The pins list: one line per pinned message with who wrote it, the cursor one
+/// marked, and a hint line that says what the keys do.
+fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" pinned · {}", app.pins.len()),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.pins.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  nothing pinned here",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let width = (area.width as usize).saturating_sub(6);
+    let first = app.pin_cursor.saturating_sub(height.saturating_sub(2));
+    for (i, pin) in app.pins.iter().enumerate().skip(first) {
+        let selected = i == app.pin_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let who = if pin.user_id.is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", pin.user_id)
+        };
+        let text = fit(&pin.text.replace('\n', " "), width);
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {}{} ", who, text),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ jump · j/k move · esc close",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The reaction picker: the emoji in a grid, the cursor one marked, and the name of

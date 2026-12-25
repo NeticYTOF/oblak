@@ -20,6 +20,7 @@ pub enum Action {
     Unreact(String, String),
     Edit(String, String),
     Delete(String),
+    Pins,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -46,6 +47,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.pins_open {
+        return pin_keys(app, key);
+    }
     if app.reacting {
         return react_keys(app, key);
     }
@@ -66,6 +70,43 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 /// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
 /// emoji under the cursor to the message it was opened on, backspace removes it,
 /// Esc cancels.
+/// The pins list: j/k or the arrows move, enter jumps to that message when it is in
+/// the page on screen, esc or `p` closes the list.
+fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('p') => {
+            app.pins_open = false;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.pin_cursor = app.pin_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.pin_cursor + 1 < app.pins.len() {
+                app.pin_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Enter => {
+            let ts = app.pins.get(app.pin_cursor).map(|p| p.ts.clone());
+            app.pins_open = false;
+            match ts.and_then(|ts| app.messages.iter().position(|m| m.ts == ts)) {
+                Some(i) => {
+                    app.msg_cursor = i;
+                    app.focus = Focus::Main;
+                    Action::None
+                }
+                None => {
+                    app.status = "that pin is not in the page on screen".into();
+                    Action::None
+                }
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     let last = crate::app::EMOJI.len().saturating_sub(1);
     match key.code {
@@ -383,6 +424,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.pick_cursor = 0;
             Action::None
         }
+        // `p` lists the channel's pinned messages; a second `p` or esc closes the list.
+        KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if app.pins_open {
+                app.pins_open = false;
+                return Action::None;
+            }
+            match app
+                .open_channel
+                .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+            {
+                Some(_) => Action::Pins,
+                None => {
+                    app.status = "open a channel first".into();
+                    Action::None
+                }
+            }
+        }
         // `e` edits the message under the cursor: its text goes into the composer and
         // Enter saves it back, so the edit is visible before it is sent.
         KeyCode::Char('e') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -530,6 +588,30 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `p` asks for the channel's pins, and the reply opens the list; enter jumps to a
+    // pin that is in the page on screen and says so when it is not.
+    #[test]
+    fn p_lists_pins_and_enter_jumps_to_one() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        app.focus = Focus::Main;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('p'))), Action::Pins));
+        let ts = app.messages[0].ts.clone();
+        let line: oblak_protocol::Line = serde_json::from_str(&format!(
+            r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","pins":[{{"created":1,"created_by":"U1","ts":"{}","text":"pinned text","user_id":"U1"}},{{"created":2,"created_by":"U2","ts":7,"text":"bad row"}}]}}}}"#,
+            ts
+        ))
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.pins_open);
+        assert_eq!(app.pins.len(), 1, "the row with a number for a ts is dropped");
+        assert_eq!(app.pins[0].text, "pinned text");
+        app.msg_cursor = app.messages.len() - 1;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.pins_open);
+        assert_eq!(app.messages[app.msg_cursor].ts, ts);
     }
 
     // `n` jumps to a row with something unread and `N` comes back to it; with
