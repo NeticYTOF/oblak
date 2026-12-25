@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+128. tui: the composer writes itself back as a slack cloud draft, and deletes the draft
+     once the composer empties. the write is debounced two seconds after the last
+     keystroke, not per key, because drafts.create is a slack call and a keystroke is not
+     worth one; sending marks the composer changed so the draft that became a message is
+     deleted rather than left behind on another machine. whitespace is not a draft, and
+     nothing is written when nothing changed, so a page that is merely open does not call
+     slack. the decision lives in app (`draft_to_save`, `draft_to_delete`) and the loop
+     only sends, which is what makes it testable without a socket. tests: text saves with
+     its channel, whitespace does not, an emptied composer names the draft id to delete,
+     and sending leaves the composer empty and marked. both seen failing, with the dirty
+     flag dropped and with the flag ignored.
+
 127. tui: slack's own cloud drafts come back into the composer. the open reply sets a
      flag, the loop asks `drafts` once for the team, and a draft for the channel that is
      open fills an empty composer and says so in the status line. it never overwrites

@@ -148,6 +148,9 @@ pub struct App {
     pub cloud_drafts: Vec<(String, String, String)>,
     /// Set when the open reply wants the cloud drafts asked for.
     pub drafts_wanted: bool,
+    /// Set when the composer changed, so the loop knows there is something to write
+    /// back to Slack as a cloud draft.
+    pub draft_dirty: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -282,6 +285,7 @@ impl App {
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
             drafts_wanted: false,
+            draft_dirty: false,
             pin_cursor: 0,
             editing: None,
             deleting: None,
@@ -386,6 +390,30 @@ impl App {
             .find(|(id, _)| id == channel_id)
             .map(|(_, text)| text.clone())
             .unwrap_or_default()
+    }
+
+    /// What to write back as a cloud draft: the open channel and the composer's text,
+    /// when the composer has changed and has something in it.
+    pub fn draft_to_save(&self) -> Option<(String, String)> {
+        if !self.draft_dirty || self.draft.trim().is_empty() {
+            return None;
+        }
+        let channel = self
+            .open_channel
+            .and_then(|i| self.rows.get(i).map(|r| r.id.clone()))?;
+        Some((channel, self.draft.clone()))
+    }
+
+    /// The cloud draft to delete: the open channel's own, once the composer is empty
+    /// again, because a draft that became a message should not outlive it.
+    pub fn draft_to_delete(&self) -> Option<String> {
+        if !self.draft_dirty || !self.draft.trim().is_empty() {
+            return None;
+        }
+        let channel = self
+            .open_channel
+            .and_then(|i| self.rows.get(i).map(|r| r.id.clone()))?;
+        self.cloud_draft(&channel).map(|(id, _)| id)
     }
 
     /// The cloud draft for a channel, if Slack has one: its id and its text.

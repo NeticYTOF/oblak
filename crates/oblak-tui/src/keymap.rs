@@ -658,6 +658,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 open_or_close_thread(app)
             } else {
                 let text = std::mem::take(&mut app.draft);
+                // Sending empties the composer, which is the loop's cue to delete the
+                // cloud draft this message came from.
+                app.draft_dirty = true;
                 Action::Send(text)
             }
         }
@@ -666,12 +669,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             // fallback newline key is Ctrl+J.
             let _ = shift;
             app.draft.push(c);
+            app.draft_dirty = true;
             // The loop turns this into one typing frame every few seconds; the key
             // itself never blocks on the socket.
             Action::Typing
         }
         KeyCode::Backspace => {
             app.draft.pop();
+            app.draft_dirty = true;
             Action::None
         }
         _ => Action::None,
@@ -733,6 +738,45 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // Sending leaves the composer empty and marked changed, so the draft that became a
+    // message is deleted rather than left behind.
+    #[test]
+    fn sending_marks_the_draft_for_deletion() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
+        app.focus = Focus::Main;
+        app.draft = "a message".to_string();
+        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::Send(_)));
+        assert!(app.draft.is_empty());
+        assert!(app.draft_dirty);
+        assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
+    }
+
+    // What goes back to Slack: the text once the composer has something in it, and the
+    // draft's id to delete once it is emptied again.
+    #[test]
+    fn the_composer_decides_what_goes_back_to_slack() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        assert!(app.draft_to_save().is_none(), "nothing typed, nothing to save");
+        app.draft = "half a thought".to_string();
+        app.draft_dirty = true;
+        assert_eq!(
+            app.draft_to_save(),
+            Some(("C1".to_string(), "half a thought".to_string()))
+        );
+        app.draft = "   ".to_string();
+        assert!(app.draft_to_save().is_none(), "whitespace is not a draft");
+        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
+        app.draft.clear();
+        assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
+        app.draft = "typing again".to_string();
+        assert!(app.draft_to_delete().is_none(), "no delete while there is text");
+        app.draft_dirty = false;
+        assert!(app.draft_to_save().is_none(), "nothing changed, nothing to write");
     }
 
     // Slack's own cloud draft comes back into an empty composer, and never over words
