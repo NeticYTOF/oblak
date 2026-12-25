@@ -17,9 +17,6 @@ pass saw and did not fix, with the reason it was left.
 - `activity` clears every hint when Slack's counts arrive, so a message that lands
   during that request is counted and then cleared. The badge is right again on the
   next message; making it exact needs a generation counter per channel.
-- `people` evicts an arbitrary cached profile when it is full, because it walks a
-  map. A page being drawn can lose the profile it just fetched. Insertion order,
-  the way the page cache does it, would fix it.
 - `search` and `files` pass the page number through unbounded. Slack refuses page
   10,000 and the user reads Slack's error rather than a bound of ours.
 - `docs/protocol.md` has not been re-read against the code since the frame handling
@@ -279,6 +276,13 @@ pass saw and did not fix, with the reason it was left.
     the channel kinds map. It is capped at 200 now. Forgetting a follow costs
     nothing worse than the state before you replied in that thread: a later reply
     there notifies on a mention instead of as a thread reply.
+
+39. **The people cache evicted a profile at random.** When it was full it walked the
+    map and deleted whichever id came back first, so a page being drawn could lose
+    the profile it had just fetched and ask for it again on the next redraw, while a
+    profile nobody had looked at for an hour stayed. It evicts the oldest now, the
+    way the page cache does, and the order is compacted so a profile that is
+    forgotten and cached again cannot leave the bookkeeping growing behind it.
 
 ## a disagreement worth recording
 
