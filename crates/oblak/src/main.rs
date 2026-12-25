@@ -124,12 +124,28 @@ fn run(
                     },
                     Action::Search(query) => match conn.as_deref_mut() {
                         Some(c) => {
+                            let kind = app.search_kind.clone();
                             let _ = c.send(
                                 "search",
                                 serde_json::json!({
                                     "team_id": app.team_id,
                                     "query": query,
-                                    "kind": "messages",
+                                    "kind": kind,
+                                    "page": 1,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::SearchPage(page) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "search",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "query": app.search_query,
+                                    "kind": app.search_kind,
+                                    "page": page,
                                 }),
                             );
                         }

@@ -81,6 +81,8 @@ struct SearchPayload {
     #[serde(default)]
     query: String,
     #[serde(default)]
+    page: u64,
+    #[serde(default)]
     total: u64,
     #[serde(default)]
     results: Vec<SearchResult>,
@@ -302,18 +304,21 @@ fn apply_search(app: &mut App, payload: SearchPayload) {
         app.search_query = payload.query;
     }
     app.search_total = payload.total;
-    app.search_hits = payload
-        .results
-        .into_iter()
-        .map(|r| crate::app::SearchHit {
-            channel_id: r.channel_id,
-            channel_name: r.channel_name,
-            user_id: r.user_id,
-            ts: r.ts,
-            text: r.text,
-        })
-        .collect();
-    app.search_cursor = 0;
+    // A later page is appended to what is already there: the reader is scrolling
+    // through one result set, not replacing it page by page.
+    let later = payload.page > 1 && app.search_open;
+    if !later {
+        app.search_hits.clear();
+        app.search_cursor = 0;
+    }
+    app.search_page = payload.page.max(1);
+    app.search_hits.extend(payload.results.into_iter().map(|r| crate::app::SearchHit {
+        channel_id: r.channel_id,
+        channel_name: r.channel_name,
+        user_id: r.user_id,
+        ts: r.ts,
+        text: r.text,
+    }));
     app.search_open = true;
     app.searching = false;
 }
@@ -483,6 +488,24 @@ mod tests {
         assert_eq!(app.search_hits.len(), 2);
         assert_eq!(app.search_hits[0].channel_name, "general");
         assert_eq!(app.search_hits[1].user_id, None);
+    }
+
+    // Page two is appended to page one, because the reader is scrolling one result
+    // set; replacing it would make the list jump under them.
+    #[test]
+    fn a_later_page_is_appended() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"query":"deploy","page":1,"total":3,"results":[{"channel_id":"C1","channel_name":"general","ts":"2.0","text":"one"}]}}"#),
+        );
+        assert_eq!(app.search_hits.len(), 1);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"query":"deploy","page":2,"total":3,"results":[{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"two"}]}}"#),
+        );
+        assert_eq!(app.search_hits.len(), 2);
+        assert_eq!(app.search_page, 2);
     }
 
     #[test]
