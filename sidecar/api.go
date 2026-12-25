@@ -912,6 +912,54 @@ type userInfo struct {
 	} `json:"profile"`
 }
 
+// rawBool reads a flag that may arrive as a bool, a number or "true"/"1". Slack sends
+// is_bot and deleted as booleans; the point of the other two is that a payload which
+// disagrees costs that flag and not the person it describes.
+func rawBool(raw json.RawMessage) bool {
+	var v bool
+	if err := json.Unmarshal(raw, &v); err == nil {
+		return v
+	}
+	var n float64
+	if err := json.Unmarshal(raw, &n); err == nil {
+		return n != 0
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s == "true" || s == "1"
+	}
+	return false
+}
+
+// UnmarshalJSON decodes a user field by field. A profile card is one request and one
+// card: a `deleted` sent as a number or a `profile` that is not an object used to fail
+// the whole user, which is a name that does not resolve and a DM header with nothing
+// in it.
+func (u *userInfo) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	u.ID = rawString(fields["id"])
+	u.Name = rawString(fields["name"])
+	u.RealName = rawString(fields["real_name"])
+	u.Title = rawString(fields["title"])
+	u.TZ = rawString(fields["tz"])
+	u.TZLabel = rawString(fields["tz_label"])
+	u.IsBot = rawBool(fields["is_bot"])
+	u.Deleted = rawBool(fields["deleted"])
+	var p map[string]json.RawMessage
+	if err := json.Unmarshal(fields["profile"], &p); err == nil {
+		u.Profile.DisplayName = rawString(p["display_name"])
+		u.Profile.Email = rawString(p["email"])
+		u.Profile.Title = rawString(p["title"])
+		u.Profile.StatusEmoji = rawString(p["status_emoji"])
+		u.Profile.StatusText = rawString(p["status_text"])
+		u.Profile.Image72 = rawString(p["image_72"])
+	}
+	return nil
+}
+
 func (a *api) userInfo(ctx context.Context, userID string) (userInfo, error) {
 	form := url.Values{}
 	form.Set("user", userID)
