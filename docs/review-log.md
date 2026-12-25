@@ -811,6 +811,19 @@ Not checked this way, and still only as good as the fake that answers them:
     could not. It is `bad_args` now, the code the switch already uses for arguments
     that are not JSON.
 
+85. **Nothing checked that every command answers.** A command that replies on some
+    paths and not others leaves the UI waiting on a reply that never comes, and the
+    person cannot tell a broken client from a slow one. `TestEveryCommandAnswersExactlyOneReply`
+    now drives all 72 IPC commands with no arguments at all - the worst case for a
+    handler - and asserts exactly one reply for each, ok or not. Slack answers
+    everything with `ok:true` and the socket points at a dead local port, so the test
+    never reaches the network. `connect_all` is the one command left out, and the test
+    says why: it connects every stored session, which on a machine where somebody has
+    signed in means a real request to Slack with their token.
+    The list of commands is written out in the test rather than derived from the switch,
+    because deriving it would make the test agree with the switch by construction - the
+    same reason entry 66's fixtures are built from Slack's frames and not from ours.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
