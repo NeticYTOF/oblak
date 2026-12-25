@@ -26,6 +26,8 @@ struct SidebarChannel {
     // and nothing else, so it is read as a generic value.
     #[serde(default)]
     last_read: Option<serde_json::Value>,
+    #[serde(default)]
+    latest: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -1004,6 +1006,12 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
                 .and_then(|v| v.as_str())
                 .unwrap_or_default()
                 .to_string(),
+            latest: c
+                .latest
+                .as_ref()
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
             member: true,
         });
     }
@@ -1455,6 +1463,7 @@ mod tests {
             muted: false,
             presence: crate::app::Presence::Unknown,
             last_read: String::new(),
+            latest: String::new(),
             member: true,
         });
         apply_line(
@@ -1504,6 +1513,7 @@ mod tests {
             muted: false,
             presence: crate::app::Presence::Unknown,
             last_read: String::new(),
+            latest: String::new(),
             member: true,
         });
         app.open_channel = Some(0);
@@ -1535,6 +1545,7 @@ mod tests {
             muted: false,
             presence: crate::app::Presence::Unknown,
             last_read: String::new(),
+            latest: String::new(),
             member: true,
         });
         app.open_channel = Some(0);
@@ -1645,6 +1656,7 @@ mod tests {
             muted: false,
             presence: crate::app::Presence::Unknown,
             last_read: String::new(),
+            latest: String::new(),
             member: true,
         });
         app.open_channel = Some(0);

@@ -2771,6 +2771,7 @@ mod tests {
             muted: false,
             presence: crate::app::Presence::Unknown,
             last_read: String::new(),
+            latest: String::new(),
             member: true,
         });
         app.open_channel = Some(0);

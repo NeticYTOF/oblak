@@ -54,6 +54,7 @@ fn row(
 ) -> Row {
     Row {
         last_read: String::new(),
+        latest: String::new(),
         id: id.into(),
         name: name.into(),
         kind,
