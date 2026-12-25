@@ -1134,8 +1134,8 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
 			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
-			"download_bytes": maxDownloadBytes,
-			"mark_all_read":  markAllReadCap,
+			"download_bytes": maxDownloadBytes, "thumb_bytes": maxThumbBytes,
+			"mark_all_read": markAllReadCap,
 		},
 	}
 	if e, ok := m.lastErrorFor(teamID); ok {
@@ -1510,6 +1510,11 @@ func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
 // not hold a gigabyte in memory to send it.
 const maxUploadBytes = 40 * 1024 * 1024
 
+// maxThumbBytes bounds one thumbnail, which is read into memory because the caller
+// draws it. It used to borrow the upload cap, which is the wrong number: raising
+// that cap for uploads would have started holding a whole image here.
+const maxThumbBytes = 16 * 1024 * 1024
+
 // maxDownloadBytes bounds one saved file. It is much larger than the upload cap
 // because a download is streamed to disk rather than held in memory: what it
 // protects is the disk, not the process.
@@ -1814,7 +1819,7 @@ func (m *manager) saveThumb(teamID, fileID, dest string) (map[string]interface{}
 		// not an image). That is not an error to shout about: the UI draws a chip.
 		return map[string]interface{}{"path": "", "bytes": 0, "available": false, "name": info.Name}, nil
 	}
-	body, err := l.api.downloadFile(ctx, url, maxUploadBytes)
+	body, err := l.api.downloadFile(ctx, url, maxThumbBytes)
 	if err != nil {
 		return nil, err
 	}
