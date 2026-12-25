@@ -621,6 +621,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
+    // Where the read marker falls, so the first unread message has a line above it.
+    let divider = app.divider_at();
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
 
@@ -686,6 +688,14 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     } else {
         let first = app.messages.len().saturating_sub(height);
         for (i, m) in app.messages.iter().enumerate().skip(first) {
+            // The unread divider sits above the first message past the read marker,
+            // and only when that message is actually on screen.
+            if Some(i) == divider {
+                lines.push(Line::from(Span::styled(
+                    format!(" new {}", "─".repeat((area.width as usize).saturating_sub(5))),
+                    Style::default().fg(palette::ACCENT),
+                )));
+            }
             let selected = i == app.msg_cursor;
             let bg = if selected { palette::RAISED } else { palette::PANEL };
             let edge = if selected {

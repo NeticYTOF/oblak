@@ -49,6 +49,7 @@ fn row(
     presence: Presence,
 ) -> Row {
     Row {
+        last_read: String::new(),
         id: id.into(),
         name: name.into(),
         kind,

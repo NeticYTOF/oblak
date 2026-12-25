@@ -705,6 +705,28 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // The unread divider lands on the first message past the read marker, and goes
+    // away when there is no marker or nothing newer than it.
+    #[test]
+    fn the_divider_lands_on_the_first_unread_message() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        app.rows[0].last_read = "105.0".to_string();
+        app.messages.clear();
+        for (ts, text) in [("100.0", "old"), ("105.0", "read to here"), ("110.0", "new")] {
+            let mut m = oblak_store::Message::text("C1", ts, "bob", text);
+            m.channel_id = "C1".to_string();
+            app.messages.push(m);
+        }
+        assert_eq!(app.divider_at(), Some(2));
+        app.rows[0].last_read = "999.0".to_string();
+        assert_eq!(app.divider_at(), None, "nothing newer than the marker");
+        app.rows[0].last_read = String::new();
+        assert_eq!(app.divider_at(), None, "no marker, no divider");
+        app.rows[0].last_read = "not a ts".to_string();
+        assert_eq!(app.divider_at(), None, "a marker that is not a ts is no marker");
+    }
+
     // ctrl+k narrows to what has been typed and enter opens the row under the cursor;
     // a query that matches nothing says so instead of opening the wrong channel.
     #[test]
@@ -1024,6 +1046,7 @@ mod tests {
             mention: 0,
             muted: false,
             presence: crate::app::Presence::Unknown,
+            last_read: String::new(),
             member: true,
         });
         app.open_channel = Some(0);

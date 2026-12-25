@@ -22,6 +22,10 @@ struct SidebarChannel {
     muted: bool,
     #[serde(default)]
     presence: String,
+    // A read marker that arrives as something other than a string costs the divider
+    // and nothing else, so it is read as a generic value.
+    #[serde(default)]
+    last_read: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -491,6 +495,12 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
                 "dnd" => Presence::Dnd,
                 _ => Presence::Unknown,
             },
+            last_read: c
+                .last_read
+                .as_ref()
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
             member: true,
         });
     }
@@ -756,6 +766,7 @@ mod tests {
             mention: 0,
             muted: false,
             presence: crate::app::Presence::Unknown,
+            last_read: String::new(),
             member: true,
         });
         apply_line(
@@ -804,6 +815,7 @@ mod tests {
             mention: 0,
             muted: false,
             presence: crate::app::Presence::Unknown,
+            last_read: String::new(),
             member: true,
         });
         app.open_channel = Some(0);
@@ -834,6 +846,7 @@ mod tests {
             mention: 0,
             muted: false,
             presence: crate::app::Presence::Unknown,
+            last_read: String::new(),
             member: true,
         });
         app.open_channel = Some(0);
@@ -933,6 +946,7 @@ mod tests {
             mention: 0,
             muted: false,
             presence: crate::app::Presence::Unknown,
+            last_read: String::new(),
             member: true,
         });
         app.open_channel = Some(0);
