@@ -125,7 +125,32 @@ func (s *loginSession) Close() {
 		_ = s.cmd.Process.Kill()
 		_, _ = s.cmd.Process.Wait()
 	}
-	_ = os.RemoveAll(s.profile)
+	// The browser's own child processes outlive the process this sidecar
+	// started, and for a moment they still hold files in the profile. Deleting
+	// once and ignoring the error is how a throwaway profile holding a live
+	// Slack session stays on disk, which is the one thing this file promises
+	// not to leave behind.
+	if err := removeProfile(s.profile); err != nil {
+		fmt.Fprintf(os.Stderr, "could not delete the login profile at %s: %v\n", s.profile, err)
+		fmt.Fprintln(os.Stderr, "it holds a slack session; delete that folder by hand.")
+	}
+}
+
+// removeProfile deletes a browser profile, retrying while the browser's children
+// let go of it. Twenty tries over two seconds, then it gives up and says so.
+func removeProfile(dir string) error {
+	return removeProfileWith(dir, os.RemoveAll, time.Sleep)
+}
+
+func removeProfileWith(dir string, remove func(string) error, sleep func(time.Duration)) error {
+	var err error
+	for i := 0; i < 20; i++ {
+		if err = remove(dir); err == nil {
+			return nil
+		}
+		sleep(100 * time.Millisecond)
+	}
+	return err
 }
 
 type cdpTarget struct {
