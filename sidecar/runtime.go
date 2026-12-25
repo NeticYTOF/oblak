@@ -614,6 +614,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		TS        string `json:"ts"`
 		ThreadTS  string `json:"thread_ts"`
 		User      string `json:"user"`
+		BotID     string `json:"bot_id"`
 		Text      string `json:"text"`
 		Presence  string `json:"presence"`
 	}
@@ -636,13 +637,22 @@ func (m *manager) dispatch(teamID string, f frame) {
 			})
 			return
 		}
-		if base.Subtype != "" && base.Subtype != "thread_broadcast" && base.Subtype != "file_share" {
+		// A bot_message is an app's post, and it is most of what some channels
+		// carry. It used to be dropped here while conversations.history showed it,
+		// so an app's message appeared only after the user refreshed the channel.
+		if base.Subtype != "" && base.Subtype != "thread_broadcast" && base.Subtype != "file_share" && base.Subtype != "bot_message" {
 			return
+		}
+		// An app's message has a bot_id and sometimes no user, the same rule
+		// toWireMessage applies to history.
+		user := base.User
+		if user == "" && base.BotID != "" {
+			user = base.BotID
 		}
 		m.emit("message_new", map[string]interface{}{
 			"channel_id": channel,
 			"ts":         base.TS,
-			"user_id":    base.User,
+			"user_id":    user,
 			"text":       base.Text,
 			"thread_ts":  base.ThreadTS,
 		})
@@ -650,7 +660,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
-		m.note(teamID, channel, base.TS, base.User, base.Text, base.ThreadTS)
+		m.note(teamID, channel, base.TS, user, base.Text, base.ThreadTS)
 	case "message_changed":
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
