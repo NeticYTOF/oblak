@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+214. the first-run screen clipped its own explanation. its prose is two hard-written lines of about
+seventy-four characters, and on an 80x20 window the pane beside the sidebar is fifty-eight wide, so the
+sentence that explains the login was cut at the edge - `...signing in is the sidecar's job: i` - which reads
+as a sentence that stops rather than one that continues. the paragraph wraps now, so the same frame says
+`...the sidecar's job: it opens the browser and keeps the session, and this window never sees a password.`
+
+found by pressing the keys two modifiers unlocked in 213: `p1.jsonl` (a sidecar with no workspace stored)
+reaches the first-run screen, which had never been photographed.
+
+proved by `the_first_run_screen_wraps_its_words` (a 60x16 frame holds the login command and the sentence's
+last word), seen failing with the wrap removed. suite 137 (14 bin, 2 protocol, 11 store, 128 tui).
+
 213. the frame dump could only press one modifier. `--keys` tokens were `ctrl+x` or `alt+x`, so every key the
 spec gives with two modifiers could not be driven on the built exe - `Ctrl+Shift+D` (diagnostics),
 `Ctrl+Shift+L` (the channel browser) and `Shift+Esc` among them - and the screens behind them were never
