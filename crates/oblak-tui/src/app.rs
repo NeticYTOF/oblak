@@ -98,6 +98,11 @@ pub struct App {
     /// Our own user id, from the session line: what says which messages are ours to
     /// edit or delete.
     pub self_id: String,
+    /// The open channel's header extras: the counts the sidecar sends with the open
+    /// reply, -1 when it did not send one, and the topic line.
+    pub head_pins: i64,
+    pub head_bookmarks: i64,
+    pub head_topic: String,
     /// The channel's pinned messages, as the sidecar answered them.
     pub pins: Vec<Pin>,
     pub pins_open: bool,
@@ -221,6 +226,9 @@ impl App {
             thread_participants: Vec::new(),
             typing: None,
             self_id: String::new(),
+            head_pins: -1,
+            head_bookmarks: -1,
+            head_topic: String::new(),
             pins: Vec::new(),
             pins_open: false,
             bookmarks: Vec::new(),

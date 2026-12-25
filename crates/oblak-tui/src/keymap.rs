@@ -648,6 +648,30 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // The open reply's header counts land on the app, a count sent as a string still
+    // counts, and one that is not a number at all costs only itself.
+    #[test]
+    fn the_header_counts_come_off_the_open_reply() {
+        let mut app = fixture::app();
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C1","name":"general","pins":3,"bookmarks":"2","topic":"deploys and noise"},"messages":[{"ts":"100.0","text":"hi"}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.head_pins, 3);
+        assert_eq!(app.head_bookmarks, 2);
+        assert_eq!(app.head_topic, "deploys and noise");
+        let bad: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":5,"ok":true,"data":{"channel":{"id":"C1","pins":"lots","bookmarks":7},"messages":[{"ts":"101.0","text":"still here"}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &bad);
+        assert_eq!(app.head_pins, -1, "a count that is not a number is unknown");
+        assert_eq!(app.head_bookmarks, 7);
+        assert_eq!(app.messages.len(), 1, "the page still opened");
+        assert_eq!(app.messages[0].text, "still here");
+    }
+
     // `b` asks for the channel's bookmarks; enter hands the link to the opener, and a
     // bookmark with no link says so instead of opening nothing.
     #[test]

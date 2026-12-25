@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+120. tui: the channel header shows the counts the open reply already carried and the ui
+     threw away. pins and bookmarks are read off the reply as generic values and parsed
+     by hand, because a count that arrives as a string is still a count and one that is
+     something else must cost that count and not the whole open reply; -1 means the
+     count did not arrive and the header says nothing rather than "0 pins". the topic
+     is kept on the app for the same reason, though the header has no room for it yet.
+     test: an open reply with 3 pins, "2" bookmarks and a topic lands all three, and a
+     reply with "lots" for pins still opens the page with the other count intact. seen
+     failing with the string parse defaulting to 0. seen on the built exe: a fake open
+     reply with the counts draws "3 pins · 2 bookmarks" on the header's right.
+
 119. tui: `b` lists the channel's bookmarks, the way `p` lists pins. the sidecar already
      had the command and answers {channel_id, bookmarks[]} with {id, title, link, type,
      emoji}; the ui asks for it, draws the list in place of the message pane, j/k or the
