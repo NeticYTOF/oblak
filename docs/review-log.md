@@ -176,6 +176,15 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     error is honest and the browser stays open long enough to see it, but the fix
     would be one string. Not verifiable without signing in, and that stays his.
 
+27. **Opening a channel cost two round trips in a row.** `conversationOpen` asks
+    Slack for the page and then, in sequence, for the header - two independent
+    calls, so the person waited for the sum of them on the hottest path in the
+    client. They run together now and the open costs the slower one. The header is
+    still best effort: if it fails, the page is returned with the id as the header
+    and `channel_error` beside it. The test makes the difference visible instead of
+    timing it: the fake server refuses to answer `conversations.history` until
+    `conversations.info` has been asked for, so a sequential version hangs.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

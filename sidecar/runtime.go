@@ -933,16 +933,32 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 	if channelID == "" {
 		return nil, errBadArgs
 	}
+	// The header and the page are two independent Slack calls, and this is the
+	// hottest path in the client: opening a channel used to cost the sum of two
+	// round trips when it only has to cost the slower one. The header is best
+	// effort, so a failure there never delays or fails the page.
+	type header struct {
+		info map[string]interface{}
+		err  error
+	}
+	headerCh := make(chan header, 1)
+	go func() {
+		info, err := m.channelInfo(teamID, channelID)
+		headerCh <- header{info: info, err: err}
+	}()
+
 	page, err := m.history(teamID, channelID, cursor, limit, "", "")
 	if err != nil {
+		// The goroutine sends into a buffered channel, so it finishes and is
+		// collected whether or not anyone reads it.
 		return nil, err
 	}
 	channel := map[string]interface{}{"id": channelID, "pins": -1, "bookmarks": -1}
 	headerErr := ""
-	if info, err := m.channelInfo(teamID, channelID); err == nil {
-		channel = info
+	if h := <-headerCh; h.err == nil {
+		channel = h.info
 	} else {
-		headerErr = err.Error()
+		headerErr = h.err.Error()
 	}
 	out := map[string]interface{}{
 		"channel":       channel,
