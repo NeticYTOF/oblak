@@ -19,10 +19,6 @@ pass saw and did not fix, with the reason it was left.
   next message; making it exact needs a generation counter per channel.
 - `search` and `files` pass the page number through unbounded. Slack refuses page
   10,000 and the user reads Slack's error rather than a bound of ours.
-- `mark_all_read` leaves an unread channel with no messages in it in none of its
-  three lists: not marked, not skipped, not failed. Slack probably drops such a
-  channel from its counts on its own, which is why it has not bitten, but the loop
-  says nothing either way.
 - `docs/protocol.md` has not been re-read against the code since the frame handling
   changed. `sidecar-coverage.md` has.
 
@@ -357,6 +353,13 @@ pass saw and did not fix, with the reason it was left.
     goes through the same recover, and it leaves the workspace saying `reconnecting`
     with the reason instead of the state it was in when it died: a workspace that
     says `live` with no socket behind it is the worst answer this sidecar can give.
+
+48. **An unread channel with nothing in it was in no list at all.** `mark_all_read`
+    fetches one message per unread channel to find the newest timestamp; when the
+    history came back empty it `continue`d, so that channel was not marked, not
+    skipped, not failed. It stayed unread with nothing said about why. It is reported
+    as failed now, with `no messages to mark`, which is the honest answer: Slack said
+    there was something to read and there was nothing.
 
 ## a disagreement worth recording
 
