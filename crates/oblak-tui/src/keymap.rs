@@ -17,6 +17,7 @@ pub enum Action {
     SaveFile(String, String),
     React(String, String),
     Typing,
+    Unreact(String, String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -60,8 +61,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 
 /// The file picker: arrows move, Enter takes a file (or walks into a folder),
 /// Backspace goes up a directory, Esc leaves it alone.
-/// The reaction picker: arrows or hjkl move by one and by a row, Enter sends the
-/// emoji under the cursor for the message it was opened on, Esc cancels.
+/// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
+/// emoji under the cursor to the message it was opened on, backspace removes it,
+/// Esc cancels.
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     let last = crate::app::EMOJI.len().saturating_sub(1);
     match key.code {
@@ -87,11 +89,17 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
             app.react_cursor = (app.react_cursor + crate::app::EMOJI_COLS).min(last);
             Action::None
         }
-        KeyCode::Enter => {
+        // Enter adds the reaction under the cursor; backspace takes it away, for
+        // when the reaction is already there and the user wants it gone.
+        KeyCode::Enter | KeyCode::Backspace => {
             let name = crate::app::EMOJI.get(app.react_cursor).map(|(n, _)| *n);
             let ts = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+            let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
+                (Some(ts), Some(name)) if remove => {
+                    Action::Unreact(ts, name.to_string())
+                }
                 (Some(ts), Some(name)) => Action::React(ts, name.to_string()),
                 _ => Action::None,
             }
@@ -471,6 +479,24 @@ mod tests {
                 assert_eq!(name, "thumbsup");
             }
             other => panic!("expected a reaction, got {:?}", other),
+        }
+        assert!(!app.reacting);
+    }
+
+    // Backspace in the picker takes the reaction off instead of adding it.
+    #[test]
+    fn backspace_in_the_react_picker_unreacts() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let ts = app.messages[0].ts.clone();
+        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        handle(&mut app, KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        match handle(&mut app, KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)) {
+            Action::Unreact(t, name) => {
+                assert_eq!(t, ts);
+                assert_eq!(name, "heart");
+            }
+            other => panic!("expected an unreact, got {:?}", other),
         }
         assert!(!app.reacting);
     }
