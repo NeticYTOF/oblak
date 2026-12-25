@@ -229,7 +229,9 @@ watches for `session` events from `connect`/`connect_all`.
   `reply_count`, `reply_users`, `latest_reply`. An app message with no user id
   falls back to its bot id rather than an empty column.
 - **Bounded memory.** Four channels of 200 messages, 2000 users, all counts, one
-  session per workspace. Uploads are capped at 40 MiB in memory.
+  session per workspace. Uploads are capped at 40 MiB in memory; a saved file is
+  streamed to disk instead, so it is capped at 1 GiB on disk and costs a buffer in
+  memory whatever its size.
 
 ## Command line
 

@@ -601,6 +601,19 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestUploadCommitReportsProgressAndPosts` and `TestOldUploadStillWorks` still pass,
     which is the begin/commit pair and the one-file case.
 
+68. **A saved file had to fit in memory.** `saveFile` read the whole body into a
+    slice and then wrote it, with the upload cap as its limit, so a 60 MiB zip could
+    not be saved at all - nothing about writing a file to disk needs it in memory.
+    It now streams through `downloadTo` into a temp file beside the destination and
+    renames, so the file appears whole, memory stays a buffer, and the limit is a
+    disk limit (`maxDownloadBytes`, 1 GiB) rather than the upload cap. Diagnostics
+    reports `download_bytes` next to `upload_bytes`, and `sidecar-coverage.md` says
+    which is which. Proved by `TestDownloadStreamsToTheWriter` (64 KiB through a
+    buffer, cookie attached) and `TestDownloadStopsAtTheLimit` (a body over the
+    limit is refused and nothing past it is written), plus the existing
+    `TestSaveFileWritesBytes` and `TestSaveFileWritesWholeOrNothing`, which still
+    pass on the streamed path.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

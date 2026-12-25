@@ -1129,7 +1129,8 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
 			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
-			"mark_all_read": 25,
+			"download_bytes": maxDownloadBytes,
+			"mark_all_read":  25,
 		},
 	}
 	if e, ok := m.lastErrorFor(teamID); ok {
@@ -1499,6 +1500,11 @@ func (m *manager) typing(teamID, channelID, threadTS string, start bool) error {
 // not hold a gigabyte in memory to send it.
 const maxUploadBytes = 40 * 1024 * 1024
 
+// maxDownloadBytes bounds one saved file. It is much larger than the upload cap
+// because a download is streamed to disk rather than held in memory: what it
+// protects is the disk, not the process.
+const maxDownloadBytes = 1024 * 1024 * 1024
+
 // upload sends files and one message in a single Slack action: ticket, bytes,
 // complete. A failure at any step names the file that failed.
 //
@@ -1829,14 +1835,29 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 	if info.URLPrivate == "" {
 		return nil, errors.New("slack returned no download url for this file")
 	}
-	body, err := l.api.downloadFile(ctx, info.URLPrivate, maxUploadBytes)
+	// Streamed through a temp file, so saving a 200 MiB zip costs a buffer and not
+	// 200 MiB of the sidecar's memory. The rename is what makes the file appear
+	// whole: a reader never sees half of it.
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return nil, err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".oblak-*")
 	if err != nil {
 		return nil, err
 	}
-	if err := writeWholeFile(dest, body); err != nil {
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	n, err := l.api.downloadTo(ctx, info.URLPrivate, tmp, maxDownloadBytes)
+	if cerr := tmp.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"path": dest, "bytes": len(body), "name": info.Name}, nil
+	if err := os.Rename(tmpName, dest); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"path": dest, "bytes": int(n), "name": info.Name}, nil
 }
 
 func (m *manager) pins(teamID, channelID string) (map[string]interface{}, error) {
