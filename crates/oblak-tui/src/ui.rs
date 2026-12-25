@@ -1004,7 +1004,10 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" jump to: {}\u{258f}", app.switch_query),
+            format!(
+                " jump to: {}\u{258f}",
+                fit_tail(&app.switch_query, (area.width as usize).saturating_sub(12))
+            ),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -1045,7 +1048,9 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(vec![
             edge,
             Span::styled(
-                format!(" {}{} ", kind, row.name),
+                // The name is fitted to the pane rather than left to be clipped: a row that runs
+                // off the edge loses the end of the name with no sign that it did.
+                format!(" {}{} ", kind, fit(&row.name, (body.width as usize).saturating_sub(5))),
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
@@ -2535,6 +2540,34 @@ fn frame_text(app: &App) -> String {
         app.reactions_asked = true;
         let frame = frame_text(&app);
         assert!(frame.contains("no reactions on this message"), "an answered empty pane says so:\n{}", frame);
+    }
+
+    // A long name in the jump pane is cut with an ellipsis rather than clipped, and a long query
+    // on its header shows its end.
+    #[test]
+    fn a_long_name_in_the_jump_pane_is_cut() {
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        if let Some(row) = app.rows.first_mut() {
+            row.name = format!("a-channel-with-a-name-long-enough-to-run-past-the-edge-{}", "x".repeat(90));
+        }
+        // An empty query matches every row, which is the frame where the name is drawn.
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("a-channel-with"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(row.trim_end().ends_with('\u{2026}'), "the name is cut with an ellipsis: {:?}", row);
+        app.switch_query = format!("{}END", "z".repeat(140));
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("jump to:"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains("END"), "the query's end is on the header: {:?}", head);
+        assert!(head.contains('\u{2026}'), "and its start is cut: {:?}", head);
     }
 
     // The jump pane's header is its input, so it carries the cursor: without one a person cannot

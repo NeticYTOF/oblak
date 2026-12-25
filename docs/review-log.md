@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+234. the jump pane left its names to the pane. `format!(" {}{} ", kind, row.name)` was written whole, so a
+long channel ran off the edge and lost its end with nothing to show it had been cut - the last of the class
+223, 225, 226, 227 opened, and the one place where the start is the identifying part, so it is cut at the end
+with `fit` rather than at the start. its header is the typed query, so that one is fitted at the start with
+`fit_tail`, like a path.
+
+proved by `a_long_name_in_the_jump_pane_is_cut`, seen failing twice: with the name written whole (the row
+does not end in the ellipsis) and with the query written whole (the header keeps the start and has no
+ellipsis). the first version of the test asserted the query's tail was present, which the whole query also
+satisfies - the weak-assertion trap of 209 again - so it asserts on the ellipsis and on the cut start now.
+suite 144 (14 bin, 2 protocol, 11 store, 147 tui).
+
 233. the activity header counted before its answer too: `activity · 0 unread · filter all` over a body saying
 `loading`. found by the 100x30 pass, which is the size where the header and the body both fit and can be read
 together; at 80x20 the header is cut before the number matters. `?` until `activity_asked`, then the count.
