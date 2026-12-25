@@ -18,6 +18,16 @@ pass saw and did not fix, with the reason it was left.
   browser still writes it today; a real sign-in settles that, and the failure if it
   has moved is honest ("signed in, but no workspace token was found") with a one
   string fix.
+- `saveThumb` still reads a thumbnail into memory under `maxUploadBytes`. A
+  thumbnail is small, so the memory is not the problem; the name is. If that cap is
+  ever raised for uploads, this is the call that would start holding a whole image.
+- `thread` orders replies by comparing Slack timestamps as strings. That is correct
+  while the integer part is ten digits, which it has been since 2001 and stops being
+  true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
+  sub-millisecond ordering Slack relies on.
+- The one-shot `upload` sends its bytes with `quiet` progress on, so a UI using that
+  call instead of begin/commit gets no bar. That is a shape decision, not a bug: the
+  per-file events exist on the begin/commit pair.
 
 ## fixed
 
