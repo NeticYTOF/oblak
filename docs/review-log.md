@@ -587,6 +587,20 @@ Not checked this way, and still only as good as the fake that answers them:
     would accept. The existing `TestAFrameStillDispatches` uses the flat shape and
     still passes, which is the fallback working.
 
+67. **Two files and one caption were posted twice.** The one-shot `upload` walked
+    its paths and called `uploadCommit` for each one, and a commit completes its own
+    file and posts the message. So sending two screenshots with "both of these" sent
+    that text twice, as two messages with one attachment each, and the UI drew two
+    rows. The bytes still go up one file at a time - that is what the per-file
+    progress events are - but they are completed in one `files.completeUploadExternal`
+    call with one message, which is what Slack's upload v2 flow is for. The code that
+    moves bytes is now `putUploadBytes`, shared by the one-shot path and by
+    begin/commit, so there is one implementation of a progress bar and one place that
+    reports a failed file. Proved by `TestUploadingTwoFilesPostsOneMessage`: two files,
+    one caption, one complete call, one `send_result` with `files: 2`.
+    `TestUploadCommitReportsProgressAndPosts` and `TestOldUploadStillWorks` still pass,
+    which is the begin/commit pair and the one-file case.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

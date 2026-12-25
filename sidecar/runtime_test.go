@@ -51,6 +51,9 @@ type fakeSlack struct {
 	searchQ        map[string]url.Values // last form per search method
 	alreadyReacted bool
 	expired        bool
+	// completeCalls counts files.completeUploadExternal calls, because one upload
+	// of several files must complete them in one call and post one message.
+	completeCalls int
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -150,6 +153,7 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	})
 	mux.HandleFunc("/api/files.completeUploadExternal", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
+		f.completeCalls++
 		f.posted["complete_channel"] = r.Form.Get("channel_id")
 		f.posted["complete_files"] = r.Form.Get("files")
 		f.posted["complete_comment"] = r.Form.Get("initial_comment")

@@ -1508,6 +1508,10 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 	if len(paths) == 0 {
 		return nil, errors.New("nothing to upload")
 	}
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
 	ids := make([]string, 0, len(paths))
 	for _, path := range paths {
 		up, err := m.uploadBegin(teamID, path, "")
@@ -1520,15 +1524,81 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 		if !ok || uploadID == "" {
 			return nil, errors.New("upload has no id")
 		}
-		got, err := m.uploadCommit(teamID, uploadID, channelID, text, threadTS, true)
-		if err != nil {
+		// The bytes go up one file at a time, then one call completes them all.
+		// Completing each file on its own posted the text once per file, so two
+		// screenshots with a caption sent the caption twice and made two messages.
+		pending, ok := m.takeUpload(l, uploadID)
+		if !ok {
+			return nil, errUnknownUpload
+		}
+		if err := m.putUploadBytes(l, pending, true); err != nil {
 			return nil, err
 		}
-		if id, ok := got["file_id"].(string); ok {
-			ids = append(ids, id)
-		}
+		ids = append(ids, pending.fileID)
 	}
-	return map[string]interface{}{"files": len(ids)}, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := l.api.completeUpload(ctx, ids, channelID, text, threadTS); err != nil {
+		return nil, err
+	}
+	if l.pages != nil {
+		l.pages.drop(channelID)
+	}
+	m.emit("send_result", map[string]interface{}{
+		"channel_id": channelID, "files": len(ids), "client_id": "",
+	})
+	return map[string]interface{}{"files": len(ids), "file_ids": ids}, nil
+}
+
+// takeUpload removes one ticket from the workspace and hands it back. A ticket is
+// single-use: whoever takes it owns those bytes.
+func (m *manager) takeUpload(l *live, uploadID string) (*pendingUpload, bool) {
+	l.upMu.Lock()
+	defer l.upMu.Unlock()
+	up, ok := l.uploads[uploadID]
+	if ok {
+		delete(l.uploads, uploadID)
+	}
+	return up, ok
+}
+
+// putUploadBytes moves one file's bytes to its ticket url, reporting progress as
+// events. The one-shot upload and the begin/commit pair share it, so there is one
+// implementation of moving bytes and one place that reports a failure.
+func (m *manager) putUploadBytes(l *live, up *pendingUpload, quiet bool) error {
+	f, err := os.Open(up.path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", up.path, err)
+	}
+	defer f.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	// Progress is throttled to whole percents: a 40 MiB file would otherwise
+	// emit thousands of events the UI cannot draw anyway.
+	last := int64(-1)
+	err = l.api.putStream(ctx, up.uploadURL, f, up.size, func(sent, total int64) {
+		if quiet || total <= 0 {
+			return
+		}
+		pct := sent * 100 / total
+		if pct == last {
+			return
+		}
+		last = pct
+		m.emit("upload_progress", map[string]interface{}{
+			"upload_id": up.fileID, "name": up.name,
+			"sent": sent, "total": total, "percent": pct,
+		})
+	})
+	if err != nil {
+		m.emit("upload_failed", map[string]interface{}{
+			"upload_id": up.fileID, "name": up.name, "error": err.Error(),
+		})
+		return fmt.Errorf("%s: %w", up.path, err)
+	}
+	return nil
 }
 
 // maxPendingUploads bounds the tickets held between begin and commit. A UI that
@@ -1627,49 +1697,17 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 	if uploadID == "" {
 		return nil, errBadArgs
 	}
-	l.upMu.Lock()
-	up, ok := l.uploads[uploadID]
-	if ok {
-		delete(l.uploads, uploadID)
-	}
-	l.upMu.Unlock()
+	up, ok := m.takeUpload(l, uploadID)
 	if !ok {
 		return nil, errUnknownUpload
 	}
 
-	f, err := os.Open(up.path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", up.path, err)
+	if err := m.putUploadBytes(l, up, quiet); err != nil {
+		return nil, err
 	}
-	defer f.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-
-	// Progress is throttled to whole percents: a 40 MiB file would otherwise
-	// emit thousands of events the UI cannot draw anyway.
-	last := int64(-1)
-	err = l.api.putStream(ctx, up.uploadURL, f, up.size, func(sent, total int64) {
-		if quiet || total <= 0 {
-			return
-		}
-		pct := sent * 100 / total
-		if pct == last {
-			return
-		}
-		last = pct
-		m.emit("upload_progress", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name,
-			"sent": sent, "total": total, "percent": pct,
-		})
-	})
-	if err != nil {
-		m.emit("upload_failed", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name, "error": err.Error(),
-		})
-		return nil, fmt.Errorf("%s: %w", up.path, err)
-	}
-
 	if err := l.api.completeUpload(ctx, []string{up.fileID}, channelID, text, threadTS); err != nil {
 		return nil, err
 	}
