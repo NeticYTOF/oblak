@@ -57,6 +57,19 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## Missing: there is no way to read older messages
+
+`history` appears once in the client, in a comment in `boot.rs`. Nothing ever sends it, so the
+list holds only the first page that `conversation_open` answered, and scrolling to the top
+stops there. `docs/memory.md` says "only fetch history when you scroll to it", which is true
+in the sense that nothing fetches it at all.
+
+What it needs: a page request when the cursor reaches the first message (or the list is
+shorter than the pane), keyed by the oldest ts held, appended *above* the current page without
+moving the cursor off the message being read, and a stop when Slack answers `has_more: false`.
+The window cap already exists (`store::window`, `test_window_cap`), so what is missing is the
+trigger and the prepend, not the bound.
+
 ## Broken now: every failed reply is dropped
 
 `apply.rs` matches `Line::Reply(Reply { id, ok: true, data: Some(data), .. })` and has no

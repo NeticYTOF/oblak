@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+171. there is no way to read older messages. `history` appears once in the client, in a
+     comment; nothing sends it, so a channel shows the first page `conversation_open`
+     answered and scrolling to the top stops there. memory.md's "only fetch history when you
+     scroll to it" has been true only in the sense that nothing fetches it at all. found the
+     same way as the last two: list what the client sends, compare it with what the screen
+     needs, rather than reading the code that exists.
+     what it needs is small - a request when the cursor reaches the first message, keyed by
+     the oldest ts held, prepended above the current page without moving the cursor off the
+     message being read, stopping at `has_more: false` - because the window cap and its test
+     already exist. the trigger and the prepend are the work.
+
 170. every failed reply is dropped. `apply.rs` matches `Reply { id, ok: true, data: Some(data) }`
      and has no arm for `ok: false`; the wire's `Reply` carries `error: {code, message}` and
      nothing in the client reads it. rate limits, dead sessions, refused commands, `use_cli`,
