@@ -1011,11 +1011,17 @@ two corrections came out of this. the sidecar has had `unpin` all along, on the 
 first label - the count of "commands the client never sends" was one short. `docs/ui-coverage.md` now
 says so in the row rather than quietly changing the number.
 
-**not compiled.** the build for these edits failed three times with `failed to mmap ... The paging
-file is too small` and once with rustc exiting without a status, which is the machine running out of
-memory during the model run, not an error in the code. so this commit is committed and not pushed: the
-gate runs the suite, and the suite cannot run until the machine has room. the first thing the next
-window does is build it, fix whatever it says, and push.
+**it took four tries to compile, and none of the four was the code.** three builds failed with `failed
+to mmap ... The paging file is too small for this operation to complete` and one with rustc exiting
+without a status, which is the machine out of memory during the model run. the fifth build was green.
+
+one real mistake came out of the delay: the new keymap test was inserted above the old one and took its
+`#[test]` attribute with it, so the renamed pins-list test stopped running while the suite still said
+green - 96 tui tests before the change and 96 after, with one added. that is the sort of thing a test
+count catches and a "test result: ok" does not, which is why the counts are written down here. the
+attribute is back, and the suite is 123 (13 in the bin, 2 in the protocol, 11 in the store, 97 in the
+tui). proved by `p_pins_the_selected_message`, seen failing with the handler made to open the pins
+list instead.
 
 180. the rest of `mark_read`: a row marked from the sidebar. 176 left it refusing every row that was
 not open, because the client only holds messages for the channel on screen and `mark_read` needs a ts.
