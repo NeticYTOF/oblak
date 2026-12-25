@@ -307,6 +307,12 @@ Rules:
 | Help | `?` | Keymap, paged |
 | Diagnostics | `Ctrl+Shift+D` | Sidecar version, protocol, state, cache, last error (10.16) |
 
+Built, checked by looking for each pane's state in `app.rs` (review-log 163): everything in
+that table except two. There is no message-actions list (`\` / `Ctrl+Enter`), and there are
+no `y/n` confirmations - the destructive keys are pressed twice instead, which is the
+confirm, and the status line says what the second press will do. The emoji picker exists on
+a message (`r`); `:` in the composer does not.
+
 ### 7.3 Confirmations
 
 Only for things that cannot be undone or that other people will see:

@@ -999,6 +999,13 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+163. the overlay table in 7.2 audited the same way as the keys: look for each pane's state
+     in `app.rs` rather than trusting the table. every overlay in it exists except two - the
+     message-actions list (`\` / ctrl+enter) and the `y/n` confirmations. destructive keys
+     are pressed twice instead, which is a confirm with no modal and one fewer thing to
+     learn, and the status line says what the second press does. the emoji picker exists on
+     a message (`r`); `:` in the composer does not. the spec says both now, under the table.
+
 162. a dead sidecar stops looking like a quiet one. `drain` was `try_recv().ok()`, which turns
      both "nothing right now" and "the channel is closed" into `None`; the loop broke out of
      the read either way, so a sidecar that exited left the UI silent forever - no state, no
