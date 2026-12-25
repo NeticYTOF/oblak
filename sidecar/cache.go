@@ -16,6 +16,11 @@ const (
 	maxCachedChannelIDs = 500
 )
 
+// pageTTL is how long a cached channel page is served, and the number the
+// diagnostics screen reports as page_cache_seconds. One constant so the two
+// cannot drift apart.
+const pageTTL = 45 * time.Second
+
 type cache struct {
 	mu     sync.Mutex
 	users  map[string]map[string]interface{}
@@ -200,6 +205,11 @@ func (p *pageCache) count() int {
 }
 
 func (p *pageCache) put(channel string, cp cachedPage) {
+	// The caps table advertises messages_per_channel, so this is where that
+	// number is kept. Slack returns newest first, so the excess is the tail.
+	if len(cp.messages) > maxMessagesPerCache {
+		cp.messages = cp.messages[:maxMessagesPerCache]
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.pages[channel] = cp

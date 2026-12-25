@@ -246,6 +246,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     it look handled. The cap applies to the map now, and an evicted kind is learned
     again the next time that channel is opened.
 
+37. **Two more numbers in the caps table were not the numbers in the code.** The page
+    cache TTL was a literal `45*time.Second` at the one place that read the cache and
+    a separate literal `45` in the table, and `messages_per_channel` was advertised
+    while the page cache stored whatever the history call returned. Both are one
+    constant now and the page cache enforces its own bound, so the diagnostics screen
+    describes the code instead of agreeing with it by luck. A test reads the table
+    and compares it with the constants.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
