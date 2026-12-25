@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+197. the activity view, the same class again. `A` opened on the reply, so on a slow sidecar the key did
+nothing visible, and the view said `nothing unread` before it had an answer. it now opens on the press and
+says `loading`.
+
+two things the frame caught that the test did not: the old rows stayed under the waiting line, so the pane
+made two claims at once and the reader could not tell which was current - the list and the cursor are
+cleared on the press now - and the header still carried `counts may be behind` from the previous answer,
+a warning about counts that are no longer on the screen, so that flag is reset with them.
+
+proved by `an_unanswered_activity_view_says_loading` (80x20: `loading` and not `nothing unread`, then the
+empty answer said properly), seen failing with the waiting line disabled. suite 137 (13 bin, 2 protocol,
+11 store, 114 tui). the built exe at 80x20 shows `activity · 0 unread · filter all` with `loading` and no
+stale rows on the press.
+
+still on the list: the drafts pane, which has `drafts_pane_wanted` but no visible pane until the reply.
+
 196. the channel browser did the same thing. `C` (and the spec's Ctrl+Shift+L) cleared the list and
 waited for the reply, so on a slow sidecar the key changed nothing on the screen, and an empty list with
 `nothing came back` on it was the pane saying the workspace has no channels - a claim it had no answer for

@@ -756,7 +756,12 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     );
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
-    if app.activity.is_empty() {
+    if !app.activity_loaded {
+        lines.push(Line::from(Span::styled(
+            "  loading",
+            Style::default().fg(palette::faint()),
+        )));
+    } else if app.activity.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing unread",
             Style::default().fg(palette::faint()),
@@ -2185,6 +2190,22 @@ fn frame_text(app: &App) -> String {
         }
         let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
         assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
+    }
+
+    // The activity view says `loading` until its answer lands, so `nothing unread` is only ever
+    // said about an answer that actually came back empty.
+    #[test]
+    fn an_unanswered_activity_view_says_loading() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_loaded = false;
+        app.activity.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("loading"), "the view says it is waiting:\n{}", frame);
+        assert!(!frame.contains("nothing unread"), "and does not call it empty:\n{}", frame);
+        app.activity_loaded = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("nothing unread"), "an answered empty view says so:\n{}", frame);
     }
 
     // The channel browser says `loading` until its answer lands: an empty browser before the reply

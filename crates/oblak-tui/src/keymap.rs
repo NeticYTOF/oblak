@@ -1425,6 +1425,16 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.activity_open = false;
                 return Action::None;
             }
+            // Open on the press and say `loading`: waiting for the reply with nothing on the
+            // screen is what makes a key look broken.
+            app.activity_open = true;
+            app.activity_loaded = false;
+            // The last answer is not shown under `loading`: a stale row beside a waiting line is two
+            // claims at once, and the reader cannot tell which one is current.
+            app.activity.clear();
+            app.activity_cursor = 0;
+            // The old warning about stale counts goes with the old counts.
+            app.activity_stale = false;
             Action::Activity
         }
         // `i` shows who wrote the message under the cursor: the card is one request
