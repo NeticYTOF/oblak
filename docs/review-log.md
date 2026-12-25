@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+221. the thread pane scrolled its root away. it drew the last N messages of the page, so a thread with more
+replies than the pane is tall lost the message the thread is about and became a list of replies to nothing.
+the root now stays on the top line and the replies scroll under it, and the room the replies get is what is
+left after it.
+
+found by reading the pane against 10.4 rather than by a frame, because the fixture threads are shorter than
+the pane: the test builds forty replies to make the case.
+
+proved by `the_thread_root_stays_at_the_top` (a root plus forty replies: the root is on the screen and the
+newest reply is too), seen failing with the root dropped from the list. suite 137 (14 bin, 2 protocol, 11
+store, 135 tui).
+
 220. a system message looked like a person's message. `is_system` was on every message and used nowhere, so
 `alice joined #general` drew with an author column and a timestamp in front of it, which reads as alice saying
 it. 10.3 asks for one centred line in dim, and that is what it is now: no author column, no timestamp, cut to
