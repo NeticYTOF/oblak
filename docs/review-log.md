@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+209. the pins pane cut its rows with no ellipsis. the text was fitted to `area.width - 6`, but the row is
+` name: text `, so the name was spent out of the same budget: a long pinned message was cut by the frame at
+whatever column the pane ended, mid-word, and read as a message that just stops. the room the text gets is
+now what is left after the name.
+
+found by photographing the answered pins pane with `fake_pins.jsonl`, which the 205 sweep could not do
+because a fake reply is what puts rows on the screen: `alice: the mock is here, and this is the long pinned
+sent` was the frame, and `... pinned s\u{2026}` is the frame now.
+
+proved by `a_long_pin_is_cut_with_an_ellipsis`, which finds the row with the name on it and requires it to
+end in the ellipsis rather than looking for one anywhere in the frame - the first version did that and
+passed with the bug still in, because another pane's ellipsis satisfied it. seen failing with the width put
+back. suite 137 (13 bin, 2 protocol, 11 store, 125 tui).
+
 208. the jump pane had no cursor. its header is its input - `jump to: {query}` - so with an empty query
 it read `jump to:` and stopped, with nothing on the screen saying where the typing would land. it now ends
 in the same block cursor the search pane uses, and the frame at 80x20 reads `jump to: \u{258f}`.
