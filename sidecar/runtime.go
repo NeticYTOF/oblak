@@ -907,6 +907,10 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	if l.note != nil {
 		l.note.clearHints(channelID)
 	}
+	// The badge lives in the counts cache. mark_all_read cleared it per channel
+	// and this did not, so reading one channel left its badge on the sidebar
+	// until the next client.counts, which the UI has no reason to ask for.
+	l.cache.clearUnread(channelID)
 	m.emit("read_state_changed", map[string]interface{}{"channel_id": channelID, "latest": ts})
 	return nil
 }

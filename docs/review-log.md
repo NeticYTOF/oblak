@@ -185,6 +185,13 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     timing it: the fake server refuses to answer `conversations.history` until
     `conversations.info` has been asked for, so a sequential version hangs.
 
+28. **Reading one channel left its badge on.** `mark_all_read` cleared the counts
+    cache for every channel it touched and `mark_read` did not, so reading a
+    channel and going back to the sidebar still showed the unread dot until
+    something else asked Slack for the counts again - and nothing in the UI has a
+    reason to. The cache had the method for exactly this case and one caller used
+    it.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
