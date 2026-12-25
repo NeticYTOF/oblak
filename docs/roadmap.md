@@ -128,9 +128,10 @@ surfaces the sidecar answers and the client never asks for: `leave` (no way to l
 channel), `pin` / `unpin` (pins list, no way to pin), `follow_thread`, `open_dm` (person
 card, no "message this person").
 
-## Queue right now, top first: verify the three uncompiled commits (172's failure branch, then
-162's dead-sidecar drain, then the first-run screen), then `mark_read` (168), then history
-paging (171), then the spawn machinery below.
+## Queue right now, top first: verify the five uncompiled commits (173's opener and name
+handling, 172's failure branch, 162's dead-sidecar drain, the first-run screen, and 161's key
+audit fixes), then `mark_read` (168), then history paging (171), then the spawn machinery
+below.
 
 Next item: the sidecar can die and the UI does not notice
 

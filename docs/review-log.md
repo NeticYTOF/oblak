@@ -999,6 +999,26 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+173. opening a link or a saved file ran a command. `OpenLink` was `cmd /C start "" <link>`,
+and the saved-file handover was the same shape with the path. cmd re-parses what it is given,
+so `https://example.com/?a=1&b=2` - an ordinary url with two parameters - ran `b=2` as a
+command, and a file shared into a channel with `&` in its name did the same the moment it was
+opened. `start` also opens whatever scheme it is handed, so a `file:` url in a message was a
+way to launch a program. and the save path was `dir.push(name)` with the name Slack sent, so a
+file called `..\..\Windows\System32\x.exe` was written wherever it liked.
+
+now `crates/oblak/src/open.rs`. a link is refused unless its scheme is http, https or mailto
+and it holds no control character. both handovers go through `explorer`, which takes the
+target as one argument and never re-parses it. `safe_name` keeps only the last component of a
+shared name and returns empty when there is nothing usable, which is the caller's signal to
+use the file id instead. it lives in the binary rather than in `oblak-tui` because that
+crate's own first line is a promise that it never spawns a process.
+
+proved by `a_query_string_is_still_a_link`, `only_pages_and_addresses_get_through` and
+`a_shared_files_name_is_not_a_path`. **not compiled** - written during the pause. `explorer`
+rather than `rundll32` because it takes both a file and a url; its exit code means nothing,
+so nothing waits on it.
+
 172. a failed reply is dropped, so the screen says nothing. entry 170 found that no arm
 matched `Reply { ok: false }`, so every refusal fell through to the catch-all and the person
 saw nothing at all: no sign-in prompt, no rate-limit word, no "not in that channel". now
