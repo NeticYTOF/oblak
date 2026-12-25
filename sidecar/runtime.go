@@ -848,6 +848,7 @@ func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			ok = false
+			logf("frame %s panicked: %v", f.Type, r)
 			// Reporting must not panic too.
 			func() {
 				defer func() { _ = recover() }()

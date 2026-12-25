@@ -128,6 +128,7 @@ func (s *server) failErr(id uint64, teamID string, err error) {
 func (s *server) guard(cmd command, run func()) (ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
+			logf("command %s panicked: %v", cmd.Cmd, r)
 			_ = s.c.fail(cmd.ID, "failed", fmt.Sprintf("internal error: %v", r))
 			ok = false
 		}

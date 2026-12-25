@@ -171,6 +171,7 @@ func (m *manager) markExpired(teamID string, err error) {
 		return
 	}
 	l.setState("expired")
+	logf("workspace %s expired: %s", teamID, safeErrorText(err.Error()))
 	m.emit("session", map[string]interface{}{
 		"team_id": teamID, "state": "expired", "error": err.Error(),
 	})
@@ -338,6 +339,7 @@ func (m *manager) guardLoop(teamID string, l *live, run func()) (ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			ok = false
+			logf("reconnect loop for %s panicked: %v", teamID, r)
 			func() {
 				defer func() { _ = recover() }()
 				l.setState("reconnecting")
