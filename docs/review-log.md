@@ -934,6 +934,27 @@ Not checked this way, and still only as good as the fake that answers them:
     `json.Unmarshal` into a bool, the new test reports exactly "is_channel was 1 and the
     row says no", and the planted line is gone again.
 
+92. **One odd field inside a file lost the file, and with it the message.** Rule 1 on the
+    three things a message carries inside it: `slackAttachment`, `slackFile` and
+    `slackReaction` were struct tags only, so a `size` sent as a string, a `thumb_360`
+    that is an object or a `count` sent as a string failed that element's decode and
+    `decodeList` dropped it. A message whose whole content is a file then draws as an
+    empty message, and a message that loses its reactions looks like nobody reacted to
+    it - both are claims on screen rather than visible errors. All three decode field by
+    field now, through two helpers: `rawString`, and `rawInt64`, which reads a number, a
+    float or a numeric string. A field that cannot be read costs only itself.
+    The fixtures are Slack's documented shapes as slack-go/slack declares them -
+    `files.go` (id, name, mimetype, size integer, thumb_360, url_private),
+    `attachments.go` (fallback, title, title_link, text, image_url) and `reactions.go`
+    (name, count integer, users) - written out as JSON in `attach_test.go`, not built
+    from our own structs. `TestAFileKeepsItsGoodFields` feeds a file with a string size
+    and an object thumb, a non-object entry in the same list, a reaction with a string
+    count and one bad user, and an attachment whose `title_link` is an object, then
+    checks every good value survives. `TestOrdinaryFilesDecodeAsBefore` pins the
+    documented shapes field for field. Checked that it can fail: with `size` decoded by
+    a plain `json.Unmarshal` into an int64, the test reports exactly "a size sent as a
+    string read as 0, want 2048", and the planted lines are gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
