@@ -192,6 +192,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     reason to. The cache had the method for exactly this case and one caller used
     it.
 
+29. **A write left the cached page stale.** Sending, editing, deleting and
+    completing an upload all make the page this session has cached for that channel
+    wrong, and none of them dropped it. In the normal case the socket echo arrives
+    a moment later and drops it, which is why it was invisible; the echo is exactly
+    what is missing while the socket reconnects, and then reopening the channel
+    showed it without the message just sent, or with the text just edited. All four
+    paths drop the page themselves now.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
