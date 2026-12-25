@@ -930,5 +930,3 @@ fn sidecar_path(args: &[String]) -> String {
     "oblak-sidecar.exe".to_string()
 }
 
-/// One line from the sidecar, or nothing if the UI is ahead of it.
-
