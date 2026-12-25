@@ -1135,7 +1135,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
 			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
 			"download_bytes": maxDownloadBytes,
-			"mark_all_read":  25,
+			"mark_all_read":  markAllReadCap,
 		},
 	}
 	if e, ok := m.lastErrorFor(teamID); ok {
@@ -1256,8 +1256,13 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 // There is no single Slack endpoint for it, and marking at the old read cursor
 // would do nothing. Anything past the cap is reported as skipped, never
 // silently dropped.
+// markAllReadCap is how many channels one mark_all_read walks. It is a named
+// constant because diagnostics reports it: the two were the same number written
+// twice, and the screen would have gone on saying 25 after someone changed one.
+const markAllReadCap = 25
+
 func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
-	const cap = 25
+	const cap = markAllReadCap
 	l := m.get(teamID)
 	if l == nil {
 		return nil, errNoSuchWorkspace

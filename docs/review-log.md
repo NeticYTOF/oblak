@@ -621,6 +621,13 @@ Not checked this way, and still only as good as the fake that answers them:
     Proved by `TestMarkingReadNeedsAChannelAndATs`, which also asserts the fake
     Slack's mark endpoint was never reached.
 
+70. **The mark_all_read cap was written twice.** `markAllRead` capped itself at 25
+    channels and `diagnostics` reported 25 in its caps table as a literal. They
+    agreed, which is the only reason nothing was wrong yet: change one and the
+    screen goes on telling a reviewer the old number, and that table is how this
+    project checks its caps instead of trusting them. One `markAllReadCap` constant
+    now feeds both.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
