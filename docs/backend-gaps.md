@@ -125,6 +125,17 @@ first two derived from the subtype, `pinned` from the message's own `pinned_to`,
 `permalink` built from the workspace domain instead of asked for per row.
 
 
+- **A message that arrives live is not the row history draws.** The socket path emits
+  `message_new` with `channel_id`, `ts`, `user_id`, `text` and `thread_ts` only, built by
+  hand at the emit site, while `conversations.history` and `conversations.replies` go
+  through `toWireMessage`. So a file or a link preview posted while the user is looking
+  at the channel arrives with no `files` and no `cards`, and after entries 94 and 96 it
+  also carries no `deleted`, `is_system`, `pinned` or `permalink`. It shows up correctly
+  on the next page fetch, which is exactly the kind of difference nobody notices until
+  they do. The fix is to build the live row through `toWireMessage` too, which changes
+  the event's payload shape, so it needs `protocol.md`'s `MessageNew` block and the doc
+  test updated in the same commit - next item, not a patch at the end of a run.
+
 ## 10.8 search
 
 | needs | answered by | state |
