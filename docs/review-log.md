@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+183. `@` on a person card did nothing, though 10.9 has promised `@ mention` since the first draft. it
+now puts `<@U…> ` into the composer, closes the card and hands the keys back to the composer, which is
+where the next keystroke belongs once a name has been dropped into a sentence. the syntax is the one
+the name completion already produces, so the two cannot drift apart.
+
+proved by `at_on_a_person_card_mentions_them` (the draft is the mention, the card closes, the composer
+takes the keys), seen failing with the mention written as the bare id. suite 125.
+
+next, and what the sidecar already answers: `follow_thread` takes `team_id`, `channel_id`, `root_ts` and
+an `on` bool, so following and unfollowing are one command; `leave` takes `team_id` and `channel_id`.
+`leave` is tier 3 in the spec's own list (11, line 13), so `follow_thread` comes first.
+
 182. `open_dm` was never sent, so the person card's `enter message` line (10.9) did nothing. Enter on
 a card now sends `open_dm` with the team and the person, and the card closes behind it. the reply is the
 same channel shape an opened channel already has, so it lands in `apply_open` and no second path was
