@@ -41,6 +41,15 @@ func (c *cache) putUser(id string, u map[string]interface{}) {
 	c.users[id] = u
 }
 
+// forgetUser drops one cached profile. A profile can change while the session
+// runs - a display name, a title, an avatar - and a cache with no way to forget
+// one keeps serving the old name until the process restarts.
+func (c *cache) forgetUser(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.users, id)
+}
+
 // user returns a cached profile. A nil profile with ok true is an id Slack has
 // already said it does not know.
 func (c *cache) user(id string) (map[string]interface{}, bool) {
