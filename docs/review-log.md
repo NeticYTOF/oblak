@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+176. `m` did nothing. `Action::MarkRead` landed on the catch-all arm beside `Action::None`, so
+the badge stayed lit and no command was sent (found in 168). now it sends `mark_read` with the
+newest ts the client holds, decided by `mark_read_args`, which refuses a channel that is not
+open - messages are only held for the open one - and refuses a channel with nothing in it,
+because the sidecar rejects a call without a ts. the refusal is a status line rather than
+silence: "open the channel to mark it read".
+
+proved by `mark_read_needs_an_open_channel_and_a_ts`, seen failing with the open-channel check
+disabled and green after the revert; the suite is 116.
+
+still open, and it is the rest of this item: a row marked from the sidebar has no ts, because
+the client does not decode the `latest` ts the sidebar payload already carries (api.go 177,
+`Row` has `last_read` but no `latest`). adding that field to `Row` touches seven row literals;
+it is written in the roadmap rather than half done here.
+
 175. the six uncompiled commits, compiled. the cold build took about three minutes and stopped
 once, on my own mistake: replacing `drain` in 162 left its doc comment behind at the end of
 `main.rs`, so the file ended on a doc comment with no item after it. removed. everything else
