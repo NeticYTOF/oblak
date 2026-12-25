@@ -1019,9 +1019,15 @@ before the wait is over, and then checks that `tick` really spawns it again. see
 made to return nothing, which is the bug: a loop that notices the death and never acts on it. the
 suite is 120.
 
-still missing, and next: after a respawn the loop asks for `connect`, `workspaces` and `sidebar` again,
-but not `conversation_open` for the channel that was open, so the pane comes back empty until the
-person moves off it and back. that is one request and it belongs in the same place.
+and the pane comes back: after a respawn the loop asks for `connect`, `workspaces` and `sidebar`
+again, and now `conversation_open` for the channel that was open, so a respawn does not leave the
+person looking at a list that is still there but a sidecar that has never heard of it. the request
+is built by `reopen_args`, proved by `a_respawn_asks_for_the_open_channel_again` (seen failing with
+the request made unbuildable). suite 121.
+
+the exe was run after the refactor as well, because a loop that no longer compiles is not the only
+way a loop can break: `--fake` with `ctrl+comma` still draws the settings frame with the right rows
+and the status line reads `connecting · hackclub · 3 unread`.
 
 178. the waits a respawn will use, written and tested before the respawn exists. `sidecar::backoff`
 is 1, 2, 4, 8, 16, then 30 seconds and no further, the same numbers the sidecar uses for its own

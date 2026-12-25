@@ -93,6 +93,9 @@ fn run(
     mut side: sidecar::Sidecar,
 ) -> std::io::Result<()> {
     let mut asked_connect = false;
+    // Set when a sidecar has been spawned again: the messages are still in memory, but the
+    // process has never heard of the channel that was open, so it is opened once more.
+    let mut reopen = false;
     let mut asked_sidebar = false;
     let mut asked_workspaces = false;
     let mut last_typing: Option<std::time::Instant> = None;
@@ -132,6 +135,15 @@ fn run(
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
             }
+            // After a respawn the pane would come back empty until the person moved off the
+            // channel and back, because a live message or a read mark from here would go to a
+            // process that has never heard of it. One request puts it back.
+            if asked_connect && reopen && app.state == oblak_protocol::SessionState::Live {
+                if let Some(args) = reopen_args(app) {
+                    let _ = c.send("conversation_open", args);
+                }
+                reopen = false;
+            }
             // Which workspaces exist is not part of the four things startup loads: it is
             // asked once the session is live, and it is what the picker lists.
             if asked_connect && !asked_workspaces && app.state == oblak_protocol::SessionState::Live
@@ -152,6 +164,7 @@ fn run(
         // the sidebar or the channel that was open, so every boot question is asked again.
         if let Some(said) = side.tick() {
             asked_connect = false;
+            reopen = true;
             asked_sidebar = false;
             asked_workspaces = false;
             app.state = oblak_protocol::SessionState::Connecting;
@@ -802,6 +815,14 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
     Ok(app)
 }
 
+/// The request that puts the open channel back after a respawn, if a channel is open.
+fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
+    let id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))?;
+    Some(serde_json::json!({ "team_id": app.team_id, "channel_id": id }))
+}
+
 /// Ask for the page above the list when the cursor has reached the first message.
 ///
 /// Once per channel: `history_asked` is cleared when the page lands (or when a page for
@@ -863,6 +884,19 @@ fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A respawned sidecar is told which channel was open, so the pane is not empty until the
+    // person moves off it and back.
+    #[test]
+    fn a_respawn_asks_for_the_open_channel_again() {
+        let mut app = oblak_tui::fixture::app();
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let want = app.rows[at].id.clone();
+        let args = reopen_args(&app).expect("an open channel is reopened");
+        assert_eq!(args["channel_id"], serde_json::Value::String(want));
+        app.open_channel = None;
+        assert!(reopen_args(&app).is_none(), "nothing open, nothing to reopen");
+    }
 
     // The rule is the same whatever the fixture holds: a channel that is not open has no ts
     // held for it, so it is refused rather than sent with someone else's ts; the open channel
