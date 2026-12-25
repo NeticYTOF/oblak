@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+218. the channel's topic was read and never drawn. the open reply carries it, `head_topic` held it, a keymap
+test asserted it, and no frame showed it: 10.3's header is `# general` in text, the topic in dim, then the
+counts. it is on the row now, in dim, between the name and the counts.
+
+two things the frames caught: the topic first took the room from the channel name and left `#ge\u{2026}`, which is
+the wrong trade - the name keeps what it needs and the topic gets the rest, cut - and the counts then butted
+straight against the topic's ellipsis, so the right side now starts with a space.
+
+proved by `the_header_carries_the_topic` (the topic draws, the name survives, the counts survive, and a
+too-long topic is cut rather than the counts), seen failing with the topic span emptied. suite 137 (14 bin, 2
+protocol, 11 store, 132 tui). the built exe at 80x20 reads `#general   deploys an\u{2026} 48 members \u00b7 3 pins \u00b7 2
+bookmarks`.
+
 217. the conversation header never said how many people were in the channel. 10.3's own sample has
 `# general   48 members` in it, the sidecar's `channel_info` carries `members` on the row it already returns
 with the pin and bookmark counts, and the client was reading those two and throwing the third away. it is
