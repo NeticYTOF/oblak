@@ -177,7 +177,10 @@ Event (pushed to the UI)
 
   Three names an earlier version of this page listed as events are reply payloads:
   `channels_page` answers with `ChannelListPage`, `history` with `HistoryPage` and
-  `thread` with `ThreadPage`. `FileShared` is not emitted at all - a shared file
+  `thread` with `ThreadPage`. `search` answers `{query, page, total, results[]}`, where
+  each result is `{channel_id, channel_name, ts, text, user_id, permalink, thread_ts}`;
+  `conversation_open` answers `{channel, messages[], next_cursor, reached_start}` and a
+  `channel_error` when the header failed but the page did not. `FileShared` is not emitted at all - a shared file
   arrives inside `MessageNew`'s message - and rate limiting is not an event either:
   it is a reply with `"ok":false`, `code:"ratelimited"` and `retry_after` in the
   error object.

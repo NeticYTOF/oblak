@@ -25,14 +25,21 @@ fn main() -> std::io::Result<()> {
         let size = args.get(spec + 1).cloned().unwrap_or_else(|| "100x30".into());
         return dump_frame(&size, &app);
     }
+    // The connection has to outlive this block: it used to be dropped here, so the
+    // four boot commands were written into a pipe nobody read and the UI never saw a
+    // single reply from the sidecar.
+    let mut conn = None;
     if !use_fixture {
         match ipc::Ipc::spawn(&sidecar) {
-            Ok(mut conn) => {
+            Ok(mut c) => {
+                // `hello` and `session` take no arguments. Everything else needs a
+                // team id, which the session line brings; `sidebar` is asked for as
+                // soon as that arrives, in the loop below.
                 for cmd in boot::BOOT {
-                    let _ = conn.send(cmd, serde_json::json!({}));
+                    let _ = c.send(cmd, serde_json::json!({}));
                 }
                 app.status = "waiting for the sidecar".into();
-                let _ = &mut conn;
+                conn = Some(c);
             }
             Err(e) => {
                 app.status = format!("no sidecar at {}: {}", sidecar, e);
@@ -43,7 +50,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let mut terminal = ratatui::init();
-    let result = run(&mut terminal, &mut app);
+    let result = run(&mut terminal, &mut app, conn.as_mut());
     ratatui::restore();
     result
 }
@@ -51,17 +58,60 @@ fn main() -> std::io::Result<()> {
 fn run(
     terminal: &mut ratatui::DefaultTerminal,
     app: &mut oblak_tui::App,
+    mut conn: Option<&mut ipc::Ipc>,
 ) -> std::io::Result<()> {
+    let mut asked_sidebar = false;
     while !app.quit {
+        // Replies first, so the frame that follows shows what just arrived.
+        if let Some(c) = conn.as_deref_mut() {
+            while let Some(line) = drain(c) {
+                oblak_tui::apply_line(app, &line);
+            }
+            if !asked_sidebar && !app.team_id.is_empty() {
+                let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
+                asked_sidebar = true;
+            }
+        }
         terminal.draw(|f| ui::draw(f, app))?;
         if event::poll(Duration::from_millis(16))? {
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match handle(app, key) {
                     Action::Quit => break,
                     Action::Send(text) => {
-                        app.status = format!("send: {}", text);
+                        // The words go to the open channel; with none open there is
+                        // nowhere to send and the status line says so rather than
+                        // silently dropping what was typed.
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, conn.as_deref_mut()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    "send",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                        "text": text,
+                                    }),
+                                );
+                            }
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
+                        }
                     }
-                    Action::OpenChannel(_) | Action::MarkRead(_) | Action::None => {}
+                    Action::OpenChannel(id) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "conversation_open",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::MarkRead(_) | Action::None => {}
                 },
                 _ => {}
             }
@@ -133,9 +183,7 @@ fn sidecar_path(args: &[String]) -> String {
     "oblak-sidecar.exe".to_string()
 }
 
-/// Silence the unused-import warning until the ipc reader is wired into the
-/// event loop (Tier 0, step 3).
-#[allow(dead_code)]
+/// One line from the sidecar, or nothing if the UI is ahead of it.
 fn drain(_conn: &mut ipc::Ipc) -> Option<Line> {
     _conn.rx.try_recv().ok()
 }

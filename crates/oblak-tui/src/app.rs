@@ -46,6 +46,8 @@ pub struct Section {
 
 pub struct App {
     pub team: String,
+    /// The id the sidecar's commands take, as opposed to the name on screen.
+    pub team_id: String,
     pub state: SessionState,
     pub sections: Vec<Section>,
     pub rows: Vec<Row>,
@@ -67,6 +69,7 @@ impl App {
     pub fn new(team: &str) -> Self {
         Self {
             team: team.to_string(),
+            team_id: String::new(),
             state: SessionState::Connecting,
             sections: Vec::new(),
             rows: Vec::new(),

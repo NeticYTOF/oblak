@@ -52,6 +52,27 @@ struct WireMessage {
     thread_ts: Option<String>,
     #[serde(default)]
     reply_count: u32,
+    #[serde(default)]
+    is_deleted: bool,
+    #[serde(default)]
+    is_system: bool,
+    #[serde(default)]
+    edited_ts: Option<String>,
+}
+
+/// conversation_open answers the header and the first page together, which is what a
+/// UI gets when somebody opens a channel: `{channel, messages[], next_cursor,
+/// reached_start}`, and a `channel_error` when only the header failed.
+#[derive(Deserialize)]
+struct OpenChannel {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct OpenPayload {
+    channel: Option<OpenChannel>,
+    #[serde(default)]
+    messages: Vec<WireMessage>,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +92,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }) {
                 apply_sidebar(app, payload);
             } else if let Some(payload) = data
+                .get("channel")
+                .and_then(|_| serde_json::from_value::<OpenPayload>(data.clone()).ok())
+            {
+                // Opening a channel: the reply carries the header and the page, and
+                // this used to fall through to the history branch and be dropped,
+                // because the reply has no `channel_id` at the top.
+                apply_open(app, payload);
+            } else if let Some(payload) = data
                 .get("messages")
                 .and_then(|_| serde_json::from_value::<HistoryPayload>(data.clone()).ok())
             {
@@ -81,6 +110,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
+                }
+                // The name is what the header shows; the id is what every command
+                // takes, and boot used to send `sidebar` with no team at all.
+                if let Some(id) = data.get("team_id").and_then(|v| v.as_str()) {
+                    app.team_id = id.to_string();
                 }
                 if let Some(state) = data.get("state").and_then(|v| v.as_str()) {
                     app.state = match state {
@@ -169,6 +203,35 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     }
 }
 
+fn apply_open(app: &mut App, payload: OpenPayload) {
+    let id = match payload.channel.as_ref().map(|c| c.id.clone()) {
+        Some(id) if !id.is_empty() => id,
+        _ => return,
+    };
+    let mut messages: Vec<oblak_store::Message> = payload
+        .messages
+        .into_iter()
+        .map(|m| oblak_store::Message {
+            channel_id: id.clone(),
+            ts: m.ts,
+            thread_ts: m.thread_ts,
+            user_id: m.user_id,
+            text: m.text,
+            reply_count: m.reply_count,
+            is_deleted: m.is_deleted,
+            is_system: m.is_system,
+            edited_ts: m.edited_ts,
+        })
+        .collect();
+    messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
+        app.open_channel = Some(idx);
+    }
+    app.messages = messages;
+    app.msg_cursor = app.messages.len().saturating_sub(1);
+    app.focus = crate::app::Focus::Main;
+}
+
 fn apply_history(app: &mut App, payload: HistoryPayload) {
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
@@ -214,6 +277,22 @@ mod tests {
         assert_eq!(app.order.len(), 3);
         assert_eq!(app.rows[0].mention, 1);
         assert_eq!(app.rows[2].presence, crate::app::Presence::Active);
+    }
+
+    // Opening a channel answers `{channel, messages[]}`, with no `channel_id` at the
+    // top. It used to fall through to the history branch and be dropped, so pressing
+    // Enter on a channel left the pane as it was.
+    #[test]
+    fn a_conversation_open_reply_opens_the_channel() {
+        let mut app = App::new("oblak");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","text":"second"},{"ts":"1.0","text":"first"}],"next_cursor":"","reached_start":true}}"#),
+        );
+        assert_eq!(app.messages.len(), 2);
+        assert_eq!(app.messages[0].text, "first");
+        assert_eq!(app.messages[1].text, "second");
+        assert_eq!(app.messages[0].channel_id, "C1");
     }
 
     #[test]
