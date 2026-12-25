@@ -103,6 +103,10 @@ pub struct App {
     pub head_pins: i64,
     pub head_bookmarks: i64,
     pub head_topic: String,
+    /// The quick switcher: what has been typed into it and which hit the cursor is on.
+    pub switching: bool,
+    pub switch_query: String,
+    pub switch_cursor: usize,
     /// The channel's pinned messages, as the sidecar answered them.
     pub pins: Vec<Pin>,
     pub pins_open: bool,
@@ -229,6 +233,9 @@ impl App {
             head_pins: -1,
             head_bookmarks: -1,
             head_topic: String::new(),
+            switching: false,
+            switch_query: String::new(),
+            switch_cursor: 0,
             pins: Vec::new(),
             pins_open: false,
             bookmarks: Vec::new(),
@@ -313,6 +320,19 @@ impl App {
             c = len - 1;
         }
         self.msg_cursor = c as usize;
+    }
+
+    /// The rows the quick switcher is offering: every row whose name holds what has
+    /// been typed, in sidebar order. An empty query offers everything, because the
+    /// switcher is also the way to see the whole list at once.
+    pub fn switch_hits(&self) -> Vec<usize> {
+        let q = self.switch_query.to_lowercase();
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| q.is_empty() || r.name.to_lowercase().contains(&q))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Move the cursor to the next row with something unread, wrapping at the end.
