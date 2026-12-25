@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+140. tui: `?` is the keymap, paged. the list lives in app as one table of key and what it
+     does, with an empty key marking a group heading, and the pane pages by a constant
+     the table's paging uses too, so the page count and the drawing cannot disagree. the
+     table is the app's own list, not the spec's: a key that is not wired is not in it,
+     which makes it honest rather than aspirational. `?` is gated on the composer not
+     having the keys, so a question mark typed into a message is a question mark. the key
+     column is wide enough for the longest key, which the first frame showed it was not.
+     test: `?` opens page one, a typed `?` goes into the draft instead, 40 presses of j
+     stop on the last page, k comes back one, and `?` closes. seen failing with the `?`
+     arm forced off. seen on the built exe: page 1 of 3, the four groups and their keys.
+
 139. tui: space opens the selected message in full and a second press folds it back. a
      row is one line so a channel stays scannable, which is right for reading a channel
      and wrong for one long message: the text now wraps under the row, on spaces, at the

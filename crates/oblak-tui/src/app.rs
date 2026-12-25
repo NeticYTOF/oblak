@@ -18,6 +18,53 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// How many keymap lines fit on one page. The pane pages by this, so the count and the
+/// drawing cannot disagree.
+pub const HELP_ROWS: usize = 14;
+
+/// The keymap, in the order a person meets it: what works everywhere, then the sidebar,
+/// then the message list, then the composer. Only keys that are wired appear here.
+pub const KEYS: &[(&str, &str)] = &[
+    ("", "everywhere"),
+    ("ctrl+q", "quit"),
+    ("ctrl+k", "quick switcher: type a name, enter opens it"),
+    ("ctrl+f", "search"),
+    ("ctrl+b", "focus the sidebar or the message pane"),
+    ("ctrl+shift+l", "channel browser: every channel, join from here"),
+    ("alt+down / alt+up", "next / previous unread channel"),
+    ("esc", "back one level"),
+    ("?", "this list"),
+    ("", "sidebar"),
+    ("up / down", "move"),
+    ("enter", "open the channel"),
+    ("m", "mark this channel read"),
+    ("M", "mark every unread channel read (press twice)"),
+    ("A", "activity: what is unread, across channels"),
+    ("D", "cloud drafts"),
+    ("C", "channel browser"),
+    ("", "message list: tab here from the composer"),
+    ("up / down", "move"),
+    ("enter", "open the thread"),
+    ("t", "thread"),
+    ("r", "react: a picker, enter adds, backspace removes"),
+    ("R", "who reacted with what"),
+    ("e", "edit your own message"),
+    ("d / backspace", "delete your own message (press twice)"),
+    ("i", "person card for the author"),
+    ("p", "pinned messages"),
+    ("b", "bookmarks"),
+    ("o", "save the message's file and open it"),
+    ("y", "copy the message text"),
+    ("l", "copy the permalink"),
+    ("space", "read the message in full"),
+    ("a", "attach by typed path"),
+    ("", "composer: the keys are here by default"),
+    ("any key", "text"),
+    ("enter", "send"),
+    ("tab", "hand the keys to the message list"),
+    ("ctrl+o", "attach a file"),
+];
+
 /// One row of the channel browser: what to call the channel and whether the user is
 /// already in it, which is what decides whether enter opens it or joins it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -185,6 +232,10 @@ pub struct App {
     /// The ts of the message drawn in full, when one is. A row is one line so a channel
     /// stays scannable; this is how the rest of a long message is read.
     pub expanded: Option<String>,
+    /// The keymap, as one paged list. It is the app's own list, not the spec's: a key
+    /// that is not wired is not in here.
+    pub help_open: bool,
+    pub help_page: usize,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -355,6 +406,8 @@ impl App {
             reactions_detail: Vec::new(),
             reactions_open: false,
             expanded: None,
+            help_open: false,
+            help_page: 0,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
