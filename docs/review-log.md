@@ -998,6 +998,11 @@ Not checked this way, and still only as good as the fake that answers them:
     archive are notices while a bot's post and a broadcast reply are not. `pinned` is
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
+     a note on that commit: the line that puts the draft back was left out of it by a
+     botched revert, and the tree was pushed with the new test failing. the next commit
+     restores the line and the suite is green again; the lesson is that a revert whose
+     anchor does not match prints an error and leaves the plant in place, so the run
+     has to read that error instead of trusting the next command's output.
 
 125. tui: a half-written message survives switching channels. the composer's text is
      kept per channel id when the open changes and put back when that channel comes
