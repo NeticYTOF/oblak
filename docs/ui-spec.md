@@ -305,6 +305,7 @@ Rules:
 | Person card | `Enter` on a name | Profile, status, DM button, presence |
 | Settings | `Ctrl+,` | The settings list (10.15) |
 | Help | `?` | Keymap, paged |
+| Diagnostics | `Ctrl+Shift+D` | Sidecar version, protocol, state, cache, last error (10.16) |
 
 ### 7.3 Confirmations
 
@@ -345,6 +346,7 @@ Ctrl+Q        quit (confirms if a draft has text)
 Ctrl+K        quick switcher
 Ctrl+F        search
 Ctrl+,        settings
+Ctrl+Shift+D  diagnostics
 Ctrl+B        focus/toggle sidebar
 Ctrl+Shift+L  channel browser
 Ctrl+O        attach file (in composer)
