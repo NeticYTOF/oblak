@@ -18,9 +18,6 @@ pass saw and did not fix, with the reason it was left.
   browser still writes it today; a real sign-in settles that, and the failure if it
   has moved is honest ("signed in, but no workspace token was found") with a one
   string fix.
-- `activity` clears every hint when Slack's counts arrive, so a message that lands
-  during that request is counted and then cleared. The badge is right again on the
-  next message; making it exact needs a generation counter per channel.
 
 ## fixed
 
@@ -507,6 +504,28 @@ Not checked this way, and still only as good as the fake that answers them:
     first. All three go through `lenientList` now, and the test answers with a row
     whose `has_unreads` is a string: the two good rows keep their counts, that one is
     dropped.
+
+62. **A hint could be cleared by the answer it beat, and the notifier was made too
+    late.** `activity` and the reconnect loop ask `client.counts` and then clear the
+    local hints, because Slack's numbers replace them. A message that arrived while
+    that request was in flight was counted by the frame handler and then cleared by
+    an answer older than itself, so a channel with an unread message showed no
+    badge until the next message arrived. And the notifier itself was created lazily
+    by the first message or follow, so a counts request that began before the
+    session's first message had no notifier to mark: the answer then cleared a hint
+    it had never been told about.
+    Now `m.notifier(l)` creates it under the workspace lock, so a message and a
+    counts request always see one object; `beginCounts`/`endCounts` mark the
+    request's window, a hint that arrives inside it survives the answer, and a
+    failed request (`abortCounts`) leaves the hints alone. The window is a depth,
+    not a flag, because the Activity screen and a reconnect can ask at once.
+    Proved by `TestActivityKeepsAMessageThatLandedMidRequest`, a real `activity`
+    call against a counts handler held open while a message is dispatched into it,
+    plus `TestAHintSurvivesTheCountsItBeat`,
+    `TestAnAnswerClearsAHintItKnowsAbout`, `TestAFailedCountsKeepsTheHints` and
+    `TestOverlappingCountsRequestsNest`. `TestAReconnectDropsTheCountedHints` still
+    passes: a hint counted before a drop is still cleared by the reconnect.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

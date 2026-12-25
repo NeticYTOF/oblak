@@ -260,9 +260,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	}
 	// Slack's counts are now in hand, so the local hints have done their job.
 	// Keeping them would let a badge survive a refresh that says it is gone.
-	if l.note != nil {
-		l.note.clearHints("")
-	}
+	m.notifier(l).clearHints("")
 	return out, nil
 }
 
@@ -646,13 +644,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 	// notify. The follow is kept locally; Slack already treats you as a
 	// participant and does not need the subscription call for this.
 	if threadTS != "" {
-		m.mu.Lock()
-		if l.note == nil {
-			l.note = newNotifier()
-		}
-		note := l.note
-		m.mu.Unlock()
-		note.follow(threadKey(rep.Channel, threadTS), true)
+		m.notifier(l).follow(threadKey(rep.Channel, threadTS), true)
 	}
 	// The cached page for this channel was fetched before this message existed.
 	// The socket echo usually drops it a moment later, but the echo is exactly
@@ -845,9 +837,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 			latest = base.TS
 		}
 		l.cache.clearUnread(channel)
-		if l.note != nil {
-			l.note.clearHints(channel)
-		}
+		m.notifier(l).clearHints(channel)
 		m.emit("read_state_changed", map[string]interface{}{"channel_id": channel, "latest": latest})
 	case "presence_change":
 		if l := m.get(teamID); l != nil {
@@ -1036,9 +1026,7 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	if err := l.api.markRead(ctx, channelID, ts); err != nil {
 		return err
 	}
-	if l.note != nil {
-		l.note.clearHints(channelID)
-	}
+	m.notifier(l).clearHints(channelID)
 	// The badge lives in the counts cache. mark_all_read cleared it per channel
 	// and this did not, so reading one channel left its badge on the sidebar
 	// until the next client.counts, which the UI has no reason to ask for.
@@ -1076,10 +1064,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		pages = l.pages.count()
 		pageMessages = l.pages.messages()
 	}
-	threads := 0
-	if l.note != nil {
-		threads = len(l.note.followedThreads())
-	}
+	threads := len(m.notifier(l).followedThreads())
 	out := map[string]interface{}{
 		"sidecar":          version,
 		"protocol":         protocolVersion,
@@ -1170,12 +1155,16 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	stale := false
+	note := m.notifier(l)
+	note.beginCounts()
 	if cs, err := l.api.clientCounts(ctx); err == nil {
 		l.cache.putCounts(cs)
-		if l.note != nil {
-			l.note.clearHints("")
-		}
+		// Not clearHints: a message that arrived while this request was in
+		// flight is newer than the answer, and clearing it would put a badge at
+		// zero for a channel with an unread message in it.
+		note.endCounts()
 	} else {
+		note.abortCounts()
 		// The cached counts are still the last thing Slack said, so the view can
 		// open; the flag says they may be behind.
 		stale = true
@@ -1190,10 +1179,7 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 		})
 		mentions += it.MentionCount
 	}
-	threads := []map[string]interface{}{}
-	if l.note != nil {
-		threads = l.note.followedThreads()
-	}
+	threads := note.followedThreads()
 	for _, row := range threads {
 		id, ok := row["channel_id"].(string)
 		if !ok {
@@ -1266,9 +1252,9 @@ func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 		marked = append(marked, it.ID)
 		l.cache.clearUnread(it.ID)
 	}
-	if l.note != nil {
-		l.note.clearHints("")
-	}
+	// mark_all_read clears everything on purpose: every channel it touched is
+	// read now, so a hint for one of them is wrong whatever its age.
+	m.notifier(l).clearHints("")
 	m.emit("read_state_changed", map[string]interface{}{
 		"all": true, "channels": marked, "skipped": skipped,
 	})
@@ -1835,13 +1821,7 @@ func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error 
 	if err := l.api.threadFollow(ctx, channelID, rootTS, on); err != nil {
 		return err
 	}
-	m.mu.Lock()
-	if l.note == nil {
-		l.note = newNotifier()
-	}
-	note := l.note
-	m.mu.Unlock()
-	note.follow(threadKey(channelID, rootTS), on)
+	m.notifier(l).follow(threadKey(channelID, rootTS), on)
 	m.emit("thread_upsert", map[string]interface{}{
 		"channel_id": channelID, "root_ts": rootTS, "subscribed": on,
 	})
