@@ -1017,7 +1017,10 @@ dms | all | nothing`, keywords, quiet hours.
   `timestamps` (`auto` / `clock` / `date`, kept in `ui_state`; `auto` is Slack's rule -
   the time for today, the day and month before that, the full date once the year turns),
   `thread pane width` (50 / 62 / 75, kept in `ui_state` and clamped to 30-80 so a value
-  typed into the file by hand cannot leave the channel a sliver) and the `about` row. The appearance, reading and files groups wait on the store's
+  typed into the file by hand cannot leave the channel a sliver), `save to` (a path typed
+  once into the same one-line prompt the attach key uses, defaulting to
+  `%USERPROFILE%\Downloads\oblak`, which is where a saved file now goes instead of
+  `%TEMP%`) and the `about` row. The appearance, reading and files groups wait on the store's
   `ui_state`; the notification rows wait on what the `prefs` reply actually carries
   from a real workspace. They are not drawn until they can move, so the list never
   shows a value that will not change. Ctrl+, opens over an open list (the list is

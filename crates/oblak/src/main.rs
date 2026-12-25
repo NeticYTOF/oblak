@@ -289,11 +289,10 @@ fn run(
                     },
                     Action::SaveFile(file_id, name) => match conn.as_deref_mut() {
                         Some(c) => {
-                            // Somewhere obvious and disposable: %TEMP%\oblak\<name>.
-                            // The sidecar answers the path it wrote, and the loop
-                            // hands that to the opener.
-                            let mut dir = std::env::temp_dir();
-                            dir.push("oblak");
+                            // Where the settings say: Downloads\oblak unless the person
+                            // chose somewhere else. The sidecar answers the path it wrote,
+                            // and the loop hands that to the opener.
+                            let mut dir = std::path::PathBuf::from(app.save_dir());
                             let _ = std::fs::create_dir_all(&dir);
                             dir.push(if name.is_empty() {
                                 file_id.clone()

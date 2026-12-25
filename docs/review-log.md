@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+154. files land where a person can find them: `save_file` now goes to
+     %USERPROFILE%\Downloads\oblak instead of %TEMP%\oblak, and `save to` is a settings row
+     that opens the same one-line path prompt the attach key uses, with the current folder
+     already in it. the answer is kept in `ui_state` and used for the next save; esc leaves
+     the folder as it was. the prompt flag is separate from the attach prompt's, so one
+     prompt answers two questions without the answer going to the wrong place. the test
+     caught the ordering bug the first time: the settings list was still open when the
+     prompt opened, and the list took the keys before the prompt did - the row now closes
+     the list, the way the diagnostics row does.
+
 153. `density`: comfortable or compact, kept in `ui_state`. compact names a run of messages
      from one person once and keeps the author column's width, so the text still lines up
      column for column and the row that opens the run is the one that says who it is. the

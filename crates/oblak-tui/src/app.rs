@@ -284,6 +284,10 @@ pub struct App {
     /// the composer can say what is happening while it happens.
     pub path_prompt: bool,
     pub path_input: String,
+    /// Set when the path prompt is being used to choose where files are saved rather than
+    /// to pick one to attach: one prompt, two questions, and the answer goes somewhere
+    /// different.
+    pub save_to_prompt: bool,
     /// The file picker ctrl+o opens when no path is typed: the directory it is
     /// showing, its entries, and where the cursor is in them.
     pub picking: bool,
@@ -369,6 +373,8 @@ pub enum SettingKind {
     Timestamps,
     /// How tightly the message list packs: `comfortable` or `compact`, in `ui_state`.
     Density,
+    /// Where a saved file goes: a path typed once, kept in `ui_state`.
+    SaveTo,
     /// The screen's colours, which live in the palette rather than in `ui_state` alone:
     /// the row changes the theme in force as well as remembering it.
     Theme,
@@ -421,6 +427,23 @@ impl App {
             "compact" => "compact",
             _ => "comfortable",
         }
+    }
+
+    /// Where a file someone sent is saved. The default is a folder of oblak's own inside
+    /// Downloads, so a saved file is findable without being mixed into everything else
+    /// already there. A path the person chose wins.
+    pub fn save_dir(&self) -> String {
+        if let Some(dir) = self.ui.get("save to") {
+            if !dir.trim().is_empty() {
+                return dir.trim().to_string();
+            }
+        }
+        let base = std::env::var("USERPROFILE")
+            .ok()
+            .filter(|p| !p.trim().is_empty())
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        base.join("Downloads").join("oblak").to_string_lossy().to_string()
     }
 
     /// Write the settings file, if there is one. A failed write is said in the status line
@@ -487,6 +510,12 @@ impl App {
                 label: "thread pane width",
                 value: format!("{}%", self.thread_pct()),
                 kind: SettingKind::ThreadWidth,
+            },
+            Setting {
+                group: "files",
+                label: "save to",
+                value: self.save_dir(),
+                kind: SettingKind::SaveTo,
             },
             Setting {
                 group: "session",
@@ -604,6 +633,7 @@ impl App {
             deleting: None,
             typing_at: None,
             path_prompt: false,
+            save_to_prompt: false,
             path_input: String::new(),
             picking: false,
             pick_dir: String::new(),
