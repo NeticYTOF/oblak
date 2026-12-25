@@ -787,6 +787,18 @@ Not checked this way, and still only as good as the fake that answers them:
     difference between two screenshots sending their caption once and twice, and its
     progress is quiet. The paragraph says both now.
 
+83. **The frame queue stayed shut after a disconnect.** Entry 65 stopped the queue in
+    `closeAll` with a `framesOff` flag, and `closeAll` is what the `disconnect` command
+    runs - not the end of the process. A workspace connected again in the same process
+    therefore had every one of its frames dropped, silently, for the rest of the
+    session: no messages, no presence, no typing, and nothing said about it. Found by
+    reading my own change back rather than by a test. `closeAll` now closes the loop's
+    quit signal and clears the queue, so the next `queueFrame` starts a fresh loop; the
+    channel is dropped rather than closed, because a sender may already hold it and a
+    send to a closed channel is a panic. Proved by
+    `TestFramesFlowAgainAfterADisconnect`, which dispatches a frame, disconnects,
+    reconnects the workspace and dispatches another.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
