@@ -337,6 +337,16 @@ pass saw and did not fix, with the reason it was left.
     one. The reporting itself is wrapped in its own recover: an emit that panics
     while reporting a panic is how a fix turns into the same crash with more steps.
 
+46. **A DM from somebody new notified nothing.** The notifier only treats a
+    conversation as a DM when something told it so, and the only things that told it
+    were `open_dm` and `channel_info` - which is to say, only after you had already
+    opened the conversation. So the first message from a stranger arrived with no
+    reason and no notification, which is the one DM that most needs one. Boot data
+    already says which conversations are IMs, and the sidebar reads it on the first
+    call, so the sidebar now teaches the notifier. It also makes the kinds map
+    correct from the start instead of learning it one conversation at a time, which
+    is what the cap added in 36 assumed.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
