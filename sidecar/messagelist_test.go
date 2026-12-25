@@ -23,12 +23,18 @@ func TestOneOddMessageDoesNotLoseThePage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("history: %v", err)
 	}
-	if len(page.Messages) != 2 {
-		t.Fatalf("messages = %d, want the two that parse", len(page.Messages))
+	// All three, not two. The odd message used to be dropped for its one bad field,
+	// which is a message missing from the channel; now it keeps the fields it has.
+	if len(page.Messages) != 3 {
+		t.Fatalf("messages = %d, want all three", len(page.Messages))
 	}
-	// history answers oldest first, so the two good messages keep their order
-	if page.Messages[0].Text != "good two" || page.Messages[1].Text != "good one" {
+	// history answers oldest first, so the order is the channel's
+	if page.Messages[0].Text != "good two" || page.Messages[1].Text != "odd one" ||
+		page.Messages[2].Text != "good one" {
 		t.Errorf("messages = %+v", page.Messages)
+	}
+	if page.Messages[1].TS != "1.0" || page.Messages[1].ReplyCount != 0 {
+		t.Errorf("the odd message lost the fields it had: %+v", page.Messages[1])
 	}
 }
 
