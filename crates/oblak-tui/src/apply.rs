@@ -550,6 +550,7 @@ fn apply_bookmarks(app: &mut App, payload: BookmarksPayload) {
         })
         .filter(|b| !b.title.is_empty() || !b.link.is_empty())
         .collect();
+    app.bookmarks_loaded = true;
     app.bookmarks_open = true;
     app.bookmark_cursor = 0;
     if app.bookmarks.is_empty() {
@@ -574,6 +575,7 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
         })
         .filter(|p| !p.ts.is_empty())
         .collect();
+    app.pins_loaded = true;
     app.pins_open = true;
     app.pin_cursor = 0;
     if app.pins.is_empty() {
