@@ -1566,10 +1566,11 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                     pad(
                         &fit(
                             &format!(
-                                "{}{}{}",
+                                "{}{}{}{}",
                                 m.text,
                                 files_summary(&m.files),
-                                reactions_summary(&m.reactions)
+                                reactions_summary(&m.reactions),
+                                replies_summary(m.reply_count)
                             ),
                             text_w,
                         ),
@@ -1670,6 +1671,16 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 /// nothing, so the common case is unchanged.
 /// Files as one dim tail on the row: `📎 notes.txt`. The name is what a reader needs;
 /// the size and the id are for the save, not for the line.
+/// How many replies a message has, said on the row: 10.3's row carries the thread's size, and a
+/// message with a conversation under it that says nothing about it hides the conversation.
+fn replies_summary(n: u32) -> String {
+    if n == 0 {
+        String::new()
+    } else {
+        format!("  \u{21b3} {} replies", n)
+    }
+}
+
 fn files_summary(list: &[(String, String)]) -> String {
     if list.is_empty() {
         return String::new();
@@ -2506,6 +2517,18 @@ fn frame_text(app: &App) -> String {
         app.head_topic = "a topic so long that it would push the member count off the line if it were left whole".to_string();
         let frame = frame_text(&app);
         assert!(frame.contains("48 members"), "a long topic is cut, not the counts:\n{}", frame);
+    }
+
+    // A message with replies says how many on its row; one without says nothing.
+    #[test]
+    fn a_message_with_replies_says_how_many() {
+        let mut app = crate::fixture::app();
+        app.messages[0].reply_count = 4;
+        let frame = frame_text(&app);
+        assert!(frame.contains("4 replies"), "the row carries the count:\n{}", frame);
+        app.messages[0].reply_count = 0;
+        let frame = frame_text(&app);
+        assert!(!frame.contains("replies"), "and nothing when there are none:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
