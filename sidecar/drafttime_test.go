@@ -27,17 +27,17 @@ func TestDraftTimestampsInEitherEncoding(t *testing.T) {
 	if got["available"] != true {
 		t.Fatalf("drafts reported unavailable: %+v", got)
 	}
-	rows, _ := got["drafts"].([]map[string]interface{})
+	rows, _ := got["drafts"].([]wireDraft)
 	if len(rows) != 2 {
 		t.Fatalf("drafts = %+v", got)
 	}
-	if rows[0]["created"] != int64(1700000000) {
-		t.Errorf("created = %v, want the string read as seconds", rows[0]["created"])
+	if rows[0].Created != 1700000000 {
+		t.Errorf("created = %v, want the string read as seconds", rows[0].Created)
 	}
-	if rows[0]["updated"] != "1700000001.5" {
-		t.Errorf("updated = %v, want the number read as a ts", rows[0]["updated"])
+	if rows[0].Updated != "1700000001.5" {
+		t.Errorf("updated = %v, want the number read as a ts", rows[0].Updated)
 	}
-	if rows[1]["created"] != int64(1700000002) {
-		t.Errorf("created = %v", rows[1]["created"])
+	if rows[1].Created != 1700000002 {
+		t.Errorf("created = %v", rows[1].Created)
 	}
 }

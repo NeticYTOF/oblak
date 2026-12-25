@@ -891,8 +891,8 @@ func TestDraftsListAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("drafts: %v", err)
 	}
-	rows := got["drafts"].([]map[string]interface{})
-	if len(rows) != 1 || rows[0]["text"] != "unfinished thought" || got["available"] != true {
+	rows := got["drafts"].([]wireDraft)
+	if len(rows) != 1 || rows[0].Text != "unfinished thought" || got["available"] != true {
 		t.Fatalf("drafts = %+v", got)
 	}
 	if _, err := m.saveDraft("T1", "C1", "saved", ""); err != nil {

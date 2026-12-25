@@ -31,20 +31,20 @@ func TestDraftsInTheShapeSlackSends(t *testing.T) {
 	if err != nil {
 		t.Fatalf("drafts: %v", err)
 	}
-	rows, _ := got["drafts"].([]map[string]interface{})
+	rows, _ := got["drafts"].([]wireDraft)
 	if len(rows) != 1 {
 		t.Fatalf("drafts = %+v", got)
 	}
-	if rows[0]["channel_id"] != "C9" {
-		t.Errorf("channel_id = %v, want the destination's", rows[0]["channel_id"])
+	if rows[0].ChannelID != "C9" {
+		t.Errorf("channel_id = %v, want the destination's", rows[0].ChannelID)
 	}
-	if rows[0]["thread_ts"] != "5.0" {
-		t.Errorf("thread_ts = %v", rows[0]["thread_ts"])
+	if rows[0].ThreadTS != "5.0" {
+		t.Errorf("thread_ts = %v", rows[0].ThreadTS)
 	}
-	if rows[0]["text"] != "half a thought" {
-		t.Errorf("text = %q, want the words out of the blocks", rows[0]["text"])
+	if rows[0].Text != "half a thought" {
+		t.Errorf("text = %q, want the words out of the blocks", rows[0].Text)
 	}
-	if rows[0]["updated"] != "1700000000.000100" {
-		t.Errorf("updated = %v, want it for delete", rows[0]["updated"])
+	if rows[0].Updated != "1700000000.000100" {
+		t.Errorf("updated = %v, want it for delete", rows[0].Updated)
 	}
 }
