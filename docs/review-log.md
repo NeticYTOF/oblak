@@ -753,6 +753,17 @@ Not checked this way, and still only as good as the fake that answers them:
     page names really are. Found the same way as 78, by diffing the names in the page
     against the `emit` calls in the code.
 
+80. **Four of the spec's five open questions are already answered by the sidecar.** The
+    UI spec's section 12.2 asks what the sidecar does about drafts, `start_args`, search
+    on an `xoxc` token, Enterprise Grid and other people's edits. As built: `drafts`
+    reports `available` (and now `error`) rather than making the UI guess a plan; the
+    full `start_args` set is sent; `auth.test.url` decides the API base and
+    `gateway_server` is `<team id>-1`; and the socket does deliver other people's edits
+    and deletions, with the message's own `ts` and the new `text`. Only search on a
+    free plan is still open, and it needs a live session. Written under the questions
+    rather than replacing them, because the fallbacks are still what the UI should
+    build first.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
