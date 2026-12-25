@@ -146,6 +146,14 @@ fn run(
                 app.draft_dirty = false;
             }
         }
+        // Whatever the last copy or permalink put in hand goes to the clipboard here, so
+        // the keys stay non-blocking.
+        if let Some(text) = app.pending_copy.take() {
+            match copy(&text) {
+                Ok(()) => app.status = format!("copied {}", text),
+                Err(e) => app.status = format!("no clipboard: {}", e),
+            }
+        }
         // A reply that changed read state makes the sidebar stale; one ask brings it
         // back in line with Slack.
         if app.sidebar_wanted {
@@ -354,23 +362,27 @@ fn run(
                             }
                         }
                     }
-                    Action::Copy(text) => {
-                        // The desktop's own clipboard, the way a saved file goes to its
-                        // opener: a terminal client cannot set the clipboard itself.
-                        match std::process::Command::new("cmd")
-                            .args(["/C", "clip"])
-                            .stdin(std::process::Stdio::piped())
-                            .spawn()
-                        {
-                            Ok(mut child) => {
-                                if let Some(mut pipe) = child.stdin.take() {
-                                    use std::io::Write;
-                                    let _ = pipe.write_all(text.as_bytes());
-                                }
-                                let _ = child.wait();
-                                app.status = "copied".into();
+                    Action::Copy(text) => match copy(&text) {
+                        Ok(()) => app.status = "copied".into(),
+                        Err(e) => app.status = format!("no clipboard: {}", e),
+                    },
+                    Action::Permalink(ts) => {
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, conn.as_deref_mut()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    "permalink",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                        "ts": ts,
+                                    }),
+                                );
                             }
-                            Err(e) => app.status = format!("no clipboard: {}", e),
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
                         }
                     }
                     Action::Drafts => match conn.as_deref_mut() {
@@ -589,6 +601,22 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// Put text on the desktop's clipboard. A terminal client cannot set the clipboard
+/// itself, so this is `cmd /C clip` with the text on stdin - the same route a saved file
+/// takes to its opener.
+fn copy(text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("cmd")
+        .args(["/C", "clip"])
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    if let Some(mut pipe) = child.stdin.take() {
+        pipe.write_all(text.as_bytes())?;
+    }
+    child.wait()?;
+    Ok(())
 }
 
 /// One key from a `--keys` token: `ctrl+o`, `enter`, `esc`, `backspace`, `up`,

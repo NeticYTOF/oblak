@@ -489,6 +489,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if let Some(link) = data.get("permalink").and_then(|v| v.as_str()) {
+                if link.is_empty() {
+                    app.status = "no link came back".into();
+                } else {
+                    app.pending_copy = Some(link.to_string());
+                }
             } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
                 apply_browse(app, data);
             } else if data.get("marked").is_some() {

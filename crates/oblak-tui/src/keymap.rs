@@ -30,6 +30,7 @@ pub enum Action {
     JoinChannel(String),
     Drafts,
     Copy(String),
+    Permalink(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -911,6 +912,17 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // `l` asks for the message's canonical link and copies it: the sidecar's
+        // `permalink` command, which is one request and the link Slack itself would give.
+        KeyCode::Char('l') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.messages.get(app.msg_cursor) {
+                Some(m) if !m.ts.is_empty() => Action::Permalink(m.ts.clone()),
+                _ => {
+                    app.status = "no message selected".into();
+                    Action::None
+                }
+            }
+        }
         // `d` deletes the message under the cursor, but only on a second press: one
         // key that erases a message for everyone should never be a slip. Backspace is
         // the same key in the spec's terms, so it does the same thing.
@@ -1048,6 +1060,34 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `l` asks the sidecar for the message's canonical link; the reply puts it in hand for
+    // the loop to copy, and an empty answer says so instead of copying nothing.
+    #[test]
+    fn l_asks_for_the_permalink() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let ts = app.messages[0].ts.clone();
+        match handle(&mut app, key(KeyCode::Char('l'))) {
+            Action::Permalink(t) => assert_eq!(t, ts),
+            other => panic!("expected a permalink, got {:?}", other),
+        }
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":16,"ok":true,"data":{"permalink":"https://hackclub.slack.com/archives/C1/p100"}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(
+            app.pending_copy.as_deref(),
+            Some("https://hackclub.slack.com/archives/C1/p100")
+        );
+        let empty: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":17,"ok":true,"data":{"permalink":""}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &empty);
+        assert_eq!(app.status, "no link came back");
     }
 
     // `y` copies the selected message's text, and says so when there is nothing to copy
