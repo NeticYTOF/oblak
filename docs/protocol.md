@@ -152,12 +152,15 @@ Event (pushed to the UI)
   set the sidecar emits; the frame each one comes from, and every field it carries,
   is the table in `sidecar-coverage.md`.
   Session{team_id, state, error?, snooze_minutes?}
-  ChannelUpsert{id, name?, topic?, is_member?, archived?}
+  ChannelUpsert{id, name?, topic?, kind?, is_member?, archived?, users?}   one field
+  or several: opening a DM sends id, name, kind, is_member and users, a rename sends
+  id and name, an archive sends id and archived
   MessageNew{channel_id, then every field of Message}
   MessageChanged{channel_id, ts, subtype, text?}
   MessageDeleted{channel_id, ts}
   ReactionsChanged{channel_id, ts, emoji, action}
-  ReadStateChanged{channel_id, latest}   or {all, channels[], skipped[]}
+  ReadStateChanged{channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
+  the other: one channel marked read, or a whole mark-all-read with what it skipped
   TypingStart{channel_id, thread_ts?, user_id, expires_at}
   PresenceChanged{user_id, presence}
   UserUpsert{id, ...}
