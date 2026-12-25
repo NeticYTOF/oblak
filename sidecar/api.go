@@ -385,8 +385,11 @@ type bootChannel struct {
 }
 
 type boot struct {
-	Channels []bootChannel `json:"channels"`
-	IMs      []bootChannel `json:"ims"`
+	// Lenient: one conversation with a field of an unexpected type used to fail the
+	// whole boot payload, which is the first screen the client draws coming back
+	// empty. One odd channel costs that channel.
+	Channels lenientList[bootChannel] `json:"channels"`
+	IMs      lenientList[bootChannel] `json:"ims"`
 }
 
 func (a *api) clientUserBoot(ctx context.Context) (boot, error) {

@@ -494,6 +494,13 @@ Not checked this way, and still only as good as the fake that answers them:
     search match among good ones - the second one needed its fixture fixed before it
     proved anything, because the first version of it was not actually unparseable and
     passed for the wrong reason.
+60. **One odd conversation blanked the sidebar.** The boot payload decoded both its
+    lists in one pass, and `sidebar` returns the parse error rather than a partial
+    screen - so one channel with a field of an unexpected type was the first screen
+    the client draws coming back empty. Both lists are lenient now, the same
+    `lenientList` the history page uses, and the test answers with a channel whose
+    `is_channel` is a string: the two good channels and the DM survive, that one does
+    not.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
