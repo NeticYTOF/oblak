@@ -1274,6 +1274,23 @@ Not checked this way, and still only as good as the fake that answers them:
     `message_arrived` in the table it reports "the frames table names
     \"message_arrived\" and nothing emits it" and nothing else, and the name is back.
 
+109. **Twenty commands had no verdict in the file that gives verdicts.**
+    `backend-gaps.md` is "spec surface by surface, against what the sidecar answers", and
+    twenty commands the switch answers were not in it at all: `archive_channel`,
+    `create_channel`, `rename_channel`, `set_topic`, `join`, `leave`, `kick`, `open_dm`,
+    `subscribe_thread`, `unpin`, `usergroups`, `own_profile`, `prefs_get`, `prefs_set`,
+    `notify_settings_get`, `notify_settings_set`, `delete_draft`, `upload_finish`,
+    `hello` and `disconnect`. A UI author looking for channel rename had to guess whether
+    it was missing, broken, or simply not written down.
+    They are named now in "10.17 the commands with no gap entry", with the reason they
+    need no entry of their own - each has a row in `sidecar-coverage.md`, which entry 107
+    now keeps true - and the two that are not UI surfaces (`hello` is the handshake,
+    `disconnect` closes the sockets) are said to be that.
+    `TestEveryCommandHasAVerdictInTheGapsFile` fails when a command the switch answers is
+    named nowhere in the file, so the next command added has to be given a verdict.
+    `connect_all`, `login` and `logout` are allowed by name with the reason written in
+    the test. Checked that it can fail: it listed all twenty before the section existed.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
