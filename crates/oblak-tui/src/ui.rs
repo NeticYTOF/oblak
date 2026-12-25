@@ -179,8 +179,65 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
-    draw_messages(f, list, app);
+    if app.thread_open {
+        // The list keeps the left two thirds: a thread is read beside the channel it
+        // came from, not instead of it.
+        let [left, right] =
+            Layout::horizontal([Constraint::Percentage(62), Constraint::Percentage(38)])
+                .areas(list);
+        draw_messages(f, left, app);
+        draw_thread(f, right, app);
+    } else {
+        draw_messages(f, list, app);
+    }
     draw_composer(f, composer, app);
+}
+
+/// The thread pane: its root and replies, and who is in it. The sidecar sends the
+/// whole page including the root, so this draws what it was given in ts order.
+fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let count = app.thread_messages.len().saturating_sub(1);
+    let who = if app.thread_participants.is_empty() {
+        String::new()
+    } else {
+        format!(" · {} in it", app.thread_participants.len())
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" thread · {} replies{}", count, who),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.thread_messages.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  no replies yet",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app.thread_messages.len().saturating_sub(height);
+    for m in app.thread_messages.iter().skip(first) {
+        let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
+        let author = format!(" {} ", fit(&who, 10));
+        let text_w = (body.width as usize)
+            .saturating_sub(crate::text::width(&author) + 2);
+        lines.push(Line::from(vec![
+            Span::styled(author, Style::default().fg(palette::TEXT).bg(palette::PANEL)),
+            Span::styled(
+                pad(&fit(&m.text, text_w), text_w),
+                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+            ),
+        ]));
+    }
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
