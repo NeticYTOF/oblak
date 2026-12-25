@@ -44,27 +44,29 @@ Session
   user_name    string
   state        enum          connecting | live | reconnecting | expired | dead
 
-Channel
-  id           string        C… / D… / G…
-  kind         enum          public | private | dm | group_dm | mpim
-  name         string        "" for DMs; the label comes from the member
-  topic        string?
-  purpose      string?
-  member_count int?
-  is_member    bool
-  is_archived  bool
-  is_shared    bool          Slack Connect
-  created_at   timestamp?
-  section_id   string?       sidebar section it belongs to
-  latest_ts    string?       Slack's ts of the newest message we know of
-  unread       Unread
+Channel           one channel, as `channels_page` and the header get it
+  id            string        C… / D… / G…
+  name          string        "" for DMs; the label comes from the member
+  kind          enum          channel | private | dm | group_dm
+  private       bool          Slack's own flag; `kind` is what it means
+  member        bool
+  archived      bool
+  members       int?          Slack's num_members
+  topic         string?
+  purpose       string?
+  pins          int?          header only; -1 when the count did not arrive
+  bookmarks     int?          header only; -1 when the count did not arrive
 
-Unread
+A channel's unread state is not on this row: it comes from the counts reply, which is
+the `Unread` row below, and a channel's section is the `Section` it is listed under.
+
+Unread            one row of the counts reply, which is where unread state lives
+  id             string      the channel or conversation it counts
   has_unreads    bool
   mention_count  int
   last_read      string?     Slack ts
   latest         string?     Slack ts
-  muted          bool
+  is_muted       bool
 
 User              a person, as a profile card and as a row in `people`
   id            string

@@ -231,11 +231,9 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 		if known != "" && len(chNames) < maxCachedChannelIDs {
 			chNames[c.ID] = known
 		}
-		kind := "channel"
 		name := c.Name
 		switch {
 		case c.IsIM:
-			kind = "dm"
 			// Boot already says which conversations are DMs, so the notifier
 			// knows them from the first sidebar instead of only after someone
 			// opens one. A DM from somebody new used to arrive with no reason and
@@ -256,15 +254,15 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 				name = c.User
 			}
 		case c.IsMpIM:
-			kind = "group_dm"
 			l.setChannelKind(c.ID, "mpdm")
 			people[c.ID] = c.Members
 			if name == "" {
 				name = "group"
 			}
 		case c.IsPrivate || c.IsGroup:
-			kind = "private"
+			// private, or a private group: channelKind says which
 		}
+		kind := channelKind(c.IsIM, c.IsMpIM, c.IsPrivate, c.IsGroup)
 		un := l.cache.unreadFor(c.ID)
 		out.Channels = append(out.Channels, sidebarChannel{
 			ID:       c.ID,
@@ -669,6 +667,37 @@ func permalinkTS(ts string) string {
 		frac += "0"
 	}
 	return whole + frac
+}
+
+// channelKind says what a conversation is, from the flags Slack sends. One function
+// because two places answered this differently: the sidebar said "channel", "private",
+// "dm" and "group_dm", while the channel page sent a `private` boolean and no kind at
+// all, so a UI had to combine three flags itself and would get it wrong in one place
+// and right in another.
+func channelKind(isIM, isMpim, isPrivate, isChannel bool) string {
+	switch {
+	case isIM:
+		return "dm"
+	case isMpim:
+		return "group_dm"
+	case isPrivate:
+		return "private"
+	}
+	return "channel"
+}
+
+// channelRowOf is one channel as `channels_page` and the header get it. It is one
+// function so the page can be diffed against it: `protocol.md` described a kind, a
+// shared flag, a created time, a section id and a nested unread object that were never
+// sent, and it never mentioned pins or bookmarks at all - a header written from the
+// page would have shown no pin count.
+func channelRowOf(c channelRow) map[string]interface{} {
+	return map[string]interface{}{
+		"id": c.ID, "name": c.Name,
+		"kind":    channelKind(c.IsIm, c.IsMpim, c.IsPrivate, c.IsChannel),
+		"private": c.IsPrivate, "member": c.IsMember, "archived": c.IsArchived,
+		"members": c.NumMembers, "topic": c.Topic.Value, "purpose": c.Purpose.Value,
+	}
 }
 
 // liveMessageData is the payload of a message that arrived over the socket: the row
@@ -2535,11 +2564,7 @@ func (m *manager) channels(teamID, cursor string, limit int) (map[string]interfa
 	}
 	out := make([]map[string]interface{}, 0, len(rows))
 	for _, c := range rows {
-		out = append(out, map[string]interface{}{
-			"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
-			"archived": c.IsArchived, "members": c.NumMembers,
-			"topic": c.Topic.Value, "purpose": c.Purpose.Value,
-		})
+		out = append(out, channelRowOf(c))
 	}
 	return map[string]interface{}{"channels": out, "next_cursor": next}, nil
 }
@@ -2608,12 +2633,9 @@ func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{},
 		l.setChannelKind(channelID, "mpdm")
 	}
 	pins, bookmarks := l.headerCounts(channelID)
-	return map[string]interface{}{
-		"id": c.ID, "name": c.Name, "private": c.IsPrivate, "member": c.IsMember,
-		"archived": c.IsArchived, "members": c.NumMembers,
-		"topic": c.Topic.Value, "purpose": c.Purpose.Value,
-		"pins": pins, "bookmarks": bookmarks,
-	}, nil
+	row := channelRowOf(c)
+	row["pins"], row["bookmarks"] = pins, bookmarks
+	return row, nil
 }
 
 // headerCounts is the pin and bookmark count for a channel header. Both are
