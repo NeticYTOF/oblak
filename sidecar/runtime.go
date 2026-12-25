@@ -104,6 +104,14 @@ type wireMessage struct {
 	// Cards: link previews and bot attachments, capped. A message with none
 	// carries no field at all.
 	Cards []wireCard `json:"cards,omitempty"`
+	// Deleted, System, Pinned and Permalink are derived from the message Slack
+	// already sent, not asked for: a tombstone carries no text, a system row is
+	// not something a person typed, pinned_to is on the message, and a permalink
+	// is built from the workspace domain rather than fetched per row.
+	Deleted   bool   `json:"deleted,omitempty"`
+	System    bool   `json:"is_system,omitempty"`
+	Pinned    bool   `json:"pinned,omitempty"`
+	Permalink string `json:"permalink,omitempty"`
 }
 
 // wireCard is a link preview or a bot card, already flattened. Anything Slack
@@ -568,9 +576,10 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 		return historyPayload{}, err
 	}
 	out := historyPayload{ChannelID: channelID, NextCursor: page.ResponseMetadata.NextCursor}
+	link := permalinkBase(l.rec.TeamDomain, channelID)
 	out.Messages = make([]wireMessage, 0, len(page.Messages))
 	for _, msg := range page.Messages {
-		out.Messages = append(out.Messages, toWireMessage(msg))
+		out.Messages = append(out.Messages, toWireMessage(msg, link))
 	}
 	sort.Slice(out.Messages, func(i, j int) bool { return out.Messages[i].TS < out.Messages[j].TS })
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
@@ -582,10 +591,53 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	return out, nil
 }
 
+// isSystemSubtype says whether a subtype is a row Slack generated rather than
+// something a person typed. The subtypes below carry somebody's content: a bot
+// posting, a reply broadcast into the channel, a file share, an /me, a message
+// reply. Everything else with a subtype is a join, a topic change, an archive -
+// the UI draws those as a notice, not as a message.
+func isSystemSubtype(subtype string) bool {
+	if subtype == "" {
+		return false
+	}
+	switch subtype {
+	case "bot_message", "thread_broadcast", "reply_broadcast", "file_share", "me_message", "message_reply":
+		return false
+	}
+	return true
+}
+
+// permalinkBase is the part of a message link that depends only on the
+// workspace and the channel: https://<team>.slack.com/archives/<channel>/p
+// chat.getPermalink answers the same link, but asking it per row is one request
+// per message on the hottest path in the client. An empty base means the stored
+// session has no domain, and the row then carries no link rather than a guessed
+// one - the `permalink` command is still there for a canonical link.
+func permalinkBase(teamDomain, channelID string) string {
+	if teamDomain == "" || channelID == "" {
+		return ""
+	}
+	return "https://" + teamDomain + ".slack.com/archives/" + channelID + "/p"
+}
+
+// permalinkTS turns a Slack ts into the digits a permalink uses: 1700000000.0001
+// becomes 1700000000000100, with the fraction padded to six digits the way Slack
+// pads it.
+func permalinkTS(ts string) string {
+	whole, frac, ok := strings.Cut(ts, ".")
+	if !ok {
+		return ts
+	}
+	for len(frac) < 6 {
+		frac += "0"
+	}
+	return whole + frac
+}
+
 // toWireMessage is the one place a Slack message becomes a UI message. Names are
 // left to the UI's user table: the sidecar does not spend a request per row
 // resolving them, and the sidebar has already given it the names it shows.
-func toWireMessage(msg slackMessage) wireMessage {
+func toWireMessage(msg slackMessage, permalinkBase string) wireMessage {
 	w := wireMessage{
 		TS:          msg.TS,
 		UserID:      msg.User,
@@ -595,6 +647,16 @@ func toWireMessage(msg slackMessage) wireMessage {
 		ReplyUsers:  msg.ReplyUsers,
 		LatestReply: msg.LatestReply,
 		Subtype:     msg.Subtype,
+	}
+	w.Deleted = msg.Subtype == "tombstone"
+	if w.Deleted {
+		// A deleted message must not carry its text, whatever Slack left in it.
+		w.Text = ""
+	}
+	w.System = isSystemSubtype(msg.Subtype)
+	w.Pinned = len(msg.PinnedTo) > 0
+	if permalinkBase != "" && msg.TS != "" {
+		w.Permalink = permalinkBase + permalinkTS(msg.TS)
 	}
 	if msg.Edited != nil {
 		w.EditedTS = msg.Edited.TS
@@ -1005,9 +1067,10 @@ func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (t
 		return threadPayload{}, err
 	}
 	out := threadPayload{ChannelID: channelID, RootTS: rootTS, NextCursor: page.ResponseMetadata.NextCursor}
+	link := permalinkBase(l.rec.TeamDomain, channelID)
 	out.Replies = make([]wireMessage, 0, len(page.Messages))
 	for _, msg := range page.Messages {
-		out.Replies = append(out.Replies, toWireMessage(msg))
+		out.Replies = append(out.Replies, toWireMessage(msg, link))
 	}
 	sort.Slice(out.Replies, func(i, j int) bool { return out.Replies[i].TS < out.Replies[j].TS })
 	out.Participants = threadParticipantIDs(out.Replies, rootTS)

@@ -979,6 +979,35 @@ Not checked this way, and still only as good as the fake that answers them:
     four the UI spec asks for, or drop them from the page - so it is the next item
     rather than a rename made in passing.
 
+94. **A message row could not say it was deleted, a notice, pinned, or where it lives.**
+    Rule 4 turned this up while entry 93 was being written: `protocol.md` listed
+    `is_deleted`, `is_system`, `pinned` and `permalink` on a message and `wireMessage`
+    sent none of them, while the page left out `user_name`, `latest_reply` and `cards`
+    that it does send. Dropping the four from the page would have made the doc true and
+    the client worse, so all four are on the wire row now, and the page lists exactly
+    what the struct sends.
+    None of them costs a request. `deleted` is the `tombstone` subtype, and a deleted
+    row's text is withheld rather than sent and hidden - a message that was deleted must
+    not still be in the store. `is_system` is a subtype outside the set that carries
+    somebody's content (`bot_message`, `thread_broadcast`, `reply_broadcast`,
+    `file_share`, `me_message`, `message_reply`), so a join, a topic change and an
+    archive are notices while a bot's post and a broadcast reply are not. `pinned` is
+    the message's own `pinned_to`, which slack-go's `messages.go` declares as
+    `PinnedTo []string` and which is decoded element by element here. `permalink` is
+    built: `https://<team>.slack.com/archives/<channel>/p<ts digits>`, the shape
+    `chat.getPermalink` answers, with the fraction padded to six digits. Asking Slack per
+    row would be one request per message on the hottest path in the client. A stored
+    session with no domain produces no link rather than a guessed one, and the
+    `permalink` command still asks Slack for a canonical link, which is the one to use
+    on an enterprise grid.
+    `TestTheWireTypeBlocksMatchTheStructs` now diffs the Message block against
+    `wireMessage` as well. `TestADeletedMessageCarriesNoText`,
+    `TestASystemRowIsMarkedAndAPersonsRowIsNot`, `TestAPinComesFromTheMessageItself` and
+    `TestAPermalinkIsBuiltNotFetched` pin the four. Checked that they can fail: with the
+    `pinned` line removed from the page the doc test reports it by name, and with the
+    text guard removed the deleted-message test reports "a deleted message still carried
+    its text: \"the secret\"". Both plants are gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

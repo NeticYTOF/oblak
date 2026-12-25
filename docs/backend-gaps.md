@@ -116,14 +116,14 @@ bytes and emits `upload_progress` per whole percent, and the old one-call
 | save a file to disk | `save_file` | ok |
 | thumbnail bytes for a preview | `save_thumb` | ok |
 
-**The message block and the message struct disagree.** `protocol.md`'s Message block
-lists `channel_id`, `blocks`, `is_deleted`, `is_system`, `pinned` and `permalink`, none
-of which `wireMessage` sends, and it leaves out `user_name`, `latest_reply` and `cards`,
-which it does send. The file, card and reaction blocks are diffed by a test now (entry
-93). The message block is the next one, and it needs a decision before it can be
-written down honestly: either the sidecar starts sending deleted, system, pinned and
-permalink - the UI spec asks for all four - or the page drops them and the UI does
-without. `channel_id` is not a loss: the history payload carries it once per page.
+**The message block now matches the struct.** It lists what `wireMessage` sends and
+nothing else, and `TestTheWireTypeBlocksMatchTheStructs` keeps it that way. Two things
+in it are deliberately not per-row: `channel_id`, because the history payload carries
+it once for the page, and `blocks`, which are dropped rather than shipped to a renderer
+that cannot draw them. `deleted`, `is_system`, `pinned` and `permalink` are sent - the
+first two derived from the subtype, `pinned` from the message's own `pinned_to`, and
+`permalink` built from the workspace domain instead of asked for per row.
+
 
 ## 10.8 search
 

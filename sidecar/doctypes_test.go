@@ -14,11 +14,16 @@ import (
 // trailing "?" allowed.
 func docBlockFields(t *testing.T, raw, name string) []string {
 	t.Helper()
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
 	var fields []string
 	in := false
-	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+	for i, line := range lines {
 		if !in {
-			if strings.HasPrefix(line, name) && (len(line) == len(name) || line[len(name)] == ' ') {
+			// A header is the name followed by a space or nothing, and the line
+			// under it has to be a field: prose that happens to start with the
+			// same word is not a type block.
+			if strings.HasPrefix(line, name) && (len(line) == len(name) || line[len(name)] == ' ') &&
+				i+1 < len(lines) && strings.HasPrefix(lines[i+1], "  ") {
 				in = true
 			}
 			continue
@@ -65,6 +70,7 @@ func TestTheWireTypeBlocksMatchTheStructs(t *testing.T) {
 		block string
 		typ   reflect.Type
 	}{
+		{"Message", reflect.TypeOf(wireMessage{})},
 		{"WireFile", reflect.TypeOf(wireFile{})},
 		{"WireCard", reflect.TypeOf(wireCard{})},
 		{"WireReaction", reflect.TypeOf(wireReaction{})},

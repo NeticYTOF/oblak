@@ -183,7 +183,7 @@ func TestThreadOfFiftyAndRowAllocationBudget(t *testing.T) {
 	// one message in, one wireMessage out: the budget is a handful of small
 	// allocations, not a copy of the message per field
 	msg := slackMessage{TS: "1.0", User: "U1", Text: "hello there", ThreadTS: "1.0", ReplyCount: 2}
-	allocs := testing.AllocsPerRun(200, func() { _ = toWireMessage(msg) })
+	allocs := testing.AllocsPerRun(200, func() { _ = toWireMessage(msg, "") })
 	if allocs > 4 {
 		t.Errorf("toWireMessage allocates %.1f times per row, budget is 4", allocs)
 	}

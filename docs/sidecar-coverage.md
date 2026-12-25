@@ -266,4 +266,6 @@ watches for `session` events from `connect`/`connect_all`.
 ## Not implemented here
 
 - Scheduled messages, reminders, canvases, lists, Slack AI, huddles.
-- Message permalinks built locally (search results carry Slack's own permalink).
+- Message permalinks are built on the row from the workspace domain, not asked for
+  per row; `chat.getPermalink` is still there as the `permalink` command, which is the
+  one to use on an enterprise grid where a built link can be wrong.
