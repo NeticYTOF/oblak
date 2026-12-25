@@ -589,6 +589,15 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::CollapseLines => {
+            const LINES: [i64; 4] = [6, 12, 24, 40];
+            let now = app.collapse_lines() as i64;
+            let at = LINES.iter().position(|n| *n == now).unwrap_or(1);
+            let next = LINES[(at + 1) % LINES.len()];
+            app.ui.set_i64("collapse long messages", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::HistoryPage => {
             // The page sizes a person actually picks: the default, twice it, and a long scroll.
             const PAGES: [i64; 4] = [50, 100, 200, 500];

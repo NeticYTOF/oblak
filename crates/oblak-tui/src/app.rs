@@ -510,6 +510,8 @@ pub enum SettingKind {
     HistoryPage,
     /// Whether the sidebar marks who is online, kept in `ui_state`.
     ShowPresence,
+    /// How many lines an expanded message may take before it says there is more.
+    CollapseLines,
     /// How a message time is written, kept in `ui_state`.
     Timestamps,
     /// How tightly the message list packs: `comfortable` or `compact`, in `ui_state`.
@@ -559,6 +561,16 @@ impl App {
     /// Slack shows, and the spec's 10.15 screen lists it as on.
     pub fn show_presence(&self) -> bool {
         self.ui.get_i64("show presence in sidebar").unwrap_or(1) != 0
+    }
+
+    /// How many lines an expanded message may take. The spec's 10.15 calls this "collapse long
+    /// messages": past it the row says how much is left rather than filling the list.
+    pub fn collapse_lines(&self) -> usize {
+        let n = self
+            .ui
+            .get_i64("collapse long messages")
+            .unwrap_or(12);
+        n.clamp(3, 60) as usize
     }
 
     /// How many messages a history page asks for. Clamped the same way as the thread width:
@@ -781,6 +793,12 @@ impl App {
                 label: "history per channel",
                 value: format!("{}", self.history_page()),
                 kind: SettingKind::HistoryPage,
+            },
+            Setting {
+                group: "reading",
+                label: "collapse long messages",
+                value: format!("after {} lines", self.collapse_lines()),
+                kind: SettingKind::CollapseLines,
             },
             Setting {
                 group: "reading",

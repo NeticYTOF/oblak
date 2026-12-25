@@ -1570,10 +1570,24 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             // A message being read in full: its text wrapped under the row, so nothing is
             // cut at the pane's edge.
             if open {
-                for piece in wrap(&m.text, (area.width as usize).saturating_sub(4)) {
+                // A message longer than the setting says so and stops: filling the whole list
+                // with one message is the thing the setting exists to prevent.
+                let pieces = wrap(&m.text, (area.width as usize).saturating_sub(4));
+                let room = app.collapse_lines();
+                let shown = pieces.len().min(room);
+                for piece in pieces.iter().take(shown) {
                     lines.push(Line::from(Span::styled(
                         format!("   {}", piece),
                         Style::default().fg(palette::text()).bg(bg),
+                    )));
+                }
+                if pieces.len() > shown {
+                    lines.push(Line::from(Span::styled(
+                        format!(
+                            "   \u{2026} {} more lines: space closes this",
+                            pieces.len() - shown
+                        ),
+                        Style::default().fg(palette::faint()).bg(bg),
                     )));
                 }
                 // The picture, when the settings allow it and the thumbnail has arrived:
@@ -2434,6 +2448,20 @@ fn frame_text(app: &App) -> String {
         }
         assert!(out.contains("oblak-sidecar.exe login"), "the command is on the screen:\n{}", out);
         assert!(out.contains("password"), "and the sentence reaches its end:\n{}", out);
+    }
+
+    // A message longer than the setting stops at the setting and says how much is left, instead of
+    // filling the list with one message.
+    #[test]
+    fn a_very_long_message_says_how_much_is_left() {
+        let mut app = crate::fixture::app();
+        let ts = app.messages[0].ts.clone();
+        app.messages[0].text = "word ".repeat(400);
+        app.expanded = Some(ts);
+        app.ui.set_i64("collapse long messages", 6);
+        let frame = frame_text(&app);
+        assert!(frame.contains("more lines"), "the row says there is more:\n{}", frame);
+        assert!(frame.contains("space closes"), "and what closes it:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
