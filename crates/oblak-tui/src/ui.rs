@@ -877,8 +877,14 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
+    if !app.person_asked {
+        lines.push(Line::from(Span::styled(
+            "  loading",
+            Style::default().fg(palette::faint()),
+        )));
+    }
     let mut fact = |label: &str, value: &str| {
-        if value.is_empty() {
+        if !app.person_asked || value.is_empty() {
             return;
         }
         lines.push(Line::from(vec![
@@ -2175,6 +2181,30 @@ fn frame_text(app: &App) -> String {
         let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
         assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
     }
+
+    // A card that is open and unanswered says `loading`, and a card that has been answered draws
+    // what came back. An empty card before the reply is a lie the person cannot tell from the truth.
+    #[test]
+    fn an_unanswered_person_card_says_loading() {
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        app.person_asked = false;
+        app.person = None;
+        let frame = frame_text(&app);
+        assert!(frame.contains("loading"), "the card says it is waiting:\n{}", frame);
+        assert!(!frame.contains("real name"), "and claims no facts:\n{}", frame);
+        app.person = Some(crate::app::Person {
+            id: "U1".into(),
+            display_name: "ada".into(),
+            real_name: "Ada L".into(),
+            ..Default::default()
+        });
+        app.person_asked = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("ada"), "the answer is drawn:\n{}", frame);
+        assert!(!frame.contains("loading"), "and the waiting line is gone:\n{}", frame);
+    }
+
 
     // The first run says what to do instead of drawing an empty sidebar: no workspace is
     // stored, and the command that fixes it is the sidecar's own.

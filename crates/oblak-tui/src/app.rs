@@ -273,6 +273,9 @@ pub struct App {
     /// The person card for whoever wrote the selected message, when one is open.
     pub person: Option<Person>,
     pub person_open: bool,
+    /// Whether the card that is open has its answer yet. A card that is open and unanswered says
+    /// `loading`: an empty card before the reply is a lie the person cannot tell from the truth.
+    pub person_asked: bool,
     /// The activity view: channels Slack says are unread, and whether the counts may
     /// be behind what Slack last knew.
     pub activity: Vec<ActivityRow>,
@@ -857,6 +860,7 @@ impl App {
             bookmark_cursor: 0,
             person: None,
             person_open: false,
+            person_asked: false,
             activity: Vec::new(),
             activity_open: false,
             activity_cursor: 0,

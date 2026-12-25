@@ -1427,7 +1427,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .get(app.msg_cursor)
                 .and_then(|m| m.user_id.clone())
             {
-                Some(id) if !id.is_empty() => Action::Person(id),
+                Some(id) if !id.is_empty() => {
+                    // Open on the press and say `loading`: waiting for the reply with nothing on the
+                    // screen is what makes a key look broken.
+                    app.person_open = true;
+                    app.person_asked = false;
+                    app.person = None;
+                    Action::Person(id)
+                }
                 _ => {
                     app.status = "no author on this message".into();
                     Action::None
@@ -2544,6 +2551,8 @@ mod tests {
             Action::Person(id) => assert_eq!(id, who),
             other => panic!("expected a person, got {:?}", other),
         }
+        assert!(app.person_open, "the card is open before the answer lands");
+        assert!(!app.person_asked, "and it does not claim to know who it is yet");
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U1","name":"alice","display_name":"alice","real_name":"Alice Chen","title":"designer","email":"alice@example.test","is_bot":false,"deleted":false,"timezone":"IST","status_emoji":":palm_tree:","status_text":"out friday","avatar":"https://example.test/a.png"}}"#,
         )
