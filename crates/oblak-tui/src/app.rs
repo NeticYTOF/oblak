@@ -88,6 +88,8 @@ pub struct App {
     pub pick_dir: String,
     pub pick_entries: Vec<String>,
     pub pick_cursor: usize,
+    pub reacting: bool,
+    pub react_cursor: usize,
     /// Where the last file was saved, waiting for the loop to hand it to the opener.
     pub last_saved: Option<String>,
     pub upload_name: Option<String>,
@@ -109,6 +111,31 @@ pub struct App {
 /// The entries of one directory, folders first with a trailing separator, then files,
 /// each sorted. Reading a directory that will not open gives nothing rather than an
 /// error the picker cannot show.
+/// The reactions the picker offers: the name Slack takes on the wire, and the glyph
+/// drawn for it. Names, not glyphs, because `reactions.add` wants `thumbsup`, and a
+/// glyph sent as the name is a rejection the user would never see.
+pub const EMOJI: &[(&str, &str)] = &[
+    ("thumbsup", "👍"),
+    ("heart", "❤"),
+    ("joy", "😂"),
+    ("tada", "🎉"),
+    ("eyes", "👀"),
+    ("fire", "🔥"),
+    ("pray", "🙏"),
+    ("100", "💯"),
+    ("rocket", "🚀"),
+    ("white_check_mark", "✅"),
+    ("x", "❌"),
+    ("wave", "👋"),
+    ("thinking_face", "🤔"),
+    ("clap", "👏"),
+    ("sob", "😭"),
+    ("muscle", "💪"),
+];
+
+/// How many emoji sit on one row of the picker.
+pub const EMOJI_COLS: usize = 4;
+
 pub fn pick_entries(dir: &str) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
@@ -155,6 +182,8 @@ impl App {
             pick_dir: String::new(),
             pick_entries: Vec::new(),
             pick_cursor: 0,
+            reacting: false,
+            react_cursor: 0,
             last_saved: None,
             upload_name: None,
             upload_percent: 0,

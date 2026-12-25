@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.reacting {
+        draw_react(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.picking {
         draw_picker(f, list, app);
         draw_composer(f, composer, app);
@@ -196,6 +201,53 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
+/// the one under the cursor spelled out so a pick is never a guess at a glyph.
+fn draw_react(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let title = match crate::app::EMOJI.get(app.react_cursor) {
+        Some((name, _)) => format!(" react · :{}:", name),
+        None => " react".to_string(),
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            title,
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
+        let mut spans: Vec<Span> = Vec::new();
+        for (col, (_, glyph)) in chunk.iter().enumerate() {
+            let i = row * crate::app::EMOJI_COLS + col;
+            let bg = if i == app.react_cursor {
+                palette::RAISED
+            } else {
+                palette::PANEL
+            };
+            spans.push(Span::styled(
+                format!(" {}  ", glyph),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ));
+        }
+        lines.push(Line::from(spans));
+        if lines.len() + 2 >= body.height as usize {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " arrows move · esc cancel",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The file picker: the directory it is in, then its entries with the cursor on one.
@@ -537,7 +589,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
-    if app.picking {
+    if app.picking || app.reacting {
         let [rule, input, help] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
@@ -553,14 +605,18 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                " attach a file",
+                if app.reacting { " react to this message" } else { " attach a file" },
                 Style::default().fg(palette::TEXT),
             ))),
             input,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                " ⏎ take · backspace up · esc cancel",
+                if app.reacting {
+                    " ⏎ react · arrows move · esc cancel"
+                } else {
+                    " ⏎ take · backspace up · esc cancel"
+                },
                 Style::default().fg(palette::FAINT),
             ))),
             help,
