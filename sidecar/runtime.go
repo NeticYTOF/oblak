@@ -1135,7 +1135,11 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 		threads = l.note.followedThreads()
 	}
 	for _, row := range threads {
-		row["channel_name"] = l.channelName(row["channel_id"].(string))
+		id, ok := row["channel_id"].(string)
+		if !ok {
+			continue
+		}
+		row["channel_name"] = l.channelName(id)
 	}
 	return map[string]interface{}{
 		"channels":        rows,
@@ -1412,7 +1416,13 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 		if err != nil {
 			return nil, err
 		}
-		got, err := m.uploadCommit(teamID, up["upload_id"].(string), channelID, text, threadTS, true)
+		// Comma-ok, not an assertion: a panic here is the sidecar process dying
+		// and the UI losing every workspace with it.
+		uploadID, ok := up["upload_id"].(string)
+		if !ok || uploadID == "" {
+			return nil, errors.New("upload has no id")
+		}
+		got, err := m.uploadCommit(teamID, uploadID, channelID, text, threadTS, true)
 		if err != nil {
 			return nil, err
 		}

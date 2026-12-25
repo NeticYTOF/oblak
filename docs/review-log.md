@@ -313,6 +313,14 @@ pass saw and did not fix, with the reason it was left.
     neither, the frame clears the badge and reports an empty `latest`, which is
     wrong in a way the UI can see, not silently wrong.
 
+43. **Three ways the sidecar could kill itself.** `up["upload_id"].(string)`,
+    `row["channel_id"].(string)` and the two in the hint sort were type assertions
+    without the comma-ok form. All three are safe today because the maps are built
+    two lines above them, which is exactly the kind of safety that stops being true
+    after one refactor, and a panic in a command handler is not a failed command: it
+    is the process dying and every open workspace going with it. Comma-ok, with a
+    fallback, on all three.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
