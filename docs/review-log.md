@@ -125,6 +125,12 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     messages the page cache is actually holding - a number that moves, instead of
     a zero that never could.
 
+23. **A comment that lied about the code.** `session.go` said the DPAPI
+    encryption "is not wired yet". It is wired - `session_crypto_windows.go` seals
+    every record, and a non-Windows build refuses to write one at all. A reader
+    trusting that comment would have gone looking for security work that was
+    already done, and might have "added" it twice.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

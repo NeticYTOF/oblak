@@ -1,8 +1,11 @@
 package main
 
 // The stored session: what oblak needs to speak as the user, and nothing else.
-// Written to %LOCALAPPDATA%\oblak\session\<team>.json encrypted with DPAPI.
-// The encryption itself is not wired yet; see docs/backend.md section 5.
+// Written to %LOCALAPPDATA%\oblak\session\<team>.json, sealed with DPAPI.
+// The sealing is real: session_crypto_windows.go does it, and a build without
+// DPAPI refuses to store a session at all rather than write a token in the clear
+// under a name that promises encryption. The comment here said the encryption
+// was not wired months after it was.
 
 import (
 	"encoding/json"
