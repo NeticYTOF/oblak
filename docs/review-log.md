@@ -999,6 +999,24 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+181. `p` did not pin. the spec's 8.4 has said pin/unpin since the first draft, and the code had bound
+`p` to the list of pins instead - a key the spec never named. now `p` pins the selected message or
+unpins it, and the list moved to `P` (with esc still closing it), and 8.4 says so. the toggle is
+decided against the pins the client already holds for the channel: if it holds the message as pinned,
+`p` sends `unpin`, otherwise `pin`. a refusal from Slack reaches the status line, which it could not do
+before 172.
+
+two corrections came out of this. the sidecar has had `unpin` all along, on the same `case "pin",
+"unpin"` line, and my coverage audit missed it because a grep for `case "<name>"` catches only the
+first label - the count of "commands the client never sends" was one short. `docs/ui-coverage.md` now
+says so in the row rather than quietly changing the number.
+
+**not compiled.** the build for these edits failed three times with `failed to mmap ... The paging
+file is too small` and once with rustc exiting without a status, which is the machine running out of
+memory during the model run, not an error in the code. so this commit is committed and not pushed: the
+gate runs the suite, and the suite cannot run until the machine has room. the first thing the next
+window does is build it, fix whatever it says, and push.
+
 180. the rest of `mark_read`: a row marked from the sidebar. 176 left it refusing every row that was
 not open, because the client only holds messages for the channel on screen and `mark_read` needs a ts.
 the ts was already arriving: the sidebar's channel payload carries `latest` (api.go 177) and the

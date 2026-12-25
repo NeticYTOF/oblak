@@ -10,6 +10,8 @@ pub enum Action {
     Send(String),
     OpenChannel(String),
     MarkRead(String),
+    /// Pin or unpin the selected message: the ts, and whether it should end up pinned.
+    Pin(String, bool),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -1261,8 +1263,19 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
-        // `p` lists the channel's pinned messages; a second `p` or esc closes the list.
+        // `p` pins the selected message, or unpins it when the client already holds it as
+        // pinned. The spec's 8.4 has said pin/unpin all along; the list of pins moved to `P`,
+        // because the spec never named a key for the list and the code had taken this one.
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let Some(ts) = app.messages.get(app.msg_cursor).map(|m| m.ts.clone()) else {
+                app.status = "nothing selected".into();
+                return Action::None;
+            };
+            let pinned = app.pins.iter().any(|p| p.ts == ts);
+            Action::Pin(ts, !pinned)
+        }
+        // `P` lists the channel's pinned messages; a second `P` or esc closes the list.
+        KeyCode::Char('P') => {
             if app.pins_open {
                 app.pins_open = false;
                 return Action::None;
@@ -2528,12 +2541,12 @@ mod tests {
     // `p` asks for the channel's pins, and the reply opens the list; enter jumps to a
     // pin that is in the page on screen and says so when it is not.
     #[test]
-    fn p_lists_pins_and_enter_jumps_to_one() {
+    fn shift_p_lists_pins_and_enter_jumps_to_one() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
         app.focus = Focus::Main;
         app.composer_focus = false;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('p'))), Action::Pins));
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('P'))), Action::Pins));
         let ts = app.messages[0].ts.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
             r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","pins":[{{"created":1,"created_by":"U1","ts":"{}","text":"pinned text","user_id":"U1"}},{{"created":2,"created_by":"U2","ts":7,"text":"bad row"}}]}}}}"#,
