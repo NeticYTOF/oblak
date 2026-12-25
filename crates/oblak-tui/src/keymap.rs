@@ -735,6 +735,28 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // A half-written message survives switching away and back, and an empty composer
+    // leaves no draft behind.
+    #[test]
+    fn a_draft_survives_a_channel_switch() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        app.draft = "half a thought".to_string();
+        app.stash_draft("C1");
+        app.draft.clear();
+        assert_eq!(app.kept_draft("C1"), "half a thought");
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":9,"ok":true,"data":{"channel":{"id":"C1"},"messages":[],"reached_start":true}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.draft, "half a thought");
+        app.draft.clear();
+        app.stash_draft("C1");
+        assert_eq!(app.kept_draft("C1"), "", "an empty composer keeps nothing");
+        assert!(app.drafts.is_empty());
+    }
+
     // Names come off the people reply: a row draws the name it has and the id it does
     // not, and the unnamed list is what the loop asks about.
     #[test]

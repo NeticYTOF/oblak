@@ -140,6 +140,9 @@ pub struct App {
     /// Set when a message carries an author nobody has resolved yet; the loop turns it
     /// into one `people` request for the page.
     pub names_wanted: bool,
+    /// Half-written messages per channel, so switching away and back does not throw
+    /// away what was typed. In memory only: nothing writes these to disk yet.
+    pub drafts: Vec<(String, String)>,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -271,6 +274,7 @@ impl App {
             person_open: false,
             names: Vec::new(),
             names_wanted: false,
+            drafts: Vec::new(),
             pin_cursor: 0,
             editing: None,
             deleting: None,
@@ -350,6 +354,31 @@ impl App {
             c = len - 1;
         }
         self.msg_cursor = c as usize;
+    }
+
+    /// Keep the composer's text for a channel, or forget it when the composer is
+    /// empty: an empty draft is the absence of a draft, not a draft of nothing.
+    pub fn stash_draft(&mut self, channel_id: &str) {
+        if channel_id.is_empty() {
+            return;
+        }
+        let text = self.draft.clone();
+        match self.drafts.iter_mut().find(|(id, _)| id == channel_id) {
+            Some((_, slot)) => *slot = text.clone(),
+            None => self.drafts.push((channel_id.to_string(), text.clone())),
+        }
+        if text.is_empty() {
+            self.drafts.retain(|(id, t)| !(id == channel_id && t.is_empty()));
+        }
+    }
+
+    /// The text kept for a channel, or nothing.
+    pub fn kept_draft(&self, channel_id: &str) -> String {
+        self.drafts
+            .iter()
+            .find(|(id, _)| id == channel_id)
+            .map(|(_, text)| text.clone())
+            .unwrap_or_default()
     }
 
     /// The name to draw for an author: the display name when the people reply brought
