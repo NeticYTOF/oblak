@@ -6,6 +6,7 @@
 mod boot;
 mod ipc;
 mod open;
+mod sidecar;
 
 use oblak_tui::{fixture, handle, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -142,9 +143,11 @@ fn run(
             }
         }
         if sidecar_dead {
-            // Say it once and stop pretending: every send from here would fail silently,
-            // and a status line that says the sidecar stopped is the truth the person can
-            // act on. Respawning is the next item, not this one.
+            // Say it once and stop pretending: every send from here would fail silently, and a
+            // status line that says the sidecar stopped is the truth the person can act on.
+            // The respawn needs `run` to own the connection, which it does not: it is handed
+            // `Option<&mut Ipc>`. That refactor is the next item, and the waits it will use are
+            // already written and tested in `sidecar`.
             conn = None;
             app.state = oblak_protocol::SessionState::Dead;
             app.status = "sidecar stopped".into();

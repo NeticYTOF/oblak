@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+178. the waits a respawn will use, written and tested before the respawn exists. `sidecar::backoff`
+is 1, 2, 4, 8, 16, then 30 seconds and no further, the same numbers the sidecar uses for its own
+socket; `sidecar::waiting` is the status line, and after five failed spawns it says the sidecar
+keeps stopping rather than pretending another retry is coming.
+
+the respawn itself is not written, and the reason is worth writing down because it is bigger than
+it looked: `run` takes `Option<&mut Ipc>`, a borrow. A loop that cannot own the connection cannot
+replace a dead sidecar with a fresh one, so the module has to own it and `run` has to take the
+module - which is the refactor the roadmap describes, not a small addition to the dead branch. The
+dead branch keeps its honest "sidecar stopped" until then, and `sidecar` carries `#![allow(dead_code)]`
+with a comment saying why nothing calls it yet.
+
+proved by `the_wait_grows_and_then_stops_growing` and `giving_up_is_said_out_loud`, the first seen
+failing with the cap changed to 15. the suite is 119.
+
 177. there was no way to read older messages (found in 171). the client now asks for the page
 above the list when the cursor reaches the first message: `history_step` sends `history` with
 `before` set to the oldest ts held and a limit of `HISTORY_PAGE` (50), once per channel, because

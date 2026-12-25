@@ -147,6 +147,10 @@ What it needs, in order:
 2. a `sidecar` module in `crates/oblak` that owns the process: spawn, respawn with backoff
    (1s, 2s, 4s ... capped at 30s, the same numbers the sidecar uses for the socket), and the
    boot commands re-sent after a spawn. `run()` takes the module, not an `Option<&mut Ipc>`.
+   the waits are written and tested (`sidecar::backoff`, `sidecar::waiting`, review-log 178);
+   what is left is the ownership change, and it is the whole of this item: `run` is handed
+   `Option<&mut Ipc>`, so the loop cannot replace a dead sidecar with a fresh one however the
+   dead branch is written. every `conn.as_deref_mut()` in the loop moves with it.
 3. after a respawn: `connect`, `sidebar`, and `conversation_open` for the channel that was
    open, so the person is where they were. The messages never left memory, so this is one
    request and no scroll.
