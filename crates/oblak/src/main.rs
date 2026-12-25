@@ -125,6 +125,10 @@ fn run(
                 asked_sidebar = true;
             }
         }
+        // A preview is asked for when the message being read has an image and there is no
+        // picture on disk yet, then decoded once. Nothing here runs for a message nobody is
+        // looking at: a preview is memory, and memory is spent on what is on screen.
+        preview_step(app, conn.as_deref_mut());
         // The composer's text is written back as a cloud draft two seconds after the
         // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
         // not worth one. An emptied composer deletes the draft instead.
@@ -726,6 +730,61 @@ fn copy(text: &str) -> std::io::Result<()> {
     }
     child.wait()?;
     Ok(())
+}
+
+/// Ask for the thumbnail of the picture being read, and decode it when it lands.
+///
+/// The sidecar is the only thing that can turn a thumbnail url into bytes (the url needs the
+/// session cookie), so the file is written to the cache directory and decoded from there.
+/// A file Slack has no thumbnail for is recorded as empty and not asked for again.
+fn preview_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
+    if !app.previews_on() {
+        return;
+    }
+    let Some(ts) = app.expanded.clone() else {
+        return;
+    };
+    let Some(message) = app.messages.iter().find(|m| m.ts == ts).cloned() else {
+        return;
+    };
+    let Some((file_id, _name)) = app.image_file(&message) else {
+        return;
+    };
+    let (cols, rows) = (oblak_tui::app::PREVIEW_COLS, oblak_tui::app::PREVIEW_ROWS);
+    if app.previews.peek(&file_id, cols, rows).is_some() {
+        return;
+    }
+    match app.thumb_path(&file_id).map(|p| p.to_string()) {
+        Some(path) if !path.is_empty() => {
+            if let Some(picture) = oblak_tui::preview::read(std::path::Path::new(&path), cols, rows)
+            {
+                app.previews.set_budget(app.preview_budget());
+                app.previews.put(&file_id, cols, rows, picture);
+            }
+        }
+        Some(_) => {}
+        None => {
+            if app.thumb_asks.iter().any(|(_, id)| id == &file_id) {
+                return;
+            }
+            let Some(c) = conn else { return };
+            let mut dir = std::env::temp_dir();
+            dir.push("oblak");
+            dir.push("thumbs");
+            let _ = std::fs::create_dir_all(&dir);
+            dir.push(format!("{}.png", file_id));
+            if let Ok(id) = c.send(
+                "save_thumb",
+                serde_json::json!({
+                    "team_id": app.team_id,
+                    "file_id": file_id,
+                    "path": dir.to_string_lossy(),
+                }),
+            ) {
+                app.thumb_asks.push((id, file_id));
+            }
+        }
+    }
 }
 
 /// Where the settings file lives: beside the sidecar's session directory, which is the one

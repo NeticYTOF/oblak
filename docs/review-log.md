@@ -999,6 +999,24 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+159. previews, second half: a budgeted cache and the wiring. `imgcache.rs` holds decoded
+     previews keyed by file id and the size they were decoded for, evicts least-recently-used
+     inside `put` before counting the new entry, and refuses an entry bigger than the whole
+     budget - a cache that empties itself to hold one picture has stopped being one. the
+     paint path uses `peek`, which does not count as use, so a redraw does not keep a picture
+     alive that nobody is looking at. the loop asks the sidecar for a thumbnail when a
+     message is opened (`save_thumb`, into %TEMP%\oblak\thumbs), decodes it once, and the
+     row draws it under the message as `▀` blocks, two pixels to a cell. `image previews` and
+     `image cache budget` are settings rows: off empties the cache at once, and a new budget
+     is applied to the live cache rather than at the next restart.
+     plants: the eviction loop disabled -> `test_image_budget` failed with "peak 108800 over
+     budget 65536"; the drawing test asserts blocks appear with previews on and none with
+     them off. 90 tests, and `test_image_budget` is now one of the two names in the budget
+     table that are real.
+     not proven: the thumbnail path itself, because there is no workspace to run against -
+     the request, the reply and the decode are covered piece by piece, but the whole chain
+     has never run against Slack.
+
 158. audit of the performance contract's test names, done by grepping the tree for every
      name the docs claim rather than by trusting the tables. of the ten named in ui-spec
      9.1 and memory.md 3, one exists (`test_window_cap`); the other nine - four `perf_*`

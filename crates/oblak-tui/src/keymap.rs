@@ -510,6 +510,27 @@ fn settings_change(app: &mut App) -> Action {
             app.settings_open = false;
             Action::None
         }
+        SettingKind::Previews => {
+            let on = !app.previews_on();
+            app.ui.set_bool("image previews", on);
+            if !on {
+                // Turning previews off gives the memory back now rather than at the next
+                // restart: the budget is a promise about this process.
+                app.previews.clear();
+            }
+            app.save_ui();
+            Action::None
+        }
+        SettingKind::CacheBudget => {
+            const MIB: [i64; 4] = [16, 32, 64, 128];
+            let now = (app.preview_budget() / (1024 * 1024)) as i64;
+            let at = MIB.iter().position(|m| *m == now).unwrap_or(1);
+            let next = MIB[(at + 1) % MIB.len()];
+            app.ui.set_i64("image cache budget", next);
+            app.previews.set_budget(next as usize * 1024 * 1024);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::Density => {
             const MODES: [&str; 2] = ["comfortable", "compact"];
             let at = MODES.iter().position(|m| *m == app.density()).unwrap_or(0);
@@ -1693,6 +1714,47 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // The two picture rows: previews off gives the memory back at once, and the budget
+    // cycles through the sizes the spec offers and applies the one chosen.
+    #[test]
+    fn the_picture_rows_change_the_cache_now() {
+        let mut app = fixture::app();
+        assert!(app.previews_on(), "on by default");
+        app.previews
+            .put("F1", 4, 2, crate::preview::Preview { lines: Vec::new() });
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "image previews")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.previews_on());
+        assert_eq!(app.ui.get_bool("image previews"), Some(false));
+        assert!(app.previews.is_empty(), "the cache is emptied, not just ignored");
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.previews_on());
+        // The budget row cycles 16, 32, 64, 128 MiB and applies each at once.
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "image cache budget")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        assert_eq!(app.preview_budget(), 32 * 1024 * 1024);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.preview_budget(), 64 * 1024 * 1024);
+        assert_eq!(app.previews.budget(), 64 * 1024 * 1024, "the cache follows");
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.preview_budget(), 128 * 1024 * 1024);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.preview_budget(), 16 * 1024 * 1024, "and back round");
+        // A budget typed into the file by hand is clamped: a gigabyte is not a setting.
+        app.ui.set_i64("image cache budget", 4096);
+        assert_eq!(app.preview_budget(), 256 * 1024 * 1024);
     }
 
     // The save folder is a real setting: the default is oblak's own folder inside

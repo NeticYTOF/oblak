@@ -330,6 +330,12 @@ pub struct App {
     /// empty in tests and in `--fake`, where there is nothing to keep.
     pub ui: oblak_store::UiState,
     pub ui_path: Option<std::path::PathBuf>,
+    /// Decoded previews, under the settings' budget, and the thumbnails on disk they came
+    /// from. `thumb_asks` is the requests that have not answered yet, so a redraw does not
+    /// ask twice for the same file.
+    pub previews: crate::imgcache::ImageCache,
+    pub thumbs: Vec<(String, String)>,
+    pub thumb_asks: Vec<(u64, String)>,
     pub quit: bool,
 }
 
@@ -375,6 +381,10 @@ pub enum SettingKind {
     Density,
     /// Where a saved file goes: a path typed once, kept in `ui_state`.
     SaveTo,
+    /// Whether a message being read shows its picture.
+    Previews,
+    /// How much memory decoded pictures may take, in MiB.
+    CacheBudget,
     /// The screen's colours, which live in the palette rather than in `ui_state` alone:
     /// the row changes the theme in force as well as remembering it.
     Theme,
@@ -427,6 +437,40 @@ impl App {
             "compact" => "compact",
             _ => "comfortable",
         }
+    }
+
+    /// Whether previews are on, and how much memory they may take. Both are settings; the
+    /// budget is clamped, because a hand-edited file must not ask for a gigabyte.
+    pub fn previews_on(&self) -> bool {
+        self.ui.get_bool("image previews").unwrap_or(true)
+    }
+
+    pub fn preview_budget(&self) -> usize {
+        let mib = self.ui.get_i64("image cache budget").unwrap_or(32).clamp(4, 256);
+        mib as usize * 1024 * 1024
+    }
+
+    /// The first image on a message, as id and name: what a preview would draw.
+    pub fn image_file(&self, m: &Message) -> Option<(String, String)> {
+        m.files
+            .iter()
+            .find(|(_, name)| is_image_name(name))
+            .map(|(id, name)| (id.clone(), name.clone()))
+    }
+
+    /// Where the sidecar wrote a file's thumbnail, empty when it has none.
+    pub fn thumb_path(&self, file_id: &str) -> Option<&str> {
+        self.thumbs
+            .iter()
+            .find(|(id, _)| id == file_id)
+            .map(|(_, path)| path.as_str())
+    }
+
+    /// Record what a thumbnail request answered: a path, or empty for a file with no
+    /// thumbnail, which is not an error and must not be asked for again.
+    pub fn note_thumb(&mut self, file_id: &str, path: &str) {
+        self.thumbs.retain(|(id, _)| id != file_id);
+        self.thumbs.push((file_id.to_string(), path.to_string()));
     }
 
     /// Where a file someone sent is saved. The default is a folder of oblak's own inside
@@ -518,6 +562,18 @@ impl App {
                 kind: SettingKind::SaveTo,
             },
             Setting {
+                group: "files",
+                label: "image previews",
+                value: (if self.previews_on() { "on" } else { "off" }).to_string(),
+                kind: SettingKind::Previews,
+            },
+            Setting {
+                group: "files",
+                label: "image cache budget",
+                value: format!("{} MiB", self.preview_budget() / (1024 * 1024)),
+                kind: SettingKind::CacheBudget,
+            },
+            Setting {
                 group: "session",
                 label: "diagnostics",
                 value: "sidecar, cache, last error".to_string(),
@@ -531,6 +587,19 @@ impl App {
             },
         ]
     }
+}
+
+/// How big a preview is, in cells. Fixed rather than following the pane: a picture that
+/// resizes with the window is a decode per resize, and the cache exists to avoid exactly
+/// that.
+pub const PREVIEW_COLS: u16 = 40;
+pub const PREVIEW_ROWS: u16 = 8;
+
+/// Whether a file name looks like a picture this can draw. By extension, because the name
+/// is what a message carries: the decoder decides for real, by the bytes.
+pub fn is_image_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg")
 }
 
 pub fn pick_entries(dir: &str) -> Vec<String> {
@@ -583,6 +652,9 @@ impl App {
             diag: Vec::new(),
             ui: oblak_store::UiState::new(),
             ui_path: None,
+            previews: crate::imgcache::ImageCache::default(),
+            thumbs: Vec::new(),
+            thumb_asks: Vec::new(),
             head_pins: -1,
             head_bookmarks: -1,
             head_topic: String::new(),
