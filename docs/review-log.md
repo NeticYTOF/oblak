@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+150. theme: the palette became two `Palette` values and a set of accessor functions, so the
+     settings row can change every colour on screen by choosing one. 222 call sites went
+     from `palette::TEXT` to `palette::text()` mechanically; the glyph module is untouched.
+     light is Slack's own light grey set, not the dark one inverted - an inverted palette
+     reads as a different app. an unknown theme name is dark rather than nothing, because a
+     hand-edited settings file must never leave the screen colourless, and the theme is read
+     before the first frame so a light-theme person never sees a dark flash at start-up.
+     the pixel test is the one that matters: it draws a real frame through a TestBackend and
+     reads the background colour of a cell, because a palette whose state changed and whose
+     pixels did not would pass every other test here. planted set_theme as a no-op and three
+     tests failed - the palette's own, the key path, and the pixels - then reverted. a frame
+     dump cannot show this: --dump-frame prints text with no colours.
+
 149. the settings list reaches diagnostics: a session row that opens the pane and closes
      the list behind it, so a person looking for it in a list does not have to know
      ctrl+shift+d. a row that opens something is drawn with the key that opens it and not
