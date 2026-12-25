@@ -18,9 +18,6 @@ pass saw and did not fix, with the reason it was left.
   browser still writes it today; a real sign-in settles that, and the failure if it
   has moved is honest ("signed in, but no workspace token was found") with a one
   string fix.
-- `saveThumb` still reads a thumbnail into memory under `maxUploadBytes`. A
-  thumbnail is small, so the memory is not the problem; the name is. If that cap is
-  ever raised for uploads, this is the call that would start holding a whole image.
 - `thread` orders replies by comparing Slack timestamps as strings. That is correct
   while the integer part is ten digits, which it has been since 2001 and stops being
   true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
@@ -637,6 +634,17 @@ Not checked this way, and still only as good as the fake that answers them:
     screen goes on telling a reviewer the old number, and that table is how this
     project checks its caps instead of trusting them. One `markAllReadCap` constant
     now feeds both.
+
+71. **A thumbnail borrowed the upload cap.** `saveThumb` read the image into memory
+    and limited it with `maxUploadBytes`, which is the number for files sent the other
+    way. Nothing was wrong at 40 MiB, and the day that cap was raised for uploads this
+    call would have started holding a whole image in a process whose whole point is a
+    small resident set. Thumbnails have their own `maxThumbBytes` (16 MiB) now, and
+    diagnostics reports it as `thumb_bytes` beside `upload_bytes` and
+    `download_bytes`. Proved by `TestAThumbnailOverItsOwnLimitIsRefused`, which serves
+    a body one byte over the cap and asserts nothing is written, and by
+    `TestTheCapsTableNamesBothLimits`, which reads the numbers back off the
+    diagnostics reply.
 
 ## a disagreement worth recording
 
