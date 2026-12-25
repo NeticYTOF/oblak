@@ -10,6 +10,9 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
+- The sidecar writes no log. `architecture.md` specifies where one would go and
+  how it would be capped; nothing implements it. When something fails in a way that
+  never reaches a reply, there is nothing to read.
 - `login.go` reads the workspace tokens from `localStorage['localConfig_v2']`. That
   key is the whole login flow's one unverified assumption and only a real sign-in
   can settle it. If it has been renamed, the failure is honest ("signed in, but no
@@ -383,6 +386,14 @@ pass saw and did not fix, with the reason it was left.
     names would have listened for events that never arrive, with no error anywhere to
     explain it. `protocol.md` now says the mapping in the line above the event list
     and points at the table with the payloads.
+
+51. **The architecture page promised a log the sidecar does not write.** It said
+    logs live in `%LOCALAPPDATA%\oblak\log\`, rotated and capped, and the sidecar has
+    no logging code at all - the only thing it prints is the `login` flow talking to
+    a person. That is the wrong way round for the one artefact you want when
+    something goes wrong on his machine and nobody is watching. The page says what is
+    true now, and "the sidecar should write a capped log" is on the next-pass list
+    rather than half-built at the end of a session.
 
 ## a disagreement worth recording
 
