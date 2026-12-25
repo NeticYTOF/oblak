@@ -574,6 +574,17 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
+    if !app.reactions_asked {
+        lines.push(Line::from(Span::styled(
+            "  loading",
+            Style::default().fg(palette::faint()),
+        )));
+    } else if app.reactions_detail.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  no reactions on this message",
+            Style::default().fg(palette::faint()),
+        )));
+    }
     for (name, people) in &app.reactions_detail {
         lines.push(Line::from(Span::styled(
             format!(" :{}: {}", name, people.len()),
@@ -2304,6 +2315,22 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         assert!(frame.contains("nothing came back"), "an answered empty browser says so:\n{}", frame);
         assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
+    }
+
+    // `R` opens the reaction detail on the press and says `loading` until the answer lands: an
+    // empty pane before the reply reads as a message with no reactions, which is a claim.
+    #[test]
+    fn an_unanswered_reaction_detail_says_loading() {
+        let mut app = crate::fixture::app();
+        app.reactions_open = true;
+        app.reactions_asked = false;
+        app.reactions_detail.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
+        assert!(!frame.contains("no reactions"), "and does not call it empty:\n{}", frame);
+        app.reactions_asked = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("no reactions on this message"), "an answered empty pane says so:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the

@@ -1603,7 +1603,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `R` shows who reacted with what: the sidecar resolves the names, so the pane
         // does not have to look them up.
         KeyCode::Char('R') => match app.messages.get(app.msg_cursor) {
-            Some(m) if !m.ts.is_empty() => Action::Reactions(m.ts.clone()),
+            Some(m) if !m.ts.is_empty() => {
+                // Open on the press: a pane that waits for the answer to appear is a key that
+                // looks dead on a slow sidecar.
+                app.reactions_open = true;
+                app.reactions_asked = false;
+                app.reactions_detail.clear();
+                Action::Reactions(m.ts.clone())
+            }
             _ => {
                 app.status = "no message selected".into();
                 Action::None

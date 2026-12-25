@@ -340,6 +340,9 @@ pub struct App {
     /// Who reacted with what on one message: the emoji and the people, as names.
     pub reactions_detail: Vec<(String, Vec<String>)>,
     pub reactions_open: bool,
+    /// Whether the open detail has its answer yet. Open and unanswered says `loading`: an empty
+    /// pane before the reply reads as a message with no reactions.
+    pub reactions_asked: bool,
     /// The ts of the message drawn in full, when one is. A row is one line so a channel
     /// stays scannable; this is how the rest of a long message is read.
     pub expanded: Option<String>,
@@ -918,6 +921,7 @@ impl App {
             pending_copy: None,
             reactions_detail: Vec::new(),
             reactions_open: false,
+            reactions_asked: false,
             expanded: None,
             help_open: false,
             help_page: 0,

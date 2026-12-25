@@ -256,6 +256,7 @@ fn apply_reactions_detail(app: &mut App, data: &serde_json::Value) {
         })
         .unwrap_or_default();
     app.reactions_open = true;
+    app.reactions_asked = true;
     if app.reactions_detail.is_empty() {
         app.status = "nobody reacted to this message".into();
     }
