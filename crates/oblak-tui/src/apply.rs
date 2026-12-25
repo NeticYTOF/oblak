@@ -336,6 +336,17 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
         .map(|v| (field(v, "id"), field(v, "channel_id"), field(v, "text")))
         .filter(|(id, channel, _)| !id.is_empty() && !channel.is_empty())
         .collect();
+    // `D` asked for the list, so the list is what it gets. Otherwise the reply is the
+    // restore path and only fills an empty composer.
+    if app.drafts_pane_wanted {
+        app.drafts_pane_wanted = false;
+        app.drafts_open = true;
+        app.draft_cursor = 0;
+        if app.cloud_drafts.is_empty() {
+            app.status = "no drafts".into();
+        }
+        return;
+    }
     // A draft is worth more than an empty composer: it is what the user last typed
     // here on another machine. It never overwrites something already typed.
     let open = app

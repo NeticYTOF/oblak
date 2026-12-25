@@ -28,6 +28,7 @@ pub enum Action {
     MarkAllRead,
     Browse(String),
     JoinChannel(String),
+    Drafts,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -48,6 +49,16 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             return Action::None;
         }
         // `C` browses every channel in the workspace, not only the ones in the sidebar.
+        // `D` lists every cloud draft, so a message started on another machine is
+        // findable without opening each channel.
+        (KeyCode::Char('D'), false) if !prompting(app) => {
+            if app.drafts_open {
+                app.drafts_open = false;
+                return Action::None;
+            }
+            app.drafts_pane_wanted = true;
+            return Action::Drafts;
+        }
         // The channel browser is Ctrl+Shift+L in the spec; `C` stays as the one-key
         // alias because the browser is a place people go often.
         (KeyCode::Char('L'), true) if !prompting(app) => {
@@ -121,6 +132,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     // The search line takes every key while it is open, the way a prompt does.
     if app.searching {
         return search_keys(app, key);
+    }
+    if app.drafts_open {
+        return drafts_keys(app, key);
     }
     if app.browse_open {
         return browse_keys(app, key);
@@ -237,6 +251,39 @@ fn writing_keys(app: &mut App, key: KeyEvent) -> Action {
 /// closes.
 /// The channel browser: j/k or the arrows move, enter opens a channel the user is in
 /// and joins one they are not, and moving past the last row asks for the next page.
+/// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
+/// the composer, esc or `D` closes.
+fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('D') => {
+            app.drafts_open = false;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.draft_cursor = app.draft_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.draft_cursor + 1 < app.cloud_drafts.len() {
+                app.draft_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Enter => {
+            let channel = app
+                .cloud_drafts
+                .get(app.draft_cursor)
+                .map(|(_, channel, _)| channel.clone());
+            app.drafts_open = false;
+            match channel {
+                Some(id) if !id.is_empty() => Action::OpenChannel(id),
+                _ => Action::None,
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 fn browse_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('C') => {
@@ -979,6 +1026,31 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `D` asks for every cloud draft and the reply opens the list; enter opens that
+    // channel, and a list asked for is not a restore.
+    #[test]
+    fn d_lists_the_cloud_drafts() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('D'))), Action::Drafts));
+        assert!(app.drafts_pane_wanted);
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":15,"ok":true,"data":{"drafts":[{"id":"D1","channel_id":"C1","text":"half written"},{"id":"D2","channel_id":"C2","text":"elsewhere"}],"available":true}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.drafts_open);
+        assert!(!app.drafts_pane_wanted);
+        assert!(app.draft.is_empty(), "a listed draft is not put in the composer");
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.draft_cursor, 1);
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, "C2"),
+            other => panic!("expected an open, got {:?}", other),
+        }
+        assert!(!app.drafts_open);
     }
 
     // The spec's next and previous unread channel are Alt+down and Alt+up, and they work

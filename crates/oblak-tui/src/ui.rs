@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.drafts_open {
+        draw_drafts(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.browse_open {
         draw_browse(f, list, app);
         draw_composer(f, composer, app);
@@ -231,6 +236,69 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The drafts list: one line per cloud draft with the channel it belongs to and the
+/// first of its words, which is how a person recognises their own half-written message.
+fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" drafts · {}", app.cloud_drafts.len()),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.cloud_drafts.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  no drafts",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app.draft_cursor.saturating_sub(height.saturating_sub(2));
+    for (i, (_, channel, text)) in app.cloud_drafts.iter().enumerate().skip(first) {
+        let selected = i == app.draft_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let name = app
+            .rows
+            .iter()
+            .find(|r| &r.id == channel)
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| channel.clone());
+        let words = text.replace('\n', " ");
+        let width = (area.width as usize).saturating_sub(4 + name.len());
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {} {}", fit(&name, 20), fit(&words, width)),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ open · j/k move · esc close",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
