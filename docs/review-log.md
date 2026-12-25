@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+225. the person card's facts were clipped by the pane. `fact()` wrote `value` whole, so a long email or
+title was cut at the pane's edge mid-word, which on a card of facts reads as a fact that is wrong rather than
+one that is long. the value is fitted to what is left of the pane now and ends in an ellipsis.
+
+found by going through the card for the same class as the pins row (209) and the upload line (223): a value
+written whole into a pane is clipped, and a clipped value is indistinguishable from a wrong one.
+
+proved by `a_long_fact_on_the_person_card_is_cut` (a 70-character email: the row ends in the ellipsis), seen
+failing with the fit removed. suite 137 (14 bin, 2 protocol, 11 store, 140 tui).
+
 224. proof for the upload failure path, and the first time it has been on a screen. `upload_failed` sets the
 status line and clears the progress line, so a failed upload cannot look like one still running; nothing
 asserted it, and no fixture had ever produced the event.
