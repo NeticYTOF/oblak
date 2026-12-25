@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.activity_open {
+        draw_activity(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.person_open {
         draw_person(f, list, app);
         draw_composer(f, composer, app);
@@ -221,6 +226,89 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The activity view: one row per channel Slack calls unread, its mention count, and a
+/// header that says when the counts may be behind.
+fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let title = if app.activity_stale {
+        format!(" activity · {} unread · counts may be behind", app.activity.len())
+    } else {
+        format!(" activity · {} unread", app.activity.len())
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            title,
+            Style::default()
+                .fg(if app.activity_stale {
+                    palette::WARN
+                } else {
+                    palette::TEXT
+                })
+                .bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.activity.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  nothing unread",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app
+        .activity_cursor
+        .saturating_sub(height.saturating_sub(2));
+    for (i, row) in app.activity.iter().enumerate().skip(first) {
+        let selected = i == app.activity_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        // The sidebar already knows this channel's name; the activity reply carries
+        // only the id, so the name comes from there and falls back to the id.
+        let name = app
+            .rows
+            .iter()
+            .find(|r| r.id == row.channel_id)
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| row.channel_id.clone());
+        let mark = if row.mentions > 0 {
+            format!(" {} {}", glyph::UNREAD, row.mentions)
+        } else if row.muted {
+            " muted".to_string()
+        } else {
+            String::new()
+        };
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {}{} ", name, mark),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ open · j/k move · esc close",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The person card: who wrote the selected message, one line per fact that the

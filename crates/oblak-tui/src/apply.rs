@@ -191,6 +191,47 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The activity reply: {channels[], unread_channels, mentions, threads[], stale}. The
+/// counts can be the last thing Slack said rather than the truth right now, and the
+/// reply says which, so the view can say it too.
+fn apply_activity(app: &mut App, data: &serde_json::Value) {
+    let num = |v: Option<&serde_json::Value>| -> u32 {
+        match v {
+            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0) as u32,
+            Some(serde_json::Value::String(s)) => s.trim().parse().unwrap_or(0),
+            _ => 0,
+        }
+    };
+    app.activity = data
+        .get("channels")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let id = r.get("channel_id").and_then(|v| v.as_str())?;
+                    if id.is_empty() {
+                        return None;
+                    }
+                    Some(crate::app::ActivityRow {
+                        channel_id: id.to_string(),
+                        mentions: num(r.get("mentions")),
+                        muted: r.get("muted").and_then(|v| v.as_bool()).unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    app.activity_stale = data
+        .get("stale")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    app.activity_open = true;
+    app.activity_cursor = 0;
+    if app.activity.is_empty() {
+        app.status = "nothing unread".into();
+    }
+}
+
 /// The cloud drafts reply: {drafts[], available, error?}. A workspace whose drafts
 /// call was refused says so with the code instead of looking like no drafts.
 #[derive(serde::Deserialize)]
@@ -365,6 +406,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("unread_channels").is_some() {
+                apply_activity(app, data);
             } else if let Some(payload) = data
                 .get("drafts")
                 .and_then(|_| serde_json::from_value::<DraftsPayload>(data.clone()).ok())

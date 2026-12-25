@@ -18,6 +18,14 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// One row of the activity view: a channel Slack reports as unread.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActivityRow {
+    pub channel_id: String,
+    pub mentions: u32,
+    pub muted: bool,
+}
+
 /// A person card: what the sidecar's person reply says about one account.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Person {
@@ -133,6 +141,12 @@ pub struct App {
     /// The person card for whoever wrote the selected message, when one is open.
     pub person: Option<Person>,
     pub person_open: bool,
+    /// The activity view: channels Slack says are unread, and whether the counts may
+    /// be behind what Slack last knew.
+    pub activity: Vec<ActivityRow>,
+    pub activity_open: bool,
+    pub activity_cursor: usize,
+    pub activity_stale: bool,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -280,6 +294,10 @@ impl App {
             bookmark_cursor: 0,
             person: None,
             person_open: false,
+            activity: Vec::new(),
+            activity_open: false,
+            activity_cursor: 0,
+            activity_stale: false,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),

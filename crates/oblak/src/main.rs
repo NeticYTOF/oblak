@@ -346,6 +346,15 @@ fn run(
                             }
                         }
                     }
+                    Action::Activity => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "activity",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Person(user_id) => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(
