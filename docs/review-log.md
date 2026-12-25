@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+143. tui: a mention somewhere else is noticed. a message that carries `<@our own id>` in a
+     channel that is not on screen sets the status line to "mentioned in #name" and hands
+     the loop a notice to ring the terminal bell once, which is the only sound a terminal
+     client has; the row still belongs to its own channel and is not pushed into the pane
+     on screen. a mention in the channel on screen is just a row. with no own id yet
+     nothing is a mention, which fails closed rather than ringing for every message. the
+     sidecar's own notifier and keyword rules are a separate thing and still unwired: this
+     is the client noticing, not Slack deciding. test: a mention in another channel sets
+     the notice and leaves the pane empty, a mention in the open channel is a row, seen
+     failing with the match forced off.
+
 142. tui: `@` completes a person from the directory. the sidecar's `directory` command
      pages the workspace's people and filters locally; the ui asks for one page the first
      time a mention is opened and keeps it for the session, because a mention is typed far
