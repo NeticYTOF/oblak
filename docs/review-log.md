@@ -432,6 +432,17 @@ pass saw and did not fix, with the reason it was left.
     a test for the padding. What is not proven is a real workspace: a Grid workspace
     holding a team-level token may answer `team_is_restricted`, and that code is
     passed through unchanged rather than dressed up as something else.
+56. **The drafts list could not see a draft.** The web client stores a draft as
+    `destinations` (channel and thread) and `blocks` (rich text). This code read
+    top-level `channel_id` and `text`, which Slack does not send for a draft, so
+    `drafts` returned rows with no channel and no words in them - and the fake server
+    in the tests answered with exactly the shape the code expected, so the tests
+    agreed with the bug. Found by reading a third-party implementation of the same
+    internal endpoint rather than by anything here failing.
+
+    Both shapes are read now, with the old fields kept as a fallback, and the words
+    are pulled out of the blocks by walking `elements` in order. The new test answers
+    in Slack's shape, not this code's.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
