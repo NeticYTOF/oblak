@@ -191,6 +191,57 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The channel browser's page: {channels[], next_cursor}. A second page is appended
+/// to what is on screen; the first one replaces it.
+fn apply_browse(app: &mut App, data: &serde_json::Value) {
+    let flag = |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_bool()).unwrap_or(false);
+    let rows: Vec<crate::app::BrowseRow> = data
+        .get("channels")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let id = r.get("id").and_then(|v| v.as_str())?;
+                    if id.is_empty() {
+                        return None;
+                    }
+                    Some(crate::app::BrowseRow {
+                        id: id.to_string(),
+                        name: r
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        member: flag(r, "member"),
+                        archived: flag(r, "archived"),
+                        topic: r
+                            .get("topic")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    app.browse_next = data
+        .get("next_cursor")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    if app.browse_more {
+        app.browse.extend(rows);
+    } else {
+        app.browse = rows;
+        app.browse_cursor = 0;
+    }
+    app.browse_more = false;
+    app.browse_open = true;
+    if app.browse.is_empty() {
+        app.status = "no channels came back".into();
+    }
+}
+
 /// The mark-all-read reply: what was marked, what the cap left out, and what Slack
 /// refused. All three are said, because a silent skip reads as success.
 fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
@@ -427,6 +478,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
+                apply_browse(app, data);
             } else if data.get("marked").is_some() {
                 apply_mark_all_read(app, data);
             } else if data.get("unread_channels").is_some() {

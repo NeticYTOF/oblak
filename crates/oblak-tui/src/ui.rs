@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.browse_open {
+        draw_browse(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.activity_open {
         draw_activity(f, list, app);
         draw_composer(f, composer, app);
@@ -226,6 +231,75 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The channel browser: every channel, with a mark on the ones the user is in, a lock
+/// on the private ones, and a header that says how many more pages are behind.
+fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let more = if app.browse_next.is_empty() {
+        String::new()
+    } else {
+        " · more below".to_string()
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" channels · {}{}", app.browse.len(), more),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.browse.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  nothing came back",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app.browse_cursor.saturating_sub(height.saturating_sub(2));
+    for (i, row) in app.browse.iter().enumerate().skip(first) {
+        let selected = i == app.browse_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let mark = if row.member { glyph::CHANNEL } else { " " };
+        let note = if row.archived {
+            " archived".to_string()
+        } else if !row.member {
+            " join".to_string()
+        } else {
+            String::new()
+        };
+        let width = (area.width as usize).saturating_sub(6 + note.len());
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {}{} {}", mark, fit(&row.name, width), note),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ open or join · j/k move · esc close",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The activity view: one row per channel Slack calls unread, its mention count, and a
