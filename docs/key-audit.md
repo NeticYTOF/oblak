@@ -63,6 +63,7 @@ Two keys are bound only with `Ctrl` and read as their own row above (`q`, `b`, `
 because the audit walks character keys, not modifiers: `Ctrl+Q` quits, `Ctrl+B` moves
 focus, `Ctrl+K` switches, `Ctrl+,` opens settings.
 
-`g g` and `G`, `Ctrl+U` and `Ctrl+D` (paging), `:` (the emoji picker in the composer) and
-`Ctrl+E` are still unbound, as 8.5 already says. They are the known gap in the other
-direction - documented, not bound - and they are on the coverage table, not this one.
+`g g`, `G`, `Ctrl+U`, `Ctrl+D` and `:` are bound, and each has a row above; `Ctrl+E` is bound too, to
+`edit your last message` in the composer (review log 222). An earlier version of this paragraph called
+all six unbound, which the table a few lines above it already contradicted - the rows are the record,
+and this paragraph was left behind when 202 wired them.

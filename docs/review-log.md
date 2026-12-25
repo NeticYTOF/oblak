@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+229. the key audit called six keys unbound that its own table listed as bound. the paragraph at the end of
+`docs/key-audit.md` said `g g`, `G`, `Ctrl+U`, `Ctrl+D`, `:` and `Ctrl+E` were "still unbound, as 8.5 already
+says", while the rows a few lines above carried all six and 8.5 says every key in 8.3-8.5 is bound. the
+paragraph was left behind when 202 wired them; `Ctrl+E` was still true when it was written and stopped being
+true at 222. replaced with what the tree says.
+
+found by grepping the docs for `unbound` rather than reading the audit's own summary, which is the method 228
+used too and the reason both were stale: a doc's account of itself is not evidence about the code.
+
+no code changed. suite 139 stands (14 bin, 2 protocol, 11 store, 142 tui).
+
 228. the log said the react picker still says its keys twice. it does not: `draw_composer` gives that
 branch's help line zero height and says `react to this message` where the key line would be, and
 `the_react_picker_says_its_keys_once` has held it since 203. the bullet under `known, not fixed` was left
