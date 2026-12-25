@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+156. process, not code: my own green check was too narrow. it filtered `cargo test` output
+     for "test result" and "error[", so a doctest that failed with "error: doctest failed"
+     read as green while the push gate saw it and refused the push - twice in a row, which
+     is why the branch looked stuck. the gate was right and did its job; the lesson is that
+     the person running the suite must not be the one who decides which lines of its output
+     count. the check now looks for "error" and "warning: unused" as well, and a refused
+     push is read to the end before it is retried. the failure itself was transient - a
+     stale rustdoc artifact after the machine restarted, gone on the next run - and that is
+     exactly the kind that a narrow filter hides and a full run catches.
+
 155. the settings list scrolls. with seven rows and their group headings it no longer fits a
      short window, and the list simply ran off the bottom: a frame at 100x12 stopped at
      `density` while the cursor walked on to rows that were not drawn at all. the window now
