@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+193. `P` and `b` looked like dead keys. both panes opened on the reply, not on the press, so with a
+sidecar that is slow - or that answers nothing at all - pressing them changed nothing on the screen. the
+key was not broken and it was not bound to nothing; it just had no visible effect until the answer came
+back, which is indistinguishable from a mystery key.
+
+now the pane opens on the press and says `loading` until the answer lands, and only then says `nothing
+pinned here` or `no bookmarks here`. that distinction is the whole point: "no pins" before the answer is a
+lie the person cannot tell from the truth.
+
+proved by `the_pins_list_opens_on_the_press` (open, and not claiming to know what is in it) and
+`an_unanswered_list_says_loading` (loading on an 80x20 frame, then `nothing pinned here` once an empty
+reply lands), the second seen failing with the pane made to say the empty text straight away. suite 136.
+the built exe at 80x20 shows `pinned · 0 / loading` on the press, which is the frame that found this.
+
+still on the list from 192: the thread header clipped mid-separator at 80x20.
+
 192. the polish pass, the rest of the first sweep. what the dumps found, in the order they matter:
 
 1. **`p` and `b` look like dead keys when the answer is slow.** both panes open on the reply, not on the

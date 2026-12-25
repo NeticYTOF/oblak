@@ -262,9 +262,13 @@ pub struct App {
     /// The channel's pinned messages, as the sidecar answered them.
     pub pins: Vec<Pin>,
     pub pins_open: bool,
+    /// Whether the list on screen has been answered yet. A pane that opens on the press and
+    /// stays empty until the reply says `loading`, because "no pins" before the answer is a lie.
+    pub pins_loaded: bool,
     /// The channel's bookmarks, as the sidecar answered them.
     pub bookmarks: Vec<Bookmark>,
     pub bookmarks_open: bool,
+    pub bookmarks_loaded: bool,
     pub bookmark_cursor: usize,
     /// The person card for whoever wrote the selected message, when one is open.
     pub person: Option<Person>,
@@ -846,8 +850,10 @@ impl App {
             switch_cursor: 0,
             pins: Vec::new(),
             pins_open: false,
+        pins_loaded: false,
             bookmarks: Vec::new(),
             bookmarks_open: false,
+        bookmarks_loaded: false,
             bookmark_cursor: 0,
             person: None,
             person_open: false,

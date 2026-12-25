@@ -1001,7 +1001,11 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     if app.bookmarks.is_empty() {
         lines.push(Line::from(Span::styled(
-            "  no bookmarks here",
+            if app.bookmarks_loaded {
+                "  no bookmarks here"
+            } else {
+                "  loading"
+            },
             Style::default().fg(palette::faint()),
         )));
     }
@@ -1064,7 +1068,11 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     if app.pins.is_empty() {
         lines.push(Line::from(Span::styled(
-            "  nothing pinned here",
+            if app.pins_loaded {
+                "  nothing pinned here"
+            } else {
+                "  loading"
+            },
             Style::default().fg(palette::faint()),
         )));
     }
@@ -2101,6 +2109,30 @@ fn the_settings_hint_counts_what_is_out_of_sight() {
     let below = settings_hint(0, 10, 14);
     assert!(!below.contains("above"), "{}", below);
     assert!(below.contains("4 below"), "{}", below);
+}
+
+// A pane that is open and unanswered says `loading`, and a pane that has been answered and is
+// empty says what is empty. The difference is the whole point: "no pins" before the answer is
+// a lie the person cannot tell from the truth.
+#[test]
+fn an_unanswered_list_says_loading() {
+    let mut app = crate::fixture::app();
+    app.pins_open = true;
+    app.pins_loaded = false;
+    app.pins.clear();
+    let frame = frame_text(&app);
+    assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
+    let l: oblak_protocol::Line = serde_json::from_str(
+        r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","pins":[]}}"#,
+    )
+    .expect("line");
+    crate::apply::apply_line(&mut app, &l);
+    let frame = frame_text(&app);
+    assert!(
+        frame.contains("nothing pinned here"),
+        "an answered empty list says so:\n{}",
+        frame
+    );
 }
 
 fn frame_text(app: &App) -> String {

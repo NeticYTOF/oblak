@@ -1366,7 +1366,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .open_channel
                 .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
             {
-                Some(_) => Action::Bookmarks,
+                Some(_) => {
+                    app.bookmarks_open = true;
+                    app.bookmarks_loaded = false;
+                    Action::Bookmarks
+                }
                 None => {
                     app.status = "open a channel first".into();
                     Action::None
@@ -1394,7 +1398,13 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .open_channel
                 .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
             {
-                Some(_) => Action::Pins,
+                Some(_) => {
+                    // The pane opens on the press: a key that waits for the answer to show
+                    // anything looks like a key that does nothing.
+                    app.pins_open = true;
+                    app.pins_loaded = false;
+                    Action::Pins
+                }
                 None => {
                     app.status = "open a channel first".into();
                     Action::None
@@ -2682,6 +2692,20 @@ mod tests {
 
     // `f` follows the thread on screen and the same key stops following it; outside a thread
     // it is a letter, not a command.
+    // The pins list opens on the press, not on the answer: a key that waits for the reply to
+    // show anything at all looks like a key that does nothing.
+    #[test]
+    fn the_pins_list_opens_on_the_press() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        app.open_channel = Some(0);
+        assert!(!app.pins_open);
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('P'))), Action::Pins));
+        assert!(app.pins_open, "the pane is on screen before the reply");
+        assert!(!app.pins_loaded, "and it does not claim to know what is in it");
+    }
+
     // `x` in the sidebar leaves a channel and it takes two presses: the first arms and says so,
     // the second sends. A DM is hidden rather than left, and this key does not do that.
     #[test]
