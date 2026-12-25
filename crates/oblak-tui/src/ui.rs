@@ -1896,7 +1896,13 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             ))),
             rule,
         );
-        let (line, help_text) = match (&app.upload_name, app.path_prompt) {
+        // The percent is the number a person is waiting on, so a long file name gives way to it
+        // rather than pushing it off the line.
+        let upload_name = app
+            .upload_name
+            .as_ref()
+            .map(|n| fit(n, (area.width as usize).saturating_sub(8)));
+        let (line, help_text) = match (&upload_name, app.path_prompt) {
             (Some(name), _) => (
                 format!(" ⇡ {}  {}%", name, app.upload_percent),
                 " uploading",
@@ -2611,6 +2617,17 @@ fn frame_text(app: &App) -> String {
         app.editing = None;
         let frame = frame_text(&app);
         assert!(!frame.contains("Edit #"), "and says Message when it is not:\n{}", frame);
+    }
+
+    // The upload line keeps its percent on the screen: a long file name is cut, the number is not.
+    #[test]
+    fn the_upload_line_keeps_its_percent() {
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("a-very-long-file-name-that-would-push-the-percent-off-the-line.png".to_string());
+        app.upload_percent = 40;
+        let frame = frame_text(&app);
+        assert!(frame.contains("40%"), "the percent is on the screen:\n{}", frame);
+        assert!(frame.contains("uploading"), "and the line says what it is doing:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
