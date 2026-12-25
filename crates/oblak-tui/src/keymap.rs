@@ -378,6 +378,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // Enter saves it back, so the edit is visible before it is sent.
         KeyCode::Char('e') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app.messages.get(app.msg_cursor) {
+                Some(m) if !app.mine(m) => app.status = "not your message".into(),
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
                     app.draft = m.text.clone();
@@ -390,7 +391,15 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `d` deletes the message under the cursor, but only on a second press: one
         // key that erases a message for everyone should never be a slip.
         KeyCode::Char('d') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let ts = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+            let mine = app.messages.get(app.msg_cursor).map(|m| app.mine(m));
+            let ts = match mine {
+                Some(true) => app.messages.get(app.msg_cursor).map(|m| m.ts.clone()),
+                Some(false) => {
+                    app.status = "not your message".into();
+                    return Action::None;
+                }
+                None => None,
+            };
             match (ts, app.deleting.clone()) {
                 (Some(ts), Some(pending)) if pending == ts => {
                     app.deleting = None;
@@ -514,6 +523,22 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // A message written by someone else is not ours to edit or delete: with the
+    // session's own id known, the keys say so instead of acting on a stranger's text.
+    #[test]
+    fn other_peoples_messages_are_not_ours_to_change() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        app.focus = Focus::Main;
+        app.self_id = "U-someone-else".to_string();
+        handle(&mut app, key(KeyCode::Char('e')));
+        assert!(app.editing.is_none());
+        assert_eq!(app.status, "not your message");
+        handle(&mut app, key(KeyCode::Char('d')));
+        assert!(app.deleting.is_none());
+        assert_eq!(app.status, "not your message");
+    }
+
     // `e` puts the message's own text in the composer and Enter sends it back as an
     // edit of that message, not as a new message.
     #[test]
@@ -521,6 +546,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
         let text = app.messages[0].text.clone();
         handle(&mut app, key(KeyCode::Char('e')));
@@ -543,6 +569,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
         assert!(matches!(handle(&mut app, key(KeyCode::Char('d'))), Action::None));
         assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));

@@ -215,6 +215,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 if let Some(id) = data.get("team_id").and_then(|v| v.as_str()) {
                     app.team_id = id.to_string();
                 }
+                if let Some(id) = data.get("user_id").and_then(|v| v.as_str()) {
+                    app.self_id = id.to_string();
+                }
                 if let Some(state) = data.get("state").and_then(|v| v.as_str()) {
                     app.state = match state {
                         "live" => oblak_protocol::SessionState::Live,
