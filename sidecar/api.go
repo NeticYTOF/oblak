@@ -784,6 +784,36 @@ func (a *api) downloadFile(ctx context.Context, target string, limit int64) ([]b
 	return body, nil
 }
 
+// downloadTo streams a private file into w and returns how many bytes it wrote.
+//
+// A download used to be read into memory and then written, so saving a file
+// bigger than the in-memory cap was impossible even though nothing about writing
+// it to disk needs the whole thing. Slack's file urls need the session cookie,
+// which is why this lives next to the API client.
+func (a *api) downloadTo(ctx context.Context, target string, w io.Writer, limit int64) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Cookie", a.cookie)
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("download failed with status %d", resp.StatusCode)
+	}
+	n, err := io.Copy(w, io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return n, err
+	}
+	if n > limit {
+		return n, fmt.Errorf("file is larger than the %d byte limit", limit)
+	}
+	return n, nil
+}
+
 // ---- pins and bookmarks ----
 
 type pinItem struct {
