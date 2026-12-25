@@ -10,9 +10,6 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
-- There is no way to delete a cloud draft (`save_draft` writes, `drafts` lists).
-  Clearing a composer writes an empty draft that comes back. Needs the delete
-  endpoint confirmed against a real workspace before it is built.
 - `login.go` reads the workspace tokens from `localStorage['localConfig_v2']`. That
   key is the whole login flow's one unverified assumption and only a real sign-in
   can settle it. If it has been renamed, the failure is honest ("signed in, but no
@@ -416,15 +413,20 @@ pass saw and did not fix, with the reason it was left.
     it, from an endpoint that had just been asked for something absurd. A page number
     is not a cursor, so there is nothing to clamp to: past 100 the sidecar says so
     itself and does not spend the request.
-55. **A draft cannot be deleted, only overwritten.** `save_draft` writes one and
-    `drafts` lists them; there is no delete. A composer cleared to empty text
-    therefore writes an empty draft, which reappears next time the channel is opened
-    - the one thing a person who just cleared a draft does not want to see. Slack has
-    a drafts delete endpoint, but this sidecar has not confirmed it against a real
-    workspace and guessing an endpoint is how a client starts failing silently for no
-    reason anyone can find. Written down on the coverage page and the next-pass list
-    instead of half-built.
+55. **A draft could be created and never deleted.** `save_draft` wrote one and
+    `drafts` listed them, and there was no delete, so a composer cleared to empty
+    text wrote an empty draft that came back the next time the channel was opened -
+    the one thing a person who just cleared a draft does not want to see.
 
+    I did not guess the endpoint. The public Web API documents no `drafts.*` methods;
+    the web client's own internal API does, and two independent public sources show
+    `drafts.delete` taking `draft_id` and `client_last_updated_ts` form-encoded
+    (`c3-oss/slack-mcp-server`, `pkg/provider/edge/drafts.go`, and an issue thread
+    describing the same three methods from the signed-in client). That is the shape
+    implemented here, with the ts padded to the six decimals the endpoint expects and
+    a test for the padding. What is not proven is a real workspace: a Grid workspace
+    holding a team-level token may answer `team_is_restricted`, and that code is
+    passed through unchanged rather than dressed up as something else.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

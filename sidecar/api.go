@@ -939,11 +939,12 @@ func (a *api) endSnooze(ctx context.Context) error {
 // ---- cloud drafts ----
 
 type draft struct {
-	ID        string `json:"id"`
-	ChannelID string `json:"channel_id"`
-	ThreadTS  string `json:"thread_ts"`
-	Text      string `json:"text"`
-	Created   int64  `json:"date_created"`
+	ID            string `json:"id"`
+	ChannelID     string `json:"channel_id"`
+	ThreadTS      string `json:"thread_ts"`
+	Text          string `json:"text"`
+	Created       int64  `json:"date_created"`
+	LastUpdatedTS string `json:"last_updated_ts"`
 }
 
 func (a *api) draftsList(ctx context.Context) ([]draft, error) {
@@ -966,6 +967,39 @@ func (a *api) draftCreate(ctx context.Context, channel, text, threadTS string) (
 	}
 	err := a.call(ctx, "drafts.create", form, &out)
 	return out.Draft, err
+}
+
+// draftDelete removes one cloud draft. Slack's client sends the timestamp it last
+// saw the draft at, padded to microseconds, so a draft somebody edited on another
+// device is not deleted out from under them.
+func (a *api) draftDelete(ctx context.Context, draftID, ts string) error {
+	if draftID == "" {
+		return errors.New("no draft id")
+	}
+	form := url.Values{}
+	form.Set("draft_id", draftID)
+	if ts != "" {
+		form.Set("client_last_updated_ts", padDraftTS(ts))
+	}
+	return a.call(ctx, "drafts.delete", form, nil)
+}
+
+// padDraftTS pads a Slack ts to the six decimal places the drafts endpoint expects.
+// A ts that is not a number is passed through: refusing here would hide whatever
+// Slack has to say about it.
+func padDraftTS(ts string) string {
+	dot := strings.IndexByte(ts, '.')
+	if dot < 0 {
+		if _, err := strconv.ParseInt(ts, 10, 64); err != nil {
+			return ts
+		}
+		return ts + ".000000"
+	}
+	frac := ts[dot+1:]
+	if len(frac) >= 6 {
+		return ts
+	}
+	return ts + strings.Repeat("0", 6-len(frac))
 }
 
 // ---- channel management ----

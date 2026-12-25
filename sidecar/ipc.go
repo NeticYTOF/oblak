@@ -509,6 +509,14 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
+	case "delete_draft":
+		data, err := s.m.deleteDraft(str("team_id"), str("draft_id"), str("ts"))
+		if err != nil {
+			s.failErr(cmd.ID, str("team_id"), err)
+			return
+		}
+		_ = s.c.reply(cmd.ID, data)
+
 	case "create_channel":
 		private := false
 		if v, ok := args["private"].(bool); ok {

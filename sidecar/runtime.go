@@ -1990,7 +1990,7 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 	for _, d := range items {
 		rows = append(rows, map[string]interface{}{
 			"id": d.ID, "channel_id": d.ChannelID, "thread_ts": d.ThreadTS,
-			"text": d.Text, "created": d.Created,
+			"text": d.Text, "created": d.Created, "updated": d.LastUpdatedTS,
 		})
 	}
 	return map[string]interface{}{"drafts": rows, "available": true}, nil
@@ -2008,6 +2008,21 @@ func (m *manager) saveDraft(teamID, channelID, text, threadTS string) (map[strin
 		return nil, err
 	}
 	return map[string]interface{}{"id": d.ID, "channel_id": d.ChannelID, "thread_ts": d.ThreadTS}, nil
+}
+
+// deleteDraft removes one cloud draft, so a composer cleared to empty text can
+// actually clear it instead of writing an empty one that comes back.
+func (m *manager) deleteDraft(teamID, draftID, ts string) (map[string]interface{}, error) {
+	l := m.get(teamID)
+	if l == nil {
+		return nil, errNoSuchWorkspace
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := l.api.draftDelete(ctx, draftID, ts); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"accepted": true}, nil
 }
 
 func (m *manager) createChannel(teamID, name string, private bool) (map[string]interface{}, error) {
