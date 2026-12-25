@@ -354,6 +354,25 @@ fn run(
                             }
                         }
                     }
+                    Action::Copy(text) => {
+                        // The desktop's own clipboard, the way a saved file goes to its
+                        // opener: a terminal client cannot set the clipboard itself.
+                        match std::process::Command::new("cmd")
+                            .args(["/C", "clip"])
+                            .stdin(std::process::Stdio::piped())
+                            .spawn()
+                        {
+                            Ok(mut child) => {
+                                if let Some(mut pipe) = child.stdin.take() {
+                                    use std::io::Write;
+                                    let _ = pipe.write_all(text.as_bytes());
+                                }
+                                let _ = child.wait();
+                                app.status = "copied".into();
+                            }
+                            Err(e) => app.status = format!("no clipboard: {}", e),
+                        }
+                    }
                     Action::Drafts => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send("drafts", serde_json::json!({ "team_id": app.team_id }));

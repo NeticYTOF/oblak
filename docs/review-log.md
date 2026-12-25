@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+136. tui: `y` copies the selected message's text. the text goes to the desktop's own
+     clipboard through `cmd /C clip` on stdin, the way a saved file goes to its opener,
+     because a terminal client cannot set the clipboard itself; `clip` on this machine
+     takes piped input and exits 0, which was checked on the box before the key was wired.
+     a message with only whitespace, or no selection at all, says so and copies nothing:
+     an empty copy would quietly wipe whatever was on the clipboard. test: `y` returns the
+     message's text, whitespace and no-selection both refuse with their own status. seen
+     failing with the empty-text guard removed. the frame cannot show a clipboard, so that
+     part is checked at the action and by the clip exit code, not by a screenshot.
+
 135. tui: focus, not a mode. the composer has the keys by default - every printable key
      is text and enter sends, which is what a person does most - and tab hands them to the
      message list, where the command letters work and enter opens the thread on the
