@@ -1260,6 +1260,20 @@ Not checked this way, and still only as good as the fake that answers them:
     its own reason. Checked that it can fail: with the `channels_page` row deleted it
     reports exactly that name, and the row is back.
 
+108. **The frames table could name an event nothing emits, and nobody would know.** The
+    second table in `sidecar-coverage.md` says which socket frame becomes which UI event.
+    It was right, but nothing checked it: a row could name an event the sidecar never
+    emits - a UI waiting for something that never arrives - and an event could be added
+    to the code and never mentioned, which is a handler nobody writes.
+    `TestTheFramesTableNamesOnlyRealEvents` reads the frames table and the emitted event
+    names from every file in the package, then checks both directions: every event named
+    in the table is emitted, and every emitted event is named somewhere in the file. The
+    two tables are told apart by their shape rather than their order - a frames row has
+    one backticked event name, or a dash, in its second cell, while a command row has a
+    sentence there. Checked that it can fail: with `message_new` renamed to
+    `message_arrived` in the table it reports "the frames table names
+    \"message_arrived\" and nothing emits it" and nothing else, and the name is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
