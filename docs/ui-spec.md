@@ -935,6 +935,11 @@ filters.
   fetched up front).
 - A `Mark all read` action exists behind a confirm.
 
+**Keys**: `f` cycles the filter (all, threads, unreads) and puts the cursor back at the
+top; `Enter` opens a thread row's thread, or expands an unread row into the messages since
+its read cursor; `o` opens the channel itself; `j`/`k` move; `esc` closes. The header names
+the filter that is on.
+
 **Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
 mentions, `ThreadUpsert` for followed threads, `mark_read`.
 
