@@ -107,6 +107,10 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             app.browse.clear();
             app.browse_next.clear();
             app.browse_more = false;
+            // Open on the press and say `loading`: waiting for the reply with nothing on the
+            // screen is what makes a key look broken.
+            app.browse_open = true;
+            app.browse_asked = false;
             return Action::Browse(String::new());
         }
         // The plain-letter globals stay out of the way of anything that is typing into
@@ -119,6 +123,10 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             app.browse.clear();
             app.browse_next.clear();
             app.browse_more = false;
+            // Open on the press and say `loading`: waiting for the reply with nothing on the
+            // screen is what makes a key look broken.
+            app.browse_open = true;
+            app.browse_asked = false;
             return Action::Browse(String::new());
         }
         // `M` marks every unread channel read, on a second press only, and it is global
@@ -2332,6 +2340,8 @@ mod tests {
             Action::Browse(cursor) => assert!(cursor.is_empty()),
             other => panic!("expected a browse, got {:?}", other),
         }
+        assert!(app.browse_open, "the browser is open before the answer lands");
+        assert!(!app.browse_asked, "and it does not claim the workspace has no channels");
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":14,"ok":true,"data":{"channels":[{"id":"C1","name":"general","member":true},{"id":"C9","name":"random","member":false},{"id":"C8","name":"old","member":true,"archived":true},{"id":"","name":"nameless","member":true}],"next_cursor":"p2"}}"#,
         )
