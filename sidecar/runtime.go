@@ -1129,6 +1129,8 @@ func (m *manager) people(teamID string, userIDs []string) (map[string]interface{
 					cancel()
 					return
 				}
+				// A user Slack will not show is remembered too, so a page of messages
+				// from deleted accounts does not ask about them again every redraw.
 				l.cache.putUser(id, row)
 				mu.Lock()
 				found[id] = row
@@ -1827,21 +1829,30 @@ func (m *manager) emoji(teamID string, refresh bool) (map[string]interface{}, er
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// The lock covers the cache, not the request. Holding it across a network call
+	// means a second caller waits for the first one's round trip, and a slow
+	// emoji.list makes the picker look frozen for reasons it cannot see.
 	l.emojiMu.Lock()
-	defer l.emojiMu.Unlock()
 	if !refresh && l.emojis != nil && time.Since(l.emojiAt) < emojiTTL {
-		return map[string]interface{}{"emoji": l.emojis}, nil
+		cached := l.emojis
+		l.emojiMu.Unlock()
+		return map[string]interface{}{"emoji": cached}, nil
 	}
+	stale := l.emojis
+	l.emojiMu.Unlock()
+
 	table, err := l.api.emojiList(ctx)
 	if err != nil {
 		// An old table beats an empty picker. A caller that asked for a refresh is
 		// told it failed, and a dead session is never papered over.
-		if refresh || l.emojis == nil || errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
+		if refresh || stale == nil || errors.Is(err, errSessionDead) || errors.Is(err, errNotAJSON) {
 			return nil, err
 		}
-		return map[string]interface{}{"emoji": l.emojis}, nil
+		return map[string]interface{}{"emoji": stale}, nil
 	}
+	l.emojiMu.Lock()
 	l.emojis, l.emojiAt = table, time.Now()
+	l.emojiMu.Unlock()
 	return map[string]interface{}{"emoji": table}, nil
 }
 
@@ -1855,16 +1866,10 @@ func (m *manager) presence(teamID string, users []string) (map[string]interface{
 	if len(users) > 50 {
 		users = users[:50]
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	out := make(map[string]string, len(users))
-	for _, u := range users {
-		info, err := l.api.userPresence(ctx, u)
-		if err != nil {
-			continue
-		}
-		out[u] = info.Presence
-	}
+	// Through the same cache the sidebar uses: presence changes slowly, and a UI
+	// that redraws a DM list must not spend the workspace's rate limit on it.
+	// presenceOf carries its own deadline.
+	out := l.presenceOf(users)
 	return map[string]interface{}{"presence": out}, nil
 }
 
