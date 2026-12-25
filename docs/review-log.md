@@ -911,6 +911,29 @@ Not checked this way, and still only as good as the fake that answers them:
     exactly "an unreadable flag with one mention read as nothing unread", and the
     planted line is gone again.
 
+91. **A conversation with one odd flag vanished from the sidebar.** Rule 1 on the boot
+    payload, which is the first thing the client draws: `bootChannel` had struct tags
+    only, so `"is_channel":"yes"` - a string where Slack usually sends a bool - failed
+    the decode of that whole conversation and `lenientList` dropped it. A channel
+    missing from the sidebar does not look like an error; it looks like a workspace
+    that does not have that channel, and every unread badge and every message in it
+    goes with it. `bootChannel.UnmarshalJSON` decodes into a field map now and reads
+    each field on its own: strings for the ids and names, booleans that may arrive as
+    a bool, a number or "true"/"1", and `members` element by element. A conversation
+    whose flag cannot be read keeps its id and name and reads as not-a-channel, which
+    is all "yes" can honestly mean here. A body that is not a conversation list at all
+    is still an error - that half of the old test is untouched.
+    The fixture is Slack's own `client.userBoot` shape (`ok`, `channels`, `ims`, and
+    `is_channel`/`is_im` on the rows), the same shape c3-oss/slack-mcp-server's
+    `client_boot.go` and rusq/slackdump decode, not a shape built from our parser.
+    `TestAConversationKeepsItsGoodFields` feeds a conversation with an unreadable flag
+    and checks the id, name and members survive; `TestAnOrdinaryConversationDecodesAsBefore`
+    pins the ordinary row. `TestOneOddChannelDoesNotLoseTheSidebar` asserted the weaker
+    behaviour - the odd channel dropped - and now asserts all four conversations with
+    the odd one present. Checked that it can fail: with `is_channel` decoded by a plain
+    `json.Unmarshal` into a bool, the new test reports exactly "is_channel was 1 and the
+    row says no", and the planted line is gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
