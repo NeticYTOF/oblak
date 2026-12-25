@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+222. proof for two things that were already built and never asserted: `Ctrl+E` (202) and the composer's
+`Edit #channel` label. the key filled the draft and the label said what it was, and nothing failed if either
+stopped - the paging test beside it covered `g g`, `G` and `Ctrl+D` and not this one.
+
+proved by `ctrl_e_edits_the_last_message_you_sent` (own id, own message: the edit is armed with that ts, the
+draft holds the text and the composer takes the keys), seen failing with the edit armed on nothing, and by
+`the_composer_says_when_it_is_editing` (`Edit #` while editing, `Message #` when not). suite 137 (14 bin, 2
+protocol, 11 store, 137 tui).
+
 221. the thread pane scrolled its root away. it drew the last N messages of the page, so a thread with more
 replies than the pane is tall lost the message the thread is about and became a list of replies to nothing.
 the root now stays on the top line and the replies scroll under it, and the room the replies get is what is

@@ -2599,6 +2599,20 @@ fn frame_text(app: &App) -> String {
         assert!(frame.contains("R39"), "and the newest reply is too:\n{}", frame);
     }
 
+    // The composer says `Edit #channel` while a message is being edited and `Message #channel` when it
+    // is not: the two states must not look the same.
+    #[test]
+    fn the_composer_says_when_it_is_editing() {
+        let mut app = crate::fixture::app();
+        app.editing = Some("100.0".to_string());
+        app.draft = "half a change".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("Edit #"), "the composer says it is editing:\n{}", frame);
+        app.editing = None;
+        let frame = frame_text(&app);
+        assert!(!frame.contains("Edit #"), "and says Message when it is not:\n{}", frame);
+    }
+
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
     // audit names. A key in the audit and not in help is a key only the source knows about.
     #[test]

@@ -1733,6 +1733,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // Ctrl+E fills the draft with the last message you sent and puts the composer in edit mode.
+    #[test]
+    fn ctrl_e_edits_the_last_message_you_sent() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        app.self_id = "U1".to_string();
+        app.messages[0].user_id = Some("U1".to_string());
+        app.messages[0].text = "mine".to_string();
+        let ts = app.messages[0].ts.clone();
+        handle(&mut app, KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
+        assert_eq!(app.draft, "mine");
+        assert!(app.composer_focus, "the composer takes the keys");
+    }
+
+
     // The history page size is a setting, not a constant: the row changes it, and what the client
     // asks Slack for follows.
     #[test]
