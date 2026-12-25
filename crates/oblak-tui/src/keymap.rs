@@ -10,6 +10,7 @@ pub enum Action {
     Send(String),
     OpenChannel(String),
     MarkRead(String),
+    Search(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -32,9 +33,41 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         _ => {}
     }
 
+    // The search line takes every key while it is open, the way a prompt does.
+    if app.searching {
+        return search_keys(app, key);
+    }
     match app.focus {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
+    }
+}
+
+fn search_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.searching = false;
+            app.search_query.clear();
+            Action::None
+        }
+        KeyCode::Enter => {
+            let q = app.search_query.trim().to_string();
+            if q.is_empty() {
+                app.searching = false;
+                Action::None
+            } else {
+                Action::Search(q)
+            }
+        }
+        KeyCode::Backspace => {
+            app.search_query.pop();
+            Action::None
+        }
+        KeyCode::Char(c) => {
+            app.search_query.push(c);
+            Action::None
+        }
+        _ => Action::None,
     }
 }
 
@@ -90,6 +123,17 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.thread_open = !app.thread_open;
             Action::None
         }
+        KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.searching = true;
+            app.search_open = false;
+            app.search_query.clear();
+            Action::None
+        }
+        // Esc closes an open result pane before it moves the focus.
+        KeyCode::Esc if app.search_open => {
+            app.search_open = false;
+            Action::None
+        }
         KeyCode::Enter => {
             if app.draft.is_empty() {
                 app.thread_open = !app.thread_open;
@@ -140,6 +184,22 @@ mod tests {
         let action = handle(&mut app, key(KeyCode::Enter));
         assert_eq!(action, Action::Send("hello".into()));
         assert!(app.draft.is_empty());
+    }
+
+    // Ctrl+F opens the search line, and the line takes the keys until it is answered:
+    // a query typed into the composer would otherwise be sent as a message.
+    #[test]
+    fn ctrl_f_takes_the_keys_and_returns_a_search() {
+        let mut app = App::new("x");
+        let open = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+        assert_eq!(handle(&mut app, open), Action::None);
+        assert!(app.searching);
+        for c in "deploy".chars() {
+            handle(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        assert_eq!(app.draft, "");
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(handle(&mut app, enter), Action::Search("deploy".into()));
     }
 
     #[test]

@@ -122,6 +122,19 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Search(query) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "search",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "query": query,
+                                    "kind": "messages",
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::MarkRead(_) | Action::None => {}
                 },
                 _ => {}

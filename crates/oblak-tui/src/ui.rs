@@ -184,6 +184,23 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+    if app.search_open {
+        let left = format!(" search: {} ", app.search_query);
+        let right = format!(" {} found ", app.search_total);
+        let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
+        let line = Line::from(vec![
+            Span::styled(
+                pad(&fit(&left, left_w), left_w),
+                Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            ),
+            Span::styled(right, Style::default().fg(palette::DIM).bg(palette::GROUND)),
+        ]);
+        f.render_widget(
+            Paragraph::new(line).style(Style::default().bg(palette::GROUND)),
+            area,
+        );
+        return;
+    }
     let row = app.open_channel.and_then(|i| app.rows.get(i));
     let (left, right) = match row {
         Some(r) => {
@@ -217,6 +234,59 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
+
+    // A search answer takes the pane while it is open. It is drawn with the same row
+    // shape as a message so the eye reads it the same way, and each row says which
+    // channel it came from, because a result out of context is not a result.
+    if app.search_open {
+        if app.search_hits.is_empty() {
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                "  nothing matched. esc closes this.",
+                Style::default().fg(palette::FAINT),
+            )));
+        }
+        for (i, hit) in app.search_hits.iter().enumerate() {
+            let selected = i == app.search_cursor;
+            let bg = if selected { palette::RAISED } else { palette::PANEL };
+            let edge = if selected {
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            } else {
+                Span::raw(" ")
+            };
+            let who = hit.user_id.clone().unwrap_or_else(|| "?".to_string());
+            let author = format!(" {} ", fit(&who, 12));
+            let where_ = format!(" #{} ", hit.channel_name);
+            let stamp = time_of(&hit.ts);
+            let text_w = (area.width as usize).saturating_sub(
+                crate::text::width(&author)
+                    + crate::text::width(&where_)
+                    + crate::text::width(&stamp)
+                    + 3,
+            );
+            lines.push(Line::from(vec![
+                edge,
+                Span::styled(author, Style::default().fg(palette::TEXT).bg(bg)),
+                Span::styled(where_, Style::default().fg(palette::DIM).bg(bg)),
+                Span::styled(
+                    pad(&fit(&hit.text, text_w), text_w),
+                    Style::default().fg(palette::TEXT).bg(bg),
+                ),
+                Span::styled(
+                    format!(" {} ", stamp),
+                    Style::default().fg(palette::DIM).bg(bg),
+                ),
+            ]));
+            if lines.len() >= height {
+                break;
+            }
+        }
+        f.render_widget(
+            Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+            area,
+        );
+        return;
+    }
 
     if app.messages.is_empty() {
         lines.push(Line::from(""));
@@ -274,6 +344,71 @@ fn time_of(ts: &str) -> String {
 }
 
 fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
+    // A search answer leaves nothing to type into: saying "send" over a list of
+    // results is an instruction that does the wrong thing.
+    if app.search_open {
+        let [rule, input, help] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "─".repeat(area.width as usize),
+                Style::default().fg(palette::FAINT),
+            ))),
+            rule,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!(" results for {}", app.search_query),
+                Style::default().fg(palette::TEXT),
+            ))),
+            input,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                " esc close · ctrl+f search again",
+                Style::default().fg(palette::FAINT),
+            ))),
+            help,
+        );
+        return;
+    }
+    if app.searching {
+        let [rule, input, help] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "─".repeat(area.width as usize),
+                Style::default().fg(palette::FAINT),
+            ))),
+            rule,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" / ", Style::default().fg(palette::ACCENT)),
+                Span::styled(
+                    format!("{}▏", app.search_query),
+                    Style::default().fg(palette::TEXT),
+                ),
+            ])),
+            input,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                " ⏎ search · esc cancel",
+                Style::default().fg(palette::FAINT),
+            ))),
+            help,
+        );
+        return;
+    }
     let [rule, input, help] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
