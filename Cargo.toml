@@ -18,6 +18,12 @@ serde_json = "1"
 # A clock, for one thing: the local offset, so a message time is the time the person
 # reading it lives in. Everything else about dates here is arithmetic.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Two decoders rather than one image library: a Slack file is a png or a jpeg, the
+# preview is drawn as blocks, and nothing here needs colour management, encoders or a
+# terminal graphics protocol. (The `image` crate pulled a colour-management dependency
+# that crashed the compiler on this machine, which is reason enough to keep it small.)
+png = "0.17"
+jpeg-decoder = { version = "0.3", default-features = false }
 ratatui = "0.30"
 oblak-protocol = { path = "crates/oblak-protocol" }
 oblak-store = { path = "crates/oblak-store" }

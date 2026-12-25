@@ -8,6 +8,7 @@ pub mod apply;
 pub mod fixture;
 pub mod keymap;
 pub mod palette;
+pub mod preview;
 pub mod text;
 pub mod ui;
 
