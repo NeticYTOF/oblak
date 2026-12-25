@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+224. proof for the upload failure path, and the first time it has been on a screen. `upload_failed` sets the
+status line and clears the progress line, so a failed upload cannot look like one still running; nothing
+asserted it, and no fixture had ever produced the event.
+
+proved by `a_failed_upload_says_so_and_clears_the_line` (progress 40% with a name, then the failure: the line
+is gone, the percent is zero and the reason is in the status), seen failing with the clear replaced by a
+re-assignment. suite 137 (14 bin, 2 protocol, 11 store, 139 tui). the built exe with `fake_uploadfail.jsonl`
+reads `upload failed: file is too large for this\u{2026}` in the status line and nothing in the composer.
+
 223. the upload line could push its own progress off the screen. it drew `\u{23f3} name  40%` with the name
 unbounded, so a long file name took the percent with it - the one number a person watching an upload is
 waiting on. the name is fitted to what is left of the pane now and the percent always draws; the frame reads
