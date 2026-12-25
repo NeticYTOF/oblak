@@ -273,6 +273,9 @@ pub struct App {
     /// reply, -1 when it did not send one, and the topic line.
     pub head_pins: i64,
     pub head_bookmarks: i64,
+    /// How many people are in the open channel, as the open reply said. -1 when it did not say:
+    /// "0 members" for an unknown number would be a lie.
+    pub head_members: i64,
     pub head_topic: String,
     /// The quick switcher: what has been typed into it and which hit the cursor is on.
     pub switching: bool,
@@ -933,6 +936,7 @@ impl App {
             thumb_asks: Vec::new(),
             head_pins: -1,
             head_bookmarks: -1,
+            head_members: -1,
             head_topic: String::new(),
             switching: false,
             switch_query: String::new(),

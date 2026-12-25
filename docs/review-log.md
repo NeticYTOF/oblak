@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+217. the conversation header never said how many people were in the channel. 10.3's own sample has
+`# general   48 members` in it, the sidecar's `channel_info` carries `members` on the row it already returns
+with the pin and bookmark counts, and the client was reading those two and throwing the third away. it is
+read now, the same tolerant way as the counts - a number that arrives as a string is still a number, and a
+missing one is -1, which draws nothing rather than `0 members`.
+
+the header reads `#general   48 members · 3 pins · 2 bookmarks` on the built exe with a fixture that carries
+the count.
+
+proved by `the_header_shows_the_member_count_it_was_given` (48 draws, -1 draws nothing at all), seen failing
+with the unknown case made to draw. suite 137 (14 bin, 2 protocol, 11 store, 131 tui).
+
 216. the typing bar always said `someone is typing`, because the client threw the id away. the notice
 carries `user_id`, and the client already knows how to turn an id into a name for a message author, so the
 bar says `alice is typing` when it has the name and `someone is typing` when it does not - a raw id in the
