@@ -23,9 +23,6 @@ pass saw and did not fix, with the reason it was left.
   three lists: not marked, not skipped, not failed. Slack probably drops such a
   channel from its counts on its own, which is why it has not bitten, but the loop
   says nothing either way.
-- The reconnect goroutine is the last one with no panic guard. A panic there ends
-  the process exactly as a command or frame panic used to, and it is the one that
-  runs while the network is already misbehaving.
 - `docs/protocol.md` has not been re-read against the code since the frame handling
   changed. `sidecar-coverage.md` has.
 
@@ -353,6 +350,13 @@ pass saw and did not fix, with the reason it was left.
     call, so the sidebar now teaches the notifier. It also makes the kinds map
     correct from the start instead of learning it one conversation at a time, which
     is what the cap added in 36 assumed.
+
+47. **The last goroutine without a guard.** Commands and frames were covered; the
+    reconnect loop was not, and it is the one that runs while the network is already
+    misbehaving. A panic there ended the process exactly as the other two did. It now
+    goes through the same recover, and it leaves the workspace saying `reconnecting`
+    with the reason instead of the state it was in when it died: a workspace that
+    says `live` with no socket behind it is the worst answer this sidecar can give.
 
 ## a disagreement worth recording
 
