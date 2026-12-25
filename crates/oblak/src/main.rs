@@ -5,6 +5,7 @@
 
 mod boot;
 mod ipc;
+mod open;
 
 use oblak_tui::{fixture, handle, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -116,9 +117,7 @@ fn run(
             // A saved file is handed to the desktop's own opener, which is what a
             // terminal client can do: it cannot draw the picture itself.
             if let Some(path) = app.last_saved.take() {
-                let _ = std::process::Command::new("cmd")
-                    .args(["/C", "start", "", &path])
-                    .spawn();
+                let _ = open::with_desktop(&path);
             }
             // Connect once a stored workspace is known, then ask for the sidebar once
             // the session says it is live - asking earlier answers no_such_workspace,
@@ -320,7 +319,10 @@ fn run(
                         Some(c) => {
                             // Where the settings say: Downloads\oblak unless the person
                             // chose somewhere else. The sidecar answers the path it wrote,
-                            // and the loop hands that to the opener.
+                            // and the loop hands that to the opener. The name came from the
+                            // other side of the wire, so it is reduced to one plain
+                            // component before it is joined onto the directory.
+                            let name = open::safe_name(&name);
                             let mut dir = std::path::PathBuf::from(app.save_dir());
                             let _ = std::fs::create_dir_all(&dir);
                             dir.push(if name.is_empty() {
@@ -527,12 +529,17 @@ fn run(
                         None => app.status = "no sidecar".into(),
                     },
                     Action::OpenLink(link) => {
-                        // The desktop's own opener, the same way a saved file is
-                        // handed over: a terminal cannot draw a web page.
-                        let _ = std::process::Command::new("cmd")
-                            .args(["/C", "start", "", &link])
-                            .spawn();
-                        app.status = format!("opened {}", link);
+                        // The desktop's own opener, the same way a saved file is handed
+                        // over: a terminal cannot draw a web page. A message can hold any
+                        // link it likes, so the scheme is checked before Windows sees it.
+                        if !open::link_allowed(&link) {
+                            app.status = "not a link this will open".into();
+                        } else {
+                            match open::with_desktop(&link) {
+                                Ok(()) => app.status = format!("opened {}", link),
+                                Err(e) => app.status = format!("could not open that: {}", e),
+                            }
+                        }
                     }
                     Action::Bookmarks => {
                         let open = app
