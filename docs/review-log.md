@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+223. the upload line could push its own progress off the screen. it drew `\u{23f3} name  40%` with the name
+unbounded, so a long file name took the percent with it - the one number a person watching an upload is
+waiting on. the name is fitted to what is left of the pane now and the percent always draws; the frame reads
+`\u{21e1} a-very-long-file-name-that-would-push-the-percent-\u{2026}  40%` with `uploading` under it.
+
+found by looking at the upload line for the first time, on a fixture that drives an upload event - the
+fixtures had never produced one, which is why the sweep in 205 could not see this state at all.
+
+proved by `the_upload_line_keeps_its_percent` (a name long enough to fill the pane, at 40%), seen failing with
+the fit removed. suite 137 (14 bin, 2 protocol, 11 store, 138 tui). the fixture is `fake_upload.jsonl` beside
+the others.
+
 222. proof for two things that were already built and never asserted: `Ctrl+E` (202) and the composer's
 `Edit #channel` label. the key filled the draft and the label said what it was, and nothing failed if either
 stopped - the paging test beside it covered `g g`, `G` and `Ctrl+D` and not this one.
