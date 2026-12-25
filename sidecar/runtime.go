@@ -158,6 +158,18 @@ type wireReaction struct {
 	Users []string `json:"users"`
 }
 
+// wireDraft is one cloud draft as the composer needs it. The page used to call this
+// a `key` plus `files`; the key is the channel and thread, and the files a draft
+// carries are Slack's own file ids, which this client does not keep.
+type wireDraft struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id,omitempty"`
+	ThreadTS  string `json:"thread_ts,omitempty"`
+	Text      string `json:"text"`
+	Created   int64  `json:"created"`
+	Updated   string `json:"updated,omitempty"`
+}
+
 // wireFile is the file as the message list needs it: no bytes, just enough to
 // draw a chip or ask for the thumbnail.
 type wireFile struct {
@@ -2299,7 +2311,7 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 			"drafts": []interface{}{}, "available": false, "error": errorCode(err),
 		}, nil
 	}
-	rows := make([]map[string]interface{}, 0, len(items))
+	rows := make([]wireDraft, 0, len(items))
 	for _, d := range items {
 		channel, thread := d.ChannelID, d.ThreadTS
 		if channel == "" && len(d.Destinations) > 0 {
@@ -2310,9 +2322,9 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 		if text == "" {
 			text = draftText(d.Blocks)
 		}
-		rows = append(rows, map[string]interface{}{
-			"id": d.ID, "channel_id": channel, "thread_ts": thread,
-			"text": text, "created": int64(d.Created), "updated": string(d.LastUpdatedTS),
+		rows = append(rows, wireDraft{
+			ID: d.ID, ChannelID: channel, ThreadTS: thread,
+			Text: text, Created: int64(d.Created), Updated: string(d.LastUpdatedTS),
 		})
 	}
 	return map[string]interface{}{"drafts": rows, "available": true}, nil

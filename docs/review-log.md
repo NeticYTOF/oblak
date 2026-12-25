@@ -1120,6 +1120,21 @@ Not checked this way, and still only as good as the fake that answers them:
     they can fail: with the `id` line removed from the page the doc test reports it by
     name and nothing else, and the planted line is back.
 
+100. **The Draft block described a type that does not exist, on a reply with no shape.**
+    `protocol.md` said a draft is a `key` like `"channel:<id>"`, a `text`, a `files`
+    list of local paths and an `updated_at`. The `drafts` command returns `id`,
+    `channel_id`, `thread_ts`, `text`, `created` and `updated` - no key, and no local
+    paths anywhere - and it returned them as a `map[string]interface{}` built by hand,
+    which is why nothing could diff the page against it. A UI written from the page
+    would build a key that never matches, look for local files a cloud draft cannot
+    have, and miss `thread_ts`, which is what tells it the draft belongs to a reply.
+    The reply is `[]wireDraft` now, the same shape the page names, and the page names
+    the six fields. `TestTheWireTypeBlocksMatchTheStructs` diffs the Draft block too,
+    so the next field on either side has to be added to both. Checked that it can fail:
+    with the `created` line removed from the page it reports the Draft block's field
+    lists, and the planted line is back. Three existing tests read the rows as maps and
+    were changed to read the struct - the shape change is the point, not a side effect.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

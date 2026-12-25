@@ -129,11 +129,13 @@ Section           one sidebar heading; whether it is folded is the UI's own stat
   kind          enum          standard | dm | stars | connect | agents | other
   channel_ids   string[]      in Slack's own order
 
-Draft
-  key       string    "channel:<id>" or "thread:<channel>:<ts>"
-  text      string
-  files     string[]  local paths
-  updated_at timestamp
+Draft             one cloud draft, as `drafts` returns it
+  id        string
+  channel_id string?   the conversation it belongs to
+  thread_ts string?    the thread, when it is a reply
+  text      string     the words, pulled out of Slack's blocks
+  created   int        seconds, from date_created
+  updated   string?    last_updated_ts, which is what delete takes
 
 Event (pushed to the UI)
   On the wire every one of these is its snake_case name: `MessageNew` arrives as
