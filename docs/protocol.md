@@ -123,8 +123,11 @@ Thread
   channel_id, root_ts, reply_count, unread int, subscribed bool,
   last_reply_ts string?
 
-Section             sidebar section
-  id, name, kind (standard|dm|stars|connect|agents|other), channel_ids string[]
+Section           one sidebar heading; whether it is folded is the UI's own state
+  id            string?       Slack's channel_section_id, what `channels_page` takes
+  name          string
+  kind          enum          standard | dm | stars | connect | agents | other
+  channel_ids   string[]      in Slack's own order
 
 Draft
   key       string    "channel:<id>" or "thread:<channel>:<ts>"
