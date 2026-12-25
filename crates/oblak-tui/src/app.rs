@@ -50,6 +50,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("", "message list: tab here from the composer"),
     ("up / down / k / j", "move"),
     ("enter", "open the thread"),
+    ("g g", "the first loaded message"),
+    ("G", "the last loaded message"),
+    ("ctrl+u / ctrl+d", "up or down one screen"),
     ("t", "thread"),
     ("r", "react: a picker, enter adds, backspace removes"),
     ("R", "who reacted with what"),
@@ -69,6 +72,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("enter", "send"),
     ("tab", "hand the keys to the message list"),
     ("ctrl+o", "attach a file"),
+    ("ctrl+e", "edit your last message"),
     (":", "the emoji picker"),
     ("#", "channel completion"),
     ("@", "mention completion"),
@@ -239,6 +243,11 @@ pub struct App {
     pub open_channel: Option<usize>,
     pub messages: Vec<Message>,
     pub msg_cursor: usize,
+    /// A `g` was pressed and is waiting for its second `g`. Anything else drops it.
+    pub pending_g: bool,
+    /// How many message rows the list had on the last frame, so a page key moves by a screen
+    /// rather than by a number nobody can see.
+    pub msg_page: std::cell::Cell<usize>,
     /// Older pages. `reached_start` is the channel's beginning, `history_cursor` is where the
     /// next older page starts, and `history_asked` says a page is already in flight so the
     /// loop asks once rather than once per frame.
@@ -835,6 +844,8 @@ impl App {
             open_channel: None,
             messages: Vec::new(),
             msg_cursor: 0,
+            pending_g: false,
+            msg_page: std::cell::Cell::new(10),
         reached_start: false,
         history_cursor: None,
         history_asked: false,

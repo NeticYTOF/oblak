@@ -69,6 +69,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         return emoji_keys(app, key);
     }
 
+
     // Global keys first.
     match (key.code, ctrl) {
         (KeyCode::Char('q'), true) => {
@@ -1391,6 +1392,46 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.move_message(1);
             Action::None
         }
+        // `g g` is the first loaded message and `G` the last, and Ctrl+U / Ctrl+D move by a
+        // screen, as 8.4 has promised since the spec was written.
+        KeyCode::Char('g') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if app.pending_g {
+                app.pending_g = false;
+                app.msg_cursor = 0;
+            } else {
+                app.pending_g = true;
+            }
+            Action::None
+        }
+        KeyCode::Char('G') => {
+            app.msg_cursor = app.messages.len().saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.msg_cursor = app.msg_cursor.saturating_sub(app.msg_page.get().max(1));
+            Action::None
+        }
+        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let last = app.messages.len().saturating_sub(1);
+            app.msg_cursor = (app.msg_cursor + app.msg_page.get().max(1)).min(last);
+            Action::None
+        }
+        // Ctrl+E edits the last message you sent, which is Slack's own key for it.
+        KeyCode::Char('e') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.messages.iter().rev().find(|m| app.mine(m)).cloned() {
+                Some(m) => {
+                    app.editing = Some(m.ts.clone());
+                    app.draft = m.text.clone();
+                    app.composer_focus = true;
+                    app.status = "editing your last message".into();
+                    Action::None
+                }
+                None => {
+                    app.status = "you have not sent anything here".into();
+                    Action::None
+                }
+            }
+        }
         KeyCode::Char('t') => open_or_close_thread(app),
         // `o` on a message with a file saves it and hands it to the opener; a
         // message with no file says so rather than doing nothing.
@@ -1659,6 +1700,34 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // `g g` and `G` are the ends of the list, and Ctrl+D moves by the screen the list last drew:
+    // 8.4 named all three from the start.
+    #[test]
+    fn the_paging_keys_move_by_what_is_on_screen() {
+        let mut app = fixture::app();
+        let base = app.messages[0].clone();
+        app.messages = (0..30)
+            .map(|i| {
+                let mut m = base.clone();
+                m.ts = format!("{}.0", i + 1);
+                m
+            })
+            .collect();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        app.msg_cursor = 15;
+        app.msg_page = std::cell::Cell::new(8);
+        handle(&mut app, KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert_eq!(app.msg_cursor, 23, "Ctrl+D moves down one screen");
+        app.msg_cursor = 3;
+        handle(&mut app, key(KeyCode::Char('G')));
+        assert_eq!(app.msg_cursor, 29, "G is the last loaded message");
+        handle(&mut app, key(KeyCode::Char('g')));
+        handle(&mut app, key(KeyCode::Char('g')));
+        assert_eq!(app.msg_cursor, 0, "g g is the first");
+    }
+
+
     // `:` opens the emoji picker in the composer, and enter writes the shortcode into the draft
     // rather than sending a reaction: 8.5 has promised the key since the spec was written.
     #[test]

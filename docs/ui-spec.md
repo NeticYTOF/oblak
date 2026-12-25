@@ -423,11 +423,11 @@ Esc           leave composer, keep the draft
 Tab           accept completion
 ```
 
-**Not bound yet**, checked by grepping the keymap for the key rather than by reading the
-list above (review-log 161): `g g` / `G` (first and last loaded), `Ctrl+U` / `Ctrl+D`
-(paging) and `Ctrl+E` (edit the last message). Every
-other key in 8.3-8.5 is bound in some form. `Shift+Esc` (mark all read in this section) is
-not: mark-all-read is `M`, pressed twice, which is the confirm.
+**Every key in 8.3-8.5 is bound now**, checked by grepping the keymap for the key rather
+than by reading the list above (review-log 161, 202). `g g` / `G`, `Ctrl+U` / `Ctrl+D` and
+`Ctrl+E` were the last three to land, and `:` (the emoji picker) the one before them. The
+one key that is not as written is `Shift+Esc` (mark all read in this section): mark-all-read
+is `M`, pressed twice, which is the confirm.
 
 ### 8.6 Forbidden
 

@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+202. the last three unbound keys in 8.4 and 8.5. `g g` is the first loaded message and `G` the last, both
+moving the cursor rather than loading anything, and a pending `g` is dropped by any other key in the list.
+`Ctrl+U` and `Ctrl+D` move by the screen the list last drew, not by a number nobody can see: the draw
+records its own height in `msg_page` each frame and the keys read it. `Ctrl+E` edits the last message you
+sent - it fills the draft and puts the composer in edit mode, which is what Slack's key does.
+
+proved by `the_paging_keys_move_by_what_is_on_screen` (a 30-message list, an 8-row screen: Ctrl+D from 15
+lands on 23, `G` on 29, `g g` on 0), seen failing with the page made one row. suite 137 (13 bin, 2
+protocol, 11 store, 120 tui). 8.5's "not bound yet" paragraph is gone: every key in 8.3-8.5 is bound, and
+the one that differs is `Shift+Esc`, which is `M` twice.
+
 201. `:` was the spec's emoji picker and did nothing: it typed a colon, because the composer had no arm
 for it. the reaction pane's picker is already a grid of shortcodes with the name spelled out, so the
 composer gets the same grid as its own pane - `draw_emoji` - and enter writes `:name: ` into the draft

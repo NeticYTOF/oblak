@@ -1408,6 +1408,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
+    // A page key moves by what is on the screen: the list records its own height each frame.
+    app.msg_page.set((area.height as usize).saturating_sub(2).max(1));
     // Where the read marker falls, so the first unread message has a line above it.
     let divider = app.divider_at();
     let height = area.height as usize;
@@ -2327,6 +2329,7 @@ fn frame_text(app: &App) -> String {
                 *t == label
                     || *t == format!("ctrl+{}", lower)
                     || t.to_lowercase().ends_with(&format!("+{}", lower))
+                    || t.to_lowercase().starts_with(&format!("{} ", lower))
             });
             if !named {
                 missing.push(label);

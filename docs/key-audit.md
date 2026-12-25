@@ -25,9 +25,11 @@ cannot arrive unlisted.
 | `C` | 122 | channel browser, the one-key alias of `Ctrl+Shift+L` | 8.7 | named in 8.7 |
 | `D` | 84 | `Ctrl+D` only: diagnostics, the same as `Ctrl+Shift+D` | 8.2 | keep |
 | `D` | 92 | drafts pane (plain `D`) | 8.7 | named in 8.7 |
-| `d` | 1533 | delete your own message, twice, which is the confirm; Backspace is the same key | 8.4, 8.7 | named in 8.7 |
+| `d` | 1533 | delete your own message, twice, which is the confirm; Backspace is the same key; `Ctrl+D` pages down one screen | 8.4, 8.7 | named in 8.7 |
 | `e` | 1470 | edit your own message | 8.4 | keep |
 | `f` | 373 | `Ctrl+F` only: search, from the composer | 8.2 | keep |
+| `g` | message list | `g g` is the first loaded message | 8.4 | keep |
+| `G` | message list | the last loaded message | 8.4 | keep |
 | `h` | 531 | on a settings row: the previous value | 8.7 | named in 8.7 |
 | `i` | 1470 | person card for the message under the cursor | 8.7 | named in 8.7 |
 | `j` | 313 | move down, in every list | 8.3, 8.4 | keep |
@@ -45,6 +47,7 @@ cannot arrive unlisted.
 | `q` | 68 | `Ctrl+Q` only: quit, confirming if a draft has text | 8.2 | keep |
 | `R` | 699 | reaction detail | 8.4 | keep |
 | `r` | 1557 | react: the picker for the message under the cursor | 8.4 | keep |
+| `u` | message list | `Ctrl+U` only: up one screen | 8.4 | keep |
 | `t` | 1342 | open or close the thread | 8.4 | keep |
 | `x` | 1245 | leave the channel under the cursor, with a confirm | 8.3 | keep |
 | `y` | 1485 | copy the message text | 8.4 | keep |
