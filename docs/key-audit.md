@@ -26,7 +26,7 @@ cannot arrive unlisted.
 | `D` | 92 | drafts pane (plain `D`) | 8.7 | named in 8.7 |
 | `d` | 1533 | delete your own message, twice, which is the confirm; Backspace is the same key | 8.4, 8.7 | named in 8.7 |
 | `e` | 1470 | edit your own message | 8.4 | keep |
-| `f` | 373 | inside the search pane: start typing a query | 8.7 | named in 8.7 |
+| `f` | 373 | `Ctrl+F` only: search, from the composer | 8.2 | keep |
 | `h` | 531 | on a settings row: the previous value | 8.7 | named in 8.7 |
 | `i` | 1470 | person card for the message under the cursor | 8.7 | named in 8.7 |
 | `j` | 313 | move down, in every list | 8.3, 8.4 | keep |

@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+200. the help pane had drifted from the keymap. it is the one keymap a person can read from inside the
+app, and it was missing `x` (leave a channel), `n`/`N` (next and previous unread), `P` (the list of pins),
+the `L` alias, `#` and `@` (the composer's completions), it said `p` was "pinned messages" when `p` pins
+and unpins and `P` lists, it did not say `k`/`j` move as well as the arrows, and it had no settings section
+at all although `ctrl+,` opens one.
+
+the rows are fixed, and `the_help_pane_names_every_key_in_the_audit` walks `docs/key-audit.md` and fails
+naming any key the audit has and help does not. the first version of that test compared case-insensitively
+and could not tell `p` from `P` - it passed with the `P` row deleted - so it compares the key as written
+now, folding only the `ctrl+` and `+x` forms. seen failing with the `P` row removed.
+
+suite 137 (13 bin, 2 protocol, 11 store, 117 tui). the built exe shows `keys · page 1 of 4` at 80x20 and
+100x30, with the long descriptions cut by `fit` rather than by the frame.
+
 199. the key audit. every character key bound in keymap.rs, against section 8 of the spec, as a row in
 `docs/key-audit.md`: where it is read, what it does, which section documents it, and whether it stays.
 

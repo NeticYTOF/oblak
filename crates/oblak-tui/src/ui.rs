@@ -2248,6 +2248,41 @@ fn frame_text(app: &App) -> String {
         assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
     }
 
+    // The help pane is the keymap a person can read from inside the app, so it has to name every key the
+    // audit names. A key in the audit and not in help is a key only the source knows about.
+    #[test]
+    fn the_help_pane_names_every_key_in_the_audit() {
+        let audit = include_str!("../../../docs/key-audit.md");
+        let mut tokens: Vec<String> = Vec::new();
+        for (key, _) in crate::app::KEYS.iter() {
+            for part in key.split('/') {
+                tokens.push(part.trim().to_string());
+            }
+        }
+        let mut missing: Vec<String> = Vec::new();
+        for line in audit.lines() {
+            let rest = match line.strip_prefix("| `") {
+                Some(r) => r,
+                None => continue,
+            };
+            let label = match rest.split('`').next() {
+                Some(l) => l,
+                None => continue,
+            };
+            let label = if label == "Space" { "space".to_string() } else { label.to_string() };
+            let lower = label.to_lowercase();
+            let named = tokens.iter().any(|t| {
+                *t == label
+                    || *t == format!("ctrl+{}", lower)
+                    || t.to_lowercase().ends_with(&format!("+{}", lower))
+            });
+            if !named {
+                missing.push(label);
+            }
+        }
+        assert!(missing.is_empty(), "keys in the audit but not in the help pane: {:?}", missing);
+    }
+
     // A card that is open and unanswered says `loading`, and a card that has been answered draws
     // what came back. An empty card before the reply is a lie the person cannot tell from the truth.
     #[test]
