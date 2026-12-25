@@ -54,10 +54,35 @@ const (
 	presenceTTL = time.Minute
 )
 
+// sidebarSection is one heading in the sidebar. ID is Slack's channel_section_id,
+// which is what `channels_page` needs to page a section; Kind is Slack's type said
+// in the words the UI spec uses. Collapsed used to be here and nothing ever set it,
+// so it answered "not collapsed" for every section forever - whether a section is
+// folded is the UI's own state, not something Slack's web session reports.
 type sidebarSection struct {
+	ID         string   `json:"id,omitempty"`
 	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
 	ChannelIDs []string `json:"channel_ids"`
-	Collapsed  bool     `json:"collapsed"`
+}
+
+// sectionKind turns Slack's section type into the word the UI draws by. An unknown
+// type is "other" rather than a guess, because a heading in the wrong group is worse
+// than a heading in the last group.
+func sectionKind(t string) string {
+	switch t {
+	case "standard":
+		return "standard"
+	case "direct_messages", "dm":
+		return "dm"
+	case "stars":
+		return "stars"
+	case "slack_connect", "connect":
+		return "connect"
+	case "agents":
+		return "agents"
+	}
+	return "other"
 }
 
 type sidebarChannel struct {
@@ -262,7 +287,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			if len(ids) == 0 {
 				continue
 			}
-			out.Sections = append(out.Sections, sidebarSection{Name: s.Name, ChannelIDs: ids})
+			out.Sections = append(out.Sections, sidebarSection{ID: s.ID, Name: s.Name, Kind: sectionKind(s.Type), ChannelIDs: ids})
 		}
 	}
 	if len(out.Sections) == 0 {
@@ -275,10 +300,10 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			}
 		}
 		if len(chans) > 0 {
-			out.Sections = append(out.Sections, sidebarSection{Name: "Channels", ChannelIDs: chans})
+			out.Sections = append(out.Sections, sidebarSection{Name: "Channels", Kind: "standard", ChannelIDs: chans})
 		}
 		if len(dms) > 0 {
-			out.Sections = append(out.Sections, sidebarSection{Name: "Direct messages", ChannelIDs: dms})
+			out.Sections = append(out.Sections, sidebarSection{Name: "Direct messages", Kind: "dm", ChannelIDs: dms})
 		}
 	}
 	l.fillPresence(out.Channels, people)

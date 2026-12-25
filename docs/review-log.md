@@ -1101,6 +1101,25 @@ Not checked this way, and still only as good as the fake that answers them:
     personRow builds [avatar deleted display_name email id is_bot name real_name
     status_emoji status_text timezone title]", and the planted line is back.
 
+99. **The section block named two fields the sidebar never sent, and the UI needs one of
+    them.** `protocol.md` said a Section has `id`, `name`, `kind` and `channel_ids`;
+    `sidebarSection` had `name`, `channel_ids` and a `collapsed` nothing ever set. So a
+    UI written from the page could not page a section's channels - `channels_page` takes
+    a `section_id` and the sidebar never sent one - and would look for a `kind` that was
+    not on the wire. `collapsed` was the opposite problem: a field that answered "not
+    collapsed" for every section forever, because whether a heading is folded is the
+    UI's own state and Slack's web session does not report it.
+    The section carries `id` and `kind` now, and `collapsed` is gone. `id` is Slack's
+    `channel_section_id`, passed through untouched; `kind` is Slack's type said in the
+    words the UI spec uses, through `sectionKind`, and an unknown type is `other` rather
+    than a guess, because a heading in the wrong group is worse than a heading in the
+    last group. The two fallback headings a workspace gets when that endpoint is
+    unavailable are `standard` and `dm`, which is what they are.
+    `TestASectionSaysWhatKindItIs` pins the mapping including the unknown case, and
+    `TestTheWireTypeBlocksMatchTheStructs` now diffs the Section block too. Checked that
+    they can fail: with the `id` line removed from the page the doc test reports it by
+    name and nothing else, and the planted line is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
