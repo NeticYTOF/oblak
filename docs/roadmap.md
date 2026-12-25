@@ -230,8 +230,16 @@ shapes, read out of `sidecar/ipc.go` rather than guessed:
 in the run loop. It needs the open channel and its newest ts, the same way `Send` gets its
 channel, and the same two status lines for "open a channel first" and "no sidecar".
 
-history paging: ask when the cursor reaches the first message or the list is shorter than the
-pane, with `before` set to the oldest ts held. Prepend above the existing rows, keep the
+history paging: the reply is not the shape `conversation_open` returns. It carries
+`channel_id`, `messages`, `next_cursor` and `reached_start` - no `channel` header - and its
+messages arrive sorted ascending by ts, so `apply.rs` needs its own arm rather than the
+conversation one. Two traps in the sidecar's `history` (runtime.go 588): a call with no
+`cursor`, `oldest` or `latest` is answered from a page cache of the last page, so paging
+**must** pass `before` or it is handed the same page back; and a range page is deliberately
+not cached, so the second page always costs a request.
+
+Ask when the cursor reaches the first message or the list is shorter than the pane, with
+`before` set to the oldest ts held. Prepend above the existing rows, keep the
 cursor on the message being read (its index moves by however many arrived), and stop asking
 once `reached_start` is true for that channel. The window cap and its test already exist, so
 the cap is not part of this.
