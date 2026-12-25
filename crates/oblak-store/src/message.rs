@@ -19,6 +19,10 @@ pub struct Message {
     /// Empty is the common case, and a row with none draws nothing extra.
     #[serde(default)]
     pub reactions: Vec<(String, u32)>,
+    /// Files on the message: id and name, which is what the row draws and what
+    /// `save_file` needs. The bytes are never here.
+    #[serde(default)]
+    pub files: Vec<(String, String)>,
 }
 
 impl Message {
@@ -34,6 +38,7 @@ impl Message {
             is_system: false,
             edited_ts: None,
             reactions: Vec::new(),
+            files: Vec::new(),
         }
     }
 

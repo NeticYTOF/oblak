@@ -82,6 +82,8 @@ pub struct App {
     /// the composer can say what is happening while it happens.
     pub path_prompt: bool,
     pub path_input: String,
+    /// Where the last file was saved, waiting for the loop to hand it to the opener.
+    pub last_saved: Option<String>,
     pub upload_name: Option<String>,
     pub upload_percent: u32,
     pub searching: bool,
@@ -121,6 +123,7 @@ impl App {
             typing: None,
             path_prompt: false,
             path_input: String::new(),
+            last_saved: None,
             upload_name: None,
             upload_percent: 0,
             searching: false,

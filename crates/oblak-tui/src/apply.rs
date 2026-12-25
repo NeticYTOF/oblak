@@ -49,6 +49,16 @@ struct WireReaction {
 }
 
 #[derive(Deserialize)]
+struct WireFile {
+    // Both defaulted: a file entry missing its id is dropped by `files_of`, and one
+    // missing id must not take the whole message with it.
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct WireMessage {
     ts: String,
     #[serde(default)]
@@ -67,6 +77,8 @@ struct WireMessage {
     edited_ts: Option<String>,
     #[serde(default)]
     reactions: Vec<WireReaction>,
+    #[serde(default)]
+    files: Vec<WireFile>,
 }
 
 /// One result in a search answer: `{channel_id, channel_name, ts, text, user_id,
@@ -154,7 +166,12 @@ struct HistoryPayload {
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
-            if let Some(payload) = data
+            if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
+                // save_file and save_thumb both answer a path; the UI says where it
+                // went and hands it to the opener.
+                app.status = format!("saved to {}", path);
+                app.last_saved = Some(path.to_string());
+            } else if let Some(payload) = data
                 .get("replies")
                 .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
             {
@@ -238,6 +255,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             is_system: m.is_system,
                             edited_ts: m.edited_ts,
                             reactions: reactions_of(m.reactions),
+                            files: files_of(m.files),
                         });
                         app.msg_cursor = app.messages.len().saturating_sub(1);
                     }
@@ -387,6 +405,14 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     }
 }
 
+/// The files on a row: id and name, in the order Slack sent them.
+fn files_of(list: Vec<WireFile>) -> Vec<(String, String)> {
+    list.into_iter()
+        .filter(|f| !f.id.is_empty())
+        .map(|f| (f.id, f.name))
+        .collect()
+}
+
 /// A reaction as the row stores it: the name and how many people used it.
 fn reactions_of(list: Vec<WireReaction>) -> Vec<(String, u32)> {
     list.into_iter()
@@ -411,6 +437,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
+            files: files_of(m.files),
         })
         .collect();
     app.thread_messages
@@ -483,6 +510,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
+            files: files_of(m.files),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -509,6 +537,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
+            files: files_of(m.files),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -615,6 +644,36 @@ mod tests {
         assert_eq!(app.search_hits.len(), 2);
         assert_eq!(app.search_hits[0].channel_name, "general");
         assert_eq!(app.search_hits[1].user_id, None);
+    }
+
+    // A file on a message is a chip with a name, and the save reply says where the
+    // bytes went: both are what the row and the status line draw.
+    #[test]
+    fn a_file_lands_on_the_row_and_a_save_says_where() {
+        let mut app = App::new("x");
+        app.rows.push(crate::app::Row {
+            id: "C1".into(),
+            name: "general".into(),
+            kind: crate::app::RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: crate::app::Presence::Unknown,
+            member: true,
+        });
+        app.open_channel = Some(0);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"here","files":[{"id":"F1","name":"notes.txt","mimetype":"text/plain","size":2048},{"name":"no-id"}]}],"reached_start":true}}"#),
+        );
+        assert_eq!(app.messages[0].files.len(), 1);
+        assert_eq!(app.messages[0].files[0], ("F1".to_string(), "notes.txt".to_string()));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"path":"C:/Temp/oblak/notes.txt","bytes":2048}}"#),
+        );
+        assert_eq!(app.last_saved.as_deref(), Some("C:/Temp/oblak/notes.txt"));
+        assert!(app.status.contains("saved to"));
     }
 
     // Reactions arrive on the row, and the event that follows keeps them honest:
