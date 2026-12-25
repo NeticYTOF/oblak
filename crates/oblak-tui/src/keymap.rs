@@ -25,6 +25,7 @@ pub enum Action {
     OpenLink(String),
     Person(String),
     Activity,
+    MarkAllRead,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -44,6 +45,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             };
             return Action::None;
         }
+        // `M` marks every unread channel read, on a second press only, and it is global
+        // because clearing every badge is not a per-pane action.
+        (KeyCode::Char('M'), false) => {
+            if app.mark_armed {
+                app.mark_armed = false;
+                return Action::MarkAllRead;
+            }
+            app.mark_armed = true;
+            app.status = "press M again to mark every unread channel read".into();
+            return Action::None;
+        }
         // ctrl+k is the quick switcher, and it has to be answered here: the plain
         // `k` arms below match the key with any modifiers and would swallow it.
         (KeyCode::Char('k'), true) => {
@@ -53,6 +65,14 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             return Action::None;
         }
         _ => {}
+    }
+
+    // An armed mark-all-read is called off by esc wherever the focus is, before any
+    // pane gets the key.
+    if key.code == KeyCode::Esc && app.mark_armed {
+        app.mark_armed = false;
+        app.status = "mark all read cancelled".into();
+        return Action::None;
     }
 
     // The search line takes every key while it is open, the way a prompt does.
@@ -783,6 +803,29 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `M` marks everything read only on the second press, esc calls it off, and the
+    // reply says what it skipped instead of pretending it all worked.
+    #[test]
+    fn m_needs_a_second_press_to_mark_everything_read() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('M'))), Action::None));
+        assert!(app.mark_armed);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.mark_armed);
+        assert_eq!(app.status, "mark all read cancelled");
+        handle(&mut app, key(KeyCode::Char('M')));
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('M'))), Action::MarkAllRead));
+        assert!(!app.mark_armed);
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":13,"ok":true,"data":{"marked":["C1","C2"],"skipped":["C9"],"failed":[{"channel_id":"C3","error":"no messages to mark"}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.status, "marked 2 · skipped 1 · failed 1");
+        assert!(app.sidebar_wanted, "the sidebar has to be asked again");
     }
 
     // `A` asks for the activity view; the reply fills it with the unread channels, a

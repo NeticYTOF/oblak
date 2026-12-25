@@ -146,6 +146,14 @@ fn run(
                 app.draft_dirty = false;
             }
         }
+        // A reply that changed read state makes the sidebar stale; one ask brings it
+        // back in line with Slack.
+        if app.sidebar_wanted {
+            app.sidebar_wanted = false;
+            if let Some(c) = conn.as_deref_mut() {
+                let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
+            }
+        }
         // Cloud drafts are asked for once per open: one request, and the reply fills
         // the composer if Slack has something half-written for that channel.
         if app.drafts_wanted {
@@ -346,6 +354,15 @@ fn run(
                             }
                         }
                     }
+                    Action::MarkAllRead => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "mark_all_read",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Activity => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(

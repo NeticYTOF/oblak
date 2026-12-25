@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+130. tui: `M` marks every unread channel read, on a second press only, and esc calls it
+     off. the sidecar's `mark_all_read` walks the unread channels one history call and
+     one mark each, capped, and answers three lists - marked, skipped, failed - so the
+     status line says all three ("marked 2 · skipped 1 · failed 1"): a silent skip reads
+     as success, and an unread channel with no messages lands in failed with its reason
+     rather than in none of the lists. the reply makes the sidebar stale, so the loop asks
+     for it again; without that the badges would stay up after the marks landed.
+     both the key and the esc are answered globally, before focus dispatch: the first try
+     put them in the main-pane keys and the test - which presses from the sidebar, where a
+     person actually is - caught it twice, once for the key and once for the cancel.
+     test: first press arms, esc cancels with its own status, second press returns the
+     action, and the reply reports all three counts and asks for the sidebar. seen failing
+     with the armed check forced true.
+
 129. tui: `A` is the activity view. the sidecar already had `activity` (client counts,
      the cached unread channels, followed threads, and a `stale` flag for when the counts
      are the last thing Slack said rather than the truth right now); the ui asks for it,

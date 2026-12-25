@@ -191,6 +191,27 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The mark-all-read reply: what was marked, what the cap left out, and what Slack
+/// refused. All three are said, because a silent skip reads as success.
+fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
+    let len = |key: &str| {
+        data.get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0)
+    };
+    let marked = len("marked");
+    let skipped = len("skipped");
+    let failed = len("failed");
+    app.status = format!(
+        "marked {} · skipped {} · failed {}",
+        marked, skipped, failed
+    );
+    // The badges come from the sidebar, so it has to be asked again for the change to
+    // show.
+    app.sidebar_wanted = true;
+}
+
 /// The activity reply: {channels[], unread_channels, mentions, threads[], stale}. The
 /// counts can be the last thing Slack said rather than the truth right now, and the
 /// reply says which, so the view can say it too.
@@ -406,6 +427,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("marked").is_some() {
+                apply_mark_all_read(app, data);
             } else if data.get("unread_channels").is_some() {
                 apply_activity(app, data);
             } else if let Some(payload) = data
