@@ -222,6 +222,111 @@ type slackMessage struct {
 	} `json:"bot_profile"`
 }
 
+// UnmarshalJSON decodes one message field by field, so a field of the wrong type
+// costs that field and not the message.
+//
+// The struct tags alone meant the opposite: a numeric `ts`, a `reply_count` sent as a
+// string or a `text` that is not a string failed the decode of the whole message, and
+// a message that fails to decode is dropped out of the page. On the hottest path in
+// the client that is not a parse error, it is a channel with a message missing from
+// it. Slack's own docs say `ts` is a string; the point of this is that it stops being
+// true without taking the message with it.
+func (m *slackMessage) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	str := func(k string) string {
+		var s string
+		_ = json.Unmarshal(fields[k], &s)
+		return s
+	}
+	ts := func(k string) string {
+		var t tsField
+		_ = json.Unmarshal(fields[k], &t)
+		return string(t)
+	}
+	num := func(k string) int {
+		var n int
+		if err := json.Unmarshal(fields[k], &n); err == nil {
+			return n
+		}
+		var s string
+		if err := json.Unmarshal(fields[k], &s); err == nil {
+			if v, err := strconv.Atoi(s); err == nil {
+				return v
+			}
+		}
+		return 0
+	}
+
+	m.Type = str("type")
+	m.Subtype = str("subtype")
+	m.TS = ts("ts")
+	m.ThreadTS = ts("thread_ts")
+	m.User = str("user")
+	m.BotID = str("bot_id")
+	m.Text = str("text")
+	m.ReplyCount = num("reply_count")
+	m.LatestReply = ts("latest_reply")
+	m.Username = str("username")
+
+	var users []json.RawMessage
+	if err := json.Unmarshal(fields["reply_users"], &users); err == nil {
+		m.ReplyUsers = make([]string, 0, len(users))
+		for _, u := range users {
+			var s string
+			if err := json.Unmarshal(u, &s); err == nil {
+				m.ReplyUsers = append(m.ReplyUsers, s)
+			}
+		}
+	}
+	if raw, ok := fields["edited"]; ok && len(raw) > 0 && string(raw) != "null" {
+		var e map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &e); err == nil {
+			var t tsField
+			_ = json.Unmarshal(e["ts"], &t)
+			m.Edited = &struct {
+				TS string `json:"ts"`
+			}{TS: string(t)}
+		}
+	}
+	decodeList(fields["reactions"], &m.Reactions)
+	decodeList(fields["attachments"], &m.Attachments)
+	decodeList(fields["files"], &m.Files)
+
+	if raw, ok := fields["bot_profile"]; ok && len(raw) > 0 && string(raw) != "null" {
+		var bp map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &bp); err == nil {
+			var name string
+			_ = json.Unmarshal(bp["name"], &name)
+			m.BotProfile = &struct {
+				Name string `json:"name"`
+			}{Name: name}
+		}
+	}
+	return nil
+}
+
+// decodeList fills out with the elements of raw that decode, one at a time.
+func decodeList[T any](raw json.RawMessage, out *[]T) {
+	if len(raw) == 0 {
+		return
+	}
+	var raws []json.RawMessage
+	if err := json.Unmarshal(raw, &raws); err != nil {
+		return
+	}
+	list := make([]T, 0, len(raws))
+	for _, r := range raws {
+		var v T
+		if err := json.Unmarshal(r, &v); err == nil {
+			list = append(list, v)
+		}
+	}
+	*out = list
+}
+
 // slackReaction is a reaction as it arrives inside a message: name, count and
 // who, which is enough to draw the row without a reactions.get call.
 type slackReaction struct {

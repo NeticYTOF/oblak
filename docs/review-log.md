@@ -877,6 +877,23 @@ Not checked this way, and still only as good as the fake that answers them:
     payloads entry 79 moved out of that block are allowed by name, with the reason in
     the test, because the page still names them in the note under the block.
 
+89. **A message with one odd field was dropped whole.** Rule 1, applied to the hottest
+    decode: `slackMessage` had struct tags only, so a numeric `ts`, a `reply_count` sent
+    as a string or a `text` that is not a string failed the decode of the whole message,
+    and `lenientList` then dropped that message out of the page. On screen that is a
+    channel with a message missing, which is the same class as entries 25, 57, 59-61 and
+    66 - field by field, a wrong type costs its own value and nothing else.
+    `slackMessage.UnmarshalJSON` decodes into a field map and reads each field on its
+    own: strings, timestamps through `tsField`, numbers that may arrive as strings,
+    and every list element by element through `decodeList`. The ordinary shape decodes
+    exactly as before, which `TestAnOrdinaryMessageDecodesAsBefore` pins down.
+    `TestAMessageKeepsItsGoodFields` feeds a message with five odd fields and checks
+    every good one survives. The old `TestOneOddMessageDoesNotLoseThePage` asserted the
+    weaker behaviour - the odd message dropped - and says what it asserts now: all
+    three messages, the odd one keeping its ts and losing only its bad count.
+    Checked that it can fail: with `m.TS = str("ts")` planted, the new test reports the
+    empty ts and nothing else, and the planted line is gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
