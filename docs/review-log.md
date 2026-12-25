@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+204. the help pane wasted the screen it had. a page was the constant `HELP_ROWS` (14) whatever the screen,
+so at 180x50 page one of four used fourteen rows and left thirty blank. the pane now pages by what fits -
+the head, the keys, the footer - and records that in `help_rows` the way the message list records its own
+height, so `j`/`k` and the `page n of m` line agree with the screen they are on.
+
+found by the 180x50 sweep of the panes, which was otherwise clean: pins, bookmarks, drafts, browse, react
+and the message list draw the same at the wide size as at 80x20.
+
+proved by `the_help_page_uses_the_screen_it_has` (a 120x40 frame holds more rows than the constant), seen
+failing with the rows put back to `HELP_ROWS`. the older paging test still passes because a pane that has
+not been drawn keeps the default. suite 137 (13 bin, 2 protocol, 11 store, 122 tui). the built exe at
+180x50 says `page 1 of 2` and fills the pane; at 80x20 it still says four pages.
+
 203. the react picker said its keys twice. the pane draws its own footer, and the composer row under it
 repeated the same line, so at 80x20 the screen carried `⏎ react · ⌫ unreact · arrows move · esc cancel` twice -
 found by the 80x20 sweep in 202's pass and fixed here. the composer row keeps its height for the file
