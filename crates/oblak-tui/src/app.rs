@@ -194,10 +194,11 @@ pub struct App {
     /// Set when the composer changed, so the loop knows there is something to write
     /// back to Slack as a cloud draft.
     pub draft_dirty: bool,
-    /// Composer mode: while it is on, every printable key goes to the draft and the
-    /// message pane's command letters do not fire. Without it a sentence like "the mock
-    /// is here" runs commands at t, h and e instead of writing words.
-    pub writing: bool,
+    /// Where the keys go in the main pane. The composer has focus by default, the way
+    /// Slack behaves: a printable key is text and enter sends. Tab moves focus to the
+    /// message list, where the command letters work and enter opens the thread; esc
+    /// comes back here. One focus, two sets of keys, no letter doing two jobs.
+    pub composer_focus: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -347,7 +348,7 @@ impl App {
             cloud_drafts: Vec::new(),
             drafts_wanted: false,
             draft_dirty: false,
-            writing: false,
+            composer_focus: true,
             pin_cursor: 0,
             editing: None,
             deleting: None,

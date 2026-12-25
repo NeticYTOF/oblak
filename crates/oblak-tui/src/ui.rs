@@ -1269,10 +1269,10 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
     );
 
     let hint = app.typing.clone().unwrap_or_else(|| {
-        if app.writing {
-            "⏎ send · esc stops writing · ctrl+o attach".to_string()
+        if app.composer_focus {
+            "⏎ send · tab for the message list · ctrl+o attach".to_string()
         } else {
-            "⏎ write · t thread · r react · i person".to_string()
+            "⏎ thread · t thread · r react · i person · tab to type".to_string()
         }
     });
     f.render_widget(

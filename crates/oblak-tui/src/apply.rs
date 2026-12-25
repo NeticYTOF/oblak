@@ -888,9 +888,9 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
-    // stops writing: a channel change is not a keystroke.
+    // takes the keys: a channel change is not a keystroke, it is a fresh place to type.
     app.draft = app.kept_draft(&id);
-    app.writing = false;
+    app.composer_focus = true;
     app.drafts_wanted = true;
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);

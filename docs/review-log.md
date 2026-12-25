@@ -999,6 +999,25 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+135. tui: focus, not a mode. the composer has the keys by default - every printable key
+     is text and enter sends, which is what a person does most - and tab hands them to the
+     message list, where the command letters work and enter opens the thread on the
+     selected message, which is what ui-spec 8.4 says. esc comes back to the composer with
+     the words untouched, and a channel open lands in the composer because a fresh channel
+     is a place to type. one focus, two sets of keys, and no letter doing two jobs: the
+     plain-letter globals (`A`, `C`, `D`, `M`) are gated on the composer not having the
+     keys, so typing "About" is a word. the composer mode from 132 is gone, replaced by
+     the same function under the name `composer_keys` and reached by focus instead of a
+     toggle, which is the fallback the decision asked for. the fixture now stands for a
+     session in the message list, so the command tests press their keys where those keys
+     work, and a test that wants the composer says so - 18 tests needed that line, which
+     is the honest cost of the change and why it is one commit. test: typing "the mock"
+     with the composer focused produces no thread and no reaction, tab makes `t` open the
+     thread, esc returns with the draft intact, enter in the list opens the thread, and
+     ctrl+f still opens search from the composer. seen failing with the focus route
+     removed. seen on the built exe: the composer hint reads "⏎ send · tab for the message
+     list · ctrl+o attach".
+
 134. tui: `D` lists every cloud draft. the drafts reply already existed for the restore
      path; now a list asked for is a list shown, with the channel each draft belongs to
      and the first of its words, which is how a person recognises their own half-written
