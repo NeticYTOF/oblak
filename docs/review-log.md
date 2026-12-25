@@ -443,6 +443,28 @@ pass saw and did not fix, with the reason it was left.
     Both shapes are read now, with the old fields kept as a fallback, and the words
     are pulled out of the blocks by walking `elements` in order. The new test answers
     in Slack's shape, not this code's.
+## checked against another client, not just against ourselves
+
+The fakes in this suite answer in the shape this code expects, which is how the
+drafts bug in 56 survived. Where a public implementation of the same internal
+endpoint exists, it is worth reading instead of guessing. `c3-oss/slack-mcp-server`
+(v1.9.0, `pkg/provider/edge`) is one, and it talks to the same web-session API with
+the same token and cookie.
+
+- **`client.userBoot`** - their boot struct carries `channels`, `ims`, `is_im`,
+  `is_mpim`, `is_archived` and `members`, the same names this sidecar reads. The
+  sidebar's data source is right.
+- **`users.prefs.get` / `users.prefs.set`** - a `prefs` map, and a set that sends
+  `name` plus a JSON-encoded `value`. Same as here.
+- **`drafts.*`** - their struct showed `destinations` and `blocks`, which this
+  sidecar did not read; that is 56, and it is fixed.
+- **`drafts.delete`** - `draft_id` and `client_last_updated_ts` form-encoded, which
+  is how `delete_draft` is built.
+
+Not checked this way, and still only as good as the fake that answers them:
+`client.counts`, `conversations.history` and `conversations.replies` shapes,
+`users.channelSections.list`, and the socket's query string.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
