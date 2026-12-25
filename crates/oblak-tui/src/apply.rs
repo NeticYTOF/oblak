@@ -88,6 +88,20 @@ struct SearchPayload {
     results: Vec<SearchResult>,
 }
 
+/// `thread` answers `{channel_id, root_ts, replies[], participants[], next_cursor}`,
+/// the root first. The pane draws the replies and the header says who is in it.
+#[derive(Deserialize)]
+struct ThreadPayload {
+    #[serde(default)]
+    channel_id: String,
+    #[serde(default)]
+    root_ts: String,
+    #[serde(default)]
+    replies: Vec<WireMessage>,
+    #[serde(default)]
+    participants: Vec<String>,
+}
+
 /// The `session` command answers the stored workspaces. A UI that has never been told
 /// about them cannot connect, which is why boot asks for this before anything else.
 #[derive(Deserialize)]
@@ -132,6 +146,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
             if let Some(payload) = data
+                .get("replies")
+                .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
+            {
+                apply_thread(app, payload);
+            } else if let Some(payload) = data
                 .get("results")
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
@@ -297,6 +316,34 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
         app.sections = sections;
         app.rebuild_order();
     }
+}
+
+fn apply_thread(app: &mut App, payload: ThreadPayload) {
+    let channel = payload.channel_id.clone();
+    app.thread_messages = payload
+        .replies
+        .into_iter()
+        .map(|m| oblak_store::Message {
+            channel_id: channel.clone(),
+            ts: m.ts,
+            thread_ts: m.thread_ts,
+            user_id: m.user_id,
+            text: m.text,
+            reply_count: m.reply_count,
+            is_deleted: m.is_deleted,
+            is_system: m.is_system,
+            edited_ts: m.edited_ts,
+        })
+        .collect();
+    app.thread_messages
+        .sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.thread_root = if payload.root_ts.is_empty() {
+        app.thread_messages.first().map(|m| m.ts.clone())
+    } else {
+        Some(payload.root_ts)
+    };
+    app.thread_participants = payload.participants;
+    app.thread_open = true;
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
@@ -488,6 +535,24 @@ mod tests {
         assert_eq!(app.search_hits.len(), 2);
         assert_eq!(app.search_hits[0].channel_name, "general");
         assert_eq!(app.search_hits[1].user_id, None);
+    }
+
+    // `thread` answers the root and the replies in ts order, plus who is in it. The
+    // pane draws all three, so all three have to land.
+    #[test]
+    fn a_thread_reply_fills_the_pane() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","root_ts":"100.0","replies":[{"ts":"112.0","user_id":"carol","text":"third"},{"ts":"100.0","user_id":"alice","text":"root"},{"ts":"111.0","user_id":"bob","text":"second"}],"participants":["alice","bob","carol"],"next_cursor":""}}"#),
+        );
+        assert!(app.thread_open);
+        assert_eq!(app.thread_root.as_deref(), Some("100.0"));
+        assert_eq!(app.thread_messages.len(), 3);
+        assert_eq!(app.thread_messages[0].text, "root");
+        assert_eq!(app.thread_messages[2].text, "third");
+        assert_eq!(app.thread_messages[0].channel_id, "C1");
+        assert_eq!(app.thread_participants.len(), 3);
     }
 
     // Page two is appended to page one, because the reader is scrolling one result

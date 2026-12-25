@@ -95,16 +95,20 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        // With a thread open, the words go into it: that is what the
+                        // composer is pointing at while the pane is on screen.
+                        let thread = app.thread_root.clone();
                         match (open, conn.as_deref_mut()) {
                             (Some(channel_id), Some(c)) => {
-                                let _ = c.send(
-                                    "send",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": channel_id,
-                                        "text": text,
-                                    }),
-                                );
+                                let mut args = serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "text": text,
+                                });
+                                if let Some(root) = thread {
+                                    args["thread_ts"] = serde_json::Value::String(root);
+                                }
+                                let _ = c.send("send", args);
                             }
                             (None, _) => app.status = "open a channel first".into(),
                             (_, None) => app.status = "no sidecar".into(),
@@ -132,6 +136,19 @@ fn run(
                                     "query": query,
                                     "kind": kind,
                                     "page": 1,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::OpenThread(channel_id, root_ts) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "thread",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "root_ts": root_ts,
                                 }),
                             );
                         }

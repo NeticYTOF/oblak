@@ -12,6 +12,7 @@ pub enum Action {
     MarkRead(String),
     Search(String),
     SearchPage(u64),
+    OpenThread(String, String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -80,6 +81,32 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         _ => Action::None,
     }
+}
+
+/// `t` and Enter on a message open its thread, and close the one that is open. The
+/// root ts is the message's own `thread_ts` when it is a reply, so opening a reply
+/// lands in the thread it belongs to rather than in a thread rooted at itself.
+fn open_or_close_thread(app: &mut App) -> Action {
+    if app.thread_open {
+        app.thread_open = false;
+        app.thread_root = None;
+        app.thread_messages.clear();
+        app.thread_participants.clear();
+        return Action::None;
+    }
+    let m = match app.messages.get(app.msg_cursor) {
+        Some(m) => m,
+        None => return Action::None,
+    };
+    let root = m.thread_ts.clone().unwrap_or_else(|| m.ts.clone());
+    let channel = m.channel_id.clone();
+    // Open the pane now, empty, rather than when the reply lands: the second press of
+    // `t` closes it, and until the page arrives it says there are no replies yet.
+    app.thread_root = Some(root.clone());
+    app.thread_messages.clear();
+    app.thread_participants.clear();
+    app.thread_open = true;
+    Action::OpenThread(channel, root)
 }
 
 fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -160,10 +187,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.move_message(1);
             Action::None
         }
-        KeyCode::Char('t') => {
-            app.thread_open = !app.thread_open;
-            Action::None
-        }
+        KeyCode::Char('t') => open_or_close_thread(app),
         KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.searching = true;
             app.search_open = false;
@@ -177,8 +201,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
         KeyCode::Enter => {
             if app.draft.is_empty() {
-                app.thread_open = !app.thread_open;
-                Action::None
+                open_or_close_thread(app)
             } else {
                 let text = std::mem::take(&mut app.draft);
                 Action::Send(text)
@@ -231,6 +254,43 @@ mod tests {
     // a query typed into the composer would otherwise be sent as a message.
     // Enter on a result opens the channel it came from and puts the pane away; the
     // result is only useful if it leads somewhere.
+    // `t` on a reply opens the thread it belongs to, not a thread rooted at the reply.
+    #[test]
+    fn t_opens_the_thread_a_message_belongs_to() {
+        let mut app = App::new("x");
+        app.rows.push(crate::app::Row {
+            id: "C1".into(),
+            name: "general".into(),
+            kind: crate::app::RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: crate::app::Presence::Unknown,
+            member: true,
+        });
+        app.open_channel = Some(0);
+        app.messages.push(oblak_store::Message {
+            channel_id: "C1".into(),
+            ts: "111.0".into(),
+            thread_ts: Some("100.0".into()),
+            user_id: Some("bob".into()),
+            text: "a reply".into(),
+            reply_count: 0,
+            is_deleted: false,
+            is_system: false,
+            edited_ts: None,
+        });
+        app.msg_cursor = 0;
+        let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);
+        assert_eq!(
+            handle(&mut app, t),
+            Action::OpenThread("C1".into(), "100.0".into())
+        );
+        // And again closes it.
+        assert_eq!(handle(&mut app, t), Action::None);
+        assert!(!app.thread_open);
+    }
+
     // The end of a page is not the end of the results: the last row asks for the next
     // page instead of stopping the scroll.
     #[test]
