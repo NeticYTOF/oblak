@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+113. tui: typing works both ways. a keystroke in the composer returns Action::Typing,
+     and the loop turns that into one `typing` frame every three seconds while the
+     draft has something in it; Slack rate limits the frame and one per key would look
+     like a stuck key. incoming `typing_start` from the sidecar puts "someone is
+     typing" in the composer hint, but only for the channel that is open, and the loop
+     drops it after six seconds of silence because Slack repeats the event about every
+     five seconds while someone types. the sidecar already had the command and the
+     event, so nothing on the go side changed. presence needed no work: the sidebar
+     dots were already drawn and the sidecar already fills them per DM, capped at 50
+     with a one minute cache. tests: a keystroke returns Typing, and a notice shows on
+     the open channel and not on another. seen failing with the apply arm disabled.
+     seen on the built exe: `oblak.exe --fake fake_typing.jsonl --dump-frame 100x22`
+     puts the hint in place of the key help. the outbound frame itself is unverified
+     against slack: that needs a logged-in workspace.
+
 112. tui: reactions can be sent, not only drawn. `r` opens an emoji picker over the
      message pane: a four-wide grid of the sixteen common reactions, arrows or hjkl
      move by one and by a row, enter returns the reaction for the message it was

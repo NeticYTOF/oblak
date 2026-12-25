@@ -16,6 +16,7 @@ pub enum Action {
     Upload(String),
     SaveFile(String, String),
     React(String, String),
+    Typing,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -386,7 +387,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             // fallback newline key is Ctrl+J.
             let _ = shift;
             app.draft.push(c);
-            Action::None
+            // The loop turns this into one typing frame every few seconds; the key
+            // itself never blocks on the socket.
+            Action::Typing
         }
         KeyCode::Backspace => {
             app.draft.pop();
@@ -412,6 +415,12 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('h')));
         handle(&mut app, key(KeyCode::Char('i')));
         assert_eq!(app.draft, "hi");
+        // A keystroke asks the loop for one typing frame, which is what shows as
+        // typing to everyone else.
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('!'))),
+            Action::Typing
+        ));
     }
 
     #[test]
