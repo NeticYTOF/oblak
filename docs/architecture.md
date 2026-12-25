@@ -85,7 +85,7 @@ dies rather than growing a buffer. Full definition in [protocol.md](protocol.md)
 | Read cursors, sidebar collapse, pane widths, last open | UI | same DB, `ui_state` |
 | Decoded images | UI | memory only, LRU with a byte budget |
 | Downloaded files | UI | `%LOCALAPPDATA%\oblak\files\` on explicit save only |
-| Logs | UI | `%LOCALAPPDATA%\oblak\log\`, rotated, capped. The sidecar writes no log of its own yet: it reports through the protocol, and a failure that never reaches a reply is a gap, not a file to read |
+| Logs | both | `%LOCALAPPDATA%\oblak\log\`, rotated, capped. The sidecar writes `sidecar.log` only when `OBLAK_LOG=1`: one generation of 1 MiB, start-up, session state changes and panics, and nothing the person wrote |
 
 The sidecar keeps nothing on disk except the session record. Everything else is
 the UI's, which means the store survives a sidecar restart and the sidecar can be

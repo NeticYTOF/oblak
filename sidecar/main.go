@@ -64,8 +64,10 @@ func main() {
 		fmt.Printf("selftest ok: %d bytes sealed, round trip matches\n", len(sealed))
 		return
 	}
+	logf("sidecar %s starting, protocol %d", version, protocolVersion)
 	c := newConn(os.Stdout)
 	if err := serve(os.Stdin, c); err != nil {
+		logf("sidecar stopping: %s", safeErrorText(err.Error()))
 		fmt.Fprintln(os.Stderr, "oblak-sidecar:", err)
 		os.Exit(1)
 	}
