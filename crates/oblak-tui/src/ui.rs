@@ -166,11 +166,15 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 RowKind::Dm => glyph::PERSON,
                 RowKind::GroupDm => glyph::GROUP_DM,
             };
-            let presence = match row.presence {
-                Presence::Active => glyph::ACTIVE,
-                Presence::Away => glyph::AWAY,
-                Presence::Dnd => glyph::DND,
-                Presence::Unknown => " ",
+            let presence = if app.show_presence() {
+                match row.presence {
+                    Presence::Active => glyph::ACTIVE,
+                    Presence::Away => glyph::AWAY,
+                    Presence::Dnd => glyph::DND,
+                    Presence::Unknown => " ",
+                }
+            } else {
+                " "
             };
             let lead = if row.kind == RowKind::Dm {
                 format!(" {} ", presence)
@@ -2366,6 +2370,44 @@ fn frame_text(app: &App) -> String {
             .trim()
             .to_string();
         assert!(row.ends_with('\u{2026}'), "the pin row is cut with an ellipsis: {:?}", row);
+    }
+
+    // `show presence in sidebar` is a setting the sidebar honours: off hides the mark on a DM row,
+    // on (the default) draws it.
+    #[test]
+    fn the_presence_mark_follows_its_setting() {
+        let mut app = crate::fixture::app();
+        let at = app
+            .rows
+            .iter()
+            .position(|r| r.kind == crate::app::RowKind::Dm)
+            .expect("the fixture has a DM row");
+        app.rows[at].name = "zed".to_string();
+        app.rows[at].presence = crate::app::Presence::Active;
+        app.ui.set_i64("show presence in sidebar", 1);
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("zed"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.contains(crate::palette::glyph::ACTIVE),
+            "the mark is on the row: {:?}",
+            row
+        );
+        app.ui.set_i64("show presence in sidebar", 0);
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("zed"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            !row.contains(crate::palette::glyph::ACTIVE),
+            "and gone when the setting is off: {:?}",
+            row
+        );
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the

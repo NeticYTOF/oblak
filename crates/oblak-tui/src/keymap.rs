@@ -633,6 +633,13 @@ fn settings_change(app: &mut App) -> Action {
                 .unwrap_or(0);
             Action::None
         }
+        SettingKind::ShowPresence => {
+            let on = !app.show_presence();
+            app.ui
+                .set_i64("show presence in sidebar", if on { 1 } else { 0 });
+            app.save_ui();
+            Action::None
+        }
         SettingKind::Previews => {
             let on = !app.previews_on();
             app.ui.set_bool("image previews", on);

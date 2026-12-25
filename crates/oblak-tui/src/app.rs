@@ -508,6 +508,8 @@ pub enum SettingKind {
     ThreadWidth,
     /// How many messages a history page asks for, kept in `ui_state`.
     HistoryPage,
+    /// Whether the sidebar marks who is online, kept in `ui_state`.
+    ShowPresence,
     /// How a message time is written, kept in `ui_state`.
     Timestamps,
     /// How tightly the message list packs: `comfortable` or `compact`, in `ui_state`.
@@ -551,6 +553,12 @@ impl App {
     pub fn thread_pct(&self) -> u16 {
         let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
         pct.clamp(30, 80) as u16
+    }
+
+    /// Whether the sidebar marks who is online. On unless it has been turned off: that is what
+    /// Slack shows, and the spec's 10.15 screen lists it as on.
+    pub fn show_presence(&self) -> bool {
+        self.ui.get_i64("show presence in sidebar").unwrap_or(1) != 0
     }
 
     /// How many messages a history page asks for. Clamped the same way as the thread width:
@@ -749,6 +757,12 @@ impl App {
                 label: "theme",
                 value: crate::palette::theme_name().to_string(),
                 kind: SettingKind::Theme,
+            },
+            Setting {
+                group: "appearance",
+                label: "show presence in sidebar",
+                value: if self.show_presence() { "on" } else { "off" }.to_string(),
+                kind: SettingKind::ShowPresence,
             },
             Setting {
                 group: "appearance",
