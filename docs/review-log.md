@@ -720,6 +720,17 @@ Not checked this way, and still only as good as the fake that answers them:
     plausible empty list. It carries Slack's code as `error` in the second case now
     (`TestDraftsFailureSaysWhy`, `TestDraftsSuccessCarriesNoError`).
 
+77. **A capped name list was called paged, and the cap was invisible.** `userNames`
+    asks `users.list` for 200 members once per session and never walks a cursor - which
+    is a defensible trade, but its own comment said "one paged call", and 200 was a
+    literal inside the call. It is `maxUserNames` now and it is in the caps table as
+    `dm_names`, with a comment that says what happens past it: a DM shows the id.
+    And past the cap it no longer has to: the sidebar falls back to the profile cache,
+    so a DM with somebody `person` or `people` has already resolved shows their name
+    instead of their id. Proved by `TestADMNameComesFromTheProfileCachePastTheCap` (a
+    boot with one DM, an empty users.list, and the person cached) and
+    `TestTheCapsTableNamesTheDMNameCap`.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

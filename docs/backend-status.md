@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-241 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
+243 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
 green from a fresh clone of the branch with nothing but the repo on disk. The
 count is a moving number and it is written down here only because the page said
 100 for a day after it stopped being true.
@@ -156,8 +156,9 @@ once he signs in, in this order:
 - One `manager` owns session state, caches and event emission. The UI never sees
   a Slack payload; it sees the shapes in docs/protocol.md.
 - Every cap is a constant in one place: 4 cached channels, 200 messages each,
-  2000 users, 500 channel ids, 40 MiB uploads, 512 dedupe keys, 25 channels per
-  mark-all-read, 45s page cache.
+  2000 users, 500 channel ids, 200 names asked for once per session, 40 MiB
+  uploads, 1 GiB saved files, 16 MiB thumbnails, 512 dedupe keys, 1024 queued socket
+  frames, 25 channels per mark-all-read, 45s page cache.
 - Nothing walks history at start-up. A channel costs one request when it is
   opened and nothing when it is not.
 
