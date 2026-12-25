@@ -999,6 +999,13 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+165. the palette table audited against `palette.rs`: the table is the dark theme and there
+     are two now, so it says which one it is; `badge_bg` and `badge_fg` are not tokens at all
+     (a badge is `mention` on `text`), so the table had fourteen rows for twelve colours; and
+     the "256-colour fallback" in the same sentence is not built - every colour is
+     `Color::Rgb`, so a terminal without truecolor gets whatever the library makes of an rgb
+     value rather than a fallback anyone chose. the spec says all three under the table.
+
 164. the login screen in 10.1 cannot be built as written, and the reason is a decision, not
      an omission: the sidecar answers `login` over the line protocol with `use_cli` and the
      message "run oblak-sidecar.exe login; the UI never drives a sign-in". so the boot

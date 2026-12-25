@@ -127,6 +127,16 @@ theme values so the client feels like Slack, not like a generic TUI.
 | `badge_bg` | `#cd2553` | 161 | Unread count pill background |
 | `badge_fg` | `#ffffff` | 231 | Text on a pill |
 
+Where the code differs from that table, checked against `palette.rs` (review-log 165):
+
+- The table is the dark theme. There is a light theme too (`slack light`), with Slack's own
+  light greys, and it is a setting; the tokens are the same twelve names.
+- `badge_bg` and `badge_fg` are not tokens. A badge is drawn from `mention` and `text`,
+  which is why the table has fourteen rows and the palette has twelve.
+- The 256-colour fallback is not built: every colour is `Color::Rgb`. A terminal without
+  truecolor gets whatever the terminal library makes of an rgb value, which is not the same
+  thing as a chosen fallback.
+
 Rules:
 
 - A channel with unreads: name in `text` bold, badge in `mention`. A channel with
