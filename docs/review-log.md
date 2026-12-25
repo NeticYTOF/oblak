@@ -227,6 +227,11 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     frame now forgets that one id, which is the narrowest thing that fixes it
     without giving up the caching.
 
+34. **Search took whatever Slack sent.** `history` clamps the page it keeps and then
+    truncates the response if Slack ignores the limit; search clamped the number it
+    asked for and then stored whatever came back, so a response that ignored `count`
+    decided how much one reply carried. Same bound, same place, now kept on both.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

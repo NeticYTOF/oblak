@@ -581,7 +581,14 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int,
 		} `json:"messages"`
 	}
 	err := a.call(ctx, "search.messages", form, &out)
-	return out.Messages.Matches, out.Messages.Total, err
+	matches := out.Messages.Matches
+	// Slack honours count, but the bound is ours to keep, the same way history
+	// keeps its own: a response that ignores it must not decide how much this
+	// process holds or how much one reply carries.
+	if len(matches) > count {
+		matches = matches[:count]
+	}
+	return matches, out.Messages.Total, err
 }
 
 // ---- files ----
