@@ -64,3 +64,55 @@ func TestInviteDropsBlanksAndRepeats(t *testing.T) {
 		t.Errorf("users sent = %q, want U2,U3", invited)
 	}
 }
+
+// The rest of the mutations check their ids the same way, so a blank row in a UI
+// never becomes a Slack error that reads like a session problem.
+func TestEveryMutationChecksItsIds(t *testing.T) {
+	srv := muxServer(t, func(mux *http.ServeMux) {
+		for _, path := range []string{
+			"/api/chat.postMessage", "/api/chat.update", "/api/chat.delete",
+			"/api/conversations.join", "/api/conversations.leave",
+			"/api/conversations.rename", "/api/conversations.setTopic",
+			"/api/pins.add", "/api/pins.remove",
+		} {
+			path := path
+			mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("%s was called with an empty id", path)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"ok":true}`))
+			})
+		}
+	})
+	m := managerWithURL(t, srv.URL, "U1")
+
+	if _, err := m.send("T1", "", "hello", "", "", false); !errors.Is(err, errBadArgs) {
+		t.Errorf("send with no channel err = %v", err)
+	}
+	if err := m.editMessage("T1", "", "1.0", "text"); !errors.Is(err, errBadArgs) {
+		t.Errorf("edit with no channel err = %v", err)
+	}
+	if err := m.editMessage("T1", "C1", "", "text"); !errors.Is(err, errBadArgs) {
+		t.Errorf("edit with no ts err = %v", err)
+	}
+	if err := m.deleteMessage("T1", "C1", ""); !errors.Is(err, errBadArgs) {
+		t.Errorf("delete with no ts err = %v", err)
+	}
+	if err := m.joinChannel("T1", ""); !errors.Is(err, errBadArgs) {
+		t.Errorf("join with no channel err = %v", err)
+	}
+	if err := m.leaveChannel("T1", ""); !errors.Is(err, errBadArgs) {
+		t.Errorf("leave with no channel err = %v", err)
+	}
+	if err := m.renameChannel("T1", "", "newname"); !errors.Is(err, errBadArgs) {
+		t.Errorf("rename with no channel err = %v", err)
+	}
+	if err := m.renameChannel("T1", "C1", "   "); !errors.Is(err, errBadArgs) {
+		t.Errorf("rename to nothing err = %v", err)
+	}
+	if err := m.setTopic("T1", "", "topic"); !errors.Is(err, errBadArgs) {
+		t.Errorf("topic with no channel err = %v", err)
+	}
+	if err := m.pin("T1", "C1", "", true); !errors.Is(err, errBadArgs) {
+		t.Errorf("pin with no ts err = %v", err)
+	}
+}
