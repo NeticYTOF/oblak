@@ -993,7 +993,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .map(|c| c.to_string());
                 if channel.is_some() && channel == open {
-                    app.typing = Some("someone is typing".to_string());
+                    // The notice carries the person's id, so the bar can name them. A name we do not
+            // have reads as "someone": a raw id in the bar is worse than not knowing who it is.
+            let who = data
+                .get("user_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let name = app.name_of(who);
+            app.typing = Some(if who.is_empty() || name == who {
+                "someone is typing".to_string()
+            } else {
+                format!("{} is typing", name)
+            });
                     app.typing_at = Some(std::time::Instant::now());
                 }
             }
@@ -1470,6 +1481,32 @@ mod tests {
             &line(r#"{"kind":"event","seq":2,"event":"typing_start","data":{"channel_id":"C-elsewhere"}}"#),
         );
         assert!(app.typing.is_none());
+    }
+
+    // A typing notice names the person when the client knows the name, and says `someone` when it
+    // does not: the bar must never show a raw id.
+    #[test]
+    fn a_typing_notice_names_who_it_can() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let open = app.rows[0].id.clone();
+        app.names.push(("U2".to_string(), "alice".to_string()));
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":1,"event":"typing_start","data":{{"channel_id":"{}","user_id":"U2"}}}}"#,
+                open
+            )),
+        );
+        assert_eq!(app.typing.as_deref(), Some("alice is typing"));
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":2,"event":"typing_start","data":{{"channel_id":"{}","user_id":"U-nowhere"}}}}"#,
+                open
+            )),
+        );
+        assert_eq!(app.typing.as_deref(), Some("someone is typing"));
     }
 
     fn line(text: &str) -> Line {

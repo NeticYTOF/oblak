@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+216. the typing bar always said `someone is typing`, because the client threw the id away. the notice
+carries `user_id`, and the client already knows how to turn an id into a name for a message author, so the
+bar says `alice is typing` when it has the name and `someone is typing` when it does not - a raw id in the
+bar would be worse than not knowing.
+
+proved by `a_typing_notice_names_who_it_can`: a notice from `U2` after the client learned `U2` is alice says
+`alice is typing`, and a notice from an id it has never seen says `someone is typing`. seen failing with the
+name branch forced off. suite 137 (14 bin, 2 protocol, 11 store, 130 tui). the built exe with `fake_typing`
+still says `someone is typing`, which is right: that fixture's typing id is one no people reply names.
+
 215. `collapse long messages` was the last row of 10.15's screen that the client could honour without a
 live session, and it was not a row at all: a message opened with space wrapped to its full length, so one
 long message could fill the list and push every other message off the screen. the row is in reading now,
