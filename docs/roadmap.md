@@ -57,6 +57,19 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## Next item: the sidecar can die and the UI does not notice
+
+`drain` in `crates/oblak/src/main.rs` is `rx.try_recv().ok()`, which cannot tell "nothing
+right now" from "the channel is closed". When the sidecar exits, the loop goes quiet: no
+`disconnected` state, no respawn, no message. Tier 0's done-when - "killing the sidecar does
+not lose his place" - is about exactly this.
+
+What it needs: a drain that reports closed, a `Dead` state with a status line that says so,
+a respawn with backoff (re-sending the boot commands, `connect` and `sidebar`), and the open
+channel re-opened from what the UI already holds, so nothing the person was reading is lost.
+Tests: the backoff decision as a plain function, and a closed channel reported as closed
+rather than empty.
+
 ## Not on the roadmap
 
 Huddles, calls, Slack AI, workflows, app modals, admin screens. See ui-spec 3.2.

@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+161. audit of the keymap, done the way the test-name audit was done: grep the keymap for the
+     key rather than read the spec's list. not bound, though 8.3-8.5 names them: `g g` / `G`,
+     `Ctrl+U` / `Ctrl+D`, `:` (emoji picker) and `Ctrl+E` (edit last). `Shift+Esc` is not
+     bound either - mark all read is `M` twice, and that is the confirm. everything else in
+     those three sections is bound in some form. the spec now says which, at the end of 8.5.
+     also written: roadmap "where tier 0 stands", from the tree rather than from memory.
+     the two things that stand between the tree and tier 0's done-when are now named there:
+     the store holds `window` and `ui_state` but not channels, users or messages, and no
+     workspace has ever been stored, so every screen has drawn fixtures only.
+     one finding while reading for that note: `drain` uses `try_recv().ok()`, which cannot
+     tell "nothing right now" from "the sidecar's channel is closed", so a sidecar that dies
+     leaves the UI quiet forever - no disconnected state, no respawn. that is the next item,
+     and it is the one the tier-0 sentence is actually about.
+
 160. the workspace picker: `workspaces` asks the sidecar what it holds, the settings row
      shows the count and opens a list only when there is more than one - one workspace is a
      fact, not a choice, and the row says "one workspace connected" rather than opening an
