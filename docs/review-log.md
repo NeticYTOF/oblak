@@ -232,6 +232,12 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     asked for and then stored whatever came back, so a response that ignored `count`
     decided how much one reply carried. Same bound, same place, now kept on both.
 
+35. **Asking for more files than Slack allows was answered with twenty.** `files.list`
+    and `search.files` reset the limit to the default when it was over the maximum
+    instead of clamping it, so a request for 200 came back with 20 and looked like a
+    short page. Both clamp to 100 now, and both truncate a response that ignores the
+    limit, the same way history and search do.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
