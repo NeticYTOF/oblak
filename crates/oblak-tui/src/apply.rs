@@ -42,6 +42,13 @@ struct SidebarPayload {
 }
 
 #[derive(Deserialize)]
+struct WireReaction {
+    name: String,
+    #[serde(default)]
+    count: u32,
+}
+
+#[derive(Deserialize)]
 struct WireMessage {
     ts: String,
     #[serde(default)]
@@ -58,6 +65,8 @@ struct WireMessage {
     is_system: bool,
     #[serde(default)]
     edited_ts: Option<String>,
+    #[serde(default)]
+    reactions: Vec<WireReaction>,
 }
 
 /// One result in a search answer: `{channel_id, channel_name, ts, text, user_id,
@@ -225,9 +234,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             user_id: m.user_id,
                             text: m.text,
                             reply_count: m.reply_count,
-                            is_deleted: false,
-                            is_system: false,
-                            edited_ts: None,
+                            is_deleted: m.is_deleted,
+                            is_system: m.is_system,
+                            edited_ts: m.edited_ts,
+                            reactions: reactions_of(m.reactions),
                         });
                         app.msg_cursor = app.messages.len().saturating_sub(1);
                     }
@@ -261,6 +271,41 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 for m in app.messages.iter_mut() {
                     if m.channel_id == channel && m.ts == ts {
                         m.is_deleted = true;
+                    }
+                }
+            }
+            // A reaction on a row already on screen: added bumps its count, removed
+            // takes one off and drops the name at zero, so the row never shows a
+            // reaction nobody has.
+            "reactions_changed" => {
+                let channel = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
+                let emoji = data.get("emoji").and_then(|v| v.as_str()).unwrap_or_default();
+                let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
+                for list in [&mut app.messages, &mut app.thread_messages] {
+                    for m in list.iter_mut() {
+                        if m.channel_id != channel || m.ts != ts || emoji.is_empty() {
+                            continue;
+                        }
+                        match m.reactions.iter_mut().find(|(n, _)| n == emoji) {
+                            Some((_, count)) => {
+                                if added {
+                                    *count += 1;
+                                } else if *count > 1 {
+                                    *count -= 1;
+                                } else {
+                                    m.reactions.retain(|(n, _)| n != emoji);
+                                }
+                            }
+                            None => {
+                                if added {
+                                    m.reactions.push((emoji.to_string(), 1));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -318,6 +363,14 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     }
 }
 
+/// A reaction as the row stores it: the name and how many people used it.
+fn reactions_of(list: Vec<WireReaction>) -> Vec<(String, u32)> {
+    list.into_iter()
+        .filter(|r| !r.name.is_empty())
+        .map(|r| (r.name, r.count))
+        .collect()
+}
+
 fn apply_thread(app: &mut App, payload: ThreadPayload) {
     let channel = payload.channel_id.clone();
     app.thread_messages = payload
@@ -333,6 +386,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
             is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
+            reactions: reactions_of(m.reactions),
         })
         .collect();
     app.thread_messages
@@ -404,6 +458,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
+            reactions: reactions_of(m.reactions),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -427,8 +482,9 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             text: m.text,
             reply_count: m.reply_count,
             is_deleted: false,
-            is_system: false,
-            edited_ts: None,
+            is_system: m.is_system,
+            edited_ts: m.edited_ts,
+            reactions: reactions_of(m.reactions),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -535,6 +591,44 @@ mod tests {
         assert_eq!(app.search_hits.len(), 2);
         assert_eq!(app.search_hits[0].channel_name, "general");
         assert_eq!(app.search_hits[1].user_id, None);
+    }
+
+    // Reactions arrive on the row, and the event that follows keeps them honest:
+    // added bumps the count, removed takes one off and drops the name at zero.
+    #[test]
+    fn reactions_land_and_follow_their_event() {
+        let mut app = App::new("x");
+        app.rows.push(crate::app::Row {
+            id: "C1".into(),
+            name: "general".into(),
+            kind: crate::app::RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: crate::app::Presence::Unknown,
+            member: true,
+        });
+        app.open_channel = Some(0);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":2,"users":["U1","U2"]}]}],"reached_start":true}}"#),
+        );
+        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#),
+        );
+        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 3)]);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#),
+        );
+        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#),
+        );
+        assert_eq!(app.messages[0].reactions.len(), 2);
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The
