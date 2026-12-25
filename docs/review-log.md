@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+233. the activity header counted before its answer too: `activity · 0 unread · filter all` over a body saying
+`loading`. found by the 100x30 pass, which is the size where the header and the body both fit and can be read
+together; at 80x20 the header is cut before the number matters. `?` until `activity_asked`, then the count.
+
+that is the fourth pane in this family (230 browser, 231 drafts, 232 person card, this one) and the sweep is
+what found all four: a header that reports a fact the pane has not been told yet. the counts that are honest
+already - `bookmarks · 2` after its answer, the thread's `not fetched` - were checked in the same pass and
+left alone.
+
+proved by `the_activity_header_does_not_count_before_the_answer`, seen failing with the guard replaced by
+`true` (`0 unread` on the header). suite 143 (14 bin, 2 protocol, 11 store, 146 tui).
+
 232. the person card's header promised a value it did not have. it was `person · {id}` with the id taken from
 `unwrap_or_default()`, so the first frame of the card read `person ·` with nothing behind the separator -
 the same defect as 230 and 231 one step further out, where the number is not even a wrong number but an
