@@ -999,6 +999,26 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+192. the polish pass, the rest of the first sweep. what the dumps found, in the order they matter:
+
+1. **`p` and `b` look like dead keys when the answer is slow.** both panes open on the reply, not on the
+   press, so with a sidecar that is slow - or that answers nothing - pressing them changes nothing on the
+   screen at all. this is the "key that is a mystery" class exactly. the fix is the pattern the activity
+   expansion already uses: open the pane on the press, say `loading` until the reply lands, and say what
+   was empty if it comes back empty. not done yet.
+2. **the thread header is cut mid-separator at 80x20.** the pane clips it rather than fitting it, so it
+   reads `thread · 0 replies ·` and stops on a separator, which looks like the rest is missing rather
+   than cut. `fit` with an ellipsis is the fix; the edit did not land in this pass and is not claimed.
+3. **how to photograph a screen, written down because it cost time.** `--fake fake_activity.jsonl` opens
+   with the activity pane already open, and plain letters go into the composer unless focus has been
+   moved. so the keys to photograph a pane are `esc,tab,<key>`: esc closes what is open, tab takes focus
+   out of the composer, then the key. a one-key dump photographs the composer and looks like nothing
+   happened. the note in 191 about keys lagging a frame was wrong: the frame was right and the keys were
+   going somewhere else.
+
+what the sweep did clear: settings at 80x20 (191), help at 80x20 (three pages, all rows fit), activity at
+80x20, the thread pane's empty state (`no replies yet` under the root, faint, which is what 10.4 asks).
+
 191. the polish pass, first finding: the settings list hid rows without saying so. at 80x20 - his
 floor - the pane shows eleven of seventeen rows and the hint line said only how to move, so a screen with
 six rows out of sight looked like a screen with eleven rows. `settings_hint` counts both ends now
