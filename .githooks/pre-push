@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuse any push whose tree does not pass the suites. This is the backstop: it runs
+# for a bare git push typed by hand, not only for scripts/push.cmd.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+cmd //c "scripts\\check.cmd"
