@@ -35,6 +35,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("esc", "back one level"),
     ("?", "this list"),
     ("ctrl+,", "settings"),
+    ("ctrl+shift+d", "diagnostics"),
     ("", "sidebar"),
     ("up / down", "move"),
     ("enter", "open the channel"),
