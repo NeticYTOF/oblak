@@ -965,7 +965,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" jump to: {}", app.switch_query),
+            format!(" jump to: {}\u{258f}", app.switch_query),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2331,6 +2331,17 @@ fn frame_text(app: &App) -> String {
         app.reactions_asked = true;
         let frame = frame_text(&app);
         assert!(frame.contains("no reactions on this message"), "an answered empty pane says so:\n{}", frame);
+    }
+
+    // The jump pane's header is its input, so it carries the cursor: without one a person cannot
+    // tell where the typing goes.
+    #[test]
+    fn the_jump_pane_shows_where_the_typing_goes() {
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        app.switch_query.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("jump to: \u{258f}"), "the pane shows a cursor:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the

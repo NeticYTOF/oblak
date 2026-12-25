@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+208. the jump pane had no cursor. its header is its input - `jump to: {query}` - so with an empty query
+it read `jump to:` and stopped, with nothing on the screen saying where the typing would land. it now ends
+in the same block cursor the search pane uses, and the frame at 80x20 reads `jump to: \u{258f}`.
+
+found in the same 80x20 pass as 207, and the smaller of the two: the pane worked, it just did not say so.
+
+proved by `the_jump_pane_shows_where_the_typing_goes`, seen failing with the cursor taken out of the format
+string. suite 137 (13 bin, 2 protocol, 11 store, 124 tui).
+
 207. `R` was the last pane still opening on the reply. pressing it on a message sent the request and drew
 nothing - the pane only existed once the answer came back - so on a slow sidecar it looked like a dead key,
 and the pane it eventually drew would have claimed `reactions 0` for a message it had not heard about yet.
