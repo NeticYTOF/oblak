@@ -1210,6 +1210,13 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
     // A page for a channel nobody is looking at any more is dropped rather than merged:
     // merging it would put another channel's messages in this one's list.
+    // An expansion in Activity is a page for a channel nobody has open: it belongs to the row
+    // that asked for it, not to the pane on the right.
+    if app.activity_expanded.as_deref() == Some(payload.channel_id.as_str()) {
+        app.activity_messages = messages;
+        app.activity_asked = false;
+        return;
+    }
     let open = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));

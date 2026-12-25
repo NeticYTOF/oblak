@@ -18,6 +18,8 @@ pub enum Action {
     FollowThread(String, bool),
     /// Set our own status, from the settings prompt. Empty clears it.
     SetStatus(String),
+    /// Open an unread row in Activity into the messages since its read cursor.
+    ExpandUnread(String),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -776,17 +778,32 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             Action::None
         }
-        KeyCode::Enter => {
-            let id = app
-                .activity
-                .get(app.activity_cursor)
-                .map(|r| r.channel_id.clone());
-            app.activity_open = false;
-            match id {
-                Some(id) => Action::OpenChannel(id),
-                None => Action::None,
+        // Enter expands the row into the messages since the read cursor, which is what 10.11
+        // asks for and what keeps Activity cheap: nothing is fetched until a row is opened.
+        KeyCode::Enter => match app.activity.get(app.activity_cursor) {
+            Some(row) => {
+                let id = row.channel_id.clone();
+                if app.activity_expanded.as_deref() == Some(id.as_str()) {
+                    app.activity_expanded = None;
+                    app.activity_messages.clear();
+                    return Action::None;
+                }
+                app.activity_expanded = Some(id.clone());
+                app.activity_messages.clear();
+                Action::ExpandUnread(id)
             }
-        }
+            None => Action::None,
+        },
+        // `o` opens the channel itself, which is what Enter used to do before a row could
+        // expand: both are useful, and one of them had to move.
+        KeyCode::Char('o') => match app.activity.get(app.activity_cursor) {
+            Some(row) => {
+                let id = row.channel_id.clone();
+                app.activity_open = false;
+                Action::OpenChannel(id)
+            }
+            None => Action::None,
+        },
         _ => Action::None,
     }
 }
