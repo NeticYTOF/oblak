@@ -780,6 +780,26 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
+        // An expanded row shows the messages since its read cursor, indented under it, so the
+        // row and what it opened stay one thing on the screen.
+        if app.activity_expanded.as_deref() == Some(row.channel_id.as_str()) {
+            if app.activity_messages.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    "     loading",
+                    Style::default().fg(palette::faint()).bg(bg),
+                )));
+            }
+            for m in &app.activity_messages {
+                let who = match m.user_id.as_deref() {
+                    Some(id) if !id.is_empty() => app.name_of(id),
+                    _ => "?".to_string(),
+                };
+                lines.push(Line::from(Span::styled(
+                    format!("     {} {}", fit(&who, 12), fit(&m.text, 40)),
+                    Style::default().fg(palette::dim()).bg(bg),
+                )));
+            }
+        }
         if lines.len() + 1 >= height {
             break;
         }
@@ -1937,6 +1957,38 @@ fn an_empty_dm_is_the_start_of_a_conversation() {
     assert!(
         frame.contains("nothing here yet"),
         "a plain channel kept its line:\n{}",
+        frame
+    );
+}
+
+// An unread row that is opened shows the messages since its read cursor under it, and the page
+// that answers belongs to the row rather than to the channel on the right.
+#[test]
+fn an_expanded_unread_row_shows_its_messages() {
+    let mut app = crate::fixture::app();
+    app.activity = vec![crate::app::ActivityRow {
+        channel_id: "C2".to_string(),
+        mentions: 3,
+        muted: false,
+    }];
+    app.activity_open = true;
+    app.activity_expanded = Some("C2".to_string());
+    let open_before = app.messages.len();
+    let l: oblak_protocol::Line = serde_json::from_str(
+        r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"9.0","user_id":"U1","text":"after the cursor"}],"reached_start":false}}"#,
+    )
+    .expect("line");
+    crate::apply::apply_line(&mut app, &l);
+    assert_eq!(app.activity_messages.len(), 1, "the page filled the row");
+    assert_eq!(
+        app.messages.len(),
+        open_before,
+        "the channel on the right was left alone"
+    );
+    let frame = frame_text(&app);
+    assert!(
+        frame.contains("after the cursor"),
+        "the expanded row's messages reached the screen:\n{}",
         frame
     );
 }

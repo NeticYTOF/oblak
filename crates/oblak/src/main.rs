@@ -774,6 +774,31 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::ExpandUnread(channel_id) => {
+                        // The read cursor is what "unread" means, so the page starts just after
+                        // it. A channel with no cursor yet asks from its oldest message.
+                        let after = app
+                            .rows
+                            .iter()
+                            .find(|r| r.id == channel_id)
+                            .map(|r| r.last_read.clone())
+                            .unwrap_or_default();
+                        match side.ipc() {
+                            Some(c) => {
+                                let mut args = serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "limit": oblak_tui::app::HISTORY_PAGE,
+                                });
+                                if !after.is_empty() {
+                                    args["after"] = serde_json::Value::String(after);
+                                }
+                                let _ = c.send("history", args);
+                                app.activity_asked = true;
+                            }
+                            None => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::SetStatus(text) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(

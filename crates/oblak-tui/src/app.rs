@@ -231,6 +231,11 @@ pub struct App {
     pub activity_open: bool,
     pub activity_cursor: usize,
     pub activity_stale: bool,
+    /// The unread row that has been opened into its messages, and those messages. Loaded on
+    /// demand: opening Activity never walks history, which is what keeps it cheap.
+    pub activity_expanded: Option<String>,
+    pub activity_messages: Vec<Message>,
+    pub activity_asked: bool,
     /// Set when `M` has been pressed once, so a second press is what marks everything
     /// read: one key that clears every unread badge should never be a slip.
     pub mark_armed: bool,
@@ -789,6 +794,9 @@ impl App {
             activity_open: false,
             activity_cursor: 0,
             activity_stale: false,
+        activity_expanded: None,
+        activity_messages: Vec::new(),
+        activity_asked: false,
             mark_armed: false,
             sidebar_wanted: false,
             browse: Vec::new(),

@@ -999,6 +999,27 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+187. the activity view could not expand an unread row, which 10.11 asks for and which is what keeps the
+view cheap: nothing is fetched until a row is opened. Enter on a row now opens it into the messages since
+its read cursor - a `history` call with `after` set to the channel's `last_read`, which the sidebar rows
+already carry - and the same key closes it again. the messages are drawn indented under the row, so the
+row and what it opened stay one thing on screen.
+
+two things this needed that were not obvious: the page that answers belongs to the row, not to the pane on
+the right, so `apply_history` routes it to `activity_messages` when it matches the expanded row and leaves
+the open channel alone; and `o` now opens the channel itself, because Enter used to do that and both are
+useful, so one of them had to move.
+
+proved by `an_expanded_unread_row_shows_its_messages` - a page for the expanded channel fills the row, the
+channel on the right is left alone, and the text reaches an 80x20 frame - seen failing with the routing
+disabled. suite 128, and one existing test changed its subject rather than being weakened:
+`a_opens_the_activity_view` pressed Enter and expected an open, because that was the only thing Enter did
+there.
+
+still missing from 10.11, and it is bigger than it looks: the activity view only has unread rows. the
+threads and mentions filters, and the rows for a thread reply or a mention of you, are not modelled at all
+(`ActivityRow` is channel, mentions, muted). that is a real feature, not a gap to close in passing.
+
 186. an empty DM said `nothing here yet. say something.`, where 10.10 asks for `this is the start of
 your conversation with alice`. `App::empty_note` decides the line now: a DM row gets Slack's sentence
 with the person's name, anything else keeps the plain one, and `draw_messages` draws whichever it gets -
