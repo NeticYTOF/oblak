@@ -131,7 +131,7 @@ Event (pushed to the UI)
   `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. This is the
   set the sidecar emits; the frame each one comes from, and every field it carries,
   is the table in `sidecar-coverage.md`.
-  SessionState{team_id, state, error?, snooze_minutes?}
+  Session{team_id, state, error?, snooze_minutes?}
   ChannelUpsert{id, name?, topic?, is_member?, archived?}
   MessageNew{channel_id, ts, user_id, text, thread_ts}
   MessageChanged{channel_id, ts, subtype, text?}
