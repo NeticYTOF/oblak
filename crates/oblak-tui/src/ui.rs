@@ -1399,6 +1399,51 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         input,
     );
 
+    // An open completion lists what it is offering above the input line, so the name is
+    // chosen from what is there rather than remembered.
+    if app.completing.is_some() {
+        let hits = app.complete_hits();
+        let mut rows: Vec<Line> = Vec::new();
+        for (n, i) in hits.iter().enumerate().take(6) {
+            let row = match app.rows.get(*i) {
+                Some(r) => r,
+                None => continue,
+            };
+            let picked = n == app.complete_cursor;
+            rows.push(Line::from(Span::styled(
+                format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, row.name),
+                Style::default()
+                    .fg(palette::TEXT)
+                    .bg(if picked { palette::RAISED } else { palette::PANEL }),
+            )));
+        }
+        if rows.is_empty() {
+            rows.push(Line::from(Span::styled(
+                " no channel by that name",
+                Style::default().fg(palette::FAINT),
+            )));
+        }
+        rows.push(Line::from(Span::styled(
+            " tab takes the name · esc drops it",
+            Style::default().fg(palette::FAINT),
+        )));
+        let height = rows.len() as u16;
+        // Above the rule that separates the composer, so the list never lands on the
+        // input line or the rule itself.
+        if rule.y >= height {
+            let area = Rect {
+                x: input.x,
+                y: rule.y - height,
+                width: input.width,
+                height,
+            };
+            f.render_widget(
+                Paragraph::new(rows).style(Style::default().bg(palette::PANEL)),
+                area,
+            );
+        }
+    }
+
     let hint = app.typing.clone().unwrap_or_else(|| {
         if app.composer_focus {
             "⏎ send · tab for the message list · ctrl+o attach".to_string()
