@@ -5,8 +5,8 @@
 
 mod boot;
 mod ipc;
+mod open;
 
-use oblak_protocol::Line;
 use oblak_tui::{fixture, handle, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::time::Duration;
@@ -100,16 +100,24 @@ fn run(
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
+        let mut sidecar_dead = false;
         if let Some(c) = conn.as_deref_mut() {
-            while let Some(line) = drain(c) {
-                oblak_tui::apply_line(app, &line);
+            loop {
+                match c.next() {
+                    ipc::Drain::Line(line) => oblak_tui::apply_line(app, &line),
+                    ipc::Drain::Empty => break,
+                    // The reader thread ends when the sidecar's stdout closes, which is
+                    // what a sidecar that died looks like from here.
+                    ipc::Drain::Closed => {
+                        sidecar_dead = true;
+                        break;
+                    }
+                }
             }
             // A saved file is handed to the desktop's own opener, which is what a
             // terminal client can do: it cannot draw the picture itself.
             if let Some(path) = app.last_saved.take() {
-                let _ = std::process::Command::new("cmd")
-                    .args(["/C", "start", "", &path])
-                    .spawn();
+                let _ = open::with_desktop(&path);
             }
             // Connect once a stored workspace is known, then ask for the sidebar once
             // the session says it is live - asking earlier answers no_such_workspace,
@@ -132,6 +140,14 @@ fn run(
                 let _ = c.send("workspaces", serde_json::json!({}));
                 asked_workspaces = true;
             }
+        }
+        if sidecar_dead {
+            // Say it once and stop pretending: every send from here would fail silently,
+            // and a status line that says the sidecar stopped is the truth the person can
+            // act on. Respawning is the next item, not this one.
+            conn = None;
+            app.state = oblak_protocol::SessionState::Dead;
+            app.status = "sidecar stopped".into();
         }
         // A preview is asked for when the message being read has an image and there is no
         // picture on disk yet, then decoded once. Nothing here runs for a message nobody is
@@ -303,7 +319,10 @@ fn run(
                         Some(c) => {
                             // Where the settings say: Downloads\oblak unless the person
                             // chose somewhere else. The sidecar answers the path it wrote,
-                            // and the loop hands that to the opener.
+                            // and the loop hands that to the opener. The name came from the
+                            // other side of the wire, so it is reduced to one plain
+                            // component before it is joined onto the directory.
+                            let name = open::safe_name(&name);
                             let mut dir = std::path::PathBuf::from(app.save_dir());
                             let _ = std::fs::create_dir_all(&dir);
                             dir.push(if name.is_empty() {
@@ -510,12 +529,17 @@ fn run(
                         None => app.status = "no sidecar".into(),
                     },
                     Action::OpenLink(link) => {
-                        // The desktop's own opener, the same way a saved file is
-                        // handed over: a terminal cannot draw a web page.
-                        let _ = std::process::Command::new("cmd")
-                            .args(["/C", "start", "", &link])
-                            .spawn();
-                        app.status = format!("opened {}", link);
+                        // The desktop's own opener, the same way a saved file is handed
+                        // over: a terminal cannot draw a web page. A message can hold any
+                        // link it likes, so the scheme is checked before Windows sees it.
+                        if !open::link_allowed(&link) {
+                            app.status = "not a link this will open".into();
+                        } else {
+                            match open::with_desktop(&link) {
+                                Ok(()) => app.status = format!("opened {}", link),
+                                Err(e) => app.status = format!("could not open that: {}", e),
+                            }
+                        }
                     }
                     Action::Bookmarks => {
                         let open = app
@@ -721,7 +745,16 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::MarkRead(_) | Action::None => {}
+                    Action::MarkRead(channel_id) => match mark_read_args(app, &channel_id) {
+                        Ok(args) => match conn.as_deref_mut() {
+                            Some(c) => {
+                                let _ = c.send("mark_read", args);
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
+                    Action::None => {}
                 },
                 _ => {}
             }
@@ -751,6 +784,54 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// The arguments for `mark_read`, or why there are none.
+///
+/// Slack marks read up to a ts, and the sidecar refuses a call without one, so the ts is the
+/// newest message held. Messages are only held for the channel that is open, which is why a
+/// row marked from the sidebar has nothing to send: saying so is better than sending a ts
+/// that belongs to another channel, and better than a badge that stays lit with no reason
+/// given.
+fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::Value, &'static str> {
+    let open = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    if open.as_deref() != Some(channel_id) {
+        return Err("open the channel to mark it read");
+    }
+    let Some(ts) = app.messages.iter().map(|m| m.ts.clone()).max() else {
+        return Err("nothing in that channel to mark read");
+    };
+    Ok(serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "ts": ts,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The rule is the same whatever the fixture holds: a channel that is not open has no ts
+    // held for it, so it is refused rather than sent with someone else's ts; the open channel
+    // sends the newest ts it holds.
+    #[test]
+    fn mark_read_needs_an_open_channel_and_a_ts() {
+        let mut app = oblak_tui::fixture::app();
+        assert!(mark_read_args(&app, "C-not-open").is_err());
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let id = app.rows[at].id.clone();
+        match app.messages.iter().map(|m| m.ts.clone()).max() {
+            Some(ts) => {
+                let args = mark_read_args(&app, &id).expect("the open channel with messages");
+                assert_eq!(args["ts"], serde_json::Value::String(ts));
+                assert_eq!(args["channel_id"], serde_json::Value::String(id));
+            }
+            None => assert!(mark_read_args(&app, &id).is_err()),
+        }
+    }
 }
 
 /// Put text on the desktop's clipboard. A terminal client cannot set the clipboard
@@ -906,7 +987,3 @@ fn sidecar_path(args: &[String]) -> String {
     "oblak-sidecar.exe".to_string()
 }
 
-/// One line from the sidecar, or nothing if the UI is ahead of it.
-fn drain(_conn: &mut ipc::Ipc) -> Option<Line> {
-    _conn.rx.try_recv().ok()
-}

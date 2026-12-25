@@ -127,6 +127,16 @@ theme values so the client feels like Slack, not like a generic TUI.
 | `badge_bg` | `#cd2553` | 161 | Unread count pill background |
 | `badge_fg` | `#ffffff` | 231 | Text on a pill |
 
+Where the code differs from that table, checked against `palette.rs` (review-log 165):
+
+- The table is the dark theme. There is a light theme too (`slack light`), with Slack's own
+  light greys, and it is a setting; the tokens are the same twelve names.
+- `badge_bg` and `badge_fg` are not tokens. A badge is drawn from `mention` and `text`,
+  which is why the table has fourteen rows and the palette has twelve.
+- The 256-colour fallback is not built: every colour is `Color::Rgb`. A terminal without
+  truecolor gets whatever the terminal library makes of an rgb value, which is not the same
+  thing as a chosen fallback.
+
 Rules:
 
 - A channel with unreads: name in `text` bold, badge in `mention`. A channel with
@@ -307,6 +317,12 @@ Rules:
 | Help | `?` | Keymap, paged |
 | Diagnostics | `Ctrl+Shift+D` | Sidecar version, protocol, state, cache, last error (10.16) |
 
+Built, checked by looking for each pane's state in `app.rs` (review-log 163): everything in
+that table except two. There is no message-actions list (`\` / `Ctrl+Enter`), and there are
+no `y/n` confirmations - the destructive keys are pressed twice instead, which is the
+confirm, and the status line says what the second press will do. The emoji picker exists on
+a message (`r`); `:` in the composer does not.
+
 ### 7.3 Confirmations
 
 Only for things that cannot be undone or that other people will see:
@@ -356,6 +372,10 @@ Ctrl+Tab      next workspace
 Esc           back
 ```
 
+Wired today: the settings row `workspaces` opens a picker and Enter switches the whole
+client. `1..9` and `Ctrl+Tab` are not bound yet, and the rail draws one workspace rather
+than one column per workspace, so the picker is the way to switch until those land.
+
 ### 8.3 Sidebar
 
 ```
@@ -402,6 +422,12 @@ Esc           leave composer, keep the draft
 Tab           accept completion
 ```
 
+**Not bound yet**, checked by grepping the keymap for the key rather than by reading the
+list above (review-log 161): `g g` / `G` (first and last loaded), `Ctrl+U` / `Ctrl+D`
+(paging), `:` (emoji picker in the composer) and `Ctrl+E` (edit the last message). Every
+other key in 8.3-8.5 is bound in some form. `Shift+Esc` (mark all read in this section) is
+not: mark-all-read is `M`, pressed twice, which is the confirm.
+
 ### 8.6 Forbidden
 
 - No key that only works with a mouse.
@@ -417,7 +443,7 @@ names where it is enforced and how a test catches it.
 
 | Budget | Value | Enforced in | Test |
 |---|---|---|---|
-| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle` in CI on a fixed fixture |
+| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written, and there is no CI to run it |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
@@ -472,6 +498,19 @@ Each screen gives layout, states, keys and data. Data names the protocol fields
 and commands; nothing else may be read.
 
 ### 10.1 Boot, login, workspaces
+
+**Not built, and the sidecar refuses it.** `login` over the line protocol answers
+`use_cli`: "run oblak-sidecar.exe login; the UI never drives a sign-in". So the two
+screens below - the browser sign-in and the workspace picker at boot - cannot be drawn
+against today's sidecar, and the first run of the client is a screen that says what to do
+(`draw_first_run`), not an empty sidebar.
+
+`docs/sidecar-coverage.md` already names the way through, and it needs no sidecar change:
+the UI's login screen asks the person to run the command, **or spawns the sidecar with
+`login` as its argument** - the sidecar then opens the browser itself, keeps the session and
+never hands the UI a password - and watches for `session` events from `connect` /
+`connect_all` afterwards. So a login screen is buildable; what is missing is the screen and
+the spawn, not a protocol command. That is the item after the dead-sidecar respawn.
 
 **Layout**
 

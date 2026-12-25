@@ -999,6 +999,207 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+176. `m` did nothing. `Action::MarkRead` landed on the catch-all arm beside `Action::None`, so
+the badge stayed lit and no command was sent (found in 168). now it sends `mark_read` with the
+newest ts the client holds, decided by `mark_read_args`, which refuses a channel that is not
+open - messages are only held for the open one - and refuses a channel with nothing in it,
+because the sidecar rejects a call without a ts. the refusal is a status line rather than
+silence: "open the channel to mark it read".
+
+proved by `mark_read_needs_an_open_channel_and_a_ts`, seen failing with the open-channel check
+disabled and green after the revert; the suite is 116.
+
+still open, and it is the rest of this item: a row marked from the sidebar has no ts, because
+the client does not decode the `latest` ts the sidebar payload already carries (api.go 177,
+`Row` has `last_read` but no `latest`). adding that field to `Row` touches seven row literals;
+it is written in the roadmap rather than half done here.
+
+175. the six uncompiled commits, compiled. the cold build took about three minutes and stopped
+once, on my own mistake: replacing `drain` in 162 left its doc comment behind at the end of
+`main.rs`, so the file ended on a doc comment with no item after it. removed. everything else
+built first time, and the suite is 115 tests green - 7 in the bin, 2 in the protocol, 11 in the
+store, 95 in the tui.
+
+the four tests written during the pause were then seen failing, with their own bugs planted all
+at once, each on its own assertion: `a_failed_reply_is_said_out_loud` on the status line,
+`escape_sequences_are_drawn_as_themselves` on the OSC 52 case,
+`only_pages_and_addresses_get_through` on `javascript:`, and
+`a_shared_files_name_is_not_a_path` on the `../../` case. `a_query_string_is_still_a_link` stayed
+green under the link plant, because it only asserts what must be allowed; the negative test is
+what catches an opener that allows everything, which is why there are two of them.
+
+174. a message could draw its own escape sequences. nothing between Slack and a cell filtered
+control characters: `text::fit` measured them as zero columns and passed them through, and a
+terminal reads some characters as commands. an escape sequence can move the cursor, repaint the
+screen, or set the clipboard through OSC 52, so anyone who could post in a channel he reads
+could write to his terminal. this is the same class as 173 and it was found the same way, by
+asking what happens to text that came from the other side of the wire.
+
+now `text::visible` replaces every control character with the delete symbol (U+2421) and a tab
+with a space, and `fit` calls it first. `pad` calls `fit`, so the two of them are the funnel:
+`ui.rs` has no `set_string` calls at all, it builds `Line`/`Span` from strings that go through
+`text::`.
+
+proved by `escape_sequences_are_drawn_as_themselves` (OSC 52 sequence, tab, plain text, a fit
+that keeps the marker, and the marker being one column wide so layout stays honest). **not
+compiled.** the funnel is the part to check on the first build: the proof that no draw site
+skips `fit` is a frame test - a fixture message carrying an escape sequence, drawn to a
+`TestBackend`, asserting no escape character reaches the buffer. that test belongs with the
+first-run frame test's helpers and is not written yet.
+
+173. opening a link or a saved file ran a command. `OpenLink` was `cmd /C start "" <link>`,
+and the saved-file handover was the same shape with the path. cmd re-parses what it is given,
+so `https://example.com/?a=1&b=2` - an ordinary url with two parameters - ran `b=2` as a
+command, and a file shared into a channel with `&` in its name did the same the moment it was
+opened. `start` also opens whatever scheme it is handed, so a `file:` url in a message was a
+way to launch a program. and the save path was `dir.push(name)` with the name Slack sent, so a
+file called `..\..\Windows\System32\x.exe` was written wherever it liked.
+
+now `crates/oblak/src/open.rs`. a link is refused unless its scheme is http, https or mailto
+and it holds no control character. both handovers go through `explorer`, which takes the
+target as one argument and never re-parses it. `safe_name` keeps only the last component of a
+shared name and returns empty when there is nothing usable, which is the caller's signal to
+use the file id instead. it lives in the binary rather than in `oblak-tui` because that
+crate's own first line is a promise that it never spawns a process.
+
+proved by `a_query_string_is_still_a_link`, `only_pages_and_addresses_get_through` and
+`a_shared_files_name_is_not_a_path`. **not compiled** - written during the pause. `explorer`
+rather than `rundll32` because it takes both a file and a url; its exit code means nothing,
+so nothing waits on it.
+
+172. a failed reply is dropped, so the screen says nothing. entry 170 found that no arm
+matched `Reply { ok: false }`, so every refusal fell through to the catch-all and the person
+saw nothing at all: no sign-in prompt, no rate-limit word, no "not in that channel". now
+`apply.rs` has a `Reply { ok: false, error, .. }` arm before the success arm. it puts Slack's
+own message in the status line, appends the retry delay when the sidecar passed one on
+(`slow down (retry in 30s)`), falls back to the error code when the message is empty, and
+falls back again to "the sidecar refused that" when there is no error object at all. a
+session-shaped code (`session_expired`, `invalid_auth`, `token_revoked`, `not_authed`) also
+moves `app.state` to `Expired`, which is the state the login screen will key off.
+
+what it deliberately does not do: it does not retry a rate-limited command. showing the wait
+is honest; silently queueing the send and firing it later is not, because the person has no
+way to know whether it went. a retry belongs where the person can see it.
+
+proved by `a_failed_reply_is_said_out_loud` (four cases: message with retry, expired session
+with state, no error object, code with empty message). **not compiled yet** - written during
+the compiler pause, so the test has not been seen failing or passing. first thing to check
+when a build is allowed.
+
+171. there is no way to read older messages. `history` appears once in the client, in a
+     comment; nothing sends it, so a channel shows the first page `conversation_open`
+     answered and scrolling to the top stops there. memory.md's "only fetch history when you
+     scroll to it" has been true only in the sense that nothing fetches it at all. found the
+     same way as the last two: list what the client sends, compare it with what the screen
+     needs, rather than reading the code that exists.
+     what it needs is small - a request when the cursor reaches the first message, keyed by
+     the oldest ts held, prepended above the current page without moving the cursor off the
+     message being read, stopping at `has_more: false` - because the window cap and its test
+     already exist. the trigger and the prepend are the work.
+
+170. every failed reply is dropped. `apply.rs` matches `Reply { id, ok: true, data: Some(data) }`
+     and has no arm for `ok: false`; the wire's `Reply` carries `error: {code, message}` and
+     nothing in the client reads it. rate limits, dead sessions, refused commands, `use_cli`,
+     a workspace that is not connected - all of it arrives and is thrown away, so the key that
+     caused it looks like it did nothing. found by looking for the failure branch after
+     reading the success one, which is the check nobody makes.
+     this goes above `mark_read` in the queue: a silent failure hides every other problem,
+     including the ones the next items fix. what it needs is one branch that puts the message
+     in the status line and one that turns `session_expired` into the state where the person
+     is asked to sign in, plus tests for both. the sidecar already maps Slack's own codes
+     through `errorCode`, so the message is Slack's words, which is what should be shown.
+
+169. every `review-log N` citation in the docs checked against the log, mechanically: eight
+     citations, all eight resolve, and each points at the entry whose first line says what
+     the sentence claims it does. that is the citation half of the doc rule, and it passed -
+     but by hand, which is not the same as by test. the roadmap now carries the twenty-line
+     test that would do it: read the docs, read the log's numbered entries, assert every
+     citation points at an entry that exists. it would have caught the two citations I wrote
+     before writing the entries they pointed at, which is the mistake the habit is there to
+     prevent.
+
+168. `m` does not mark read. `keymap.rs` returns `Action::MarkRead(channel_id)` and
+     `main.rs` answers `Action::MarkRead(_) | Action::None => {}`, so the badge clears on
+     screen, Slack is never told, and the next sidebar refresh brings the count back - a key
+     that looks like it worked and did not, which is the class of thing this project is
+     supposed to be free of. found by diffing the commands the sidecar answers (`case "..."` in
+     ipc.go) against the commands the client sends (`.send("...")` in main.rs), not by reading
+     either side. the same diff names four more surfaces the sidecar answers and the client
+     never asks for: `leave`, `pin`/`unpin`, `follow_thread`, `open_dm`. the roadmap lists all
+     five with what each needs; `mark_read` is first because it is a documented key that does
+     nothing. the other direction of the same diff - what the client sends that the sidecar
+     does not answer - is clean, with one caveat worth writing down: the pattern reads
+     `case "name"` and misses a combined case like `case "react", "unreact"`, so it reported
+     `unreact` as unanswered when it is answered. a diff is only as good as its pattern, and
+     the false positive is the reason to check the flagged name before believing it.
+
+167. there is no CI. two pages promised one - memory.md's "a regression over 10% fails CI" and
+     ui-spec's "`perf_rss_idle` in CI on a fixed fixture" - and the repository has no
+     `.github` directory at all. what exists is the local gate: `scripts/check.cmd`, called by
+     `scripts/push.cmd` and by the pre-push hook, which is what refused two pushes today. that
+     is a real guard and it is not CI: it runs on this machine, with these toolchains, when
+     someone pushes. both pages now say that, and the perf row says the test is not written.
+     a promise of automation that does not exist is worse than no promise, because it is the
+     reason nobody writes the test.
+
+166. correcting 164: the choice I said was open is narrower than I made it sound. entry 164
+     said 10.1 could only be built by changing the section or by giving the sidecar an IPC
+     login; `docs/sidecar-coverage.md` already documents the third way, which needs neither:
+     the UI spawns `oblak-sidecar.exe login` as a child process, the sidecar opens the
+     browser and writes the session itself, the UI never sees a password, and the screen
+     watches for `session` events from `connect`. that is the documented design and it makes
+     the login screen an ordinary piece of UI work. 10.1 now says so. the lesson is the one
+     from entry 6 in another costume: read the document that already answered the question
+     before reporting the question as open.
+
+165. the palette table audited against `palette.rs`: the table is the dark theme and there
+     are two now, so it says which one it is; `badge_bg` and `badge_fg` are not tokens at all
+     (a badge is `mention` on `text`), so the table had fourteen rows for twelve colours; and
+     the "256-colour fallback" in the same sentence is not built - every colour is
+     `Color::Rgb`, so a terminal without truecolor gets whatever the library makes of an rgb
+     value rather than a fallback anyone chose. the spec says all three under the table.
+
+164. the login screen in 10.1 cannot be built as written, and the reason is a decision, not
+     an omission: the sidecar answers `login` over the line protocol with `use_cli` and the
+     message "run oblak-sidecar.exe login; the UI never drives a sign-in". so the boot
+     screen, the browser sign-in and the boot-time workspace picker in 10.1 have nothing to
+     talk to, and the client's first run is an empty sidebar. the spec now says that at the
+     top of the section, with the choice it implies left open: change the section to match
+     the sidecar, or give the sidecar a login the UI can drive. that is the person's call,
+     because it is about how he signs in, not about how the code is arranged.
+
+163. the overlay table in 7.2 audited the same way as the keys: look for each pane's state
+     in `app.rs` rather than trusting the table. every overlay in it exists except two - the
+     message-actions list (`\` / ctrl+enter) and the `y/n` confirmations. destructive keys
+     are pressed twice instead, which is a confirm with no modal and one fewer thing to
+     learn, and the status line says what the second press does. the emoji picker exists on
+     a message (`r`); `:` in the composer does not. the spec says both now, under the table.
+
+162. a dead sidecar stops looking like a quiet one. `drain` was `try_recv().ok()`, which turns
+     both "nothing right now" and "the channel is closed" into `None`; the loop broke out of
+     the read either way, so a sidecar that exited left the UI silent forever - no state, no
+     status, no hint that every send from then on would fail. now `Ipc::next` answers one of
+     three things (`Line`, `Empty`, `Closed`), the mapping is a separate function so it can
+     be tested without a process, and a closed channel puts the client in `Dead` with
+     "sidecar stopped" in the status line and drops the connection.
+     written during a no-compile window, so it has not been compiled or run yet: the next
+     build window compiles it, and the respawn (backoff, re-boot, re-open the channel that
+     was open) is still to do - the roadmap says so.
+
+161. audit of the keymap, done the way the test-name audit was done: grep the keymap for the
+     key rather than read the spec's list. not bound, though 8.3-8.5 names them: `g g` / `G`,
+     `Ctrl+U` / `Ctrl+D`, `:` (emoji picker) and `Ctrl+E` (edit last). `Shift+Esc` is not
+     bound either - mark all read is `M` twice, and that is the confirm. everything else in
+     those three sections is bound in some form. the spec now says which, at the end of 8.5.
+     also written: roadmap "where tier 0 stands", from the tree rather than from memory.
+     the two things that stand between the tree and tier 0's done-when are now named there:
+     the store holds `window` and `ui_state` but not channels, users or messages, and no
+     workspace has ever been stored, so every screen has drawn fixtures only.
+     one finding while reading for that note: `drain` uses `try_recv().ok()`, which cannot
+     tell "nothing right now" from "the sidecar's channel is closed", so a sidecar that dies
+     leaves the UI quiet forever - no disconnected state, no respawn. that is the next item,
+     and it is the one the tier-0 sentence is actually about.
+
 160. the workspace picker: `workspaces` asks the sidecar what it holds, the settings row
      shows the count and opens a list only when there is more than one - one workspace is a
      fact, not a choice, and the row says "one workspace connected" rather than opening an

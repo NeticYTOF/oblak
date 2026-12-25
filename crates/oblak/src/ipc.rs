@@ -11,6 +11,16 @@ use std::thread;
 
 pub const QUEUE_DEPTH: usize = 4096;
 
+/// What one look at the reply channel found. The difference between `Empty` and `Closed` is
+/// the whole reason this exists: `try_recv().ok()` turned both into `None`, so a sidecar that
+/// died left the UI quiet forever instead of saying so.
+#[derive(Debug)]
+pub enum Drain {
+    Line(Line),
+    Empty,
+    Closed,
+}
+
 #[derive(Debug)]
 pub enum IpcError {
     FrameTooLarge(usize),
@@ -81,6 +91,11 @@ impl Ipc {
         Ok(Self { child, stdin, rx, next_id: 1 })
     }
 
+    /// One line, nothing, or the end: the three answers the loop has to tell apart.
+    pub fn next(&mut self) -> Drain {
+        classify(self.rx.try_recv())
+    }
+
     pub fn send(&mut self, cmd: &str, args: serde_json::Value) -> std::io::Result<u64> {
         let id = self.next_id;
         self.next_id += 1;
@@ -99,9 +114,33 @@ impl Ipc {
     }
 }
 
+/// The mapping from a channel result to what the loop acts on, split out so it can be
+/// tested without a process: a closed channel is the one answer that must not look like
+/// silence.
+fn classify(result: Result<Line, std::sync::mpsc::TryRecvError>) -> Drain {
+    match result {
+        Ok(line) => Drain::Line(line),
+        Err(std::sync::mpsc::TryRecvError::Empty) => Drain::Empty,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => Drain::Closed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The three answers are different: a line, silence, and the end. The end used to be
+    // `None`, which is why a dead sidecar looked exactly like a quiet one.
+    #[test]
+    fn a_closed_channel_is_not_silence() {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Line>(4);
+        let l = parse_line(r#"{"kind":"event","seq":1,"event":"hello","data":{}}"#).unwrap();
+        tx.try_send(l).unwrap();
+        assert!(matches!(classify(rx.try_recv()), Drain::Line(_)));
+        assert!(matches!(classify(rx.try_recv()), Drain::Empty));
+        drop(tx);
+        assert!(matches!(classify(rx.try_recv()), Drain::Closed));
+    }
 
     #[test]
     fn a_good_line_parses() {
