@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -35,5 +36,24 @@ func TestMarkingOneChannelReadClearsItsBadge(t *testing.T) {
 	}
 	if !l.cache.unreadFor("C2").HasUnreads {
 		t.Error("another channel's badge was cleared too")
+	}
+}
+
+// A mark with no ts is a caller mistake, not something Slack should be asked
+// about: it used to reach conversations.mark, come back refused, and show up in
+// the UI as a Slack error.
+func TestMarkingReadNeedsAChannelAndATs(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	if err := m.markRead("T1", "", "10.5"); !errors.Is(err, errBadArgs) {
+		t.Errorf("no channel err = %v", err)
+	}
+	if err := m.markRead("T1", "C1", ""); !errors.Is(err, errBadArgs) {
+		t.Errorf("no ts err = %v", err)
+	}
+	if f.posted["marked"] != "" {
+		t.Error("a bad mark still reached Slack")
 	}
 }

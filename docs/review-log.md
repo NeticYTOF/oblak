@@ -614,6 +614,13 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestSaveFileWritesBytes` and `TestSaveFileWritesWholeOrNothing`, which still
     pass on the streamed path.
 
+69. **A mark with no ts went to Slack.** `mark_read` passed whatever it was given
+    to `conversations.mark`. An empty channel or an empty ts is a caller mistake, and
+    Slack's refusal came back to the UI as a Slack error, which sends whoever reads
+    it looking in the wrong place. Both are `bad_args` now, before any request.
+    Proved by `TestMarkingReadNeedsAChannelAndATs`, which also asserts the fake
+    Slack's mark endpoint was never reached.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
