@@ -1533,6 +1533,19 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Span::raw(" ")
             };
+            // A system message is one centred line in dim, as 10.3 asks: who joined, who set the
+            // topic. It has no author column and no timestamp, because nobody said it.
+            if m.is_system {
+                let text = fit(&m.text, (area.width as usize).saturating_sub(4));
+                let left = (area.width as usize)
+                    .saturating_sub(crate::text::width(&text))
+                    / 2;
+                lines.push(Line::from(Span::styled(
+                    format!("{}{}", " ".repeat(left), text),
+                    Style::default().fg(palette::dim()).bg(bg),
+                )));
+                continue;
+            }
             // A message being read in full: its text wrapped under the row, one line
             // per screen-width of words, so nothing is cut.
             let open = app.expanded.as_deref() == Some(m.ts.as_str());
@@ -2529,6 +2542,28 @@ fn frame_text(app: &App) -> String {
         app.messages[0].reply_count = 0;
         let frame = frame_text(&app);
         assert!(!frame.contains("replies"), "and nothing when there are none:\n{}", frame);
+    }
+
+    // A system message is one centred dim line with no author and no timestamp: nobody said it.
+    #[test]
+    fn a_system_message_is_a_centred_line() {
+        let mut app = crate::fixture::app();
+        app.messages[0].is_system = true;
+        app.messages[0].text = "alice joined #general".to_string();
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("alice joined"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(!row.is_empty(), "the line is on the screen:\n{}", frame);
+        assert_eq!(
+            row.matches("alice").count(),
+            1,
+            "the name appears once: no author column in front of it: {:?}",
+            row
+        );
+        assert!(!row.contains("1970-01-01"), "and it has no timestamp: {:?}", row);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
