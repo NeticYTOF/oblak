@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+112. tui: reactions can be sent, not only drawn. `r` opens an emoji picker over the
+     message pane: a four-wide grid of the sixteen common reactions, arrows or hjkl
+     move by one and by a row, enter returns the reaction for the message it was
+     opened on, esc cancels. the picker holds names, not glyphs (`thumbsup`,
+     `white_check_mark`, `thinking_face`), because `reactions.add` takes the name and
+     a glyph sent as the name is a rejection nobody sees; the header spells the name
+     under the cursor, so a pick is not a guess at a glyph. the action goes out as
+     `react` on the ipc command the sidecar already had (team_id, channel_id, ts,
+     emoji). unreact has no key yet. tests: enter sends `thumbsup` for the cursor's
+     message and closes the picker, the grid moves by one and by a row and stops at
+     both ends. seen failing with the enter arm returning nothing. seen on the built
+     exe: `oblak.exe --fake ... --keys r,down,right --dump-frame 100x24` draws the
+     grid with the cursor on :fire:.
+
 111. tui: ctrl+o lists the directory instead of asking for a path. folders first,
      then files, each group sorted; enter takes a file and returns the upload, enter
      on a folder walks in, backspace goes up, esc cancels. `a` keeps the typed-path

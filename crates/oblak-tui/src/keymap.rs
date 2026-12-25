@@ -15,6 +15,7 @@ pub enum Action {
     OpenThread(String, String),
     Upload(String),
     SaveFile(String, String),
+    React(String, String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -41,6 +42,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.reacting {
+        return react_keys(app, key);
+    }
     if app.picking {
         return pick_keys(app, key);
     }
@@ -55,6 +59,46 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 
 /// The file picker: arrows move, Enter takes a file (or walks into a folder),
 /// Backspace goes up a directory, Esc leaves it alone.
+/// The reaction picker: arrows or hjkl move by one and by a row, Enter sends the
+/// emoji under the cursor for the message it was opened on, Esc cancels.
+fn react_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = crate::app::EMOJI.len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.reacting = false;
+            Action::None
+        }
+        KeyCode::Left | KeyCode::Char('h') => {
+            app.react_cursor = app.react_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            if app.react_cursor < last {
+                app.react_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.react_cursor = app.react_cursor.saturating_sub(crate::app::EMOJI_COLS);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            app.react_cursor = (app.react_cursor + crate::app::EMOJI_COLS).min(last);
+            Action::None
+        }
+        KeyCode::Enter => {
+            let name = crate::app::EMOJI.get(app.react_cursor).map(|(n, _)| *n);
+            let ts = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+            app.reacting = false;
+            match (ts, name) {
+                (Some(ts), Some(name)) => Action::React(ts, name.to_string()),
+                _ => Action::None,
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 fn pick_keys(app: &mut App, key: KeyEvent) -> Action {
     let join = |app: &App, name: &str| {
         let mut p = std::path::PathBuf::from(&app.pick_dir);
@@ -307,6 +351,16 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.pick_cursor = 0;
             Action::None
         }
+        // `r` picks a reaction for the message under the cursor.
+        KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if app.messages.get(app.msg_cursor).is_none() {
+                app.status = "no message to react to".into();
+                return Action::None;
+            }
+            app.reacting = true;
+            app.react_cursor = 0;
+            Action::None
+        }
         // `a` attaches by typed path, for a file the picker cannot reach.
         KeyCode::Char('a') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.path_prompt = true;
@@ -391,6 +445,41 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `r` opens the picker and Enter sends the emoji under the cursor for the message
+    // the picker was opened on.
+    #[test]
+    fn the_react_picker_sends_a_reaction() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let ts = app.messages[0].ts.clone();
+        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        assert!(app.reacting);
+        match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+            Action::React(t, name) => {
+                assert_eq!(t, ts);
+                assert_eq!(name, "thumbsup");
+            }
+            other => panic!("expected a reaction, got {:?}", other),
+        }
+        assert!(!app.reacting);
+    }
+
+    // The picker moves by one across and by a row down, and stops at the ends.
+    #[test]
+    fn the_react_picker_moves_by_a_row() {
+        let mut app = fixture::app();
+        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(app.react_cursor, crate::app::EMOJI_COLS);
+        handle(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        assert_eq!(app.react_cursor, crate::app::EMOJI_COLS - 1);
+        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(app.react_cursor, 0);
+        handle(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(!app.reacting);
     }
 
     // Esc closes an open result pane and leaves the focus where it was; the plain
