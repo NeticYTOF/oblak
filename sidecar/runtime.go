@@ -764,6 +764,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if id := nested.Channel.ID; id != "" && l.pages != nil {
 			l.pages.drop(id)
 		}
+	case "emoji_changed":
+		// Someone added, renamed or removed a custom emoji. The picker keeps one
+		// table for ten minutes, which is a long time to be missing the emoji
+		// somebody just made and said so in the channel.
+		if l := m.get(teamID); l != nil {
+			l.emojiMu.Lock()
+			l.emojis, l.emojiAt = nil, time.Time{}
+			l.emojiMu.Unlock()
+		}
 	case "presence_change":
 		m.emit("presence_changed", map[string]interface{}{"user_id": base.User, "presence": base.Presence})
 	case "user_typing":
