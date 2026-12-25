@@ -1008,7 +1008,11 @@ Not checked this way, and still only as good as the fake that answers them:
      either side. the same diff names four more surfaces the sidecar answers and the client
      never asks for: `leave`, `pin`/`unpin`, `follow_thread`, `open_dm`. the roadmap lists all
      five with what each needs; `mark_read` is first because it is a documented key that does
-     nothing.
+     nothing. the other direction of the same diff - what the client sends that the sidecar
+     does not answer - is clean, with one caveat worth writing down: the pattern reads
+     `case "name"` and misses a combined case like `case "react", "unreact"`, so it reported
+     `unreact` as unanswered when it is answered. a diff is only as good as its pattern, and
+     the false positive is the reason to check the flagged name before believing it.
 
 167. there is no CI. two pages promised one - memory.md's "a regression over 10% fails CI" and
      ui-spec's "`perf_rss_idle` in CI on a fixed fixture" - and the repository has no
