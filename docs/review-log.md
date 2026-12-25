@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+228. the log said the react picker still says its keys twice. it does not: `draw_composer` gives that
+branch's help line zero height and says `react to this message` where the key line would be, and
+`the_react_picker_says_its_keys_once` has held it since 203. the bullet under `known, not fixed` was left
+behind when 203 landed, so the log was telling the next reader that a fixed thing was still open, and a log
+that cries wolf is worth as little as no log. removed, with the test it named as the reason it was there.
+
+found by going back through `known, not fixed` for anything the sweep had already closed - the sort of thing
+no test catches, because the log is not what draws.
+
+no code changed. suite 139 stands (14 bin, 2 protocol, 11 store, 142 tui).
+
 227. the same cut in the search query, in three places. the header wrote `search: <query>` and cut it at
 the end, the answer line wrote `results for <query>` whole, and the line being typed wrote the query whole.
 a query is typed from its end like a path, so all three are fitted from the left now and keep the end.
@@ -2887,10 +2898,4 @@ clean, so its tree is never left dirty for someone else to sweep up.
   respectively because a live reconnect goroutine from one test can read them
   while the next test writes. That is fixed, but it is the shape of thing to
   avoid adding.
-- **The react picker says its keys twice.** With the picker open, the composer row repeats the
-  pane's own footer (`⏎ react · ⌫ unreact · arrows move · esc cancel`), so at 80x20 the same line is on
-  the screen twice - found by the 80x20 sweep on 26 dec. The fix is to leave the composer row
-  saying `react to this message` and drop its help line while reacting, in `draw_composer`'s
-  picker branch; it was not done in the same pass because that arm's string carries the glyphs
-  and a plain replace there is not safe.
 
