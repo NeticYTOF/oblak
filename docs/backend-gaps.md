@@ -131,6 +131,21 @@ looking at the channel arrived without them. The frame now decodes into `socketF
 and the event is `liveMessageData(channel, toWireMessage(...))`, so the live row and
 the fetched row cannot drift apart (entry 97).
 
+- **The Channel block is not the channel row.** `protocol.md` describes a Channel with
+  `id`, `kind` (public | private | dm | group_dm | mpim), `name`, `topic`, `purpose`,
+  `member_count`, `is_member`, `is_archived`, `is_shared`, `created_at`, `section_id`,
+  `latest_ts` and a nested `unread`. `channels_page` and the channel info reply build
+  maps by hand with `id`, `name`, `private`, `member`, `archived`, `members`, `topic`,
+  `purpose` (and `pins`, `bookmarks` for the header). So the page names four things that
+  are never sent (`kind`, `is_shared`, `created_at`, `section_id`), two under other names
+  (`private` for the kind, `members` for `member_count`), a nested `unread` object that
+  does not exist on this row, and it leaves out `pins` and `bookmarks` entirely - a
+  header written from the page would show no pin count. The sidebar has a third shape
+  again, `sidebarChannel` with `unread`, `mention`, `muted` and `presence`. Next item:
+  give the channel row a struct (`wireChannel`, with `kind` derived the way the sidebar
+  derives it), keep the sidebar row separate and documented as its own thing, and diff
+  both blocks in the doc test.
+
 ## 10.8 search
 
 | needs | answered by | state |
