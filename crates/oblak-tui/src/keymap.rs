@@ -20,6 +20,8 @@ pub enum Action {
     SetStatus(String),
     /// Open an unread row in Activity into the messages since its read cursor.
     ExpandUnread(String),
+    /// Leave a channel, after the confirm in the sidebar.
+    Leave(String),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -1223,7 +1225,28 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
             Some(r) => Action::MarkRead(r.id.clone()),
             None => Action::None,
         },
+        // `x` leaves the channel under the cursor, and it takes two presses: leaving is the one
+        // thing in this pane that pressing something else cannot undo. A DM is not a channel you
+        // leave - hiding it is a different thing, and this is not it.
+        KeyCode::Char('x') => match app.current_row().map(|r| (r.id.clone(), r.name.clone(), r.kind)) {
+            Some((id, name, kind)) => {
+                if kind == crate::app::RowKind::Dm || kind == crate::app::RowKind::GroupDm {
+                    app.status = "a DM is hidden, not left".into();
+                    return Action::None;
+                }
+                if app.leave_armed.as_deref() == Some(id.as_str()) {
+                    app.leave_armed = None;
+                    Action::Leave(id)
+                } else {
+                    app.leave_armed = Some(id);
+                    app.status = format!("leave #{}? x again to confirm, esc cancels", name);
+                    Action::None
+                }
+            }
+            None => Action::None,
+        },
         KeyCode::Esc | KeyCode::Tab => {
+            app.leave_armed = None;
             app.focus = Focus::Main;
         app.composer_focus = false;
             app.composer_focus = true;
@@ -2659,6 +2682,29 @@ mod tests {
 
     // `f` follows the thread on screen and the same key stops following it; outside a thread
     // it is a letter, not a command.
+    // `x` in the sidebar leaves a channel and it takes two presses: the first arms and says so,
+    // the second sends. A DM is hidden rather than left, and this key does not do that.
+    #[test]
+    fn x_leaves_a_channel_after_a_confirm() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        let at = app
+            .order
+            .iter()
+            .position(|i| app.rows[*i].kind == crate::app::RowKind::Channel)
+            .expect("a channel row");
+        app.cursor = at;
+        let id = app.rows[app.order[at]].id.clone();
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('x'))), Action::None));
+        assert_eq!(app.leave_armed.as_deref(), Some(id.as_str()));
+        assert!(app.status.contains("again to confirm"), "the confirm says what to press");
+        match handle(&mut app, key(KeyCode::Char('x'))) {
+            Action::Leave(got) => assert_eq!(got, id),
+            other => panic!("expected a leave, got {:?}", other),
+        }
+        assert_eq!(app.leave_armed, None, "the confirm is used up");
+    }
+
     // `f` cycles the filter and puts the cursor back at the top of the list it is now looking
     // at, because the row it was on may not be in that list any more.
     #[test]

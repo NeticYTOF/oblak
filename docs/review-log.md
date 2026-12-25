@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+190. `leave` was never sent (found in the coverage audit), so a channel could not be left from the
+client at all. `x` in the sidebar leaves the channel under the cursor, and it takes two presses: the first
+arms and says so in the status line, the second sends. leaving is the one thing in that pane that pressing
+something else cannot undo, which is why it is the one that asks. a DM row is refused with "a DM is hidden,
+not left", because hiding a conversation is a different thing from leaving a channel and pretending
+otherwise would lose somebody's messages. after the leave the sidebar is asked for again - a row that stays
+after leaving is a lie about where the person is.
+
+proved by `x_leaves_a_channel_after_a_confirm` (armed, said out loud, sent, and the confirm used up), seen
+failing with the second press made to do nothing. suite 133. 8.3 lists the key now, and so does the
+coverage table.
+
 189. the activity filter and the drawing of thread rows, which 188 left out on purpose. `f` cycles
 all, threads, unreads and puts the cursor back at the top, because the row it was on may not be in the
 list it is now looking at; the header names the filter; and `draw_activity` walks `activity_visible()`

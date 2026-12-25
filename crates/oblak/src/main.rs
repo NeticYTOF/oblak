@@ -774,6 +774,25 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Leave(channel_id) => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "leave",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                }),
+                            );
+                            // The sidebar is what shows a channel, so it is asked for again: a
+                            // row that stays after leaving is a lie about where the person is.
+                            let _ = c.send(
+                                "sidebar",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
+                            app.status = "left the channel".into();
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::ExpandUnread(channel_id) => {
                         // The read cursor is what "unread" means, so the page starts just after
                         // it. A channel with no cursor yet asks from its oldest message.
