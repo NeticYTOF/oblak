@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+211. `history per channel` was a constant, not a setting. the spec's 10.15 lists it in the reading group
+and the client asked for `HISTORY_PAGE` (50) whatever the person wanted; the row is now there, in the group
+the spec puts it in, and both history requests - the first page and the older ones - ask for what it says.
+it cycles 50, 100, 200, 500 and is clamped 20 to 500 on the way out, so a settings file edited by hand
+cannot ask for nothing or for a whole channel.
+
+proved by `the_history_page_size_is_a_setting`: the default is the old constant, the row reads `50`, one
+press takes it to 100 and the ui_state holds it. seen failing with the cycle made to stay put. suite 137
+(13 bin, 2 protocol, 11 store, 126 tui). the built exe shows the row in the reading group under `timestamps`.
+
 210. the answered-state pass, the other half of 205. 205 photographed panes whose reply never came - every
 one of them said `loading`, which was the point - so the states where rows actually exist were still
 unseen. with the reply fixtures in `C:\Github Code etc v2` they are seen now, at 80x20:

@@ -589,6 +589,16 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::HistoryPage => {
+            // The page sizes a person actually picks: the default, twice it, and a long scroll.
+            const PAGES: [i64; 4] = [50, 100, 200, 500];
+            let now = app.history_page() as i64;
+            let at = PAGES.iter().position(|p| *p == now).unwrap_or(0);
+            let next = PAGES[(at + 1) % PAGES.len()];
+            app.ui.set_i64("history per channel", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::SaveTo => {
             // The same one-line path prompt the attach key uses, with the current folder
             // already in it: a person changing a path should be editing one, not typing a
@@ -1707,6 +1717,29 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // The history page size is a setting, not a constant: the row changes it, and what the client
+    // asks Slack for follows.
+    #[test]
+    fn the_history_page_size_is_a_setting() {
+        let mut app = fixture::app();
+        app.settings_open = true;
+        assert_eq!(
+            app.history_page(),
+            crate::app::HISTORY_PAGE,
+            "the default is the old constant"
+        );
+        let at = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "history per channel")
+            .expect("the row is in the list");
+        assert_eq!(app.settings()[at].value, "50");
+        app.settings_cursor = at;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.history_page(), 100, "one press takes the next size");
+    }
+
+
     // `g g` and `G` are the ends of the list, and Ctrl+D moves by the screen the list last drew:
     // 8.4 named all three from the start.
     #[test]

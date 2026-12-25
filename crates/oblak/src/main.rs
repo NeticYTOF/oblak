@@ -807,7 +807,7 @@ fn run(
                                 let mut args = serde_json::json!({
                                     "team_id": app.team_id,
                                     "channel_id": channel_id,
-                                    "limit": oblak_tui::app::HISTORY_PAGE,
+                                    "limit": app.history_page(),
                                 });
                                 if !after.is_empty() {
                                     args["after"] = serde_json::Value::String(after);
@@ -975,7 +975,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
             "team_id": app.team_id,
             "channel_id": channel_id,
             "before": oldest,
-            "limit": oblak_tui::app::HISTORY_PAGE,
+            "limit": app.history_page(),
         }),
     );
     app.history_asked = true;

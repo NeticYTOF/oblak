@@ -506,6 +506,8 @@ pub enum SettingKind {
     Status,
     /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
     ThreadWidth,
+    /// How many messages a history page asks for, kept in `ui_state`.
+    HistoryPage,
     /// How a message time is written, kept in `ui_state`.
     Timestamps,
     /// How tightly the message list packs: `comfortable` or `compact`, in `ui_state`.
@@ -549,6 +551,16 @@ impl App {
     pub fn thread_pct(&self) -> u16 {
         let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
         pct.clamp(30, 80) as u16
+    }
+
+    /// How many messages a history page asks for. Clamped the same way as the thread width:
+    /// a value typed into the file by hand must not ask for nothing or for the whole channel.
+    pub fn history_page(&self) -> usize {
+        let n = self
+            .ui
+            .get_i64("history per channel")
+            .unwrap_or(HISTORY_PAGE as i64);
+        n.clamp(20, 500) as usize
     }
 
     /// How a message time is written: `auto` (the time today, the date before that),
@@ -749,6 +761,12 @@ impl App {
                 label: "timestamps",
                 value: self.timestamp_mode().to_string(),
                 kind: SettingKind::Timestamps,
+            },
+            Setting {
+                group: "reading",
+                label: "history per channel",
+                value: format!("{}", self.history_page()),
+                kind: SettingKind::HistoryPage,
             },
             Setting {
                 group: "reading",
