@@ -60,6 +60,32 @@ struct WireMessage {
     edited_ts: Option<String>,
 }
 
+/// One result in a search answer: `{channel_id, channel_name, ts, text, user_id,
+/// permalink, thread_ts}`, of which the pane draws the first five.
+#[derive(Deserialize)]
+struct SearchResult {
+    #[serde(default)]
+    channel_id: String,
+    #[serde(default)]
+    channel_name: String,
+    #[serde(default)]
+    user_id: Option<String>,
+    #[serde(default)]
+    ts: String,
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct SearchPayload {
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
+    total: u64,
+    #[serde(default)]
+    results: Vec<SearchResult>,
+}
+
 /// The `session` command answers the stored workspaces. A UI that has never been told
 /// about them cannot connect, which is why boot asks for this before anything else.
 #[derive(Deserialize)]
@@ -104,6 +130,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
             if let Some(payload) = data
+                .get("results")
+                .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
+            {
+                apply_search(app, payload);
+            } else if let Some(payload) = data
                 .get("sessions")
                 .and_then(|_| serde_json::from_value::<SessionsPayload>(data.clone()).ok())
             {
@@ -224,6 +255,27 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     }
 }
 
+fn apply_search(app: &mut App, payload: SearchPayload) {
+    if !payload.query.is_empty() {
+        app.search_query = payload.query;
+    }
+    app.search_total = payload.total;
+    app.search_hits = payload
+        .results
+        .into_iter()
+        .map(|r| crate::app::SearchHit {
+            channel_id: r.channel_id,
+            channel_name: r.channel_name,
+            user_id: r.user_id,
+            ts: r.ts,
+            text: r.text,
+        })
+        .collect();
+    app.search_cursor = 0;
+    app.search_open = true;
+    app.searching = false;
+}
+
 fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     match payload.sessions.first() {
         Some(s) if !s.team_id.is_empty() => {
@@ -319,6 +371,22 @@ mod tests {
     // Opening a channel answers `{channel, messages[]}`, with no `channel_id` at the
     // top. It used to fall through to the history branch and be dropped, so pressing
     // Enter on a channel left the pane as it was.
+    // search answers `{query, page, total, results[]}`; the pane draws `total` in the
+    // header and the rows from `results`, so both have to land.
+    #[test]
+    fn a_search_reply_fills_the_pane() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":9,"ok":true,"data":{"query":"deploy","page":1,"total":7,"results":[{"channel_id":"C1","channel_name":"general","user_id":"bob","ts":"2.0","text":"green"},{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"failed"}]}}"#),
+        );
+        assert!(app.search_open);
+        assert_eq!(app.search_total, 7);
+        assert_eq!(app.search_hits.len(), 2);
+        assert_eq!(app.search_hits[0].channel_name, "general");
+        assert_eq!(app.search_hits[1].user_id, None);
+    }
+
     #[test]
     fn a_conversation_open_reply_opens_the_channel() {
         let mut app = App::new("oblak");

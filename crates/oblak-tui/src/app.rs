@@ -44,6 +44,16 @@ pub struct Section {
     pub collapsed: bool,
 }
 
+/// One row of a search answer: enough to draw the row and to open what it points at.
+#[derive(Debug, Clone)]
+pub struct SearchHit {
+    pub channel_id: String,
+    pub channel_name: String,
+    pub user_id: Option<String>,
+    pub ts: String,
+    pub text: String,
+}
+
 pub struct App {
     pub team: String,
     /// The id the sidecar's commands take, as opposed to the name on screen.
@@ -62,6 +72,15 @@ pub struct App {
     pub status: String,
     pub thread_open: bool,
     pub typing: Option<String>,
+    /// The query being typed, and whether the search line has the keyboard.
+    pub searching: bool,
+    pub search_query: String,
+    /// The last answer: `search_open` says the pane is showing it, `search_total` is
+    /// what Slack said the whole result set holds, which is not the page on screen.
+    pub search_open: bool,
+    pub search_total: u64,
+    pub search_hits: Vec<SearchHit>,
+    pub search_cursor: usize,
     pub quit: bool,
 }
 
@@ -83,6 +102,12 @@ impl App {
             status: String::new(),
             thread_open: false,
             typing: None,
+            searching: false,
+            search_query: String::new(),
+            search_open: false,
+            search_total: 0,
+            search_hits: Vec::new(),
+            search_cursor: 0,
             quit: false,
         }
     }
