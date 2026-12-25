@@ -168,7 +168,16 @@ fn run(
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::OpenChannel(id) => match conn.as_deref_mut() {
+                    Action::OpenChannel(id) => {
+                        // The composer's text belongs to the channel it was typed in,
+                        // so it is kept before the open replaces it.
+                        if let Some(from) = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+                        {
+                            app.stash_draft(&from);
+                        }
+                        match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(
                                 "conversation_open",
@@ -179,7 +188,8 @@ fn run(
                             );
                         }
                         None => app.status = "no sidecar".into(),
-                    },
+                        }
+                    }
                     Action::Search(query) => match conn.as_deref_mut() {
                         Some(c) => {
                             let kind = app.search_kind.clone();

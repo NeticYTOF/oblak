@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+125. tui: a half-written message survives switching channels. the composer's text is
+     kept per channel id when the open changes and put back when that channel comes
+     back, and an empty composer keeps nothing, because an empty draft is the absence
+     of a draft. it is in memory only: nothing writes these to disk yet, and slack's
+     own cloud drafts (`drafts`, `save_draft`, `delete_draft`) are a different thing
+     and still unwired. test: text stashed for C1 comes back on the open reply for C1,
+     and an emptied composer leaves no draft behind. seen failing with the restore
+     removed.
+
 124. tui: names on rows instead of raw ids. message rows used to draw the slack user id,
      which is "U04ABC" to everyone; the ui now asks the sidecar's `people` command for
      the senders of a page (at most fifty ids a call, and the sidecar caches what it has

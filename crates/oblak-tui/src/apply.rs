@@ -705,6 +705,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
+    // Whatever was half-typed in this channel comes back with it.
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }
