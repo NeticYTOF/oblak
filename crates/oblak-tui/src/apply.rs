@@ -706,6 +706,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it.
+    app.draft = app.kept_draft(&id);
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }
