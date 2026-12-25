@@ -153,9 +153,64 @@ What it needs, in order:
 4. the same module spawns `oblak-sidecar.exe login` for the login screen (see 10.1), because
    spawning and watching a sidecar process is one piece of machinery, not two.
 
-Tests: the backoff as a plain function (a table of attempt to delay), a closed channel
-reported as closed rather than empty (written), and a respawn that re-sends the boot
-commands in order against a fake process.
+### the shape of it
+
+`crates/oblak/src/sidecar.rs`, one type that owns the child process:
+
+```rust
+pub struct Sidecar {
+    path: PathBuf,           // where oblak-sidecar.exe lives
+    child: Option<Child>,    // the process, when there is one
+    ipc: Option<Ipc>,        // its pipes, when they are open
+    attempts: u32,           // spawns since the last good start, for the backoff
+    last: Option<String>,    // why it last went away, for the status line
+    respawn_at: Option<Instant>,
+}
+```
+
+`run()` holds one of these instead of an `Option<&mut Ipc>` and asks it for lines.
+`Sidecar::next()` returns the same `Drain` the reader thread already produces plus a
+`Drain::Restarted`, which is the loop's cue to re-send the boot commands. `send()` is the
+one place that notices a write failing: a broken pipe means the process is gone, which is
+the same state as a closed channel, so it is handled once and not twice.
+
+policy:
+
+- the first spawn happens at startup, and a failure is a status line rather than a panic
+  ("sidecar not found at <path>"). someone who unzipped the folder into the wrong place
+  needs to read exactly that.
+- respawn waits 1, 2, 4, 8, 16, then 30 seconds and stays at 30. the count resets when a
+  spawn survives far enough to answer `ready` - the sidecar prints nothing until it has
+  read the store, so its first line is the signal that it is alive.
+- after five spawns with no good start it stops trying and says so: "sidecar keeps
+  stopping, press r to try again". a loop that respawns forever turns a broken install into
+  a flickering screen and hides the cause. this needs a retry action in the keymap, bound
+  only in the diagnostics pane so it is not a global key that does nothing.
+- what it never does: no `taskkill`, no killing by image name. it kills the child it
+  spawned, by handle, and nothing else on the machine.
+
+what comes back after a respawn, in this order: `connect`, `workspaces`, `sidebar`, then
+`conversation_open` for the channel that was open, with its thread if one was open. that is
+the whole of what the screen needs to look the way it did. the message list is still in
+memory, so nothing is re-read and the scroll does not move.
+
+the login screen uses the same type with one difference: `oblak-sidecar.exe login` prints a
+url and then waits for the browser, so its stdout is read on a thread and the first line
+that parses as a url goes to the overlay. when it exits, the main sidecar is spawned again
+and the boot commands go out. the same backoff applies, because a login that fails
+instantly five times is a login that will keep failing.
+
+tests:
+
+- the backoff as a plain function: a table of attempt to delay, including the cap and the
+  reset. no process and no clock.
+- a closed channel reported as closed rather than empty (written, review-log 162).
+- a respawn re-sends the four boot commands in order against a fake sidecar: a `.cmd` that
+  echoes the lines it is given, so the test drives the real spawn path rather than a mock.
+  windows-only, like the rest of the process work.
+- not tested, and said so: a child dying under a real terminal. that is the tier 0 check
+  done by hand - `taskkill /PID <sidecar>` with the client open, then watch the four
+  requests go out again.
 
 ## Not on the roadmap
 
