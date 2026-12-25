@@ -745,7 +745,16 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::MarkRead(_) | Action::None => {}
+                    Action::MarkRead(channel_id) => match mark_read_args(app, &channel_id) {
+                        Ok(args) => match conn.as_deref_mut() {
+                            Some(c) => {
+                                let _ = c.send("mark_read", args);
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
+                    Action::None => {}
                 },
                 _ => {}
             }
@@ -775,6 +784,54 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// The arguments for `mark_read`, or why there are none.
+///
+/// Slack marks read up to a ts, and the sidecar refuses a call without one, so the ts is the
+/// newest message held. Messages are only held for the channel that is open, which is why a
+/// row marked from the sidebar has nothing to send: saying so is better than sending a ts
+/// that belongs to another channel, and better than a badge that stays lit with no reason
+/// given.
+fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::Value, &'static str> {
+    let open = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    if open.as_deref() != Some(channel_id) {
+        return Err("open the channel to mark it read");
+    }
+    let Some(ts) = app.messages.iter().map(|m| m.ts.clone()).max() else {
+        return Err("nothing in that channel to mark read");
+    };
+    Ok(serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "ts": ts,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The rule is the same whatever the fixture holds: a channel that is not open has no ts
+    // held for it, so it is refused rather than sent with someone else's ts; the open channel
+    // sends the newest ts it holds.
+    #[test]
+    fn mark_read_needs_an_open_channel_and_a_ts() {
+        let mut app = oblak_tui::fixture::app();
+        assert!(mark_read_args(&app, "C-not-open").is_err());
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let id = app.rows[at].id.clone();
+        match app.messages.iter().map(|m| m.ts.clone()).max() {
+            Some(ts) => {
+                let args = mark_read_args(&app, &id).expect("the open channel with messages");
+                assert_eq!(args["ts"], serde_json::Value::String(ts));
+                assert_eq!(args["channel_id"], serde_json::Value::String(id));
+            }
+            None => assert!(mark_read_args(&app, &id).is_err()),
+        }
+    }
 }
 
 /// Put text on the desktop's clipboard. A terminal client cannot set the clipboard
