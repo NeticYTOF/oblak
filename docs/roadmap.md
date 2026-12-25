@@ -64,11 +64,22 @@ right now" from "the channel is closed". When the sidecar exits, the loop goes q
 `disconnected` state, no respawn, no message. Tier 0's done-when - "killing the sidecar does
 not lose his place" - is about exactly this.
 
-What it needs: a drain that reports closed, a `Dead` state with a status line that says so,
-a respawn with backoff (re-sending the boot commands, `connect` and `sidebar`), and the open
-channel re-opened from what the UI already holds, so nothing the person was reading is lost.
-Tests: the backoff decision as a plain function, and a closed channel reported as closed
-rather than empty.
+What it needs, in order:
+
+1. ~~a drain that reports closed~~ and a `Dead` state with a status line that says so (done,
+   review-log 162, waiting on a compile).
+2. a `sidecar` module in `crates/oblak` that owns the process: spawn, respawn with backoff
+   (1s, 2s, 4s ... capped at 30s, the same numbers the sidecar uses for the socket), and the
+   boot commands re-sent after a spawn. `run()` takes the module, not an `Option<&mut Ipc>`.
+3. after a respawn: `connect`, `sidebar`, and `conversation_open` for the channel that was
+   open, so the person is where they were. The messages never left memory, so this is one
+   request and no scroll.
+4. the same module spawns `oblak-sidecar.exe login` for the login screen (see 10.1), because
+   spawning and watching a sidecar process is one piece of machinery, not two.
+
+Tests: the backoff as a plain function (a table of attempt to delay), a closed channel
+reported as closed rather than empty (written), and a respawn that re-sends the boot
+commands in order against a fake process.
 
 ## Not on the roadmap
 
