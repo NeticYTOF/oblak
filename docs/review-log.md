@@ -19,6 +19,13 @@ pass saw and did not fix, with the reason it was left.
   next message; making it exact needs a generation counter per channel.
 - `search` and `files` pass the page number through unbounded. Slack refuses page
   10,000 and the user reads Slack's error rather than a bound of ours.
+- `mark_all_read` leaves an unread channel with no messages in it in none of its
+  three lists: not marked, not skipped, not failed. Slack probably drops such a
+  channel from its counts on its own, which is why it has not bitten, but the loop
+  says nothing either way.
+- The reconnect goroutine is the last one with no panic guard. A panic there ends
+  the process exactly as a command or frame panic used to, and it is the one that
+  runs while the network is already misbehaving.
 - `docs/protocol.md` has not been re-read against the code since the frame handling
   changed. `sidecar-coverage.md` has.
 
