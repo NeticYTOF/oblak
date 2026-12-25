@@ -17,8 +17,6 @@ pass saw and did not fix, with the reason it was left.
 - `activity` clears every hint when Slack's counts arrive, so a message that lands
   during that request is counted and then cleared. The badge is right again on the
   next message; making it exact needs a generation counter per channel.
-- `search` and `files` pass the page number through unbounded. Slack refuses page
-  10,000 and the user reads Slack's error rather than a bound of ours.
 
 ## fixed
 
@@ -410,6 +408,11 @@ pass saw and did not fix, with the reason it was left.
     search and files all keep their own bound after the fact; these two did not, so a
     response that ignored `limit` - a proxy, a retry, a wrong endpoint - decided how
     much one reply carried. Same bound, same place, now kept on all five.
+54. **A deep search page reached Slack.** The page number went through unbounded, so
+    a UI asking for page 10,000 got Slack's own refusal - a code with no sentence in
+    it, from an endpoint that had just been asked for something absurd. A page number
+    is not a cursor, so there is nothing to clamp to: past 100 the sidecar says so
+    itself and does not spend the request.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

@@ -23,6 +23,9 @@ const (
 	// Page sizes. docs/protocol.md: history default 50, max 200.
 	historyDefault = 50
 	historyMax     = 200
+	// maxSearchPage bounds a page number, not a page. Slack refuses deep pages
+	// with its own error; a sentence of ours says the same thing sooner.
+	maxSearchPage = 100
 )
 
 var (
@@ -568,6 +571,9 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int,
 	}
 	if page <= 0 {
 		page = 1
+	}
+	if page > maxSearchPage {
+		return nil, 0, fmt.Errorf("search page is capped at %d", maxSearchPage)
 	}
 	form := url.Values{}
 	form.Set("query", query)
@@ -1272,6 +1278,9 @@ func (a *api) searchFiles(ctx context.Context, query string, count, page int, so
 	}
 	if page <= 0 {
 		page = 1
+	}
+	if page > maxSearchPage {
+		return nil, 0, fmt.Errorf("search page is capped at %d", maxSearchPage)
 	}
 	form := url.Values{}
 	form.Set("query", query)
