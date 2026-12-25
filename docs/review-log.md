@@ -1205,6 +1205,27 @@ Not checked this way, and still only as good as the fake that answers them:
     lists [archived id is_member kind name topic], the emits carry [archived id
     is_member kind name topic users]", and the planted word is back.
 
+105. **The event test was pointed at the rest of the list, and it found three more.** The
+    check from entry 104 only read `runtime.go`, so `session` (emitted from
+    `sessions.go`, carrying the reason a session died) and `hello` (from `ipc.go`) looked
+    like events with no payload. It reads every non-test file in the package now, and it
+    reads a payload built in a variable and added to before the emit - which is how
+    `message_changed` sends its `subtype` and its new text, and why the first version
+    could not see `subtype` at all. It also reads `map[string]string` payloads, which is
+    what `error` uses.
+    With those in place, over fourteen events, it found: `session` also carries
+    `team_name`, `team_domain`, `user_id` and `user_name`, which the workspace picker
+    draws from; `send_result` carries `ts` and `error`, which the page never listed, so a
+    UI could not tell a send that was refused from one that went; and `message_changed`
+    was already right once the variable form was read. The page names all of it.
+    `MessageNew`, `UserUpsert`, `MembersChanged` and `Notify` stay out of the table on
+    purpose, with the reason written next to them: the page describes them as "every
+    field of Message", "...", "added[] or removed[]" and a notify added to another
+    event's payload, so none of the four is a list the test can read. That is a limit of
+    the check, not a claim that those four are right.
+    Checked that the extended test can fail: with `snooze_minutes?` removed from the
+    Session list it reports the page's list against the emits', and the word is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
