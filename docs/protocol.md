@@ -164,10 +164,10 @@ Event (pushed to the UI)
   the other: one channel marked read, or a whole mark-all-read with what it skipped
   TypingStart{channel_id, thread_ts?, user_id, expires_at}
   PresenceChanged{user_id, presence}
-  UserUpsert{id, ...}
+  UserUpsert{id, status_text?, status_emoji?, status_expires?}
   ThreadUpsert{channel_id, root_ts, subscribed}
-  MembersChanged{channel_id, added[]? | removed[]?}
-  Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name}
+  MembersChanged{channel_id, added[]?, removed[]?}
+  Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name, user_id, text, thread_ts?, at}
   SendResult{channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
   error is why it did not
   UploadProgress{upload_id, name, sent, total, percent}

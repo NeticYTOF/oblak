@@ -123,10 +123,12 @@ func TestTheEventPayloadsMatchTheirEmits(t *testing.T) {
 		{"UploadFailed", "upload_failed"},
 		{"Hello", "hello"},
 		{"Error", "error"},
-		// MessageNew, UserUpsert, MembersChanged and Notify are left out on purpose:
-		// the page describes them as "every field of Message", "...", "added[] or
-		// removed[]" and a notify added to another event's payload, so none of the
-		// four is a list this test can read.
+		{"UserUpsert", "user_upsert"},
+		{"MembersChanged", "members_changed"},
+		{"Notify", "notify"},
+		// MessageNew is the one event left out: its payload is built by marshalling
+		// the wireMessage struct, so the page's "every field of Message" is already
+		// kept true by the Message block's own diff.
 	}
 	for _, c := range cases {
 		got := docEventFields(t, string(docs), c.doc)
