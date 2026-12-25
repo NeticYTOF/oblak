@@ -189,6 +189,10 @@ pub struct App {
     /// Set when the composer changed, so the loop knows there is something to write
     /// back to Slack as a cloud draft.
     pub draft_dirty: bool,
+    /// Composer mode: while it is on, every printable key goes to the draft and the
+    /// message pane's command letters do not fire. Without it a sentence like "the mock
+    /// is here" runs commands at t, h and e instead of writing words.
+    pub writing: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -335,6 +339,7 @@ impl App {
             cloud_drafts: Vec::new(),
             drafts_wanted: false,
             draft_dirty: false,
+            writing: false,
             pin_cursor: 0,
             editing: None,
             deleting: None,

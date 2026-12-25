@@ -143,6 +143,65 @@ fn prompting(app: &App) -> bool {
         || app.editing.is_some()
 }
 
+/// Composer mode. Every printable key is a word, enter sends, esc leaves the mode and
+/// keeps what was written, and the control keys that are not text still work.
+fn writing_keys(app: &mut App, key: KeyEvent) -> Action {
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        return match key.code {
+            KeyCode::Char('o') => {
+                app.picking = true;
+                app.pick_dir = std::env::current_dir()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+                app.pick_cursor = 0;
+                Action::None
+            }
+            KeyCode::Char('f') => {
+                app.searching = true;
+                app.search_open = false;
+                app.search_query.clear();
+                Action::None
+            }
+            _ => Action::None,
+        };
+    }
+    match key.code {
+        KeyCode::Esc => {
+            app.writing = false;
+            app.status = String::new();
+            Action::None
+        }
+        KeyCode::Enter => {
+            if let Some(ts) = app.editing.take() {
+                let text = std::mem::take(&mut app.draft);
+                app.status = String::new();
+                return Action::Edit(ts, text);
+            }
+            let text = std::mem::take(&mut app.draft);
+            if text.trim().is_empty() {
+                app.writing = false;
+                return Action::None;
+            }
+            // Sending empties the composer, which is the loop's cue to delete the cloud
+            // draft this message came from.
+            app.draft_dirty = true;
+            Action::Send(text)
+        }
+        KeyCode::Backspace => {
+            app.draft.pop();
+            app.draft_dirty = true;
+            Action::Typing
+        }
+        KeyCode::Char(c) => {
+            app.draft.push(c);
+            app.draft_dirty = true;
+            Action::Typing
+        }
+        _ => Action::None,
+    }
+}
+
 /// The quick switcher: letters narrow the list, arrows move, enter opens the row
 /// under the cursor, esc closes without opening anything.
 /// The person card closes on esc or a second `i`; there is nothing to move in it.
@@ -587,6 +646,11 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
+    // Composer mode takes every key: while it is on, the message pane's command letters
+    // are words.
+    if app.writing {
+        return writing_keys(app, key);
+    }
     // While a search answer is up, the pane has the keys: Enter opens the channel the
     // selected row came from, which is what a result is for.
     if app.search_open {
@@ -736,6 +800,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
                     app.draft = m.text.clone();
+                    app.writing = true;
                     app.status = "editing · ⏎ saves · esc cancels".into();
                 }
                 None => app.status = "no message to edit".into(),
@@ -796,9 +861,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.status = String::new();
                 return Action::Edit(ts, text);
             }
-            if app.draft.is_empty() {
-                open_or_close_thread(app)
-            } else {
+            // Enter on an empty composer starts writing; with words already in it (a
+            // restored draft, or an edit) it sends them.
+            if app.draft.is_empty() && app.editing.is_none() {
+                app.writing = true;
+                app.status = "writing · ⏎ sends · esc stops".into();
+                return Action::None;
+            }
+            {
                 let text = std::mem::take(&mut app.draft);
                 // Sending empties the composer, which is the loop's cue to delete the
                 // cloud draft this message came from.
@@ -880,6 +950,42 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // Composer mode: enter starts writing, and while it is on the command letters are
+    // words. This is the defect that made a sentence run commands.
+    #[test]
+    fn writing_a_message_is_not_a_command() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.writing, "enter on an empty composer starts writing");
+        for c in "the mock".chars() {
+            let action = handle(&mut app, key(KeyCode::Char(c)));
+            if c == ' ' {
+                continue;
+            }
+            assert!(matches!(action, Action::Typing), "{} was a command", c);
+        }
+        assert_eq!(app.draft, "the mock");
+        assert!(!app.thread_open, "the t did not open a thread");
+        assert!(app.messages[0].reactions.is_empty(), "the r did not react");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.writing);
+        assert_eq!(app.draft, "the mock", "esc keeps what was written");
+        // Whitespace alone is not a message: enter leaves the mode and sends nothing.
+        app.writing = true;
+        app.draft = "   ".to_string();
+        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
+        assert!(!app.writing);
+        // A control key that is not text still works while writing.
+        app.writing = true;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
+        );
+        assert!(app.searching, "ctrl+f still opens search while writing");
     }
 
     // `C` asks for every channel; enter opens one the user is in, joins one they are

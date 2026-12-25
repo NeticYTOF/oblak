@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+132. tui: the composer has a mode of its own, and the defect in 131 is fixed. enter on
+     an empty composer starts writing; while writing, every printable key goes to the
+     draft and the message pane's command letters are words, so "the mock is here" is a
+     sentence and not a thread, a reaction and an edit. enter sends (a whitespace-only
+     draft sends nothing and leaves the mode), esc leaves the mode and keeps what was
+     written, and the control keys that are not text still work while writing: ctrl+o
+     opens the file picker and ctrl+f opens search. `e` starts writing too, since an edit
+     is writing. opening another channel leaves the mode, because a channel change is not
+     a keystroke. the composer's hint line says which mode it is in, so the keys are never
+     a guess. test: enter starts writing, "the mock" types as words with no thread and no
+     reaction, esc keeps the words, whitespace sends nothing, and ctrl+f still opens
+     search while writing. seen failing with the composer route removed - and the failure
+     is the original bug, which is what makes it worth having.
+
 131. tui: `C` is the channel browser. the sidecar's `channels` pages every conversation in
      the workspace with id, name, kind, member, archived, topic and a next cursor; the ui
      asks for page one, appends each further page as the cursor walks past the last row,
