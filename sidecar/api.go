@@ -562,6 +562,59 @@ type bootChannel struct {
 	Members []string `json:"members"`
 }
 
+// UnmarshalJSON decodes one conversation field by field. The list around it is
+// lenient, so one odd conversation no longer cost the whole boot, but that
+// conversation was dropped - and the sidebar is the first screen the client draws, so
+// a missing channel reads as a workspace that does not have it.
+func (b *bootChannel) UnmarshalJSON(raw []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	str := func(k string) string {
+		var s string
+		_ = json.Unmarshal(fields[k], &s)
+		return s
+	}
+	boolean := func(k string) bool {
+		var v bool
+		if err := json.Unmarshal(fields[k], &v); err == nil {
+			return v
+		}
+		var n int
+		if err := json.Unmarshal(fields[k], &n); err == nil {
+			return n != 0
+		}
+		var s string
+		if err := json.Unmarshal(fields[k], &s); err == nil {
+			return s == "true" || s == "1"
+		}
+		return false
+	}
+
+	b.ID = str("id")
+	b.Name = str("name")
+	b.IsChannel = boolean("is_channel")
+	b.IsGroup = boolean("is_group")
+	b.IsPrivate = boolean("is_private")
+	b.IsIM = boolean("is_im")
+	b.IsMpIM = boolean("is_mpim")
+	b.User = str("user")
+	b.IsArchived = boolean("is_archived")
+	b.IsMember = boolean("is_member")
+	var members []json.RawMessage
+	if err := json.Unmarshal(fields["members"], &members); err == nil {
+		b.Members = make([]string, 0, len(members))
+		for _, m := range members {
+			var s string
+			if err := json.Unmarshal(m, &s); err == nil {
+				b.Members = append(b.Members, s)
+			}
+		}
+	}
+	return nil
+}
+
 type boot struct {
 	// Lenient: one conversation with a field of an unexpected type used to fail the
 	// whole boot payload, which is the first screen the client draws coming back

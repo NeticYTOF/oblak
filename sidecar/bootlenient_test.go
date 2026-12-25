@@ -38,7 +38,12 @@ func TestOneOddChannelDoesNotLoseTheSidebar(t *testing.T) {
 	if !names["C1"] || !names["C3"] || !names["D1"] {
 		t.Errorf("sidebar lost good conversations: %+v", names)
 	}
-	if names["C2"] {
-		t.Errorf("the odd channel was kept: %+v", names)
+	// C2 is kept now. Its `is_channel` was the string "yes", which used to cost the
+	// whole conversation; the sidebar is the first screen the client draws, and a
+	// channel missing from it reads as a workspace that does not have that channel.
+	// It keeps its id and name and reads as not-a-channel, which is all "yes" can
+	// honestly mean for a flag this code cannot parse.
+	if !names["C2"] {
+		t.Errorf("the odd channel was dropped: %+v", names)
 	}
 }
