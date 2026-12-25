@@ -1268,7 +1268,10 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" pick a file · {}", app.pick_dir),
+            format!(
+                " pick a file · {}",
+                fit_tail(&app.pick_dir, (area.width as usize).saturating_sub(16))
+            ),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -1707,6 +1710,27 @@ fn replies_summary(n: u32) -> String {
     }
 }
 
+/// A value read from the right. A path or a line being typed is identified by its end, so it is cut at
+/// the start with a leading ellipsis instead of at the end, which would hide the part being typed.
+fn fit_tail(text: &str, width: usize) -> String {
+    if crate::text::width(text) <= width {
+        return text.to_string();
+    }
+    let mut taken = 1;
+    let mut tail = String::new();
+    for ch in text.chars().rev() {
+        let w = crate::text::width(&ch.to_string());
+        if taken + w > width {
+            break;
+        }
+        // At zero, which is a boundary whatever the char before it was. Inserting after the
+        // ellipsis would be inserting inside it.
+        tail.insert(0, ch);
+        taken += w;
+    }
+    format!("\u{2026}{}", tail)
+}
+
 fn files_summary(list: &[(String, String)]) -> String {
     if list.is_empty() {
         return String::new();
@@ -1909,7 +1933,13 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
                 format!(" ⇡ {}  {}%", name, app.upload_percent),
                 " uploading",
             ),
-            (None, true) => (format!(" path: {}▏", app.path_input), " ⏎ attach · esc cancel"),
+            (None, true) => (
+                format!(
+                    " path: {}▏",
+                    fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
+                ),
+                " ⏎ attach · esc cancel",
+            ),
             _ => (String::new(), ""),
         };
         f.render_widget(
@@ -2647,6 +2677,23 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         let row = frame.lines().find(|l| l.contains("email")).unwrap_or_default().to_string();
         assert!(row.trim_end().ends_with('\u{2026}'), "the fact is cut with an ellipsis: {:?}", row);
+    }
+
+    // A path being typed shows its end, not its start: the part being typed is the part that matters.
+    #[test]
+    fn a_long_path_prompt_shows_its_end() {
+        let mut app = crate::fixture::app();
+        app.path_prompt = true;
+        app.path_input =
+            "C:\\Users\\aarav\\a\\very\\long\\folder\\name\\that\\goes\\on\\file.txt".to_string();
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("path:"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(row.contains("file.txt"), "the end of the path is shown: {:?}", row);
+        assert!(row.contains('\u{2026}'), "and the start is cut: {:?}", row);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the

@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+226. a value cut at the wrong end: a path shows where it is going. the file picker's header and the path
+prompt both wrote the whole path into the line, so the pane cut it at the right and the end - the part being
+typed - is the part that went missing. both are fitted from the left now, with a leading ellipsis
+(`fit_tail`), which is the opposite of a message row, where the start is what identifies the line.
+
+the first cut of `fit_tail` panicked instead of drawing. it built the string by inserting each char at index
+1, behind the ellipsis, and once the first char is in, index 1 sits inside a three-byte character, so the
+next insert trips `is_char_boundary`. the helper had never been called, so the whole suite was green over a
+function that could not draw; the test below is what called it. it is built at index 0 now.
+
+proved by `a_long_path_prompt_shows_its_end` (a path longer than the pane: the row ends in `file.txt` and
+carries the ellipsis), seen failing with the fit removed. suite 138 (14 bin, 2 protocol, 11 store, 141 tui).
+
 225. the person card's facts were clipped by the pane. `fact()` wrote `value` whole, so a long email or
 title was cut at the pane's edge mid-word, which on a card of facts reads as a fact that is wrong rather than
 one that is long. the value is fitted to what is left of the pane now and ends in an ellipsis.
