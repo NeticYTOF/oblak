@@ -62,18 +62,16 @@ fn main() -> std::io::Result<()> {
     // The connection has to outlive this block: it used to be dropped here, so the
     // four boot commands were written into a pipe nobody read and the UI never saw a
     // single reply from the sidecar.
-    let mut conn = None;
+    // The loop owns the process, which is what makes a respawn possible at all: a borrow
+    // cannot be replaced, an owned `Option` can.
+    let mut side = sidecar::Sidecar::new(sidecar.clone());
     if !use_fixture {
-        match ipc::Ipc::spawn(&sidecar) {
-            Ok(mut c) => {
-                // `hello` and `session` take no arguments. Everything else needs a
-                // team id, which the session line brings; `sidebar` is asked for as
-                // soon as that arrives, in the loop below.
-                for cmd in boot::BOOT {
-                    let _ = c.send(cmd, serde_json::json!({}));
-                }
+        match side.start() {
+            Ok(()) => {
+                // `hello` and `session` take no arguments. Everything else needs a team id,
+                // which the session line brings; `sidebar` is asked for as soon as that
+                // arrives, in the loop below.
                 app.status = "waiting for the sidecar".into();
-                conn = Some(c);
             }
             Err(e) => {
                 app.status = format!("no sidecar at {}: {}", sidecar, e);
@@ -84,7 +82,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let mut terminal = ratatui::init();
-    let result = run(&mut terminal, &mut app, conn.as_mut());
+    let result = run(&mut terminal, &mut app, side);
     ratatui::restore();
     result
 }
@@ -92,9 +90,12 @@ fn main() -> std::io::Result<()> {
 fn run(
     terminal: &mut ratatui::DefaultTerminal,
     app: &mut oblak_tui::App,
-    mut conn: Option<&mut ipc::Ipc>,
+    mut side: sidecar::Sidecar,
 ) -> std::io::Result<()> {
     let mut asked_connect = false;
+    // Set when a sidecar has been spawned again: the messages are still in memory, but the
+    // process has never heard of the channel that was open, so it is opened once more.
+    let mut reopen = false;
     let mut asked_sidebar = false;
     let mut asked_workspaces = false;
     let mut last_typing: Option<std::time::Instant> = None;
@@ -102,7 +103,7 @@ fn run(
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
-        if let Some(c) = conn.as_deref_mut() {
+        if let Some(c) = side.ipc() {
             loop {
                 match c.next() {
                     ipc::Drain::Line(line) => oblak_tui::apply_line(app, &line),
@@ -134,6 +135,15 @@ fn run(
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
             }
+            // After a respawn the pane would come back empty until the person moved off the
+            // channel and back, because a live message or a read mark from here would go to a
+            // process that has never heard of it. One request puts it back.
+            if asked_connect && reopen && app.state == oblak_protocol::SessionState::Live {
+                if let Some(args) = reopen_args(app) {
+                    let _ = c.send("conversation_open", args);
+                }
+                reopen = false;
+            }
             // Which workspaces exist is not part of the four things startup loads: it is
             // asked once the session is live, and it is what the picker lists.
             if asked_connect && !asked_workspaces && app.state == oblak_protocol::SessionState::Live
@@ -143,22 +153,35 @@ fn run(
             }
         }
         if sidecar_dead {
-            // Say it once and stop pretending: every send from here would fail silently, and a
-            // status line that says the sidecar stopped is the truth the person can act on.
-            // The respawn needs `run` to own the connection, which it does not: it is handed
-            // `Option<&mut Ipc>`. That refactor is the next item, and the waits it will use are
-            // already written and tested in `sidecar`.
-            conn = None;
+            // Say it, then start the wait: every send from here would fail silently, and a
+            // status line that says when the next try is coming is the truth the person can
+            // act on. The messages are still in memory, so a respawn costs one connect and the
+            // boot commands, not a reload.
             app.state = oblak_protocol::SessionState::Dead;
-            app.status = "sidecar stopped".into();
+            app.status = side.died();
+        }
+        // The wait, and the spawn when it is over. A fresh process knows nothing about the team,
+        // the sidebar or the channel that was open, so every boot question is asked again.
+        if let Some(said) = side.tick() {
+            asked_connect = false;
+            reopen = true;
+            asked_sidebar = false;
+            asked_workspaces = false;
+            app.state = oblak_protocol::SessionState::Connecting;
+            app.status = said;
+        }
+        // A sidecar that has gone live is one that started, so the count of failed spawns
+        // starts again from zero.
+        if app.state == oblak_protocol::SessionState::Live {
+            side.live();
         }
         // A preview is asked for when the message being read has an image and there is no
         // picture on disk yet, then decoded once. Nothing here runs for a message nobody is
         // looking at: a preview is memory, and memory is spent on what is on screen.
-        preview_step(app, conn.as_deref_mut());
+        preview_step(app, side.ipc());
         // Older messages are asked for when the cursor is on the first one: the person has
         // read to the top, which is the only moment a page is worth a request.
-        history_step(app, conn.as_deref_mut());
+        history_step(app, side.ipc());
         // The composer's text is written back as a cloud draft two seconds after the
         // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
         // not worth one. An emptied composer deletes the draft instead.
@@ -170,7 +193,7 @@ fn run(
         if let Some(at) = dirty_since {
             if at.elapsed() >= Duration::from_secs(2) {
                 if let Some((channel_id, text)) = app.draft_to_save() {
-                    if let Some(c) = conn.as_deref_mut() {
+                    if let Some(c) = side.ipc() {
                         let _ = c.send(
                             "save_draft",
                             serde_json::json!({
@@ -181,7 +204,7 @@ fn run(
                         );
                     }
                 } else if let Some(draft_id) = app.draft_to_delete() {
-                    if let Some(c) = conn.as_deref_mut() {
+                    if let Some(c) = side.ipc() {
                         let _ = c.send(
                             "delete_draft",
                             serde_json::json!({
@@ -214,7 +237,7 @@ fn run(
         // back in line with Slack.
         if app.sidebar_wanted {
             app.sidebar_wanted = false;
-            if let Some(c) = conn.as_deref_mut() {
+            if let Some(c) = side.ipc() {
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
             }
         }
@@ -222,7 +245,7 @@ fn run(
         // the composer if Slack has something half-written for that channel.
         if app.drafts_wanted {
             app.drafts_wanted = false;
-            if let Some(c) = conn.as_deref_mut() {
+            if let Some(c) = side.ipc() {
                 let _ = c.send("drafts", serde_json::json!({ "team_id": app.team_id }));
             }
         }
@@ -233,7 +256,7 @@ fn run(
             let ids = app.unnamed();
             app.names_wanted = false;
             if !ids.is_empty() {
-                if let Some(c) = conn.as_deref_mut() {
+                if let Some(c) = side.ipc() {
                     let _ = c.send(
                         "people",
                         serde_json::json!({
@@ -268,7 +291,7 @@ fn run(
                         // With a thread open, the words go into it: that is what the
                         // composer is pointing at while the pane is on screen.
                         let thread = app.thread_root.clone();
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let mut args = serde_json::json!({
                                     "team_id": app.team_id,
@@ -293,7 +316,7 @@ fn run(
                         {
                             app.stash_draft(&from);
                         }
-                        match conn.as_deref_mut() {
+                        match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "conversation_open",
@@ -306,7 +329,7 @@ fn run(
                         None => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Search(query) => match conn.as_deref_mut() {
+                    Action::Search(query) => match side.ipc() {
                         Some(c) => {
                             let kind = app.search_kind.clone();
                             let _ = c.send(
@@ -321,7 +344,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::SaveFile(file_id, name) => match conn.as_deref_mut() {
+                    Action::SaveFile(file_id, name) => match side.ipc() {
                         Some(c) => {
                             // Where the settings say: Downloads\oblak unless the person
                             // chose somewhere else. The sidecar answers the path it wrote,
@@ -351,7 +374,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 app.upload_name = Some(path.clone());
                                 app.upload_percent = 0;
@@ -368,7 +391,7 @@ fn run(
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::OpenThread(channel_id, root_ts) => match conn.as_deref_mut() {
+                    Action::OpenThread(channel_id, root_ts) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "thread",
@@ -381,7 +404,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::SearchPage(page) => match conn.as_deref_mut() {
+                    Action::SearchPage(page) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "search",
@@ -406,7 +429,7 @@ fn run(
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
                         if due && !app.draft.is_empty() {
-                            if let (Some(channel_id), Some(c)) = (open, conn.as_deref_mut()) {
+                            if let (Some(channel_id), Some(c)) = (open, side.ipc()) {
                                 let mut args = serde_json::json!({
                                     "team_id": app.team_id,
                                     "channel_id": channel_id,
@@ -420,7 +443,7 @@ fn run(
                             }
                         }
                     }
-                    Action::Directory => match conn.as_deref_mut() {
+                    Action::Directory => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "directory",
@@ -433,7 +456,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "reactions",
@@ -456,7 +479,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "permalink",
@@ -471,13 +494,13 @@ fn run(
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Drafts => match conn.as_deref_mut() {
+                    Action::Drafts => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("drafts", serde_json::json!({ "team_id": app.team_id }));
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Browse(cursor) => match conn.as_deref_mut() {
+                    Action::Browse(cursor) => match side.ipc() {
                         Some(c) => {
                             let mut args = serde_json::json!({
                                 "team_id": app.team_id,
@@ -490,7 +513,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::JoinChannel(channel_id) => match conn.as_deref_mut() {
+                    Action::JoinChannel(channel_id) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "join",
@@ -504,7 +527,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::MarkAllRead => match conn.as_deref_mut() {
+                    Action::MarkAllRead => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "mark_all_read",
@@ -513,7 +536,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Activity => match conn.as_deref_mut() {
+                    Action::Activity => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "activity",
@@ -522,7 +545,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Person(user_id) => match conn.as_deref_mut() {
+                    Action::Person(user_id) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "person",
@@ -551,7 +574,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "bookmarks",
@@ -569,7 +592,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "pins",
@@ -587,7 +610,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "edit",
@@ -607,7 +630,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "delete",
@@ -626,7 +649,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "unreact",
@@ -646,7 +669,7 @@ fn run(
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, conn.as_deref_mut()) {
+                        match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "react",
@@ -662,7 +685,7 @@ fn run(
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::SetPresence(state) => match conn.as_deref_mut() {
+                    Action::SetPresence(state) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "set_presence",
@@ -674,7 +697,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Dnd(on) => match conn.as_deref_mut() {
+                    Action::Dnd(on) => match side.ipc() {
                         Some(c) => {
                             // An hour, because it is the length Slack offers first and
                             // the one a person means by "not now".
@@ -695,7 +718,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Workspaces => match conn.as_deref_mut() {
+                    Action::Workspaces => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("workspaces", serde_json::json!({}));
                         }
@@ -710,7 +733,7 @@ fn run(
                         app.state = oblak_protocol::SessionState::Connecting;
                         app.ui.set("workspace", &team_id);
                         app.save_ui();
-                        match conn.as_deref_mut() {
+                        match side.ipc() {
                             Some(c) => {
                                 let _ = c.send(
                                     "connect",
@@ -724,7 +747,7 @@ fn run(
                             None => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Diagnostics => match conn.as_deref_mut() {
+                    Action::Diagnostics => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "diagnostics",
@@ -733,7 +756,7 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Settings => match conn.as_deref_mut() {
+                    Action::Settings => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(
                                 "dnd",
@@ -752,7 +775,7 @@ fn run(
                         None => app.status = "no sidecar".into(),
                     },
                     Action::MarkRead(channel_id) => match mark_read_args(app, &channel_id) {
-                        Ok(args) => match conn.as_deref_mut() {
+                        Ok(args) => match side.ipc() {
                             Some(c) => {
                                 let _ = c.send("mark_read", args);
                             }
@@ -790,6 +813,14 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// The request that puts the open channel back after a respawn, if a channel is open.
+fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
+    let id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))?;
+    Some(serde_json::json!({ "team_id": app.team_id, "channel_id": id }))
 }
 
 /// Ask for the page above the list when the cursor has reached the first message.
@@ -853,6 +884,19 @@ fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A respawned sidecar is told which channel was open, so the pane is not empty until the
+    // person moves off it and back.
+    #[test]
+    fn a_respawn_asks_for_the_open_channel_again() {
+        let mut app = oblak_tui::fixture::app();
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let want = app.rows[at].id.clone();
+        let args = reopen_args(&app).expect("an open channel is reopened");
+        assert_eq!(args["channel_id"], serde_json::Value::String(want));
+        app.open_channel = None;
+        assert!(reopen_args(&app).is_none(), "nothing open, nothing to reopen");
+    }
 
     // The rule is the same whatever the fixture holds: a channel that is not open has no ts
     // held for it, so it is refused rather than sent with someone else's ts; the open channel

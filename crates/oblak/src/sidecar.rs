@@ -8,13 +8,10 @@
 //! The waits are the same numbers the sidecar uses for its own socket: 1, 2, 4, 8, 16, then
 //! 30 seconds and no further.
 
-// Nothing calls these yet: the respawn needs `run` to own the connection, and today it is
-// handed a borrow, so the loop cannot replace a dead sidecar with a fresh one. The waits are
-// written and tested first because they are the part with numbers in them, and a wrong number
-// here is a client that spins or one that looks hung.
-#![allow(dead_code)]
+use std::time::{Duration, Instant};
 
-use std::time::Duration;
+use crate::boot;
+use crate::ipc::Ipc;
 
 /// How many spawns without a good start before the client stops trying. A broken install
 /// that respawns forever hides its own cause.
@@ -40,6 +37,88 @@ pub fn waiting(attempt: u32) -> String {
     format!("sidecar stopped, retrying in {}s", backoff(attempt).as_secs())
 }
 
+/// The sidecar, as the loop sees it: a process it owns, and the state that decides when a
+/// dead one is spawned again.
+///
+/// Owning it is the whole point. The loop used to be handed `Option<&mut Ipc>`, a borrow, so
+/// when the sidecar died there was nothing it could put in its place. It now owns this, and
+/// the process can be replaced from inside the loop that noticed it was gone.
+pub struct Sidecar {
+    path: String,
+    ipc: Option<Ipc>,
+    /// Spawns since the last time a sidecar went live, which is what the wait is computed from.
+    attempts: u32,
+    retry_at: Option<Instant>,
+}
+
+impl Sidecar {
+    pub fn new(path: String) -> Self {
+        Self {
+            path,
+            ipc: None,
+            attempts: 0,
+            retry_at: None,
+        }
+    }
+
+    /// Spawn the process and ask it the questions every process has to be asked. A fresh
+    /// sidecar knows nothing about the team, the sidebar or the open channel.
+    pub fn start(&mut self) -> std::io::Result<()> {
+        let mut c = Ipc::spawn(&self.path)?;
+        for cmd in boot::BOOT {
+            let _ = c.send(cmd, serde_json::json!({}));
+        }
+        self.ipc = Some(c);
+        self.retry_at = None;
+        Ok(())
+    }
+
+    /// The same shape the loop already used: `Some` when there is a process to talk to.
+    pub fn ipc(&mut self) -> Option<&mut Ipc> {
+        self.ipc.as_mut()
+    }
+
+    pub fn alive(&self) -> bool {
+        self.ipc.is_some()
+    }
+
+    /// The channel closed, so the process is gone. The wait starts now.
+    pub fn died(&mut self) -> String {
+        self.ipc = None;
+        self.attempts += 1;
+        self.retry_at = Some(Instant::now() + backoff(self.attempts));
+        waiting(self.attempts)
+    }
+
+    /// A sidecar that has gone live is a sidecar that started, so the count starts again.
+    pub fn live(&mut self) {
+        self.attempts = 0;
+    }
+
+    /// Spawn again if the wait is over. Returns what the status line should say, or nothing
+    /// when there is nothing to say.
+    pub fn tick(&mut self) -> Option<String> {
+        if self.ipc.is_some() {
+            return None;
+        }
+        let at = self.retry_at?;
+        if Instant::now() < at {
+            return None;
+        }
+        if self.attempts > MAX_SPAWNS {
+            return None;
+        }
+        match self.start() {
+            Ok(()) => Some("waiting for the sidecar".to_string()),
+            Err(e) => {
+                self.attempts += 1;
+                self.retry_at = Some(Instant::now() + backoff(self.attempts));
+                Some(format!("no sidecar at {}: {}", self.path, e))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,6 +131,41 @@ mod tests {
         assert_eq!(secs, vec![1, 2, 4, 8, 16, 30, 30, 30]);
         assert_eq!(backoff(0).as_secs(), 1, "the first attempt waits like the first retry");
         assert_eq!(backoff(99).as_secs(), 30, "no attempt waits longer than the cap");
+    }
+
+    // A sidecar that dies is noticed as a closed pipe, its wait starts, and it is spawned
+    // again when the wait is over. The "sidecar" here is a .cmd that says one line and exits,
+    // so the real spawn path runs - no mock, no terminal, and the process really is gone.
+    #[test]
+    fn a_dead_sidecar_is_spawned_again() {
+        let script = std::env::temp_dir().join(format!("oblak-fake-sidecar-{}.cmd", std::process::id()));
+        std::fs::write(
+            &script,
+            "@echo off\r\necho {\"kind\":\"event\",\"seq\":1,\"event\":\"hello\",\"data\":{}}\r\n",
+        )
+        .expect("write the fake sidecar");
+        let mut side = Sidecar::new(script.to_string_lossy().into_owned());
+        side.start().expect("the fake sidecar starts");
+        assert!(side.alive());
+        let mut closed = false;
+        for _ in 0..100 {
+            if let Some(c) = side.ipc() {
+                if matches!(c.next(), crate::ipc::Drain::Closed) {
+                    closed = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(closed, "the fake sidecar's pipe closes when the process exits");
+        assert_eq!(side.died(), "sidecar stopped, retrying in 1s");
+        assert!(!side.alive());
+        // nothing happens before the wait is over
+        assert_eq!(side.tick(), None);
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(side.tick().is_some(), "the wait ended, so it is spawned again");
+        assert!(side.alive());
+        let _ = std::fs::remove_file(&script);
     }
 
     // After the last attempt it says so, and it says what the person can do about it.

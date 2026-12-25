@@ -999,6 +999,36 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+179. the sidecar is owned, so it can be replaced. `run` was handed `Option<&mut Ipc>` - a borrow -
+which is why the dead branch could only describe the death and not undo it. it now takes a
+`sidecar::Sidecar` that owns the process, and the loop asks it for the pipe in exactly the shape it
+used before: the 38 `conn.as_deref_mut()` call sites became `side.ipc()` and nothing else about them
+changed, which is the smallest diff this refactor could have had.
+
+what the loop does now when the pipe closes: `side.died()` starts the wait and returns the line to
+put on the screen ("sidecar stopped, retrying in 1s"), the state goes `Dead`, and every frame calls
+`side.tick()` which spawns the process again once the wait is over - 1, 2, 4, 8, 16, then 30 seconds,
+stopping after five failed spawns. a respawn sends the boot questions again and forgets that the team,
+the sidebar and the workspaces were ever asked for, because a fresh process knows none of it. a
+sidecar that reaches `Live` resets the count, so a client that has been up for a day is not one bad
+minute away from giving up.
+
+proved by `a_dead_sidecar_is_spawned_again`, which spawns a real process - a .cmd that writes one line
+and exits - drains its pipe until `Drain::Closed`, checks the status line, checks that nothing happens
+before the wait is over, and then checks that `tick` really spawns it again. seen failing with `tick`
+made to return nothing, which is the bug: a loop that notices the death and never acts on it. the
+suite is 120.
+
+and the pane comes back: after a respawn the loop asks for `connect`, `workspaces` and `sidebar`
+again, and now `conversation_open` for the channel that was open, so a respawn does not leave the
+person looking at a list that is still there but a sidecar that has never heard of it. the request
+is built by `reopen_args`, proved by `a_respawn_asks_for_the_open_channel_again` (seen failing with
+the request made unbuildable). suite 121.
+
+the exe was run after the refactor as well, because a loop that no longer compiles is not the only
+way a loop can break: `--fake` with `ctrl+comma` still draws the settings frame with the right rows
+and the status line reads `connecting · hackclub · 3 unread`.
+
 178. the waits a respawn will use, written and tested before the respawn exists. `sidecar::backoff`
 is 1, 2, 4, 8, 16, then 30 seconds and no further, the same numbers the sidecar uses for its own
 socket; `sidecar::waiting` is the status line, and after five failed spawns it says the sidecar
