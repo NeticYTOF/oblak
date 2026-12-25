@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+175. the six uncompiled commits, compiled. the cold build took about three minutes and stopped
+once, on my own mistake: replacing `drain` in 162 left its doc comment behind at the end of
+`main.rs`, so the file ended on a doc comment with no item after it. removed. everything else
+built first time, and the suite is 115 tests green - 7 in the bin, 2 in the protocol, 11 in the
+store, 95 in the tui.
+
+the four tests written during the pause were then seen failing, with their own bugs planted all
+at once, each on its own assertion: `a_failed_reply_is_said_out_loud` on the status line,
+`escape_sequences_are_drawn_as_themselves` on the OSC 52 case,
+`only_pages_and_addresses_get_through` on `javascript:`, and
+`a_shared_files_name_is_not_a_path` on the `../../` case. `a_query_string_is_still_a_link` stayed
+green under the link plant, because it only asserts what must be allowed; the negative test is
+what catches an opener that allows everything, which is why there are two of them.
+
 174. a message could draw its own escape sequences. nothing between Slack and a cell filtered
 control characters: `text::fit` measured them as zero columns and passed them through, and a
 terminal reads some characters as commands. an escape sequence can move the cursor, repaint the
