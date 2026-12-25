@@ -774,6 +774,21 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::OpenDm(user_id) => match side.ipc() {
+                        Some(c) => {
+                            // `open_dm` answers with the channel, the same shape an opened
+                            // channel has, so the reply opens the pane through the path that
+                            // already exists rather than a second one built for DMs.
+                            let _ = c.send(
+                                "open_dm",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "user_id": user_id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Pin(ts, on) => {
                         // The spec calls this a toggle with a toast: pin when the client does
                         // not hold the message as pinned, unpin when it does. Slack's own answer

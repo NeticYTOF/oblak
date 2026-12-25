@@ -41,7 +41,7 @@ Needed, and missing:
 | --- | --- | --- |
 | `mark_read` | the badge clearing when a channel is read | review-log 168 |
 | `history` | older pages above the first one | review-log 171. the only occurrence in the tree is a protocol test, so the client truly never sends it |
-| `open_dm` | opening a DM from a person's profile | 10.10 |
+| `open_dm` | opening a DM from a person's profile | 10.9. done in 182; the people picker for starting a DM with somebody who is not on screen is still missing |
 | `pin`, `unpin` | pinning a message and taking it back (`pins` lists them) | 10.12. both were missing; a grep for `case "x"` counted only the first label on `case "pin", "unpin"`, so the coverage list said one command where there were two |
 | `follow_thread` | following a thread so its replies reach activity | 10.11 |
 | `leave` | leaving a channel | 10.12 |

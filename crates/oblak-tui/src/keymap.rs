@@ -12,6 +12,8 @@ pub enum Action {
     MarkRead(String),
     /// Pin or unpin the selected message: the ts, and whether it should end up pinned.
     Pin(String, bool),
+    /// Open (or create) the DM with a person, from their card.
+    OpenDm(String),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -782,6 +784,16 @@ fn person_keys(app: &mut App, key: KeyEvent) -> Action {
             app.person_open = false;
             Action::None
         }
+        // Enter on a person is the DM with them, which is what the card's `enter message`
+        // line has promised since 10.9. Slack creates the conversation if there is not one
+        // yet, so this is one command and no special case for "no history".
+        KeyCode::Enter => match app.person.as_ref().map(|p| p.id.clone()) {
+            Some(id) if !id.is_empty() => {
+                app.person_open = false;
+                Action::OpenDm(id)
+            }
+            _ => Action::None,
+        },
         _ => Action::None,
     }
 }
@@ -2536,6 +2548,30 @@ mod tests {
         assert_eq!(app.status, "that bookmark has no link");
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.bookmarks_open);
+    }
+
+    // Enter on a person card is the DM with them: the card's `enter message` line, and one
+    // command rather than a special case for a conversation that does not exist yet.
+    #[test]
+    fn enter_on_a_person_opens_their_dm() {
+        let mut app = crate::fixture::app();
+        app.person = Some(crate::app::Person {
+            id: "U9".to_string(),
+            display_name: "Alice".to_string(),
+            real_name: "Alice Chen".to_string(),
+            title: String::new(),
+            email: String::new(),
+            timezone: String::new(),
+            status: String::new(),
+            is_bot: false,
+            deleted: false,
+        });
+        app.person_open = true;
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenDm(id) => assert_eq!(id, "U9"),
+            other => panic!("expected the DM with U9, got {:?}", other),
+        }
+        assert!(!app.person_open, "the card closes behind the DM");
     }
 
     // `p` pins the message under the cursor: the ts is the selected one, and a message the

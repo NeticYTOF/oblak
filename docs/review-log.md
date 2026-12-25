@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+182. `open_dm` was never sent, so the person card's `enter message` line (10.9) did nothing. Enter on
+a card now sends `open_dm` with the team and the person, and the card closes behind it. the reply is the
+same channel shape an opened channel already has, so it lands in `apply_open` and no second path was
+built for DMs - which is also why a DM with no history needed no special case: Slack creates the
+conversation and answers with it.
+
+proved by `enter_on_a_person_opens_their_dm` (the id on the card is the id sent, and the card closes),
+seen failing with Enter made to return nothing. suite 124.
+
+still open from 10.9: `@` inserts a mention into the composer. the composer already completes names
+from the directory, so the mention belongs with that rather than with the card.
+
 181. `p` did not pin. the spec's 8.4 has said pin/unpin since the first draft, and the code had bound
 `p` to the list of pins instead - a key the spec never named. now `p` pins the selected message or
 unpins it, and the list moved to `P` (with esc still closing it), and 8.4 says so. the toggle is
