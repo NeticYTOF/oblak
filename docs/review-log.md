@@ -742,6 +742,17 @@ Not checked this way, and still only as good as the fake that answers them:
     by pulling the names out of the block and diffing them against the `case` labels in
     `ipc.go`: every other name matched.
 
+79. **The protocol's event list described events that do not exist.** It named
+    `ChannelListPage`, `HistoryPage` and `ThreadPage` as pushed events; they are reply
+    payloads for `channels_page`, `history` and `thread`. It named `FileShared`, which
+    nothing emits - a shared file arrives inside `MessageNew` - and `RateLimited`,
+    when a rate limit is a reply error with `code:"ratelimited"` and `retry_after`.
+    Meanwhile five events the sidecar does emit were missing: `notify`,
+    `members_changed`, `upload_progress`, `upload_failed` and `hello`. The block now
+    lists what is emitted, with the fields each one carries, and says what the three
+    page names really are. Found the same way as 78, by diffing the names in the page
+    against the `emit` calls in the code.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
