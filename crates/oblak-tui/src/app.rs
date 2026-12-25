@@ -275,6 +275,27 @@ impl App {
         self.msg_cursor = c as usize;
     }
 
+    /// Move the cursor to the next row with something unread, wrapping at the end.
+    /// A mention counts as unread: that is the row most likely to need a person.
+    pub fn move_unread(&mut self, forward: bool) {
+        let n = self.rows.len();
+        if n == 0 {
+            return;
+        }
+        for step in 1..=n {
+            let i = if forward {
+                (self.cursor + step) % n
+            } else {
+                (self.cursor + n - step) % n
+            };
+            if self.rows[i].unread > 0 || self.rows[i].mention > 0 {
+                self.cursor = i;
+                return;
+            }
+        }
+        self.status = "nothing unread".into();
+    }
+
     pub fn unread_total(&self) -> u32 {
         self.rows.iter().map(|r| r.unread + r.mention).sum()
     }

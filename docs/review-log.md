@@ -999,6 +999,14 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+117. tui: `n` and `N` jump to the next and previous row with something unread, wrapping
+     at the end, with a mention counting as unread because that is the row most likely
+     to need a person. with nothing unread anywhere the status line says "nothing
+     unread" rather than moving the cursor somewhere arbitrary. test: `n` lands on a
+     row with unread or a mention, a second `n` moves to a different row, `N` comes
+     back, and with every row cleared the press only sets the status. seen failing with
+     the row test forced false.
+
 116. session line carries the user's own id, and the ui uses it. the sidecar's
      `session` event now sends `user_id` from the stored record (protocol.md already
      documented it as optional, so the doc did not change), and the ui keeps it as

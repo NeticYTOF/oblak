@@ -266,6 +266,15 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
             app.move_cursor(1);
             Action::None
         }
+        // `n` and `N` jump to the next and previous row with something unread.
+        KeyCode::Char('n') => {
+            app.move_unread(true);
+            Action::None
+        }
+        KeyCode::Char('N') => {
+            app.move_unread(false);
+            Action::None
+        }
         KeyCode::Enter => {
             let row = app.current_row().map(|r| (r.id.clone(), r.name.clone()));
             match row {
@@ -521,6 +530,29 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `n` jumps to a row with something unread and `N` comes back to it; with
+    // nothing unread anywhere the status line says so instead of moving.
+    #[test]
+    fn n_jumps_to_the_next_unread_row() {
+        let mut app = fixture::app();
+        app.cursor = 0;
+        app.focus = Focus::Sidebar;
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
+        let first = app.cursor;
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_ne!(app.cursor, first);
+        handle(&mut app, key(KeyCode::Char('N')));
+        assert_eq!(app.cursor, first);
+        for row in app.rows.iter_mut() {
+            row.unread = 0;
+            row.mention = 0;
+        }
+        app.status.clear();
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(app.status, "nothing unread");
     }
 
     // A message written by someone else is not ours to edit or delete: with the
