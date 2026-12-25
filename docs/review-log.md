@@ -526,6 +526,20 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestOverlappingCountsRequestsNest`. `TestAReconnectDropsTheCountedHints` still
     passes: a hint counted before a drop is still cleared by the reconnect.
 
+63. **One oversized line ended the process.** The command loop was a
+    `bufio.Scanner` with an 8 MiB cap. A line past the cap made `Scan` return
+    `bufio.ErrTooLong`, the loop ended, and `serveWith` returned: the sidecar
+    exited and took every open workspace with it, because one frame was too big.
+    The loop reads lines itself now: a line over the cap is swallowed to its end,
+    answered with an `error` event carrying `line_too_long`, and the next line is
+    read from a real frame boundary. A final line with no newline is still read, and
+    a trailing carriage return is still dropped, which is what the scanner did for
+    a UI writing on Windows. Proved by `TestAnOversizedLineDoesNotEndTheLoop` (8 MiB
+    plus ten bytes, then a `hello` that must still be answered),
+    `TestACarriageReturnLineStillParses` and
+    `TestTheLastLineWithoutANewlineIsRead`. `docs/protocol.md` says what the limit
+    does now instead of calling it fatal.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

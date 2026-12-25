@@ -1,8 +1,11 @@
 # The protocol between the UI and the sidecar
 
 Newline-delimited JSON over the sidecar's stdin and stdout. One JSON object per
-line, UTF-8, no pretty printing, no length prefix. A line over 8 MiB is a fatal
-protocol error on both sides.
+line, UTF-8, no pretty printing, no length prefix. A line over 8 MiB is refused:
+the sidecar swallows it to its end, writes an `error` event with code
+`line_too_long`, and reads the next line. It used to stop reading, which ended the
+process and every workspace on it because of one oversized frame. A line that is
+not JSON is `bad_json` and is skipped the same way.
 
 Three kinds of line:
 
