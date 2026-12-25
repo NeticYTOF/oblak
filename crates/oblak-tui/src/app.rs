@@ -365,6 +365,8 @@ pub enum SettingKind {
     Dnd,
     /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
     ThreadWidth,
+    /// How a message time is written, kept in `ui_state`.
+    Timestamps,
     /// The screen's colours, which live in the palette rather than in `ui_state` alone:
     /// the row changes the theme in force as well as remembering it.
     Theme,
@@ -396,6 +398,17 @@ impl App {
     pub fn thread_pct(&self) -> u16 {
         let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
         pct.clamp(30, 80) as u16
+    }
+
+    /// How a message time is written: `auto` (the time today, the date before that),
+    /// `clock` (always the time) or `date` (always the date). Anything else reads as auto,
+    /// because a settings file edited by hand must not leave rows without a timestamp.
+    pub fn timestamp_mode(&self) -> &'static str {
+        match self.ui.get_or("timestamps", "auto") {
+            "clock" => "clock",
+            "date" => "date",
+            _ => "auto",
+        }
     }
 
     /// Write the settings file, if there is one. A failed write is said in the status line
@@ -444,6 +457,12 @@ impl App {
                 label: "theme",
                 value: crate::palette::theme_name().to_string(),
                 kind: SettingKind::Theme,
+            },
+            Setting {
+                group: "reading",
+                label: "timestamps",
+                value: self.timestamp_mode().to_string(),
+                kind: SettingKind::Timestamps,
             },
             Setting {
                 group: "reading",

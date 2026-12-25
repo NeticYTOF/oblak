@@ -498,6 +498,17 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::Timestamps => {
+            const MODES: [&str; 3] = ["auto", "clock", "date"];
+            let at = MODES
+                .iter()
+                .position(|m| *m == app.timestamp_mode())
+                .unwrap_or(0);
+            let next = MODES[(at + 1) % MODES.len()];
+            app.ui.set("timestamps", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::Theme => {
             let themes = crate::palette::THEMES;
             let at = themes

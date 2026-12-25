@@ -1155,7 +1155,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             };
             let author = format!(" {} ", fit(&who, 12));
             let where_ = format!(" #{} ", hit.channel_name);
-            let stamp = time_of(&hit.ts);
+            let stamp = time_of(&hit.ts, app.timestamp_mode());
             let text_w = (area.width as usize).saturating_sub(
                 crate::text::width(&author)
                     + crate::text::width(&where_)
@@ -1218,7 +1218,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 _ => "?".to_string(),
             };
             let author = format!(" {} ", fit(&who, 12));
-            let stamp = time_of(&m.ts);
+            let stamp = time_of(&m.ts, app.timestamp_mode());
             let text_w = (area.width as usize)
                 .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
             lines.push(Line::from(vec![
@@ -1320,13 +1320,59 @@ fn reactions_summary(list: &[(String, u32)]) -> String {
 /// The clock time a Slack ts stands for, in the reader's own timezone. Slack sends unix
 /// seconds, so the offset is the only thing standing between the timestamp and a time the
 /// person recognises: printing the epoch hour was five and a half hours wrong here.
-fn time_of(ts: &str) -> String {
+fn time_of(ts: &str, mode: &str) -> String {
     let secs: u64 = ts
         .split('.')
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    stamp_at(secs, local_offset_minutes())
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(secs);
+    stamp_for(secs, local_offset_minutes(), mode, now)
+}
+
+/// A timestamp written the way the settings ask for. `auto` is Slack's own rule: the clock
+/// time for today, the day and month for something older this year, the full date for
+/// anything older than that. `now` is passed in rather than read here, so every branch can
+/// be tested without waiting for midnight.
+fn stamp_for(secs: u64, offset_minutes: i32, mode: &str, now: u64) -> String {
+    let day = |t: u64| (t as i64 + offset_minutes as i64 * 60).div_euclid(86_400);
+    match mode {
+        "clock" => stamp_at(secs, offset_minutes),
+        "date" => date_at(secs, offset_minutes, day(now)),
+        _ => {
+            if day(secs) == day(now) {
+                stamp_at(secs, offset_minutes)
+            } else {
+                date_at(secs, offset_minutes, day(now))
+            }
+        }
+    }
+}
+
+/// The date a timestamp falls on, as Slack writes it: day and month within the year on
+/// screen, the whole date before that.
+fn date_at(secs: u64, offset_minutes: i32, today: i64) -> String {
+    use chrono::{Datelike, TimeZone};
+    let local = secs as i64 + offset_minutes as i64 * 60;
+    let when = match chrono::Utc.timestamp_opt(local, 0).single() {
+        Some(t) => t,
+        None => return "??".to_string(),
+    };
+    // The year of "today" in the same offset, so a row written in December and read in
+    // January still says which year it came from.
+    let this_year = chrono::Utc
+        .timestamp_opt(today * 86_400, 0)
+        .single()
+        .map(|t| t.year())
+        .unwrap_or(when.year());
+    if when.year() == this_year {
+        format!("{} {}", when.format("%b"), when.day())
+    } else {
+        when.format("%Y-%m-%d").to_string()
+    }
 }
 
 /// The local offset from UTC, in minutes, asked of the system clock once per process. A
@@ -1656,6 +1702,26 @@ mod tests {
         term.backend().buffer()[(x, y)].bg
     }
 
+    // The three ways of writing a time, from one fixed instant and a fixed "now": auto is
+    // the clock for today and the date before, clock is always the time, date is always the
+    // date, and a year on the date carries the year.
+    #[test]
+    fn a_timestamp_reads_the_way_the_setting_asks() {
+        let secs = 1_766_000_000u64; // 19:33 UTC on 2025-12-17
+        let today = secs + 3_600;
+        assert_eq!(stamp_for(secs, 0, "auto", today), "19:33");
+        assert_eq!(stamp_for(secs, 0, "clock", today), "19:33");
+        assert_eq!(stamp_for(secs, 0, "date", today), "Dec 17");
+        let tomorrow = secs + 86_400;
+        assert_eq!(stamp_for(secs, 0, "auto", tomorrow), "Dec 17");
+        assert_eq!(stamp_for(secs, 0, "clock", tomorrow), "19:33");
+        let next_year = secs + 400 * 86_400;
+        assert_eq!(stamp_for(secs, 0, "auto", next_year), "2025-12-17");
+        // The offset moves the day with it: 19:33 UTC on the 17th is 01:03 on the 18th in
+        // Kolkata, so the row written there is dated the 18th.
+        assert_eq!(stamp_for(secs, 330, "date", today), "Dec 18");
+    }
+
     // A message time is the reader's time, not UTC's: the same epoch is 18:37 in London and
     // 00:07 in Kolkata, and the day rolls over with it.
     #[test]
@@ -1673,7 +1739,7 @@ mod tests {
             .with_timezone(&chrono::Local)
             .format("%H:%M")
             .to_string();
-        assert_eq!(time_of("1766000000.000200"), expect);
+        assert_eq!(time_of("1766000000.000200", "clock"), expect);
     }
 
     // The theme reaches the pixels, not only the settings row: a frame drawn in the light
