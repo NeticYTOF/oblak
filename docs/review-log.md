@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+191. the polish pass, first finding: the settings list hid rows without saying so. at 80x20 - his
+floor - the pane shows eleven of seventeen rows and the hint line said only how to move, so a screen with
+six rows out of sight looked like a screen with eleven rows. `settings_hint` counts both ends now
+(`esc closes · 6 below`, `· 3 above`) and says nothing when everything fits, which is the half that
+matters: a count that is always there is noise.
+
+found by dumping the built exe at his floor size rather than by reading it: `--fake ... --keys ctrl+comma
+--dump-frame 80x20`. proved by `the_settings_hint_counts_what_is_out_of_sight` (fits, both ends, below
+only), seen failing with the below check disabled. suite 134.
+
+one thing about the tool worth writing down, because it can make a dump lie: in this pass, `--keys A`
+dumped a frame with the activity pane not yet open, and the next dump showed it. the keys are applied,
+but the frame appears to be photographed before the last one lands. so a screen gets its key twice in
+`--keys` until that is understood, and no dump is trusted on one press.
+
 190. `leave` was never sent (found in the coverage audit), so a channel could not be left from the
 client at all. `x` in the sidebar leaves the channel under the cursor, and it takes two presses: the first
 arms and says so in the status line, the second sends. leaving is the one thing in that pane that pressing

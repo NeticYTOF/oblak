@@ -483,9 +483,10 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     } else {
         0
     };
+    let total = lines.len();
     let mut shown: Vec<Line> = lines.into_iter().skip(start).take(room).collect();
     shown.push(Line::from(Span::styled(
-        " j/k moves · enter changes · esc closes",
+        settings_hint(start, room, total),
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -496,6 +497,19 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
 
 /// The keymap, one page at a time. A line with no key is a group heading, so the list
 /// reads as four short lists rather than thirty rows.
+/// The settings hint line, which says how much of the list is out of sight: a screen that
+/// silently hides half its rows looks like a screen that only has half the rows.
+fn settings_hint(start: usize, room: usize, total: usize) -> String {
+    let mut hint = String::from(" j/k moves · enter changes · esc closes");
+    if start > 0 {
+        hint.push_str(&format!(" · {} above", start));
+    }
+    if start + room < total {
+        hint.push_str(&format!(" · {} below", total - (start + room)));
+    }
+    hint
+}
+
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let rows = crate::app::HELP_ROWS.max(1);
     let pages = crate::app::KEYS.len().div_ceil(rows);
@@ -2072,6 +2086,21 @@ fn the_activity_filter_decides_what_is_drawn() {
         "unreads hides the thread:\n{}",
         frame
     );
+}
+
+// The hint counts what is out of sight, at both ends, and says nothing when everything fits.
+#[test]
+fn the_settings_hint_counts_what_is_out_of_sight() {
+    assert_eq!(
+        settings_hint(0, 20, 13),
+        " j/k moves · enter changes · esc closes"
+    );
+    let both = settings_hint(3, 10, 20);
+    assert!(both.contains("3 above"), "{}", both);
+    assert!(both.contains("7 below"), "{}", both);
+    let below = settings_hint(0, 10, 14);
+    assert!(!below.contains("above"), "{}", below);
+    assert!(below.contains("4 below"), "{}", below);
 }
 
 fn frame_text(app: &App) -> String {
