@@ -60,6 +60,22 @@ struct WireMessage {
     edited_ts: Option<String>,
 }
 
+/// The `session` command answers the stored workspaces. A UI that has never been told
+/// about them cannot connect, which is why boot asks for this before anything else.
+#[derive(Deserialize)]
+struct SessionRecord {
+    #[serde(default)]
+    team_id: String,
+    #[serde(default)]
+    team_name: String,
+}
+
+#[derive(Deserialize)]
+struct SessionsPayload {
+    #[serde(default)]
+    sessions: Vec<SessionRecord>,
+}
+
 /// conversation_open answers the header and the first page together, which is what a
 /// UI gets when somebody opens a channel: `{channel, messages[], next_cursor,
 /// reached_start}`, and a `channel_error` when only the header failed.
@@ -87,7 +103,12 @@ struct HistoryPayload {
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
-            if let Some(payload) = data.get("sections").and_then(|_| {
+            if let Some(payload) = data
+                .get("sessions")
+                .and_then(|_| serde_json::from_value::<SessionsPayload>(data.clone()).ok())
+            {
+                apply_sessions(app, payload);
+            } else if let Some(payload) = data.get("sections").and_then(|_| {
                 serde_json::from_value::<SidebarPayload>(data.clone()).ok()
             }) {
                 apply_sidebar(app, payload);
@@ -200,6 +221,22 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     if !sections.is_empty() {
         app.sections = sections;
         app.rebuild_order();
+    }
+}
+
+fn apply_sessions(app: &mut App, payload: SessionsPayload) {
+    match payload.sessions.first() {
+        Some(s) if !s.team_id.is_empty() => {
+            app.team_id = s.team_id.clone();
+            if !s.team_name.is_empty() {
+                app.team = s.team_name.clone();
+            }
+        }
+        // Nothing stored: say what to run, rather than sitting on "connecting".
+        _ => {
+            app.status = "no workspace stored: run oblak-sidecar.exe login".into();
+            app.state = oblak_protocol::SessionState::Dead;
+        }
     }
 }
 

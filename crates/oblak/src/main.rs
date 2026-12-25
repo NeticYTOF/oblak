@@ -60,6 +60,7 @@ fn run(
     app: &mut oblak_tui::App,
     mut conn: Option<&mut ipc::Ipc>,
 ) -> std::io::Result<()> {
+    let mut asked_connect = false;
     let mut asked_sidebar = false;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
@@ -67,7 +68,17 @@ fn run(
             while let Some(line) = drain(c) {
                 oblak_tui::apply_line(app, &line);
             }
-            if !asked_sidebar && !app.team_id.is_empty() {
+            // Connect once a stored workspace is known, then ask for the sidebar once
+            // the session says it is live - asking earlier answers no_such_workspace,
+            // because nothing is connected yet.
+            if !asked_connect && !app.team_id.is_empty() {
+                let _ = c.send("connect", serde_json::json!({ "team_id": app.team_id }));
+                asked_connect = true;
+            }
+            if asked_connect
+                && !asked_sidebar
+                && app.state == oblak_protocol::SessionState::Live
+            {
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                 asked_sidebar = true;
             }
