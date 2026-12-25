@@ -1291,6 +1291,20 @@ Not checked this way, and still only as good as the fake that answers them:
     `connect_all`, `login` and `logout` are allowed by name with the reason written in
     the test. Checked that it can fail: it listed all twenty before the section existed.
 
+110. **One "ok" row was not true, and the rest of the section pass held.** Rule 4, on the
+    part of `backend-gaps.md` from 10.4 down, which is the spec surface by surface. The
+    thread section said the header's participant list is "up to 50"; there is no such cap
+    anywhere in the code - `threadParticipantIDs` walks the replies on the page, so the
+    list is as long as the page it came from, which is the page limit rather than a
+    constant. The row says that now. The other numbered claims in the file check out
+    against the constants that enforce them: cards capped at four (`toWireMessage`),
+    mark all read at 25 (`markAllReadCap`, which `capstable_test.go` already pins), and
+    the upload, thumbnail and download limits against `maxUploadBytes`,
+    `maxThumbBytes` and `maxDownloadBytes`. The rows in 10.4 to 10.16 name commands that
+    exist and events that are emitted, which entries 107 and 108 now keep true.
+    That closes the documentation pass. The docs were worth doing because three of them
+    described shapes the code never sent, but they are not the deliverable.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
