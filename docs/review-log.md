@@ -405,6 +405,11 @@ pass saw and did not fix, with the reason it was left.
     the place that says "a code". It is the message now, and the code is `failed`
     like every other failure with no name. A test asserts the body is in the message
     and that no `apiError` comes back.
+53. **Two lists took whatever Slack sent.** `users.list` and `conversations.members`
+    clamped the number they asked for and then stored the whole response. history,
+    search and files all keep their own bound after the fact; these two did not, so a
+    response that ignored `limit` - a proxy, a retry, a wrong endpoint - decided how
+    much one reply carried. Same bound, same place, now kept on all five.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

@@ -845,7 +845,14 @@ func (a *api) usersPage(ctx context.Context, cursor string, limit int) ([]member
 		} `json:"response_metadata"`
 	}
 	err := a.call(ctx, "users.list", form, &out)
-	return out.Members, out.Metadata.NextCursor, err
+	members := out.Members
+	// Slack honours limit, but the bound is ours to keep, the same way history and
+	// search keep theirs: a response that ignores it must not decide how much this
+	// process holds or how much one reply carries.
+	if len(members) > limit {
+		members = members[:limit]
+	}
+	return members, out.Metadata.NextCursor, err
 }
 
 func (a *api) conversationMembers(ctx context.Context, channel, cursor string, limit int) ([]string, string, error) {
@@ -865,7 +872,11 @@ func (a *api) conversationMembers(ctx context.Context, channel, cursor string, l
 		} `json:"response_metadata"`
 	}
 	err := a.call(ctx, "conversations.members", form, &out)
-	return out.Members, out.Metadata.NextCursor, err
+	ids := out.Members
+	if len(ids) > limit {
+		ids = ids[:limit]
+	}
+	return ids, out.Metadata.NextCursor, err
 }
 
 func (a *api) joinChannel(ctx context.Context, channel string) error {
