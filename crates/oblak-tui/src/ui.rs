@@ -934,7 +934,9 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
-                format!("{} ", value),
+                // A long email or title is cut with an ellipsis rather than by the pane: a fact that
+                // stops mid-word reads as a fact that is wrong.
+                format!("{} ", fit(value, (area.width as usize).saturating_sub(14))),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -2628,6 +2630,23 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         assert!(frame.contains("40%"), "the percent is on the screen:\n{}", frame);
         assert!(frame.contains("uploading"), "and the line says what it is doing:\n{}", frame);
+    }
+
+    // A long fact on the person card is cut with an ellipsis, not by the pane.
+    #[test]
+    fn a_long_fact_on_the_person_card_is_cut() {
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        app.person_asked = true;
+        app.person = Some(crate::app::Person {
+            id: "U1".into(),
+            display_name: "ada".into(),
+            email: "ada.lovelace@a-very-long-domain-name-that-would-be-clipped-by-the-pane.example".into(),
+            ..Default::default()
+        });
+        let frame = frame_text(&app);
+        let row = frame.lines().find(|l| l.contains("email")).unwrap_or_default().to_string();
+        assert!(row.trim_end().ends_with('\u{2026}'), "the fact is cut with an ellipsis: {:?}", row);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
