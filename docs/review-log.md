@@ -999,6 +999,23 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+210. the answered-state pass, the other half of 205. 205 photographed panes whose reply never came - every
+one of them said `loading`, which was the point - so the states where rows actually exist were still
+unseen. with the reply fixtures in `C:\Github Code etc v2` they are seen now, at 80x20:
+
+| fixture | what it put on the screen | what it looked like |
+| --- | --- | --- |
+| `fake_pins` | two pins, one long | cut mid-word; fixed in 209 |
+| `fake_bookmarks` | two bookmarks | whole, no cut |
+| `fake_header` | a thread with a long root | header cut with `\u{2026}`, root row whole |
+| `fake_long` | one long message | row cut with `\u{2026}` |
+| `fake_divider` | a read marker and a `new` rule | drawn as written |
+| `fake_typing` | someone typing | `someone is typing` in the composer row |
+| `fake_mention` | nothing | the fixture answers a command the client does not send yet, so the pane stays on `loading` |
+
+nothing else was wrong. the one thing this pass could not reach is a mention row in activity, because the
+client does not send the search that would fill it - that is the live-session item, not a rendering bug.
+
 209. the pins pane cut its rows with no ellipsis. the text was fitted to `area.width - 6`, but the row is
 ` name: text `, so the name was spent out of the same budget: a long pinned message was cut by the frame at
 whatever column the pane ended, mid-word, and read as a message that just stops. the room the text gets is
