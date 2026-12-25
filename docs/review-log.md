@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+213. the frame dump could only press one modifier. `--keys` tokens were `ctrl+x` or `alt+x`, so every key the
+spec gives with two modifiers could not be driven on the built exe - `Ctrl+Shift+D` (diagnostics),
+`Ctrl+Shift+L` (the channel browser) and `Shift+Esc` among them - and the screens behind them were never
+photographed. the parser now reads `modifier+modifier+key`, the last segment being the key, and an unknown
+modifier is a token it refuses rather than a key that quietly does nothing.
+
+the first screen it unlocked: diagnostics at 80x20 shows `diagnostics`, `asking the sidecar` and `esc closes`
+on the press, which is the loading state doing its job.
+
+proved by `a_key_token_can_carry_two_modifiers` (ctrl+shift+d carries both, alt+up carries alt, `hyper+x` is
+refused), seen failing with the ctrl arm made unreachable - and note that the first plant I tried inserted a
+dead arm instead of disabling the real one, so it passed with the parser intact; the plant has to remove the
+arm's effect, not sit beside it. suite 137 (14 bin, 2 protocol, 11 store, 127 tui).
+
 212. `show presence in sidebar` was in the spec's 10.15 screen and in nothing else: the sidebar drew the
 mark on a DM row unconditionally, so there was no row to turn it off and no way to say what it was doing.
 the row is there now, in appearance, cycling on and off, and the sidebar honours it - off gives the row its
