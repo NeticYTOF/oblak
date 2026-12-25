@@ -945,6 +945,49 @@ type draft struct {
 	Text          string `json:"text"`
 	Created       int64  `json:"date_created"`
 	LastUpdatedTS string `json:"last_updated_ts"`
+	// The web client stores a draft as destinations and blocks. A client that only
+	// reads channel_id and text sees a draft with no channel and no words in it,
+	// which is what this sidecar used to do.
+	Destinations []draftDestination `json:"destinations"`
+	Blocks       json.RawMessage    `json:"blocks"`
+}
+
+type draftDestination struct {
+	ChannelID string `json:"channel_id"`
+	ThreadTS  string `json:"thread_ts"`
+}
+
+// draftText pulls the words out of a draft's blocks. It walks `elements`, which is
+// the one key rich text nests through, and collects the text elements in the order
+// they appear: a draft that lists with no words in it is a draft nobody recognises.
+func draftText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var blocks []interface{}
+	if err := json.Unmarshal(raw, &blocks); err != nil {
+		return ""
+	}
+	var out []string
+	var walk func(v interface{})
+	walk = func(v interface{}) {
+		switch t := v.(type) {
+		case []interface{}:
+			for _, x := range t {
+				walk(x)
+			}
+		case map[string]interface{}:
+			if kind, _ := t["type"].(string); kind == "text" {
+				if s, _ := t["text"].(string); s != "" {
+					out = append(out, s)
+				}
+				return
+			}
+			walk(t["elements"])
+		}
+	}
+	walk(blocks)
+	return strings.TrimSpace(strings.Join(out, ""))
 }
 
 func (a *api) draftsList(ctx context.Context) ([]draft, error) {

@@ -1988,9 +1988,18 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 	}
 	rows := make([]map[string]interface{}, 0, len(items))
 	for _, d := range items {
+		channel, thread := d.ChannelID, d.ThreadTS
+		if channel == "" && len(d.Destinations) > 0 {
+			channel = d.Destinations[0].ChannelID
+			thread = d.Destinations[0].ThreadTS
+		}
+		text := d.Text
+		if text == "" {
+			text = draftText(d.Blocks)
+		}
 		rows = append(rows, map[string]interface{}{
-			"id": d.ID, "channel_id": d.ChannelID, "thread_ts": d.ThreadTS,
-			"text": d.Text, "created": d.Created, "updated": d.LastUpdatedTS,
+			"id": d.ID, "channel_id": channel, "thread_ts": thread,
+			"text": text, "created": d.Created, "updated": d.LastUpdatedTS,
 		})
 	}
 	return map[string]interface{}{"drafts": rows, "available": true}, nil
