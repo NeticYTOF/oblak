@@ -532,6 +532,46 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
+/// The workspaces the sidecar holds. A row with no team id is dropped rather than drawn:
+/// every command needs the id, so a row without one is a row that cannot be opened.
+fn apply_workspaces(app: &mut App, list: &[serde_json::Value]) {
+    let mut out: Vec<crate::app::Workspace> = Vec::new();
+    for row in list {
+        let team_id = row
+            .get("team_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if team_id.is_empty() {
+            continue;
+        }
+        out.push(crate::app::Workspace {
+            name: row
+                .get("team_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            domain: row
+                .get("team_domain")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            user: row
+                .get("user_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            state: row
+                .get("state")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            team_id,
+        });
+    }
+    app.workspaces = out;
+}
+
 /// The sidecar's own report, as label/value rows in a fixed order so the pane reads the
 /// same every time. A field that is missing or of another type costs its own row, never
 /// the pane: that is the whole point of a diagnostics screen.
@@ -647,6 +687,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if let Some(list) = data.get("workspaces").and_then(|v| v.as_array()) {
+                apply_workspaces(app, list);
             } else if data.get("sidecar").is_some() && data.get("protocol").is_some() {
                 apply_diagnostics(app, data);
             } else if data.get("snooze").is_some() || data.get("snooze_remaining").is_some() {
@@ -1117,6 +1159,22 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // The workspace list: a row without a team id is dropped rather than drawn, because
+    // every command needs the id and a row that cannot be opened is not a choice.
+    #[test]
+    fn a_workspace_list_keeps_only_what_can_be_opened() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"workspaces":[{"team_id":"T1","team_name":"hackclub","team_domain":"hackclub","user_name":"aarav","state":"live"},{"team_name":"broken"},{"team_id":"T2","team_name":"other","state":"idle"}]}}"#),
+        );
+        assert_eq!(app.workspaces.len(), 2, "the row with no id is gone");
+        assert_eq!(app.workspaces[0].name, "hackclub");
+        assert_eq!(app.workspaces[0].state, "live");
+        assert_eq!(app.workspaces[1].team_id, "T2");
+        assert_eq!(app.workspaces[1].name, "other");
+    }
 
     // The sidecar's report becomes rows in a fixed order, and a field of a type nobody
     // expected costs its own row rather than the whole pane.
