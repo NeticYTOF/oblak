@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+231. the same count in the drafts pane, found by photographing the panes 230 was not: `drafts · 0` over a
+body saying `loading`. fixed the same way, `?` until `drafts_open`, then the count. the 180x50 sweep of
+thread, person card, react picker, diagnostics and bookmarks found nothing else in that class; bookmarks
+counts only after its answer, and the thread header says `not fetched` rather than `0 replies` while it waits.
+
+proved by `the_drafts_header_does_not_count_before_the_answer`, seen failing with the count put back. the
+first plant put the count back inside the branch the test never reaches and the test passed, which proves
+nothing: a plant has to remove the guard, not the value behind it. the plant that counts is `if true` in
+place of `if app.drafts_open`. suite 141 (14 bin, 2 protocol, 11 store, 144 tui).
+
+left for the next pass, from the same photographs: the person card's header reads `person ·` with nothing
+after the separator while it loads, which is the same defect one step further - a separator that promises a
+value it does not have.
+
 230. the channel browser counted before it had an answer. its header was `channels · {len}` with no regard
 for whether the reply had landed, so the first frame of the pane said `channels · 0` over a body saying
 `loading` - a number presented as fact while the pane was saying it did not know yet. the header says `?`
