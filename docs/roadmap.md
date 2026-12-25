@@ -212,6 +212,30 @@ tests:
   done by hand - `taskkill /PID <sidecar>` with the client open, then watch the four
   requests go out again.
 
+Next after that: `mark_read`, then history paging
+
+Both are already answered by the sidecar; what is missing is the client asking. The exact
+shapes, read out of `sidecar/ipc.go` rather than guessed:
+
+- `mark_read` takes `team_id`, `channel_id` and `ts`, and a call without `ts` is `bad_args`
+  (`ipcwiring_test.go` line 87 pins that). So the ts is the newest message the client holds
+  in that channel, and a channel with no messages yet sends nothing - there is no "mark
+  everything up to now" form to send instead.
+- `history` takes `team_id`, `channel_id`, `limit`, and either `before`/`latest` or
+  `after`/`oldest`, plus `cursor`. The reply carries `reached_start` and `next_cursor`, and
+  `apply.rs` already decodes both, so the stop condition and the cursor are in hand before
+  any of this is written.
+
+`mark_read`: `Action::MarkRead` currently lands on `Action::MarkRead(_) | Action::None => {}`
+in the run loop. It needs the open channel and its newest ts, the same way `Send` gets its
+channel, and the same two status lines for "open a channel first" and "no sidecar".
+
+history paging: ask when the cursor reaches the first message or the list is shorter than the
+pane, with `before` set to the oldest ts held. Prepend above the existing rows, keep the
+cursor on the message being read (its index moves by however many arrived), and stop asking
+once `reached_start` is true for that channel. The window cap and its test already exist, so
+the cap is not part of this.
+
 ## Not on the roadmap
 
 Huddles, calls, Slack AI, workflows, app modals, admin screens. See ui-spec 3.2.
