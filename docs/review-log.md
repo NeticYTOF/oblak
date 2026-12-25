@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+207. `R` was the last pane still opening on the reply. pressing it on a message sent the request and drew
+nothing - the pane only existed once the answer came back - so on a slow sidecar it looked like a dead key,
+and the pane it eventually drew would have claimed `reactions 0` for a message it had not heard about yet.
+it now opens on the press, clears the last message's reactions so nothing stale sits under it, and says
+`loading`; `no reactions on this message` is only said once an answer has come back empty.
+
+found by photographing `R` at 80x20, which was part of the sweep in 205 and had been marked clean because
+the pane did not appear at all: a pane that never draws cannot look clipped.
+
+proved by `an_unanswered_reaction_detail_says_loading`, seen failing with the waiting line disabled. suite
+137 (13 bin, 2 protocol, 11 store, 123 tui). the built exe at 80x20 shows `reactions \u00b7 0` with `loading` and
+`esc closes` on the press.
+
 206. the coverage list was two months of work out of date. it still said `mark_read`, `history`,
 `open_dm`, `pin`/`unpin`, `follow_thread`, `leave` and `set_status` were missing, and every one of them has
 been wired since (176 to 190). the count was stale too: it said 64 commands wired and 25 never sent; the
