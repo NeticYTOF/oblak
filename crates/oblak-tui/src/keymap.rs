@@ -18,6 +18,8 @@ pub enum Action {
     React(String, String),
     Typing,
     Unreact(String, String),
+    Edit(String, String),
+    Delete(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -320,6 +322,18 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
     }
     match key.code {
+        // Esc drops an edit or a pending delete before anything else.
+        KeyCode::Esc if app.editing.is_some() => {
+            app.editing = None;
+            app.draft.clear();
+            app.status = "edit cancelled".into();
+            Action::None
+        }
+        KeyCode::Esc if app.deleting.is_some() => {
+            app.deleting = None;
+            app.status = "delete cancelled".into();
+            Action::None
+        }
         // Esc closes an open result pane before it moves the focus.
         KeyCode::Esc if app.search_open => {
             app.search_open = false;
@@ -360,6 +374,36 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.pick_cursor = 0;
             Action::None
         }
+        // `e` edits the message under the cursor: its text goes into the composer and
+        // Enter saves it back, so the edit is visible before it is sent.
+        KeyCode::Char('e') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.messages.get(app.msg_cursor) {
+                Some(m) => {
+                    app.editing = Some(m.ts.clone());
+                    app.draft = m.text.clone();
+                    app.status = "editing · ⏎ saves · esc cancels".into();
+                }
+                None => app.status = "no message to edit".into(),
+            }
+            Action::None
+        }
+        // `d` deletes the message under the cursor, but only on a second press: one
+        // key that erases a message for everyone should never be a slip.
+        KeyCode::Char('d') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let ts = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+            match (ts, app.deleting.clone()) {
+                (Some(ts), Some(pending)) if pending == ts => {
+                    app.deleting = None;
+                    return Action::Delete(ts);
+                }
+                (Some(ts), _) => {
+                    app.deleting = Some(ts);
+                    app.status = "press d again to delete this message".into();
+                }
+                (None, _) => app.status = "no message to delete".into(),
+            }
+            Action::None
+        }
         // `r` picks a reaction for the message under the cursor.
         KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             if app.messages.get(app.msg_cursor).is_none() {
@@ -383,6 +427,12 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         KeyCode::Enter => {
+            // An edit in progress sends the edit, not a new message.
+            if let Some(ts) = app.editing.take() {
+                let text = std::mem::take(&mut app.draft);
+                app.status = String::new();
+                return Action::Edit(ts, text);
+            }
             if app.draft.is_empty() {
                 open_or_close_thread(app)
             } else {
@@ -462,6 +512,48 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `e` puts the message's own text in the composer and Enter sends it back as an
+    // edit of that message, not as a new message.
+    #[test]
+    fn e_edits_the_message_under_the_cursor() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        app.focus = Focus::Main;
+        let ts = app.messages[0].ts.clone();
+        let text = app.messages[0].text.clone();
+        handle(&mut app, key(KeyCode::Char('e')));
+        assert_eq!(app.draft, text);
+        assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::Edit(t, body) => {
+                assert_eq!(t, ts);
+                assert_eq!(body, text);
+            }
+            other => panic!("expected an edit, got {:?}", other),
+        }
+        assert!(app.editing.is_none());
+        assert!(app.draft.is_empty());
+    }
+
+    // `d` deletes on the second press and never on the first, and Esc calls it off.
+    #[test]
+    fn d_needs_a_second_press_to_delete() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        app.focus = Focus::Main;
+        let ts = app.messages[0].ts.clone();
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('d'))), Action::None));
+        assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(app.deleting.is_none());
+        handle(&mut app, key(KeyCode::Char('d')));
+        match handle(&mut app, key(KeyCode::Char('d'))) {
+            Action::Delete(t) => assert_eq!(t, ts),
+            other => panic!("expected a delete, got {:?}", other),
+        }
+        assert!(app.deleting.is_none());
     }
 
     // `r` opens the picker and Enter sends the emoji under the cursor for the message
