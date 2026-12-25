@@ -19,8 +19,6 @@ pass saw and did not fix, with the reason it was left.
   next message; making it exact needs a generation counter per channel.
 - `search` and `files` pass the page number through unbounded. Slack refuses page
   10,000 and the user reads Slack's error rather than a bound of ours.
-- `docs/protocol.md` has not been re-read against the code since the frame handling
-  changed. `sidecar-coverage.md` has.
 
 ## fixed
 
@@ -360,6 +358,24 @@ pass saw and did not fix, with the reason it was left.
     skipped, not failed. It stayed unread with nothing said about why. It is reported
     as failed now, with `no messages to mark`, which is the honest answer: Slack said
     there was something to read and there was nothing.
+
+49. **The protocol page disagreed with the code in five places.** A UI written from
+    it would have hit all five:
+
+    - `subscribe_thread` and `upload_finish` are the spec's names and the sidecar
+      only answered `follow_thread` and `upload_commit`, so two spec'd commands
+      were `unknown_cmd`. Both names work now.
+    - `mark_unread` is in the spec and is not built. Slack has no way to move a read
+      cursor backwards that this sidecar can rely on. The page says so now instead
+      of listing it beside `mark_read` as if it worked.
+    - `login` over the protocol answers `use_cli`; the page listed it as a command
+      with a shape.
+    - "A command replies within 100 ms" was false: a read waits out a rate limit
+      (up to 30s) and `mark_all_read` walks 25 channels. The rule now says that,
+      which is the thing a UI author needs to know to draw a slow state.
+    - "The cache is bounded: 4 channels x 200 messages, 2000 users, and nothing
+      else" was stale by five caches. It points at `diagnostics`, which reports what
+      each one holds.
 
 ## a disagreement worth recording
 
