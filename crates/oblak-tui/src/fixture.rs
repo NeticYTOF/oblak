@@ -25,6 +25,10 @@ pub fn app() -> App {
     ];
     app.rows = rows;
     app.rebuild_order();
+    // The fixture stands for a session in the message list, so the tests that press
+    // command letters are pressing them where they work. A test that wants the composer
+    // says so.
+    app.composer_focus = false;
 
     app.open_channel = Some(1);
     app.messages = vec![

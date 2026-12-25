@@ -51,7 +51,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         // `C` browses every channel in the workspace, not only the ones in the sidebar.
         // `D` lists every cloud draft, so a message started on another machine is
         // findable without opening each channel.
-        (KeyCode::Char('D'), false) if !prompting(app) => {
+        (KeyCode::Char('D'), false) if !prompting(app) && !typing_now(app) => {
             if app.drafts_open {
                 app.drafts_open = false;
                 return Action::None;
@@ -73,7 +73,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         }
         // The plain-letter globals stay out of the way of anything that is typing into
         // a prompt of its own; the path prompt takes every key while it is open.
-        (KeyCode::Char('C'), false) if !prompting(app) => {
+        (KeyCode::Char('C'), false) if !prompting(app) && !typing_now(app) => {
             if app.browse_open {
                 app.browse_open = false;
                 return Action::None;
@@ -85,7 +85,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         }
         // `M` marks every unread channel read, on a second press only, and it is global
         // because clearing every badge is not a per-pane action.
-        (KeyCode::Char('M'), false) if !prompting(app) => {
+        (KeyCode::Char('M'), false) if !prompting(app) && !typing_now(app) => {
             if app.mark_armed {
                 app.mark_armed = false;
                 return Action::MarkAllRead;
@@ -171,6 +171,12 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 
 /// Whether something else on screen is taking the keys: a prompt or a pane with its own
 /// key handling. The plain-letter global keys must not fire while one is open.
+/// Whether the composer is the thing taking the keys right now. The plain-letter global
+/// keys must not fire while it is: typing "About" is a word, not the activity view.
+fn typing_now(app: &App) -> bool {
+    app.focus == Focus::Main && app.composer_focus
+}
+
 fn prompting(app: &App) -> bool {
     app.searching
         || app.switching
@@ -185,9 +191,10 @@ fn prompting(app: &App) -> bool {
         || app.editing.is_some()
 }
 
-/// Composer mode. Every printable key is a word, enter sends, esc leaves the mode and
-/// keeps what was written, and the control keys that are not text still work.
-fn writing_keys(app: &mut App, key: KeyEvent) -> Action {
+/// The composer, which has the keys by default. Every printable key is a word, enter
+/// sends, tab or esc hands the keys to the message list and keeps what was written, and
+/// the control keys that are not text still work.
+fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
             KeyCode::Char('o') => {
@@ -209,8 +216,9 @@ fn writing_keys(app: &mut App, key: KeyEvent) -> Action {
         };
     }
     match key.code {
-        KeyCode::Esc => {
-            app.writing = false;
+        // Out of the composer and into the message list: the words stay where they are.
+        KeyCode::Esc | KeyCode::Tab => {
+            app.composer_focus = false;
             app.status = String::new();
             Action::None
         }
@@ -222,7 +230,6 @@ fn writing_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             let text = std::mem::take(&mut app.draft);
             if text.trim().is_empty() {
-                app.writing = false;
                 return Action::None;
             }
             // Sending empties the composer, which is the loop's cue to delete the cloud
@@ -470,6 +477,7 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
                 Some(i) => {
                     app.msg_cursor = i;
                     app.focus = Focus::Main;
+        app.composer_focus = false;
                     Action::None
                 }
                 None => {
@@ -714,6 +722,8 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
         },
         KeyCode::Esc | KeyCode::Tab => {
             app.focus = Focus::Main;
+        app.composer_focus = false;
+            app.composer_focus = true;
             Action::None
         }
         _ => Action::None,
@@ -721,10 +731,11 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
-    // Composer mode takes every key: while it is on, the message pane's command letters
-    // are words.
-    if app.writing {
-        return writing_keys(app, key);
+    // The composer has focus by default, so every printable key is text. Tab or esc
+    // moves to the message list, where the command letters live.
+
+    if app.composer_focus {
+        return composer_keys(app, key);
     }
     // While a search answer is up, the pane has the keys: Enter opens the channel the
     // selected row came from, which is what a result is for.
@@ -774,8 +785,10 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.search_open = false;
             Action::None
         }
+        // Esc from the message list goes back to the composer, which is where the keys
+        // type; a second esc moves the focus to the sidebar.
         KeyCode::Esc => {
-            app.focus = Focus::Sidebar;
+            app.composer_focus = true;
             Action::None
         }
         KeyCode::Up | KeyCode::Char('k') => {
@@ -875,7 +888,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
                     app.draft = m.text.clone();
-                    app.writing = true;
+                    app.composer_focus = true;
                     app.status = "editing · ⏎ saves · esc cancels".into();
                 }
                 None => app.status = "no message to edit".into(),
@@ -937,20 +950,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.status = String::new();
                 return Action::Edit(ts, text);
             }
-            // Enter on an empty composer starts writing; with words already in it (a
-            // restored draft, or an edit) it sends them.
-            if app.draft.is_empty() && app.editing.is_none() {
-                app.writing = true;
-                app.status = "writing · ⏎ sends · esc stops".into();
-                return Action::None;
-            }
-            {
-                let text = std::mem::take(&mut app.draft);
-                // Sending empties the composer, which is the loop's cue to delete the
-                // cloud draft this message came from.
-                app.draft_dirty = true;
-                Action::Send(text)
-            }
+            // In the list, enter opens the thread the selected message belongs to, which
+            // is what the spec says and what Slack does. Sending is the composer's key.
+            open_or_close_thread(app)
         }
         KeyCode::Char(c) => {
             // Shift+Enter is reported as Enter with SHIFT by most terminals; the
@@ -984,6 +986,7 @@ mod tests {
     fn typing_goes_into_the_draft() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         handle(&mut app, key(KeyCode::Char('h')));
         handle(&mut app, key(KeyCode::Char('z')));
         assert_eq!(app.draft, "hz");
@@ -999,7 +1002,9 @@ mod tests {
     fn enter_sends_and_clears_the_draft() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.draft = "hello".into();
+        app.composer_focus = true;
         let action = handle(&mut app, key(KeyCode::Enter));
         assert_eq!(action, Action::Send("hello".into()));
         assert!(app.draft.is_empty());
@@ -1014,6 +1019,7 @@ mod tests {
     #[test]
     fn o_saves_the_file_on_the_selected_message() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         let mut m = oblak_store::Message::text("C1", "5.0", "bob", "here");
         m.files.push(("F1".into(), "notes.txt".into()));
         app.messages.push(m);
@@ -1059,6 +1065,7 @@ mod tests {
     fn alt_down_walks_the_unread_channels() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.cursor = 0;
         handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::ALT));
         assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
@@ -1074,6 +1081,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
         handle(&mut app, key(KeyCode::Backspace));
@@ -1084,15 +1092,17 @@ mod tests {
         }
     }
 
-    // Composer mode: enter starts writing, and while it is on the command letters are
-    // words. This is the defect that made a sentence run commands.
+    // Focus, not a mode: the composer has the keys by default, so typing is typing; tab
+    // hands them to the message list, where the command letters work and enter opens the
+    // thread; esc comes back to the composer with the words untouched.
     #[test]
-    fn writing_a_message_is_not_a_command() {
+    fn the_composer_has_the_keys_until_tab_takes_them_away() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.msg_cursor = 0;
-        handle(&mut app, key(KeyCode::Enter));
-        assert!(app.writing, "enter on an empty composer starts writing");
+        app.composer_focus = true;
+        assert!(app.composer_focus, "the composer is focused by default");
         for c in "the mock".chars() {
             let action = handle(&mut app, key(KeyCode::Char(c)));
             if c == ' ' {
@@ -1103,21 +1113,32 @@ mod tests {
         assert_eq!(app.draft, "the mock");
         assert!(!app.thread_open, "the t did not open a thread");
         assert!(app.messages[0].reactions.is_empty(), "the r did not react");
+        // Tab: the list has the keys, so the letters are commands again.
+        handle(&mut app, key(KeyCode::Tab));
+        assert!(!app.composer_focus);
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(app.thread_open, "t opens the thread once the list has the keys");
+        // Esc comes back to the composer and leaves the words alone.
+        app.thread_open = false;
         handle(&mut app, key(KeyCode::Esc));
-        assert!(!app.writing);
-        assert_eq!(app.draft, "the mock", "esc keeps what was written");
-        // Whitespace alone is not a message: enter leaves the mode and sends nothing.
-        app.writing = true;
-        app.draft = "   ".to_string();
-        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
-        assert!(!app.writing);
-        // A control key that is not text still works while writing.
-        app.writing = true;
+        assert!(app.composer_focus);
+        assert_eq!(app.draft, "the mock");
+        // Enter in the list opens the thread on the selected message, which is the spec.
+        handle(&mut app, key(KeyCode::Tab));
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenThread(_, _) => {}
+            other => panic!("expected a thread, got {:?}", other),
+        }
+        // A control key that is not text still works from the composer.
+        app.composer_focus = true;
         handle(
             &mut app,
             KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
         );
-        assert!(app.searching, "ctrl+f still opens search while writing");
+        assert!(
+            app.searching,
+            "ctrl+f still opens search while the composer has the keys"
+        );
     }
 
     // `C` asks for every channel; enter opens one the user is in, joins one they are
@@ -1189,6 +1210,7 @@ mod tests {
     fn a_opens_the_activity_view() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         assert!(matches!(handle(&mut app, key(KeyCode::Char('A'))), Action::Activity));
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":12,"ok":true,"data":{"channels":[{"channel_id":"C2","mentions":"2","muted":false},{"channel_id":"C3","mentions":0,"muted":true},{"channel_id":"","mentions":4}],"unread_channels":3,"mentions":2,"threads":[],"stale":true}}"#,
@@ -1217,7 +1239,9 @@ mod tests {
         app.open_channel = Some(0);
         app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.draft = "a message".to_string();
+        app.composer_focus = true;
         assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::Send(_)));
         assert!(app.draft.is_empty());
         assert!(app.draft_dirty);
@@ -1332,6 +1356,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.composer_focus = false;
         let who = app.messages[0].user_id.clone().unwrap_or_default();
         match handle(&mut app, key(KeyCode::Char('i'))) {
             Action::Person(id) => assert_eq!(id, who),
@@ -1435,6 +1460,7 @@ mod tests {
         let mut app = fixture::app();
         app.open_channel = Some(0);
         app.focus = Focus::Main;
+        app.composer_focus = false;
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('b'))),
             Action::Bookmarks
@@ -1465,6 +1491,7 @@ mod tests {
         let mut app = fixture::app();
         app.open_channel = Some(0);
         app.focus = Focus::Main;
+        app.composer_focus = false;
         assert!(matches!(handle(&mut app, key(KeyCode::Char('p'))), Action::Pins));
         let ts = app.messages[0].ts.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
@@ -1512,6 +1539,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.self_id = "U-someone-else".to_string();
         handle(&mut app, key(KeyCode::Char('e')));
         assert!(app.editing.is_none());
@@ -1528,6 +1556,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
         let text = app.messages[0].text.clone();
@@ -1551,6 +1580,7 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         app.focus = Focus::Main;
+        app.composer_focus = false;
         app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
         assert!(matches!(handle(&mut app, key(KeyCode::Char('d'))), Action::None));
@@ -1651,6 +1681,7 @@ mod tests {
     #[test]
     fn the_picker_walks_and_takes_a_file() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         let dir = std::env::temp_dir();
         let sub = dir.join("oblak-pick-test");
         let _ = std::fs::create_dir_all(&sub);
@@ -1672,6 +1703,7 @@ mod tests {
     #[test]
     fn ctrl_o_takes_a_path_and_returns_an_upload() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         let open = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
         assert_eq!(handle(&mut app, open), Action::None);
         assert!(app.path_prompt);
@@ -1688,6 +1720,7 @@ mod tests {
     #[test]
     fn t_opens_the_thread_a_message_belongs_to() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
@@ -1729,6 +1762,7 @@ mod tests {
     #[test]
     fn down_at_the_end_asks_for_the_next_page() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         app.search_open = true;
         app.search_total = 5;
         app.search_page = 1;
@@ -1746,6 +1780,7 @@ mod tests {
     #[test]
     fn enter_on_a_result_opens_that_channel() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         app.search_open = true;
         app.search_hits = vec![
             crate::app::SearchHit {
@@ -1774,6 +1809,7 @@ mod tests {
     #[test]
     fn ctrl_f_takes_the_keys_and_returns_a_search() {
         let mut app = App::new("x");
+        app.composer_focus = false;
         let open = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
         assert_eq!(handle(&mut app, open), Action::None);
         assert!(app.searching);
@@ -1789,6 +1825,7 @@ mod tests {
     fn ctrl_b_moves_focus_to_the_sidebar() {
         let mut app = fixture::app();
         app.focus = Focus::Main;
+        app.composer_focus = false;
         handle(
             &mut app,
             KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL),
