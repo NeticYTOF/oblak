@@ -27,8 +27,14 @@ one lives, and how a test catches it.
 - Enforced in `crates/oblak-tui/src/imgcache.rs`: `decode(row)` is only called
   from the paint path with the visible range.
 - Budget: 32 MiB of decoded bytes, LRU eviction.
-- Test: `test_image_budget` decodes 200 images and asserts peak bytes and that
-  off-screen rows hold metadata only.
+- Enforced in `crates/oblak-tui/src/imgcache.rs`: the eviction happens inside `put`, before
+  the new entry is counted, so there is no moment when the process holds more than it
+  promised.
+- Test: `test_image_budget` decodes 200 images through the cache and asserts that the peak,
+  not only the final figure, is inside the budget.
+- What is still missing: previews are decoded when a message is opened, not from a visible
+  range, so "off-screen rows hold metadata only" is true today by construction rather than
+  by a test.
 
 ### 4. Startup loads four things
 
@@ -82,6 +88,16 @@ one lives, and how a test catches it.
 
 These are printed in the commit message whenever they move, and a regression
 over 10% fails CI.
+
+## Which of the tests named here exist
+
+Every rule above names the test that catches it. Checked by grepping the tree for each
+name (review-log 158). Written today: `test_boot_commands`, `test_frame_limit`,
+`test_window_cap`. Not written, so the rule they name is a rule nobody is enforcing yet:
+`test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`,
+`test_queue_overflow`, `test_sidecar_cache_cap`, `test_image_budget`, and every `perf_*`
+number in the table below. The numbers in that table are targets, not measurements,
+until the tests that produce them exist.
 
 ## How to argue with this file
 

@@ -6,7 +6,7 @@ use crate::palette::{self, glyph};
 use crate::text::{fit, pad};
 use oblak_protocol::SessionState;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
@@ -1285,6 +1285,34 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                         Style::default().fg(palette::text()).bg(bg),
                     )));
                 }
+                // The picture, when the settings allow it and the thumbnail has arrived:
+                // two pixels to a cell, the top as the foreground and the bottom as the
+                // background, which is why it is drawn with `▀`.
+                if app.previews_on() {
+                    if let Some((file_id, _)) = app.image_file(m) {
+                        if let Some(p) =
+                            app.previews
+                                .peek(&file_id, crate::app::PREVIEW_COLS, crate::app::PREVIEW_ROWS)
+                        {
+                            for cells in &p.lines {
+                                let mut spans: Vec<Span> = vec![Span::raw("   ")];
+                                for cell in cells {
+                                    spans.push(Span::styled(
+                                        glyph::BLOCK,
+                                        Style::default()
+                                            .fg(Color::Rgb(cell.top[0], cell.top[1], cell.top[2]))
+                                            .bg(Color::Rgb(
+                                                cell.bottom[0],
+                                                cell.bottom[1],
+                                                cell.bottom[2],
+                                            )),
+                                    ));
+                                }
+                                lines.push(Line::from(spans));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1787,6 +1815,40 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    // A picture in the cache is drawn under the message being read, as blocks, and not
+    // when previews are off: the setting reaches the pixels, not only the cache.
+    #[test]
+    fn a_preview_is_drawn_as_blocks() {
+        let mut app = crate::fixture::app();
+        app.messages = vec![oblak_store::Message {
+            files: vec![("F1".to_string(), "shot.png".to_string())],
+            ..oblak_store::Message::text("C1", "1766000000.000100", "U1", "look")
+        }];
+        app.expanded = Some("1766000000.000100".to_string());
+        app.ui.set_bool("image previews", true);
+        app.previews.put(
+            "F1",
+            crate::app::PREVIEW_COLS,
+            crate::app::PREVIEW_ROWS,
+            crate::preview::Preview {
+                lines: vec![vec![
+                    crate::preview::Cell {
+                        top: [255, 0, 0],
+                        bottom: [0, 0, 255],
+                    };
+                    4
+                ]],
+            },
+        );
+        let text = frame_text(&app);
+        assert!(text.contains("▀"), "the picture is drawn:\n{}", text);
+        assert!(text.contains("look"), "and the message is still there");
+        // Off: the same message draws no blocks at all.
+        app.ui.set_bool("image previews", false);
+        let off = frame_text(&app);
+        assert!(!off.contains("▀"), "no blocks with previews off:\n{}", off);
     }
 
     // The settings list scrolls: in a window too short for it, the row under the cursor is

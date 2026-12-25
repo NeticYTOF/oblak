@@ -6,8 +6,10 @@
 pub mod app;
 pub mod apply;
 pub mod fixture;
+pub mod imgcache;
 pub mod keymap;
 pub mod palette;
+pub mod preview;
 pub mod text;
 pub mod ui;
 

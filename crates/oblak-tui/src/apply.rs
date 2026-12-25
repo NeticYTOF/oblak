@@ -617,7 +617,21 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
-        Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
+        Line::Reply(Reply { id, ok: true, data: Some(data), .. }) => {
+            // A thumbnail answer belongs to a request the UI made for a preview, not to a
+            // save the person asked for: it fills the picture and opens nothing. An answer
+            // with no path is a file Slack has no thumbnail for, which is not an error and
+            // must not be asked for again.
+            if let Some(at) = app.thumb_asks.iter().position(|(rid, _)| *rid == *id) {
+                let (_, file_id) = app.thumb_asks.remove(at);
+                let path = data
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                app.note_thumb(&file_id, &path);
+                return;
+            }
             if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
                 // save_file and save_thumb both answer a path; the UI says where it
                 // went and hands it to the opener.

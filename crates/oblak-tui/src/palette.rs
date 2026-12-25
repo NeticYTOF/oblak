@@ -149,6 +149,9 @@ pub mod glyph {
     pub const UNREAD: &str = "⊙";
     pub const DOT: &str = "•";
     pub const FOCUS: &str = "▌";
+    /// Half a cell, filled from the top: the top pixel of a preview as the foreground and
+    /// the bottom as the background, so two pixels fit in one character.
+    pub const BLOCK: &str = "▀";
     pub const COLLAPSED: &str = "▸";
     pub const EXPANDED: &str = "▾";
     pub const MUTED: &str = "⌦";

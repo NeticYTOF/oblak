@@ -428,6 +428,15 @@ names where it is enforced and how a test catches it.
 | Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
 | History page | 50 default, 200 max | sidecar | `test_page_cap` |
 
+**Which of those tests exist today.** Checked by grepping the tree for every name this
+table and `memory.md` claim (review-log 158). Written: `test_window_cap`, `test_image_budget`, and (named in memory.md) `test_boot_commands` and
+`test_frame_limit`. Not written, and therefore not evidence of anything yet:
+`perf_rss_idle`, `perf_rss_busy`, `perf_frame_time`, `perf_switch_cached`,
+`perf_switch_cold`, `test_sidecar_cache_cap`, `test_queue_overflow`,
+`test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`. The numbers above are targets, not measurements,
+until those exist; the two that are measured by hand today are noted where they are
+reported.
+
 ### 9.2 The boundaries
 
 1. **Render only the visible rows.** The message list is a virtual list: it asks
@@ -775,6 +784,9 @@ they simply are not listed, with no error.
   and prints the path.
 - `o` opens the first attachment; `Enter` on a card opens it.
 - Saving is explicit. Nothing downloads because it scrolled past.
+- Decoded today: png and jpeg, which is what people send. The format is decided by the
+  bytes, not the name. Anything else draws `no preview in a terminal` and keeps its
+  filename, and a file that will not decode costs its own preview and nothing else.
 
 **Upload**: `Ctrl+O` opens a path picker (a text line with completion over the
 filesystem, plus `recent` from the store). Paths can be pasted or typed. Multiple
@@ -1020,10 +1032,12 @@ dms | all | nothing`, keywords, quiet hours.
   typed into the file by hand cannot leave the channel a sliver), `save to` (a path typed
   once into the same one-line prompt the attach key uses, defaulting to
   `%USERPROFILE%\Downloads\oblak`, which is where a saved file now goes instead of
-  `%TEMP%`) and the `about` row. The appearance, reading and files groups wait on the store's
-  `ui_state`; the notification rows wait on what the `prefs` reply actually carries
-  from a real workspace. They are not drawn until they can move, so the list never
-  shows a value that will not change. Ctrl+, opens over an open list (the list is
+  `%TEMP%`), `image previews` and `image cache budget` (16 / 32 / 64 / 128 MiB, applied
+  to the live cache and clamped to 4-256 when read from the file) and the `about` row.
+- What is still not drawn: the notification group, which waits on what the `prefs` reply
+  actually carries from a real workspace, and `workspaces` / `sign out`, which need the
+  multi-workspace work. A row appears when it can move, so the list never shows a value
+  that will not change. Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
 - `theme` offers `slack dark` and `slack light`; nothing else in v1.
 - Changing `history per channel` or `image cache budget` takes effect

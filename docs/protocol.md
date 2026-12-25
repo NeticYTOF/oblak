@@ -231,7 +231,11 @@ person        reply: Person{id, name, display_name, real_name, title, email,
               is_bot, deleted, timezone, status_emoji, status_text, avatar}; the
               card's own shape, and display_name is the name to draw
 people        reply: People{people[]} of the same rows, for a page's senders
-save_file{file_id, to_path}
+save_file{file_id, to_path}       reply: {path}
+save_thumb{file_id, path}         reply: {path}; the file's thumbnail (480, then
+                                  360, then 160 wide) instead of the file, because a
+                                  preview needs a small picture and a 1920px screenshot
+                                  decoded into a terminal is memory nobody gets back
 diagnostics{}
 ```
 

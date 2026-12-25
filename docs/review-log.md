@@ -999,6 +999,47 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+159. previews, second half: a budgeted cache and the wiring. `imgcache.rs` holds decoded
+     previews keyed by file id and the size they were decoded for, evicts least-recently-used
+     inside `put` before counting the new entry, and refuses an entry bigger than the whole
+     budget - a cache that empties itself to hold one picture has stopped being one. the
+     paint path uses `peek`, which does not count as use, so a redraw does not keep a picture
+     alive that nobody is looking at. the loop asks the sidecar for a thumbnail when a
+     message is opened (`save_thumb`, into %TEMP%\oblak\thumbs), decodes it once, and the
+     row draws it under the message as `▀` blocks, two pixels to a cell. `image previews` and
+     `image cache budget` are settings rows: off empties the cache at once, and a new budget
+     is applied to the live cache rather than at the next restart.
+     plants: the eviction loop disabled -> `test_image_budget` failed with "peak 108800 over
+     budget 65536"; the drawing test asserts blocks appear with previews on and none with
+     them off. 90 tests, and `test_image_budget` is now one of the two names in the budget
+     table that are real.
+     not proven: the thumbnail path itself, because there is no workspace to run against -
+     the request, the reply and the decode are covered piece by piece, but the whole chain
+     has never run against Slack.
+
+158. audit of the performance contract's test names, done by grepping the tree for every
+     name the docs claim rather than by trusting the tables. of the ten named in ui-spec
+     9.1 and memory.md 3, one exists (`test_window_cap`); the other nine - four `perf_*`
+     and five `test_*` - are not in the tree at all, and `imgcache.rs`, which two of them
+     name, does not exist either. the tables read as coverage and were not. both pages now
+     say which names are written and which are targets, and memory.md says plainly that
+     nothing decodes an image yet. this is the doc rule applied to the doc that polices the
+     doc: a claim about a test is a claim like any other, and the way to check it is to
+     look for the name.
+
+157. previews, first half: a module that turns a png or a jpeg into terminal blocks - two
+     pixels to a cell, `▀` with the top pixel as the foreground and the bottom as the
+     background - so the same code draws the same picture in every terminal and nothing
+     speaks a graphics protocol. two decoders rather than one image library: `image` pulled
+     a colour-management dependency (`moxcms`) that crashed this machine's compiler twice
+     with STATUS_STACK_BUFFER_OVERRUN, and a preview needs neither colour management nor an
+     encoder nor animation. the format is decided by the bytes, not the file name. scaling
+     is a box average, so a photograph downscaled to a preview is the photograph and not
+     whichever pixel was in the corner. not wired to the message row yet: that needs the
+     sidecar's thumbnail, a cache keyed by file id, and the budget from settings, and it is
+     the next item. tests: the two-pixel cell mapping, a real png written and read back with
+     its colours intact, a text file and a missing file giving nothing, and the average.
+
 156. process, not code: my own green check was too narrow. it filtered `cargo test` output
      for "test result" and "error[", so a doctest that failed with "error: doctest failed"
      read as green while the push gate saw it and refused the push - twice in a row, which
