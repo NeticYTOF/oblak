@@ -398,12 +398,71 @@ func decodeList[T any](raw json.RawMessage, out *[]T) {
 	*out = list
 }
 
+// rawString returns the string in raw, or "" when raw is not a string.
+func rawString(raw json.RawMessage) string {
+	var s string
+	_ = json.Unmarshal(raw, &s)
+	return s
+}
+
+// rawInt64 reads a whole number that may arrive as a number, a float or a numeric
+// string. Slack documents size and count as integers; the point of accepting the
+// other two is that a payload which disagrees costs that one value and not the file,
+// the reaction or the message it arrived in.
+func rawInt64(raw json.RawMessage) (int64, bool) {
+	var i int64
+	if err := json.Unmarshal(raw, &i); err == nil {
+		return i, true
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err == nil {
+		return int64(f), true
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		s = strings.TrimSpace(s)
+		if v, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return v, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
 // slackReaction is a reaction as it arrives inside a message: name, count and
 // who, which is enough to draw the row without a reactions.get call.
 type slackReaction struct {
 	Name  string   `json:"name"`
 	Count int      `json:"count"`
 	Users []string `json:"users"`
+}
+
+// UnmarshalJSON decodes a reaction field by field, so a count sent as a string or a
+// users list with one bad entry costs only that value. A reaction that fails to
+// decode is dropped out of the message, and a message that loses its reactions looks
+// like nobody reacted to it.
+func (r *slackReaction) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	r.Name = rawString(fields["name"])
+	if n, ok := rawInt64(fields["count"]); ok {
+		r.Count = int(n)
+	}
+	var users []json.RawMessage
+	if err := json.Unmarshal(fields["users"], &users); err == nil {
+		r.Users = make([]string, 0, len(users))
+		for _, u := range users {
+			var s string
+			if err := json.Unmarshal(u, &s); err == nil {
+				r.Users = append(r.Users, s)
+			}
+		}
+	}
+	return nil
 }
 
 // slackAttachment is a link preview or a bot's card. Only the fields a terminal
@@ -422,6 +481,26 @@ type slackAttachment struct {
 	ThumbURL    string `json:"thumb_url"`
 }
 
+// UnmarshalJSON decodes an attachment field by field. Slack's attachment schema is
+// wide and partly free-form, and one field of the wrong type - a title_link that is
+// not a string, a text that is an object - used to fail the whole attachment, which
+// on screen is a message with a card that is simply not there.
+func (a *slackAttachment) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	a.Fallback = rawString(fields["fallback"])
+	a.Title = rawString(fields["title"])
+	a.TitleLink = rawString(fields["title_link"])
+	a.Text = rawString(fields["text"])
+	a.FromURL = rawString(fields["from_url"])
+	a.ServiceName = rawString(fields["service_name"])
+	a.ImageURL = rawString(fields["image_url"])
+	a.ThumbURL = rawString(fields["thumb_url"])
+	return nil
+}
+
 // slackFile is the subset of a file the message list draws: what it is called,
 // what it is, how big, and where the thumbnail is.
 type slackFile struct {
@@ -434,6 +513,28 @@ type slackFile struct {
 	Thumb    string `json:"thumb_360"`
 	Thumb64  string `json:"thumb_64"`
 	URL      string `json:"url_private"`
+}
+
+// UnmarshalJSON decodes a file field by field, so a size sent as a string or a thumb
+// that is not a string costs that value and not the file. A file dropped from a
+// message whose whole content is that file draws as an empty message.
+func (f *slackFile) UnmarshalJSON(b []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	f.ID = rawString(fields["id"])
+	f.Name = rawString(fields["name"])
+	f.Title = rawString(fields["title"])
+	f.Mimetype = rawString(fields["mimetype"])
+	f.Mode = rawString(fields["mode"])
+	f.Thumb = rawString(fields["thumb_360"])
+	f.Thumb64 = rawString(fields["thumb_64"])
+	f.URL = rawString(fields["url_private"])
+	if n, ok := rawInt64(fields["size"]); ok {
+		f.Size = n
+	}
+	return nil
 }
 
 // lenientList decodes one element at a time, so a single bad element costs itself
