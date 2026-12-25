@@ -774,6 +774,45 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::OpenDm(user_id) => match side.ipc() {
+                        Some(c) => {
+                            // `open_dm` answers with the channel, the same shape an opened
+                            // channel has, so the reply opens the pane through the path that
+                            // already exists rather than a second one built for DMs.
+                            let _ = c.send(
+                                "open_dm",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "user_id": user_id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::Pin(ts, on) => {
+                        // The spec calls this a toggle with a toast: pin when the client does
+                        // not hold the message as pinned, unpin when it does. Slack's own answer
+                        // is what settles it if the client was wrong, and a refusal now reaches
+                        // the status line instead of vanishing.
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, side.ipc()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    if on { "pin" } else { "unpin" },
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                        "ts": ts,
+                                    }),
+                                );
+                                app.status = if on { "pinned".into() } else { "unpinned".into() };
+                            }
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::MarkRead(channel_id) => match mark_read_args(app, &channel_id) {
                         Ok(args) => match side.ipc() {
                             Some(c) => {

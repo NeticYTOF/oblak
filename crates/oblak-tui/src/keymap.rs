@@ -10,6 +10,10 @@ pub enum Action {
     Send(String),
     OpenChannel(String),
     MarkRead(String),
+    /// Pin or unpin the selected message: the ts, and whether it should end up pinned.
+    Pin(String, bool),
+    /// Open (or create) the DM with a person, from their card.
+    OpenDm(String),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -780,6 +784,16 @@ fn person_keys(app: &mut App, key: KeyEvent) -> Action {
             app.person_open = false;
             Action::None
         }
+        // Enter on a person is the DM with them, which is what the card's `enter message`
+        // line has promised since 10.9. Slack creates the conversation if there is not one
+        // yet, so this is one command and no special case for "no history".
+        KeyCode::Enter => match app.person.as_ref().map(|p| p.id.clone()) {
+            Some(id) if !id.is_empty() => {
+                app.person_open = false;
+                Action::OpenDm(id)
+            }
+            _ => Action::None,
+        },
         _ => Action::None,
     }
 }
@@ -1261,8 +1275,19 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
-        // `p` lists the channel's pinned messages; a second `p` or esc closes the list.
+        // `p` pins the selected message, or unpins it when the client already holds it as
+        // pinned. The spec's 8.4 has said pin/unpin all along; the list of pins moved to `P`,
+        // because the spec never named a key for the list and the code had taken this one.
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let Some(ts) = app.messages.get(app.msg_cursor).map(|m| m.ts.clone()) else {
+                app.status = "nothing selected".into();
+                return Action::None;
+            };
+            let pinned = app.pins.iter().any(|p| p.ts == ts);
+            Action::Pin(ts, !pinned)
+        }
+        // `P` lists the channel's pinned messages; a second `P` or esc closes the list.
+        KeyCode::Char('P') => {
             if app.pins_open {
                 app.pins_open = false;
                 return Action::None;
@@ -2525,15 +2550,54 @@ mod tests {
         assert!(!app.bookmarks_open);
     }
 
-    // `p` asks for the channel's pins, and the reply opens the list; enter jumps to a
-    // pin that is in the page on screen and says so when it is not.
+    // Enter on a person card is the DM with them: the card's `enter message` line, and one
+    // command rather than a special case for a conversation that does not exist yet.
     #[test]
-    fn p_lists_pins_and_enter_jumps_to_one() {
+    fn enter_on_a_person_opens_their_dm() {
+        let mut app = crate::fixture::app();
+        app.person = Some(crate::app::Person {
+            id: "U9".to_string(),
+            display_name: "Alice".to_string(),
+            real_name: "Alice Chen".to_string(),
+            title: String::new(),
+            email: String::new(),
+            timezone: String::new(),
+            status: String::new(),
+            is_bot: false,
+            deleted: false,
+        });
+        app.person_open = true;
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenDm(id) => assert_eq!(id, "U9"),
+            other => panic!("expected the DM with U9, got {:?}", other),
+        }
+        assert!(!app.person_open, "the card closes behind the DM");
+    }
+
+    // `p` pins the message under the cursor: the ts is the selected one, and a message the
+    // client does not already hold as pinned is pinned.
+    #[test]
+    fn p_pins_the_selected_message() {
+        let mut app = crate::fixture::app();
+        let want = app.messages[app.msg_cursor].ts.clone();
+        match handle(&mut app, key(KeyCode::Char('p'))) {
+            Action::Pin(ts, on) => {
+                assert_eq!(ts, want);
+                assert!(on, "a message the client does not hold as pinned is pinned");
+            }
+            other => panic!("expected a pin, got {:?}", other),
+        }
+    }
+
+    // `P` asks for the channel's pins, and the reply opens the list; enter jumps to a pin that
+    // is in the page on screen and says so when it is not.
+    #[test]
+    fn shift_p_lists_pins_and_enter_jumps_to_one() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
         app.focus = Focus::Main;
         app.composer_focus = false;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('p'))), Action::Pins));
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('P'))), Action::Pins));
         let ts = app.messages[0].ts.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
             r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","pins":[{{"created":1,"created_by":"U1","ts":"{}","text":"pinned text","user_id":"U1"}},{{"created":2,"created_by":"U2","ts":7,"text":"bad row"}}]}}}}"#,

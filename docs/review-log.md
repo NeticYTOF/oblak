@@ -999,6 +999,42 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+182. `open_dm` was never sent, so the person card's `enter message` line (10.9) did nothing. Enter on
+a card now sends `open_dm` with the team and the person, and the card closes behind it. the reply is the
+same channel shape an opened channel already has, so it lands in `apply_open` and no second path was
+built for DMs - which is also why a DM with no history needed no special case: Slack creates the
+conversation and answers with it.
+
+proved by `enter_on_a_person_opens_their_dm` (the id on the card is the id sent, and the card closes),
+seen failing with Enter made to return nothing. suite 124.
+
+still open from 10.9: `@` inserts a mention into the composer. the composer already completes names
+from the directory, so the mention belongs with that rather than with the card.
+
+181. `p` did not pin. the spec's 8.4 has said pin/unpin since the first draft, and the code had bound
+`p` to the list of pins instead - a key the spec never named. now `p` pins the selected message or
+unpins it, and the list moved to `P` (with esc still closing it), and 8.4 says so. the toggle is
+decided against the pins the client already holds for the channel: if it holds the message as pinned,
+`p` sends `unpin`, otherwise `pin`. a refusal from Slack reaches the status line, which it could not do
+before 172.
+
+two corrections came out of this. the sidecar has had `unpin` all along, on the same `case "pin",
+"unpin"` line, and my coverage audit missed it because a grep for `case "<name>"` catches only the
+first label - the count of "commands the client never sends" was one short. `docs/ui-coverage.md` now
+says so in the row rather than quietly changing the number.
+
+**it took four tries to compile, and none of the four was the code.** three builds failed with `failed
+to mmap ... The paging file is too small for this operation to complete` and one with rustc exiting
+without a status, which is the machine out of memory during the model run. the fifth build was green.
+
+one real mistake came out of the delay: the new keymap test was inserted above the old one and took its
+`#[test]` attribute with it, so the renamed pins-list test stopped running while the suite still said
+green - 96 tui tests before the change and 96 after, with one added. that is the sort of thing a test
+count catches and a "test result: ok" does not, which is why the counts are written down here. the
+attribute is back, and the suite is 123 (13 in the bin, 2 in the protocol, 11 in the store, 97 in the
+tui). proved by `p_pins_the_selected_message`, seen failing with the handler made to open the pins
+list instead.
+
 180. the rest of `mark_read`: a row marked from the sidebar. 176 left it refusing every row that was
 not open, because the client only holds messages for the channel on screen and `mark_read` needs a ts.
 the ts was already arriving: the sidebar's channel payload carries `latest` (api.go 177) and the
