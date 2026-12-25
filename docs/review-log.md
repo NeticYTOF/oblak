@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+114. tui: the reaction picker takes a reaction off as well as adding one. backspace
+     in the picker returns an unreact for the emoji under the cursor, enter still
+     adds, and both go out on the ipc commands the sidecar already had (`react` and
+     `unreact`, same arguments). the picker cannot know whether the user has the
+     reaction already: the row only carries name and count, and a count does not say
+     who is in it, so backspace is an instruction and slack's answer is the truth.
+     tests: backspace returns an unreact naming the emoji under the cursor for the
+     cursor's message. seen failing with the remove flag forced false. seen on the
+     built exe: `oblak.exe --fake ... --keys r --dump-frame 100x22` draws the grid
+     and the new hint.
+
 113. tui: typing works both ways. a keystroke in the composer returns Action::Typing,
      and the loop turns that into one `typing` frame every three seconds while the
      draft has something in it; Slack rate limits the frame and one per key would look

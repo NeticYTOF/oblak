@@ -241,7 +241,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     lines.push(Line::from(Span::styled(
-        " arrows move · esc cancel",
+        " ⏎ react · ⌫ unreact · arrows move · esc cancel",
         Style::default().fg(palette::FAINT),
     )));
     f.render_widget(
@@ -613,7 +613,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 if app.reacting {
-                    " ⏎ react · arrows move · esc cancel"
+                    " ⏎ react · ⌫ unreact · arrows move · esc cancel"
                 } else {
                     " ⏎ take · backspace up · esc cancel"
                 },
