@@ -214,6 +214,67 @@ fn prompting(app: &App) -> bool {
 /// The composer, which has the keys by default. Every printable key is a word, enter
 /// sends, tab or esc hands the keys to the message list and keeps what was written, and
 /// the control keys that are not text still work.
+/// A completion in the composer: letters narrow it, up/down or j/k move, tab or enter
+/// takes the name, esc drops it and leaves what was typed.
+fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.completing = None;
+            app.complete_query.clear();
+            app.complete_cursor = 0;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.complete_cursor = app.complete_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.complete_cursor + 1 < app.complete_hits().len() {
+                app.complete_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Tab | KeyCode::Enter => {
+            let name = app
+                .complete_hits()
+                .get(app.complete_cursor)
+                .and_then(|i| app.rows.get(*i).map(|r| r.name.clone()));
+            match name {
+                Some(name) => {
+                    app.accept_completion(&name);
+                    Action::Typing
+                }
+                None => {
+                    // Nothing matches: the `#` and its letters stay as typed, because
+                    // deleting a person's words for them is worse than a dead completion.
+                    app.completing = None;
+                    app.complete_query.clear();
+                    Action::None
+                }
+            }
+        }
+        KeyCode::Backspace => {
+            if app.complete_query.is_empty() {
+                app.completing = None;
+                app.draft.pop();
+                Action::Typing
+            } else {
+                app.complete_query.pop();
+                app.draft.pop();
+                app.complete_cursor = 0;
+                Action::Typing
+            }
+        }
+        KeyCode::Char(c) => {
+            app.complete_query.push(c);
+            app.draft.push(c);
+            app.complete_cursor = 0;
+            Action::Typing
+        }
+        _ => Action::None,
+    }
+}
+
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
@@ -234,6 +295,10 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             _ => Action::None,
         };
+    }
+    // A completion open in the composer takes the keys until it is accepted or dropped.
+    if app.completing.is_some() {
+        return completion_keys(app, key);
     }
     match key.code {
         // Out of the composer and into the message list: the words stay where they are.
@@ -260,6 +325,16 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Backspace => {
             app.draft.pop();
             app.draft_dirty = true;
+            Action::Typing
+        }
+        // `#` opens channel completion on what follows it, which is how a person names
+        // a channel without leaving the words they are writing.
+        KeyCode::Char('#') => {
+            app.draft.push('#');
+            app.draft_dirty = true;
+            app.completing = Some('#');
+            app.complete_query.clear();
+            app.complete_cursor = 0;
             Action::Typing
         }
         KeyCode::Char(c) => {
@@ -1132,6 +1207,34 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `#` opens channel completion: the letters narrow it, tab puts the name in the
+    // draft in place of what was typed, and esc drops it without touching the words.
+    #[test]
+    fn hash_completes_a_channel_name() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        app.draft = "see ".to_string();
+        for c in "#gen".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.draft, "see #gen");
+        assert_eq!(app.complete_query, "gen");
+        let hits = app.complete_hits();
+        assert_eq!(hits.len(), 1, "one channel holds gen");
+        handle(&mut app, key(KeyCode::Tab));
+        assert_eq!(app.draft, "see #general ");
+        assert!(app.completing.is_none());
+        // Esc drops a completion and leaves the typed words alone.
+        for c in "#ann".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert!(app.completing.is_some());
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(app.completing.is_none());
+        assert_eq!(app.draft, "see #general #ann");
     }
 
     // `?` opens the keymap and `?` closes it again; j pages forward and stops at the end,

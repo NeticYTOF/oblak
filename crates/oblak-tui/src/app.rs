@@ -236,6 +236,11 @@ pub struct App {
     /// that is not wired is not in here.
     pub help_open: bool,
     pub help_page: usize,
+    /// A completion open in the composer: the character that started it (`#` for a
+    /// channel) and what has been typed after it.
+    pub completing: Option<char>,
+    pub complete_query: String,
+    pub complete_cursor: usize,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -408,6 +413,9 @@ impl App {
             expanded: None,
             help_open: false,
             help_page: 0,
+            completing: None,
+            complete_query: String::new(),
+            complete_cursor: 0,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
@@ -594,6 +602,41 @@ impl App {
             .iter()
             .position(|m| m.order_key() > marker)
             .filter(|_| marker > 0.0)
+    }
+
+    /// What the open completion is offering: the channels whose name holds what has been
+    /// typed after the `#`, in sidebar order.
+    pub fn complete_hits(&self) -> Vec<usize> {
+        if self.completing.is_none() {
+            return Vec::new();
+        }
+        let q = self.complete_query.to_lowercase();
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| matches!(r.kind, RowKind::Channel | RowKind::Private))
+            .filter(|(_, r)| q.is_empty() || r.name.to_lowercase().contains(&q))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Put the accepted name in the draft in place of the `#` and what was typed after
+    /// it, so the words read the way a person would have typed them.
+    pub fn accept_completion(&mut self, name: &str) {
+        if let Some(mark) = self.completing {
+            let tail = format!("{}{}", mark, self.complete_query);
+            if self.draft.ends_with(&tail) {
+                let keep = self.draft.len() - tail.len();
+                self.draft.truncate(keep);
+            }
+            self.draft.push(mark);
+            self.draft.push_str(name);
+            self.draft.push(' ');
+        }
+        self.completing = None;
+        self.complete_query.clear();
+        self.complete_cursor = 0;
+        self.draft_dirty = true;
     }
 
     /// The rows the quick switcher is offering: every row whose name holds what has

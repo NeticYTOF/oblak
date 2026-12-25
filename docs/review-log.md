@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+141. tui: `#` in the composer completes a channel name. what is typed after the `#`
+     narrows the sidebar's channels and private channels, up/down or j/k move, tab or
+     enter puts `#name ` in the draft in place of the `#` and its letters, and esc drops
+     the completion and leaves the words exactly as typed - deleting a person's words for
+     them is worse than a dead completion, so a completion with no match also just closes.
+     backspace past the `#` closes it and removes the `#`. the list draws above the rule
+     that separates the composer, which the first frame showed it was not doing: it had
+     landed on the rule and cut it in half. the table comes from the sidebar, so it costs
+     no request; `@` mentions are still unwired and need the directory, which is a request
+     per open. test: `#gen` narrows to one channel, tab writes `#general `, esc drops the
+     next one and leaves the draft alone. seen failing with the replace guard removed.
+     seen on the built exe: the list under the last message, the rule intact below it.
+
 140. tui: `?` is the keymap, paged. the list lives in app as one table of key and what it
      does, with an empty key marking a group heading, and the pane pages by a constant
      the table's paging uses too, so the page count and the drawing cannot disagree. the
