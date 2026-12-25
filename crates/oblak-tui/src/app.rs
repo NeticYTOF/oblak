@@ -347,6 +347,9 @@ pub struct App {
     /// that is not wired is not in here.
     pub help_open: bool,
     pub help_page: usize,
+    /// How many key rows the help pane had on the last frame: a page is what fits, so a tall
+    /// screen pages less often than a short one.
+    pub help_rows: std::cell::Cell<usize>,
     /// A completion open in the composer: the character that started it (`#` for a
     /// channel) and what has been typed after it.
     pub completing: Option<char>,
@@ -918,6 +921,7 @@ impl App {
             expanded: None,
             help_open: false,
             help_page: 0,
+            help_rows: std::cell::Cell::new(HELP_ROWS),
             completing: None,
             complete_query: String::new(),
             complete_cursor: 0,

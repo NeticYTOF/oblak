@@ -688,7 +688,7 @@ fn settings_change(app: &mut App) -> Action {
 
 /// The keymap: j/k or the arrows page it, esc or `?` closes.
 fn help_keys(app: &mut App, key: KeyEvent) -> Action {
-    let pages = crate::app::KEYS.len().div_ceil(crate::app::HELP_ROWS.max(1));
+    let pages = crate::app::KEYS.len().div_ceil(app.help_rows.get().max(1));
     match key.code {
         KeyCode::Esc | KeyCode::Char('?') => {
             app.help_open = false;

@@ -516,7 +516,9 @@ fn settings_hint(start: usize, room: usize, total: usize) -> String {
 }
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
-    let rows = crate::app::HELP_ROWS.max(1);
+    // A page is what fits: the head, the keys, and the footer line.
+    let rows = (area.height as usize).saturating_sub(3).max(1);
+    app.help_rows.set(rows);
     let pages = crate::app::KEYS.len().div_ceil(rows);
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
@@ -2338,6 +2340,20 @@ fn frame_text(app: &App) -> String {
             }
         }
         assert!(missing.is_empty(), "keys in the audit but not in the help pane: {:?}", missing);
+    }
+
+    // The keymap uses the pane it has: a page is what fits, so a tall screen pages less often.
+    #[test]
+    fn the_help_page_uses_the_screen_it_has() {
+        let mut app = crate::fixture::app();
+        app.help_open = true;
+        let mut term = Terminal::new(TestBackend::new(120, 40)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        assert!(
+            app.help_rows.get() > crate::app::HELP_ROWS,
+            "a 40-row screen holds more rows than the constant: {}",
+            app.help_rows.get()
+        );
     }
 
     // The react picker says its keys once: the pane has its own footer, and the composer row
