@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+153. `density`: comfortable or compact, kept in `ui_state`. compact names a run of messages
+     from one person once and keeps the author column's width, so the text still lines up
+     column for column and the row that opens the run is the one that says who it is. the
+     test counts the difference in a drawn frame rather than the setting's own value: the
+     sidebar names a DM's person too, so an absolute count was 3 where the message rows had
+     2, and counting the difference is what keeps the test about the message list. planted
+     the condition so compact never matched and it failed (3 against 4), then reverted. a
+     word the file does not name reads as comfortable.
+
 152. `timestamps` as a setting: auto, clock or date, kept in `ui_state`. auto is Slack's own
      rule - the clock time for today, the day and month for something older this year, the
      whole date once the year turns - and it moves with the offset, so a row written at
