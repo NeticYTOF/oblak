@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+115. tui: edit and delete from the keyboard. `e` puts the message's own text in the
+     composer, the label turns to `Edit #channel`, and enter sends `edit` for that ts
+     instead of a new message; esc drops the edit and clears the draft. `d` arms a
+     delete and only a second `d` on the same message sends it, because one key that
+     erases a message for everyone should never be a slip; esc calls it off and any
+     other message re-arms. both go out on ipc commands the sidecar already had
+     (`edit`: team_id, channel_id, ts, text; `delete`: team_id, channel_id, ts). the ui
+     does not know whether the message is the user's own: the row carries no author
+     id for us, so slack's refusal is what the status line shows. tests: `e` fills the
+     draft and enter returns an edit for that ts, `d` deletes only on the second press
+     and esc cancels the first. seen failing with the edit branch disabled. seen on the
+     built exe: `--keys e --dump-frame` shows the Edit label with the message's text,
+     `--keys d --dump-frame` shows the arm prompt. also fixed: the status line glued
+     app.status straight onto the team name ("hackclub editing · ..."), it now has a
+     separator.
+
 114. tui: the reaction picker takes a reaction off as well as adding one. backspace
      in the picker returns an unreact for the emoji under the cursor, enter still
      adds, and both go out on the ipc commands the sidecar already had (`react` and

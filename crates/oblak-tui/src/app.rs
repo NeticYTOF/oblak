@@ -77,6 +77,10 @@ pub struct App {
     pub thread_messages: Vec<Message>,
     pub thread_participants: Vec<String>,
     pub typing: Option<String>,
+    /// The ts of the message the composer is editing, when it is editing one.
+    pub editing: Option<String>,
+    /// The ts of the message waiting for a second `d` to delete it.
+    pub deleting: Option<String>,
     /// When the last typing notice arrived, so the loop can drop it after silence.
     pub typing_at: Option<std::time::Instant>,
     /// The query being typed, and whether the search line has the keyboard.
@@ -178,6 +182,8 @@ impl App {
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
+            editing: None,
+            deleting: None,
             typing_at: None,
             path_prompt: false,
             path_input: String::new(),

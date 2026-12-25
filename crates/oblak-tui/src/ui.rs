@@ -716,7 +716,11 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         .and_then(|i| app.rows.get(i))
         .map(|r| r.name.clone())
         .unwrap_or_else(|| "nowhere".to_string());
-    let label = format!("{} Message #{}  ", glyph::FOCUS, target);
+    let label = if app.editing.is_some() {
+        format!("{} Edit #{}  ", glyph::FOCUS, target)
+    } else {
+        format!("{} Message #{}  ", glyph::FOCUS, target)
+    };
     let label_w = crate::text::width(&label);
     let (text, style) = if app.draft.is_empty() {
         (
@@ -762,7 +766,13 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     };
     let left = format!(" {} {} · {} ", mark, word, app.team);
     let right = format!(" {} unread ", app.unread_total());
-    let centre = app.status.clone();
+    // The status line says what just happened; without a separator it ran into the
+    // team name and read as one word.
+    let centre = if app.status.is_empty() {
+        String::new()
+    } else {
+        format!(" · {} ", app.status)
+    };
     let left_w = crate::text::width(&left);
     let right_w = crate::text::width(&right);
     let centre_w = (area.width as usize).saturating_sub(left_w + right_w);
