@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+166. correcting 164: the choice I said was open is narrower than I made it sound. entry 164
+     said 10.1 could only be built by changing the section or by giving the sidecar an IPC
+     login; `docs/sidecar-coverage.md` already documents the third way, which needs neither:
+     the UI spawns `oblak-sidecar.exe login` as a child process, the sidecar opens the
+     browser and writes the session itself, the UI never sees a password, and the screen
+     watches for `session` events from `connect`. that is the documented design and it makes
+     the login screen an ordinary piece of UI work. 10.1 now says so. the lesson is the one
+     from entry 6 in another costume: read the document that already answered the question
+     before reporting the question as open.
+
 165. the palette table audited against `palette.rs`: the table is the dark theme and there
      are two now, so it says which one it is; `badge_bg` and `badge_fg` are not tokens at all
      (a badge is `mention` on `text`), so the table had fourteen rows for twelve colours; and

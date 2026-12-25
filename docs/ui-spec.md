@@ -502,11 +502,15 @@ and commands; nothing else may be read.
 **Not built, and the sidecar refuses it.** `login` over the line protocol answers
 `use_cli`: "run oblak-sidecar.exe login; the UI never drives a sign-in". So the two
 screens below - the browser sign-in and the workspace picker at boot - cannot be drawn
-against today's sidecar, and the first run of the client is an empty sidebar with a status
-line. Either this section changes to match that decision, or the sidecar grows a login the
-UI can drive; that is a choice for the person, not a thing to settle in the code. What the
-client does today: the settings row `workspaces` says "none stored", and its status line
-says to run the CLI login.
+against today's sidecar, and the first run of the client is a screen that says what to do
+(`draw_first_run`), not an empty sidebar.
+
+`docs/sidecar-coverage.md` already names the way through, and it needs no sidecar change:
+the UI's login screen asks the person to run the command, **or spawns the sidecar with
+`login` as its argument** - the sidecar then opens the browser itself, keeps the session and
+never hands the UI a password - and watches for `session` events from `connect` /
+`connect_all` afterwards. So a login screen is buildable; what is missing is the screen and
+the spawn, not a protocol command. That is the item after the dead-sidecar respawn.
 
 **Layout**
 
