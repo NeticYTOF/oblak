@@ -955,6 +955,30 @@ Not checked this way, and still only as good as the fake that answers them:
     a plain `json.Unmarshal` into an int64, the test reports exactly "a size sent as a
     string read as 0, want 2048", and the planted lines are gone again.
 
+93. **The file block a UI is written from described a type nothing sends.** Rule 4.
+    `protocol.md`'s Message block said `files FileRef[]`, and FileRef listed `id`,
+    `name`, `mimetype`, `bytes`, `kind` (image | video | audio | pdf | text | other),
+    `width`, `height`, `thumb` and `local`. The sidecar sends `wireFile`: `id`, `name`,
+    `mimetype`, `size`, `thumb`, `url`. So a UI written from the page would read
+    `bytes` and get nothing, draw a kind chip that is always `other`, and never find
+    the path it was told `local` held. `FileRef` existed only in the two docs; nothing
+    in the code was ever called that. The page names `WireFile`, `WireCard` and
+    `WireReaction` now, with the fields the structs actually put on the wire, and the
+    Message block gains `cards`, which a message with a link preview has always
+    carried. `ui-spec.md` said `FileRef` in its files section and says `WireFile`.
+    `TestTheWireTypeBlocksMatchTheStructs` reads each of those three blocks out of the
+    page and compares the field names with the struct's json tags, so the next rename
+    on either side fails the suite. Checked that it can fail: with `size` renamed to
+    `bytes` in the page, it reports "WireFile: the page lists [bytes id mimetype name
+    thumb url], the struct sends [id mimetype name size thumb url]", and the planted
+    line is gone again.
+    The same reading turned up a bigger one, written into `backend-gaps.md`: the
+    Message block lists `channel_id`, `blocks`, `is_deleted`, `is_system`, `pinned`
+    and `permalink`, which the struct does not send, and leaves out `user_name`,
+    `latest_reply` and `cards`, which it does. That one needs a decision - send the
+    four the UI spec asks for, or drop them from the page - so it is the next item
+    rather than a rename made in passing.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

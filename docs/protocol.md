@@ -92,7 +92,8 @@ Message
   bot_name      string?
   text          string        raw Slack mrkdwn, stored as received
   blocks        json?         only kept for the rows on screen
-  files         FileRef[]
+  files         WireFile[]
+  cards         WireCard[]
   reactions     Reaction[]
   edited_ts     string?
   is_deleted    bool
@@ -101,17 +102,25 @@ Message
   pinned        bool
   permalink     string?
 
-Reaction        name string, count int, users string[] (ours only, on demand)
+WireReaction      a reaction row, names already resolved
+  name     string
+  count    int
+  users    string[]
 
-FileRef
+WireFile          a chip, not the bytes: what a message's files list carries
   id       string
   name     string
   mimetype string
-  bytes    int
-  kind     enum      image | video | audio | pdf | text | other
-  width?   height?   int
+  size     int       bytes, as Slack reports them
   thumb    string?   URL, fetched only when the row is visible
-  local    string?   path once saved
+  url      string?   the private URL, which `save_file` turns into a path
+
+WireCard          a link preview or a bot card, flattened: no fields, no buttons
+  title    string?
+  link     string?
+  text     string?
+  service  string?
+  image    string?
 
 Thread
   channel_id, root_ts, reply_count, unread int, subscribed bool,
