@@ -2346,7 +2346,15 @@ mod tests {
         assert!(app.activity[1].muted);
         handle(&mut app, key(KeyCode::Char('j')));
         assert_eq!(app.activity_cursor, 1);
+        // Enter opens the row into its messages, which is what 10.11 asks for; `o` is what
+        // opens the channel itself, and it closes the pane as Enter used to.
         match handle(&mut app, key(KeyCode::Enter)) {
+            Action::ExpandUnread(id) => assert_eq!(id, "C3"),
+            other => panic!("expected an expansion, got {:?}", other),
+        }
+        assert!(app.activity_open, "expanding does not close the view");
+        assert_eq!(app.activity_expanded.as_deref(), Some("C3"));
+        match handle(&mut app, key(KeyCode::Char('o'))) {
             Action::OpenChannel(id) => assert_eq!(id, "C3"),
             other => panic!("expected an open, got {:?}", other),
         }
