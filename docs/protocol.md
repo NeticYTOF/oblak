@@ -191,7 +191,11 @@ save_file{file_id, to_path}
 diagnostics{}
 ```
 
-Two names in that list are not answered by the sidecar, and it is better to say so
+That block is the shape of a command, not the whole list: the commands this
+sidecar answers, with what each one does and what Slack endpoint it calls, are the
+table in `sidecar-coverage.md`, and several commands there are not shown above.
+
+Three names in that list are not answered by the sidecar, and it is better to say so
 here than to let a UI find out at run time:
 
 - `mark_unread` is not built. Slack has no way to move a read cursor backwards
@@ -200,6 +204,9 @@ here than to let a UI find out at run time:
 - `login` over the line protocol answers `use_cli`. Signing in opens a browser and
   waits for a human; a UI that can start that can start it by accident. Spawn
   `oblak-sidecar.exe login` and watch `workspaces` and the `session` events.
+- `logout` is a command-line one too: `oblak-sidecar.exe logout <team id>` forgets
+  a stored workspace. The line protocol answers `unknown_cmd`, so a UI that offers
+  a sign-out has to run that, and it should ask before doing so.
 
 ## 3. Rules the sidecar owes the UI
 
