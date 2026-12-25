@@ -1338,8 +1338,19 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    let first = app.thread_messages.len().saturating_sub(height);
-    for m in app.thread_messages.iter().skip(first) {
+    // The root stays on the top line and the replies scroll under it: a thread whose root has
+    // scrolled away is a list of replies to nothing.
+    let room = height.saturating_sub(1).max(1);
+    let first = 1 + (app.thread_messages.len().saturating_sub(1)).saturating_sub(room);
+    let mut order: Vec<usize> = Vec::new();
+    if !app.thread_messages.is_empty() {
+        order.push(0);
+    }
+    for i in first.max(1)..app.thread_messages.len() {
+        order.push(i);
+    }
+    for idx in order {
+        let m = &app.thread_messages[idx];
         let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
         let author = format!(" {} ", fit(&who, 10));
         let text_w = (body.width as usize)
@@ -2564,6 +2575,28 @@ fn frame_text(app: &App) -> String {
             row
         );
         assert!(!row.contains("1970-01-01"), "and it has no timestamp: {:?}", row);
+    }
+
+    // A thread's root stays at the top while the replies under it scroll: a thread whose root has
+    // scrolled away is a list of replies to nothing.
+    #[test]
+    fn the_thread_root_stays_at_the_top() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        let base = app.messages[0].clone();
+        app.thread_messages = (0..40)
+            .map(|i| {
+                let mut m = base.clone();
+                m.ts = format!("{}.0", 100 + i);
+                m.text = format!("R{:02}", i);
+                m
+            })
+            .collect();
+        app.thread_messages[0].text = "ROOT".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("ROOT"), "the root is on the screen:\n{}", frame);
+        assert!(frame.contains("R39"), "and the newest reply is too:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
