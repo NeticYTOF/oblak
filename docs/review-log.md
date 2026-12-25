@@ -998,6 +998,23 @@ Not checked this way, and still only as good as the fake that answers them:
     archive are notices while a bot's post and a broadcast reply are not. `pinned` is
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
+
+126. the push gate. `scripts/check.cmd` runs cargo test, go vet and go test and exits
+     non-zero on the first failure; `scripts/push.cmd` runs it and only then pushes; and
+     `.githooks/pre-push` runs the same script, so a bare `git push` typed by hand is
+     refused too. the hook is the one that matters and the script is the convenience, so
+     a push through the script runs the suites twice - slow by about forty seconds and
+     left that way on purpose, because the gate that cannot be skipped is worth more
+     than the one that is fast. `git config core.hooksPath .githooks` is needed per
+     clone and is set in both worktrees; a fresh clone without it has no gate, which is
+     the one hole left.
+     proved by planting a test that cannot pass, committing it and pushing: the bare
+     push printed the failing test and "[check] FAILED - nothing is pushed" and origin
+     stayed on the commit before it; `scripts\push.cmd` refused the same commit the
+     same way; the planted commit was dropped with reset --hard and the good tree pushed.
+     the other half of the same lesson: a relay step that fails must stop the run. the
+     step that plants or reverts a line has to read the tool's own error, so from here
+     those steps raise on an "Error:" result instead of carrying on to the next command.
      a note on that commit: the line that puts the draft back was left out of it by a
      botched revert, and the tree was pushed with the new test failing. the next commit
      restores the line and the suite is green again; the lesson is that a revert whose
