@@ -775,6 +775,11 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestMutationsRefuseEmptyIds`, whose fake fails the test if any of the three
     endpoints is reached, and `TestInviteDropsBlanksAndRepeats`, which checks the ids
     Slack actually received.
+    The same check is on every other mutation now through `needsIDs`: `send` (its
+    channel), `edit` and `delete` (channel and ts), `join`, `leave`, `rename` (and a
+    name that is only spaces), `set_topic`, and `pin`/`unpin`. Proved by
+    `TestEveryMutationChecksItsIds`, whose fake fails the test if any of the nine
+    endpoints is reached.
 
 ## a disagreement worth recording
 

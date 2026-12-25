@@ -21,6 +21,18 @@ import (
 	"time"
 )
 
+// needsIDs is the check every mutation makes before it reaches Slack. An empty id
+// is a caller mistake, and Slack's answer to it is an error code that reads like a
+// Slack problem: the reader goes looking at the session, the token, the network.
+func needsIDs(ids ...string) error {
+	for _, id := range ids {
+		if id == "" {
+			return errBadArgs
+		}
+	}
+	return nil
+}
+
 var (
 	errNoSuchWorkspace = errors.New("no such workspace")
 	errBadArgs         = errors.New("missing argument")
@@ -649,6 +661,9 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
+	if err := needsIDs(channelID); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("nothing to send")
 	}
@@ -1064,6 +1079,9 @@ func (m *manager) editMessage(teamID, channelID, ts, text string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	if err := needsIDs(channelID, ts); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := l.api.updateMessage(ctx, channelID, ts, text); err != nil {
@@ -1084,6 +1102,9 @@ func (m *manager) deleteMessage(teamID, channelID, ts string) error {
 	l := m.get(teamID)
 	if l == nil {
 		return errNoSuchWorkspace
+	}
+	if err := needsIDs(channelID, ts); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1939,6 +1960,9 @@ func (m *manager) pin(teamID, channelID, ts string, on bool) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	if err := needsIDs(channelID, ts); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if on {
@@ -2060,6 +2084,9 @@ func (m *manager) joinChannel(teamID, channelID string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	if err := needsIDs(channelID); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := l.api.joinChannel(ctx, channelID); err != nil {
@@ -2073,6 +2100,9 @@ func (m *manager) leaveChannel(teamID, channelID string) error {
 	l := m.get(teamID)
 	if l == nil {
 		return errNoSuchWorkspace
+	}
+	if err := needsIDs(channelID); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -2225,9 +2255,16 @@ func (m *manager) renameChannel(teamID, channelID, name string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	if err := needsIDs(channelID); err != nil {
+		return err
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return errBadArgs
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if err := l.api.renameChannel(ctx, channelID, strings.ToLower(strings.TrimSpace(name))); err != nil {
+	if err := l.api.renameChannel(ctx, channelID, name); err != nil {
 		return err
 	}
 	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "name": name})
@@ -2238,6 +2275,9 @@ func (m *manager) setTopic(teamID, channelID, topic string) error {
 	l := m.get(teamID)
 	if l == nil {
 		return errNoSuchWorkspace
+	}
+	if err := needsIDs(channelID); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
