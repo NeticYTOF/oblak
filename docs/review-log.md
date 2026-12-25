@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+138. tui: `R` shows who reacted with what. the sidecar's `reactions` command answers
+     {channel_id, ts, reactions[]{name, count, users[]}} with the names already resolved
+     against the workspace's users, so the pane never does a second lookup; the row tail
+     can only show `:tada:2` and this is the thing that says which two. an emoji whose
+     people did not come back still lists, because the count is the part that says
+     somebody reacted, and a row with no emoji name is dropped. esc or a second `R`
+     closes. test: `R` returns the cursor's ts, the reply lists both emoji with their
+     names, the nameless row is dropped, and esc closes. seen failing with the empty-name
+     guard removed.
+
 137. tui: `l` copies the message's permalink. it asks the sidecar's `permalink` command
      (chat.getPermalink) rather than building the link from the team domain and the ts:
      the rows already carry a built link, but the canonical one is worth one request when

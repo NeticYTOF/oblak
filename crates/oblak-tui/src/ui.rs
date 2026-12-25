@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.reactions_open {
+        draw_reactions(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.drafts_open {
         draw_drafts(f, list, app);
         draw_composer(f, composer, app);
@@ -236,6 +241,46 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The reaction detail: one line per emoji with the people who used it, wrapped to the
+/// pane so a popular message does not hide its own names.
+fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" reactions · {}", app.reactions_detail.len()),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    for (name, people) in &app.reactions_detail {
+        lines.push(Line::from(Span::styled(
+            format!(" :{}: {}", name, people.len()),
+            Style::default().fg(palette::TEXT).bg(palette::PANEL),
+        )));
+        if people.is_empty() {
+            continue;
+        }
+        lines.push(Line::from(Span::styled(
+            format!(
+                "    {}",
+                fit(&people.join(", "), (area.width as usize).saturating_sub(6))
+            ),
+            Style::default().fg(palette::DIM).bg(palette::PANEL),
+        )));
+    }
+    lines.push(Line::from(Span::styled(
+        " esc closes",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The drafts list: one line per cloud draft with the channel it belongs to and the

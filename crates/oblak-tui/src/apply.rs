@@ -191,6 +191,41 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The reaction detail: {channel_id, ts, reactions[]{name, count, users[]}}. The names
+/// are already resolved by the sidecar; an emoji with no people still lists, because the
+/// count is the thing that says somebody reacted.
+fn apply_reactions_detail(app: &mut App, data: &serde_json::Value) {
+    app.reactions_detail = data
+        .get("reactions")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let name = r.get("name").and_then(|v| v.as_str())?;
+                    if name.is_empty() {
+                        return None;
+                    }
+                    let people = r
+                        .get("users")
+                        .and_then(|v| v.as_array())
+                        .map(|users| {
+                            users
+                                .iter()
+                                .filter_map(|u| u.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Some((name.to_string(), people))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    app.reactions_open = true;
+    if app.reactions_detail.is_empty() {
+        app.status = "nobody reacted to this message".into();
+    }
+}
+
 /// The channel browser's page: {channels[], next_cursor}. A second page is appended
 /// to what is on screen; the first one replaces it.
 fn apply_browse(app: &mut App, data: &serde_json::Value) {
@@ -489,6 +524,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("reactions").is_some() && data.get("ts").is_some() {
+                apply_reactions_detail(app, data);
             } else if let Some(link) = data.get("permalink").and_then(|v| v.as_str()) {
                 if link.is_empty() {
                     app.status = "no link came back".into();
