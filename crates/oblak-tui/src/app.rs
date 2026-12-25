@@ -82,6 +82,12 @@ pub struct App {
     /// the composer can say what is happening while it happens.
     pub path_prompt: bool,
     pub path_input: String,
+    /// The file picker ctrl+o opens when no path is typed: the directory it is
+    /// showing, its entries, and where the cursor is in them.
+    pub picking: bool,
+    pub pick_dir: String,
+    pub pick_entries: Vec<String>,
+    pub pick_cursor: usize,
     /// Where the last file was saved, waiting for the loop to hand it to the opener.
     pub last_saved: Option<String>,
     pub upload_name: Option<String>,
@@ -98,6 +104,28 @@ pub struct App {
     pub search_page: u64,
     pub search_kind: String,
     pub quit: bool,
+}
+
+/// The entries of one directory, folders first with a trailing separator, then files,
+/// each sorted. Reading a directory that will not open gives nothing rather than an
+/// error the picker cannot show.
+pub fn pick_entries(dir: &str) -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    let mut files: Vec<String> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            match e.file_type() {
+                Ok(ft) if ft.is_dir() => dirs.push(format!("{}/", name)),
+                Ok(_) => files.push(name),
+                Err(_) => {}
+            }
+        }
+    }
+    dirs.sort();
+    files.sort();
+    dirs.extend(files);
+    dirs
 }
 
 impl App {
@@ -123,6 +151,10 @@ impl App {
             typing: None,
             path_prompt: false,
             path_input: String::new(),
+            picking: false,
+            pick_dir: String::new(),
+            pick_entries: Vec::new(),
+            pick_cursor: 0,
             last_saved: None,
             upload_name: None,
             upload_percent: 0,

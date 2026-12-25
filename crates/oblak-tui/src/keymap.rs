@@ -41,12 +41,69 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.picking {
+        return pick_keys(app, key);
+    }
     if app.path_prompt {
         return path_keys(app, key);
     }
     match app.focus {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
+    }
+}
+
+/// The file picker: arrows move, Enter takes a file (or walks into a folder),
+/// Backspace goes up a directory, Esc leaves it alone.
+fn pick_keys(app: &mut App, key: KeyEvent) -> Action {
+    let join = |app: &App, name: &str| {
+        let mut p = std::path::PathBuf::from(&app.pick_dir);
+        p.push(name);
+        p.to_string_lossy().into_owned()
+    };
+    match key.code {
+        KeyCode::Esc => {
+            app.picking = false;
+            app.pick_entries.clear();
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.pick_cursor = app.pick_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.pick_cursor + 1 < app.pick_entries.len() {
+                app.pick_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Backspace => {
+            let mut p = std::path::PathBuf::from(&app.pick_dir);
+            if p.pop() {
+                app.pick_dir = p.to_string_lossy().into_owned();
+                app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+                app.pick_cursor = 0;
+            }
+            Action::None
+        }
+        KeyCode::Enter => {
+            let name = match app.pick_entries.get(app.pick_cursor) {
+                Some(n) => n.clone(),
+                None => return Action::None,
+            };
+            if name.ends_with('/') {
+                app.pick_dir = join(app, &name);
+                app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+                app.pick_cursor = 0;
+                Action::None
+            } else {
+                let path = join(app, &name);
+                app.picking = false;
+                app.pick_entries.clear();
+                Action::Upload(path)
+            }
+        }
+        _ => Action::None,
     }
 }
 
@@ -210,6 +267,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
     }
     match key.code {
+        // Esc closes an open result pane before it moves the focus.
+        KeyCode::Esc if app.search_open => {
+            app.search_open = false;
+            Action::None
+        }
         KeyCode::Esc => {
             app.focus = Focus::Sidebar;
             Action::None
@@ -234,7 +296,19 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // ctrl+o lists the files in the directory the sidecar was started from, so a
+        // file can be picked without typing a path at all.
         KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.picking = true;
+            app.pick_dir = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+            app.pick_cursor = 0;
+            Action::None
+        }
+        // `a` attaches by typed path, for a file the picker cannot reach.
+        KeyCode::Char('a') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.path_prompt = true;
             app.path_input.clear();
             Action::None
@@ -243,11 +317,6 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.searching = true;
             app.search_open = false;
             app.search_query.clear();
-            Action::None
-        }
-        // Esc closes an open result pane before it moves the focus.
-        KeyCode::Esc if app.search_open => {
-            app.search_open = false;
             Action::None
         }
         KeyCode::Enter => {
@@ -324,12 +393,61 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
-    // Ctrl+O takes a path and returns an upload; the path is never typed into the
-    // composer, where it would be sent as a message.
+    // Esc closes an open result pane and leaves the focus where it was; the plain
+    // Esc arm used to sit above the guarded one, so the guard never ran.
+    #[test]
+    fn esc_closes_the_result_pane_first() {
+        let mut app = fixture::app();
+        app.search_open = true;
+        app.focus = crate::app::Focus::Main;
+        handle(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(!app.search_open);
+        assert!(matches!(app.focus, crate::app::Focus::Main));
+    }
+
+    // The picker lists folders before files, each group sorted, so a folder is
+    // never hidden under a long list of files.
+    #[test]
+    fn the_picker_lists_folders_first() {
+        let root = std::env::temp_dir().join("oblak-pick-order");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::create_dir_all(root.join("zdir"));
+        let _ = std::fs::write(root.join("afile"), b"x");
+        let _ = std::fs::write(root.join("mfile"), b"x");
+        let entries = crate::app::pick_entries(&root.to_string_lossy());
+        assert_eq!(
+            entries,
+            vec!["zdir/".to_string(), "afile".to_string(), "mfile".to_string()]
+        );
+    }
+
+    // ctrl+o lists a directory; Enter on a folder walks into it, Enter on a file
+    // returns the upload for that path.
+    #[test]
+    fn the_picker_walks_and_takes_a_file() {
+        let mut app = App::new("x");
+        let dir = std::env::temp_dir();
+        let sub = dir.join("oblak-pick-test");
+        let _ = std::fs::create_dir_all(&sub);
+        let _ = std::fs::write(sub.join("a.txt"), b"x");
+        app.picking = true;
+        app.pick_dir = sub.to_string_lossy().into_owned();
+        app.pick_entries = vec!["a.txt".to_string()];
+        app.pick_cursor = 0;
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        match handle(&mut app, enter) {
+            Action::Upload(p) => assert!(p.ends_with("a.txt"), "got {}", p),
+            other => panic!("expected an upload, got {:?}", other),
+        }
+        assert!(!app.picking);
+    }
+
+    // `a` takes a typed path and returns an upload; the path is never typed into the
+    // composer, where it would be sent as a message. ctrl+o is the picker instead.
     #[test]
     fn ctrl_o_takes_a_path_and_returns_an_upload() {
         let mut app = App::new("x");
-        let open = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        let open = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
         assert_eq!(handle(&mut app, open), Action::None);
         assert!(app.path_prompt);
         for c in "C:/tmp/a.png".chars() {

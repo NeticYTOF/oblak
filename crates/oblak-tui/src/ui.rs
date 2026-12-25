@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.picking {
+        draw_picker(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.thread_open {
         // The list keeps the left two thirds: a thread is read beside the channel it
         // came from, not instead of it.
@@ -191,6 +196,52 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The file picker: the directory it is in, then its entries with the cursor on one.
+fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" pick a file · {}", app.pick_dir),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.pick_entries.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  nothing here. backspace goes up.",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
+    for (i, name) in app.pick_entries.iter().enumerate().skip(first) {
+        let selected = i == app.pick_cursor;
+        let bg = if selected { palette::RAISED } else { palette::PANEL };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {} ", fit(name, (area.width as usize).saturating_sub(3))),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() >= height {
+            break;
+        }
+    }
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
@@ -480,6 +531,36 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 " esc close · ctrl+f search again",
+                Style::default().fg(palette::FAINT),
+            ))),
+            help,
+        );
+        return;
+    }
+    if app.picking {
+        let [rule, input, help] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "─".repeat(area.width as usize),
+                Style::default().fg(palette::FAINT),
+            ))),
+            rule,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                " attach a file",
+                Style::default().fg(palette::TEXT),
+            ))),
+            input,
+        );
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                " ⏎ take · backspace up · esc cancel",
                 Style::default().fg(palette::FAINT),
             ))),
             help,

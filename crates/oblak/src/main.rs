@@ -8,7 +8,7 @@ mod ipc;
 
 use oblak_protocol::Line;
 use oblak_tui::{fixture, handle, ui, Action};
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::time::Duration;
 
 fn main() -> std::io::Result<()> {
@@ -20,6 +20,25 @@ fn main() -> std::io::Result<()> {
         Some(path) => app_from_fake(&path)?,
         None => fixture::app(),
     };
+
+    // `--keys` runs keystrokes through the same `handle` the live loop uses, so a
+    // frame can be dumped from any state the keyboard reaches, and any action a key
+    // returns is printed above the frame.
+    if let Some(i) = args.iter().position(|a| a == "--keys") {
+        if let Some(spec) = args.get(i + 1) {
+            for tok in spec.split(',').filter(|t| !t.is_empty()) {
+                match key_event(tok) {
+                    Some(k) => {
+                        let action = handle(&mut app, k);
+                        if !matches!(action, Action::None) {
+                            eprintln!("action: {:?}", action);
+                        }
+                    }
+                    None => eprintln!("no such key: {}", tok),
+                }
+            }
+        }
+    }
 
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
         let size = args.get(spec + 1).cloned().unwrap_or_else(|| "100x30".into());
@@ -250,6 +269,36 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// One key from a `--keys` token: `ctrl+o`, `enter`, `esc`, `backspace`, `up`,
+/// `down`, `tab`, or a single character.
+fn key_event(tok: &str) -> Option<KeyEvent> {
+    let (mods, name) = match tok.split_once('+') {
+        Some(("ctrl", rest)) => (KeyModifiers::CONTROL, rest),
+        Some(("alt", rest)) => (KeyModifiers::ALT, rest),
+        Some(_) => return None,
+        None => (KeyModifiers::NONE, tok),
+    };
+    let code = match name {
+        "enter" => KeyCode::Enter,
+        "esc" => KeyCode::Esc,
+        "tab" => KeyCode::Tab,
+        "backspace" => KeyCode::Backspace,
+        "up" => KeyCode::Up,
+        "down" => KeyCode::Down,
+        "left" => KeyCode::Left,
+        "right" => KeyCode::Right,
+        "space" => KeyCode::Char(' '),
+        other => {
+            let mut it = other.chars();
+            match (it.next(), it.next()) {
+                (Some(c), None) => KeyCode::Char(c),
+                _ => return None,
+            }
+        }
+    };
+    Some(KeyEvent::new(code, mods))
 }
 
 fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
