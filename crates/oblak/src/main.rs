@@ -774,6 +774,25 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::SetStatus(text) => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "set_status",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "text": text,
+                                    "emoji": "",
+                                    "expires_at": 0,
+                                }),
+                            );
+                            app.status = if text.is_empty() {
+                                "status cleared".into()
+                            } else {
+                                "status set".into()
+                            };
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::FollowThread(root_ts, on) => {
                         let open = app
                             .open_channel

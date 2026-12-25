@@ -16,6 +16,8 @@ pub enum Action {
     OpenDm(String),
     /// Follow or unfollow a thread: the root ts, and whether it should end up followed.
     FollowThread(String, bool),
+    /// Set our own status, from the settings prompt. Empty clears it.
+    SetStatus(String),
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
@@ -537,6 +539,15 @@ fn settings_change(app: &mut App) -> Action {
             }
             Action::Dnd(on)
         }
+        SettingKind::Status => {
+            // A status is free text on one line, which is the shape the save-to prompt already
+            // has, so it is that prompt with what is set now already in it.
+            app.path_prompt = true;
+            app.status_prompt = true;
+            app.path_input = app.own_status.clone();
+            app.settings_open = false;
+            Action::None
+        }
         SettingKind::ThreadWidth => {
             // Three widths a person actually picks: even halves, the default, and a
             // narrow channel beside a wide thread.
@@ -1036,6 +1047,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc => {
             app.path_prompt = false;
             app.save_to_prompt = false;
+            app.status_prompt = false;
             app.path_input.clear();
             Action::None
         }
@@ -1043,6 +1055,12 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             let path = app.path_input.trim().to_string();
             app.path_prompt = false;
             app.path_input.clear();
+            if app.status_prompt {
+                app.status_prompt = false;
+                app.own_status = path.clone();
+                // An empty status is a cleared one, which is a thing Slack understands.
+                return Action::SetStatus(path);
+            }
             if app.save_to_prompt {
                 app.save_to_prompt = false;
                 if path.is_empty() {
@@ -2597,6 +2615,31 @@ mod tests {
 
     // `f` follows the thread on screen and the same key stops following it; outside a thread
     // it is a letter, not a command.
+    // The status row opens the same one-line prompt the save-to path uses, with what is set
+    // now already in it, and Enter sends it as the status.
+    #[test]
+    fn the_status_row_sets_a_status() {
+        let mut app = crate::fixture::app();
+        app.own_status = "shipping".to_string();
+        app.settings_open = true;
+        app.settings_cursor = app
+            .settings()
+            .iter()
+            .position(|s| matches!(s.kind, SettingKind::Status))
+            .expect("a status row");
+        assert!(matches!(settings_change(&mut app), Action::None));
+        assert!(app.path_prompt && app.status_prompt, "the prompt opens");
+        assert_eq!(app.path_input, "shipping", "the current status is in the prompt");
+        assert!(!app.settings_open, "the list closes behind the prompt");
+        app.path_input = "on holiday".to_string();
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::SetStatus(text) => assert_eq!(text, "on holiday"),
+            other => panic!("expected a status, got {:?}", other),
+        }
+        assert_eq!(app.own_status, "on holiday");
+        assert!(!app.status_prompt);
+    }
+
     #[test]
     fn f_follows_the_thread_on_screen() {
         let mut app = crate::fixture::app();
