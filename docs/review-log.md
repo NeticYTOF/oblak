@@ -1031,6 +1031,26 @@ Not checked this way, and still only as good as the fake that answers them:
     did not decode at all: json: cannot unmarshal string into Go value of type
     map[string]jsontext.Value", and the planted line is gone.
 
+96. **A user with one odd flag did not resolve.** Rule 1 on the last struct-tag-only shape
+    in `api.go`: `userInfo` had tags only, including a nested `profile`, so a `deleted`
+    sent as a number, an `is_bot` sent as a string or a `profile` that is not an object
+    failed the whole user. That is the profile card coming back empty, a DM header with
+    no name, and a people row that cannot say whether the account is a bot or gone.
+    `userInfo` decodes field by field now, `profile` field by field, and flags go
+    through `rawBool`, which reads a bool, a number or "true"/"1". A profile that is not
+    an object costs the profile and leaves the name.
+    The fixture is Slack's `users.info` payload as its reference names the fields
+    (`id`, `name`, `real_name`, `is_bot`, `deleted`, `tz`, `tz_label`, `profile` with
+    `display_name`, `email`, `title`, `status_emoji`, `status_text`, `image_72`). Like
+    entry 95 and unlike 92, it rests on the reference's field names rather than another
+    client's code, and the entry says so rather than implying a check it did not have.
+    `TestAUserKeepsItsGoodFields` sends `is_bot` as "true", `deleted` as 0 and an email
+    that is an object, and checks every other value survives;
+    `TestAUserWithAnOddProfileKeepsItsName` covers the profile that is not an object;
+    `TestAnOrdinaryUserDecodesAsBefore` pins the ordinary shape. Checked that it can
+    fail: with `is_bot` decoded by a plain `json.Unmarshal` into a bool, the test reports
+    "is_bot sent as a string read as false", and the planted lines are gone again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
