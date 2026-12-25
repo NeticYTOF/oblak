@@ -832,6 +832,16 @@ Not checked this way, and still only as good as the fake that answers them:
     off the diagnostics reply and compares every value with the constant the code
     enforces, so a cap that is applied but not reported fails the suite.
 
+87. **The page and the switch are now checked against each other.** Entry 78 found
+    `logout` listed in `protocol.md` as a line-protocol command when it is a
+    command-line verb; entry 72 found two commands missing from the coverage table. Both
+    were found by hand. `TestTheProtocolOnlyNamesCommandsThatExist` reads the command
+    block out of `protocol.md` and fails if it names a command the switch does not
+    answer, with `login` and `logout` allowed because the page says they are CLI verbs.
+    Checked that it can fail: with `bogus_command{}` planted in the block the test
+    reports exactly that name and nothing else, and the planted line is gone again.
+    A test that has never failed is a test nobody has checked.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
