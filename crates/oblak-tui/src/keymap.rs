@@ -106,6 +106,33 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
+    // While a search answer is up, the pane has the keys: Enter opens the channel the
+    // selected row came from, which is what a result is for.
+    if app.search_open {
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                app.search_cursor = app.search_cursor.saturating_sub(1);
+                return Action::None;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if app.search_cursor + 1 < app.search_hits.len() {
+                    app.search_cursor += 1;
+                }
+                return Action::None;
+            }
+            KeyCode::Enter => {
+                if let Some(hit) = app.search_hits.get(app.search_cursor) {
+                    let id = hit.channel_id.clone();
+                    app.search_open = false;
+                    if !id.is_empty() {
+                        return Action::OpenChannel(id);
+                    }
+                }
+                return Action::None;
+            }
+            _ => {}
+        }
+    }
     match key.code {
         KeyCode::Esc => {
             app.focus = Focus::Sidebar;
@@ -188,6 +215,36 @@ mod tests {
 
     // Ctrl+F opens the search line, and the line takes the keys until it is answered:
     // a query typed into the composer would otherwise be sent as a message.
+    // Enter on a result opens the channel it came from and puts the pane away; the
+    // result is only useful if it leads somewhere.
+    #[test]
+    fn enter_on_a_result_opens_that_channel() {
+        let mut app = App::new("x");
+        app.search_open = true;
+        app.search_hits = vec![
+            crate::app::SearchHit {
+                channel_id: "C1".into(),
+                channel_name: "general".into(),
+                user_id: None,
+                ts: "1.0".into(),
+                text: "one".into(),
+            },
+            crate::app::SearchHit {
+                channel_id: "C2".into(),
+                channel_name: "pxl".into(),
+                user_id: None,
+                ts: "2.0".into(),
+                text: "two".into(),
+            },
+        ];
+        let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(handle(&mut app, down), Action::None);
+        assert_eq!(app.search_cursor, 1);
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(handle(&mut app, enter), Action::OpenChannel("C2".into()));
+        assert!(!app.search_open);
+    }
+
     #[test]
     fn ctrl_f_takes_the_keys_and_returns_a_search() {
         let mut app = App::new("x");
