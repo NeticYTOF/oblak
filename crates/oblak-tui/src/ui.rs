@@ -626,7 +626,15 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" drafts · {}", app.cloud_drafts.len()),
+            format!(
+                " drafts · {}",
+                // Same rule as the browser (230): no count before the answer that carries it.
+                if app.drafts_open {
+                    app.cloud_drafts.len().to_string()
+                } else {
+                    "?".to_string()
+                }
+            ),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2392,6 +2400,24 @@ fn frame_text(app: &App) -> String {
         }
         let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
         assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
+    }
+
+    // The drafts header does not count before its answer lands, for the same reason the
+    // browser's does not (230): `drafts · 0` over `loading` is a number it does not have.
+    #[test]
+    fn the_drafts_header_does_not_count_before_the_answer() {
+        let mut app = crate::fixture::app();
+        app.drafts_pane_wanted = true;
+        app.drafts_open = false;
+        app.cloud_drafts.clear();
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("drafts"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains('?'), "the header says the count is not known yet: {:?}", head);
+        assert!(!head.contains('0'), "and does not say zero: {:?}", head);
     }
 
     // The drafts pane draws on the press and says `loading` until the reply lands: `no drafts` before
