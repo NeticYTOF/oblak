@@ -636,7 +636,11 @@ func (a *api) putStream(ctx context.Context, target string, r io.Reader, size in
 		if len(msg) > 120 {
 			msg = msg[:120]
 		}
-		return &apiError{Code: msg}
+		// The body goes in the message, not in the code. `error.code` is an
+		// identifier the UI switches on - a sentence there, or a proxy's html,
+		// is not a code - and the body is exactly the sort of thing that arrives
+		// from something that is not Slack.
+		return fmt.Errorf("upload failed: %s", msg)
 	}
 	return nil
 }

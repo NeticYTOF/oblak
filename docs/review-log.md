@@ -398,6 +398,13 @@ pass saw and did not fix, with the reason it was left.
     in a command, a frame or the reconnect loop, with errors through the same
     redaction the diagnostics screen uses so a token cannot arrive by that route.
     Nothing the person wrote, no message text, no paths.
+52. **A failed upload put its response body in `error.code`.** The body of a failed
+    upload is whatever the endpoint felt like saying - usually a short plain reason,
+    sometimes a proxy's page - and it was carried as `apiError.Code`, which means it
+    arrived in the field the UI switches on and, through the diagnostics screen, in
+    the place that says "a code". It is the message now, and the code is `failed`
+    like every other failure with no name. A test asserts the body is in the message
+    and that no `apiError` comes back.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
