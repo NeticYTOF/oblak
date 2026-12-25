@@ -27,8 +27,11 @@ one lives, and how a test catches it.
 - Enforced in `crates/oblak-tui/src/imgcache.rs`: `decode(row)` is only called
   from the paint path with the visible range.
 - Budget: 32 MiB of decoded bytes, LRU eviction.
-- Test: `test_image_budget` decodes 200 images and asserts peak bytes and that
-  off-screen rows hold metadata only.
+- Not built yet, and nothing here decodes an image: `crates/oblak-tui/src/preview.rs`
+  turns a png or a jpeg into terminal blocks, but the cache (`imgcache.rs`) and its
+  `test_image_budget` do not exist. When they do, the test decodes 200 images and asserts
+  peak bytes and that off-screen rows hold metadata only. Until then this bullet is a
+  plan, not a property.
 
 ### 4. Startup loads four things
 

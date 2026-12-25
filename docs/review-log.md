@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+158. audit of the performance contract's test names, done by grepping the tree for every
+     name the docs claim rather than by trusting the tables. of the ten named in ui-spec
+     9.1 and memory.md 3, one exists (`test_window_cap`); the other nine - four `perf_*`
+     and five `test_*` - are not in the tree at all, and `imgcache.rs`, which two of them
+     name, does not exist either. the tables read as coverage and were not. both pages now
+     say which names are written and which are targets, and memory.md says plainly that
+     nothing decodes an image yet. this is the doc rule applied to the doc that polices the
+     doc: a claim about a test is a claim like any other, and the way to check it is to
+     look for the name.
+
 157. previews, first half: a module that turns a png or a jpeg into terminal blocks - two
      pixels to a cell, `▀` with the top pixel as the foreground and the bottom as the
      background - so the same code draws the same picture in every terminal and nothing
