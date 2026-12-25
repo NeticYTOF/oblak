@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+119. tui: `b` lists the channel's bookmarks, the way `p` lists pins. the sidecar already
+     had the command and answers {channel_id, bookmarks[]} with {id, title, link, type,
+     emoji}; the ui asks for it, draws the list in place of the message pane, j/k or the
+     arrows move, enter hands the link to the desktop's own opener because a terminal
+     cannot draw a web page, a bookmark with no link says so instead of opening nothing,
+     esc or a second `b` closes. rows are read field by field, so a link sent as a number
+     costs its own row's link and not the list. protocol.md documents the reply now.
+     test: `b` asks, the reply opens the list with both rows, enter returns the first
+     link, the row with a number for a link says so, esc closes. seen failing with the
+     empty-link guard removed. seen on the built exe with a fake bookmarks reply.
+
 118. tui: `p` lists the channel's pinned messages. the sidecar already had the `pins`
      command and answers {channel_id, pins[]}; the ui asks for it, draws the list in
      place of the message pane with who wrote each pin, j/k or the arrows move, enter

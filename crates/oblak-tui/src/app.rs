@@ -18,6 +18,15 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// One bookmark: what to call it and where it goes. A bookmark with no link still
+/// lists, because the title is the only thing the user can act on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bookmark {
+    pub title: String,
+    pub link: String,
+    pub kind: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Channel,
@@ -92,6 +101,10 @@ pub struct App {
     /// The channel's pinned messages, as the sidecar answered them.
     pub pins: Vec<Pin>,
     pub pins_open: bool,
+    /// The channel's bookmarks, as the sidecar answered them.
+    pub bookmarks: Vec<Bookmark>,
+    pub bookmarks_open: bool,
+    pub bookmark_cursor: usize,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -210,6 +223,9 @@ impl App {
             self_id: String::new(),
             pins: Vec::new(),
             pins_open: false,
+            bookmarks: Vec::new(),
+            bookmarks_open: false,
+            bookmark_cursor: 0,
             pin_cursor: 0,
             editing: None,
             deleting: None,

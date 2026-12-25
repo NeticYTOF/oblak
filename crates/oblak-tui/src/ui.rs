@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.bookmarks_open {
+        draw_bookmarks(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.pins_open {
         draw_pins(f, list, app);
         draw_composer(f, composer, app);
@@ -206,6 +211,68 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The bookmarks list: title and where it goes, the cursor one marked.
+fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" bookmarks · {}", app.bookmarks.len()),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if app.bookmarks.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  no bookmarks here",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let width = (area.width as usize).saturating_sub(6);
+    let first = app
+        .bookmark_cursor
+        .saturating_sub(height.saturating_sub(2));
+    for (i, b) in app.bookmarks.iter().enumerate().skip(first) {
+        let selected = i == app.bookmark_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let title = if b.title.is_empty() {
+            b.link.clone()
+        } else {
+            b.title.clone()
+        };
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {} ", fit(&title, width)),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ open · j/k move · esc close",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The pins list: one line per pinned message with who wrote it, the cursor one
