@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+133. tui: three keys brought back to the spec's own names, because ui-spec section 8 is
+     the contract and the code had drifted into my convenience. the channel browser is
+     Ctrl+Shift+L (the `C` alias stays, since it is a place people go often); next and
+     previous unread channel are Alt+Down and Alt+Up, global because the hand is not
+     always in the sidebar (the `n`/`N` pair stays for the sidebar); and Backspace arms
+     the same delete confirm `d` does, which is the key the spec names for it. tests:
+     Alt+Down lands on an unread row and Alt+Up comes back, and Backspace arms then
+     deletes the same message `d` would. both seen failing with their arms removed.
+     still drifting, and not fixed because it is a design decision rather than a rename:
+     the spec has Enter on the message list open the thread and the composer as a place
+     with its own focus, while the code has Enter start writing and `t` for the thread.
+     the spec's own 8.1 priority list implies the composer has focus most of the time,
+     which is what makes the command letters need a mode at all. asked the user which
+     reading he wants; until he says, the code keeps composer mode.
+
 132. tui: the composer has a mode of its own, and the defect in 131 is fixed. enter on
      an empty composer starts writing; while writing, every printable key goes to the
      draft and the message pane's command letters are words, so "the mock is here" is a
