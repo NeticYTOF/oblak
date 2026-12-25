@@ -258,33 +258,33 @@ type slackFile struct {
 	URL      string `json:"url_private"`
 }
 
-// messageList decodes one message at a time, so a single row with a field of an
-// unexpected type costs that row and not the page. Before this, one odd message -
-// a `reply_count` as a string, an `edited` that was not an object - failed the
-// decode of the whole response, and the channel the person was reading came back
-// empty with nothing to explain it.
-type messageList []slackMessage
+// lenientList decodes one element at a time, so a single bad element costs itself
+// and not the whole list. One odd row - a `reply_count` sent as a string, an
+// `edited` that is not an object - used to fail the decode of an entire page, which
+// from the outside is not a parse error: it is a channel that comes back empty with
+// nothing to explain it, on the hottest path in the client.
+type lenientList[T any] []T
 
-func (l *messageList) UnmarshalJSON(b []byte) error {
+func (l *lenientList[T]) UnmarshalJSON(b []byte) error {
 	var raws []json.RawMessage
 	if err := json.Unmarshal(b, &raws); err != nil {
 		return err
 	}
-	out := make([]slackMessage, 0, len(raws))
+	out := make([]T, 0, len(raws))
 	for _, r := range raws {
-		var m slackMessage
-		if err := json.Unmarshal(r, &m); err != nil {
+		var v T
+		if err := json.Unmarshal(r, &v); err != nil {
 			continue
 		}
-		out = append(out, m)
+		out = append(out, v)
 	}
 	*l = out
 	return nil
 }
 
 type historyPage struct {
-	Messages         messageList `json:"messages"`
-	HasMore          bool        `json:"has_more"`
+	Messages         lenientList[slackMessage] `json:"messages"`
+	HasMore          bool                      `json:"has_more"`
 	ResponseMetadata struct {
 		NextCursor string `json:"next_cursor"`
 	} `json:"response_metadata"`
@@ -606,8 +606,8 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int,
 	form.Set("sort", searchSort(sortBy))
 	var out struct {
 		Messages struct {
-			Matches []searchMatch `json:"matches"`
-			Total   int           `json:"total"`
+			Matches lenientList[searchMatch] `json:"matches"`
+			Total   int                      `json:"total"`
 		} `json:"messages"`
 	}
 	err := a.call(ctx, "search.messages", form, &out)
@@ -1412,8 +1412,8 @@ func (a *api) searchFiles(ctx context.Context, query string, count, page int, so
 	form.Set("sort", searchSort(sortBy))
 	var out struct {
 		Files struct {
-			Matches []fileRow `json:"matches"`
-			Total   int       `json:"total"`
+			Matches lenientList[fileRow] `json:"matches"`
+			Total   int                  `json:"total"`
 		} `json:"files"`
 	}
 	err := a.call(ctx, "search.files", form, &out)
