@@ -161,6 +161,12 @@ func (n *notifier) hintRows() ([]map[string]interface{}, int, bool) {
 	return rows, total, anyMention
 }
 
+// maxFollowedThreads bounds the threads this session follows. A follow is local:
+// it exists so a reply in a thread you answered notifies, and the cost of
+// forgetting one is that reply staying quiet, which is the same as before you
+// replied. What it must not do is grow with the workspace, rule 8.
+const maxFollowedThreads = 200
+
 func (n *notifier) follow(key string, on bool) {
 	if n == nil {
 		return
@@ -168,6 +174,12 @@ func (n *notifier) follow(key string, on bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if on {
+		if _, known := n.follows[key]; !known && len(n.follows) >= maxFollowedThreads {
+			for k := range n.follows {
+				delete(n.follows, k)
+				break
+			}
+		}
 		n.follows[key] = true
 		return
 	}
