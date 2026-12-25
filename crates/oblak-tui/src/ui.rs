@@ -1387,9 +1387,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     if app.search_open {
-        let left = format!(" search: {} ", app.search_query);
         let right = format!(" {} · {} found ", app.search_kind, app.search_total);
         let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
+        let left = format!(
+            " search: {} ",
+            fit_tail(&app.search_query, left_w.saturating_sub(10))
+        );
         let line = Line::from(vec![
             Span::styled(
                 pad(&fit(&left, left_w), left_w),
@@ -1857,7 +1860,10 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                format!(" results for {}", app.search_query),
+                format!(
+                    " results for {}",
+                    fit_tail(&app.search_query, (input.width as usize).saturating_sub(14))
+                ),
                 Style::default().fg(palette::text()),
             ))),
             input,
@@ -1976,7 +1982,10 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             Paragraph::new(Line::from(vec![
                 Span::styled(" / ", Style::default().fg(palette::accent())),
                 Span::styled(
-                    format!("{}▏", app.search_query),
+                    format!(
+                        "{}▏",
+                        fit_tail(&app.search_query, (input.width as usize).saturating_sub(4))
+                    ),
                     Style::default().fg(palette::text()),
                 ),
             ])),
@@ -2677,6 +2686,35 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         let row = frame.lines().find(|l| l.contains("email")).unwrap_or_default().to_string();
         assert!(row.trim_end().ends_with('\u{2026}'), "the fact is cut with an ellipsis: {:?}", row);
+    }
+
+    // A query being typed shows its end too: in the header, in the answer's own header, and on
+    // the line being typed on. Three places, one rule.
+    #[test]
+    fn a_long_search_query_shows_its_end() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_query =
+            "deploy rollback policy for the payments service and the checkout path".to_string();
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("search:"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains("path"), "the end of the query is shown: {:?}", head);
+        assert!(head.contains('\u{2026}'), "and the start is cut: {:?}", head);
+        // The line being typed on is its own state, so it needs its own frame.
+        app.search_open = false;
+        app.searching = true;
+        let frame = frame_text(&app);
+        let typed = frame
+            .lines()
+            .find(|l| l.trim_start().starts_with("/ "))
+            .unwrap_or_default()
+            .to_string();
+        assert!(typed.contains("path"), "the typed query shows its end: {:?}", typed);
+        assert!(typed.contains('\u{2026}'), "and its start is cut: {:?}", typed);
     }
 
     // A path being typed shows its end, not its start: the part being typed is the part that matters.

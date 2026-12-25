@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+227. the same cut in the search query, in three places. the header wrote `search: <query>` and cut it at
+the end, the answer line wrote `results for <query>` whole, and the line being typed wrote the query whole.
+a query is typed from its end like a path, so all three are fitted from the left now and keep the end.
+
+the header keeps its `search:` label: only the query is fitted, to what is left of the label, and the whole
+left side is still fitted to the width as a guard. the answer line and the typed line fit the query to what
+is left of the pane.
+
+proved by `a_long_search_query_shows_its_end` (a 70-character query: the header row and the typed row both
+end in `path` and carry the ellipsis), seen failing with the fit removed. the two states need two frames,
+because the header and the line being typed on are drawn in different states. suite 139 (14 bin, 2 protocol,
+11 store, 142 tui).
+
 226. a value cut at the wrong end: a path shows where it is going. the file picker's header and the path
 prompt both wrote the whole path into the line, so the pane cut it at the right and the end - the part being
 typed - is the part that went missing. both are fitted from the left now, with a leading ellipsis
