@@ -675,6 +675,31 @@ func newClientID() string {
 	return hex.EncodeToString(b)
 }
 
+// tsField is a Slack timestamp that may arrive as a string or a number. One
+// wrong type used to fail the whole parse and take every other field of the frame
+// with it, which is the same shape of bug as the object-in-a-string-field one.
+type tsField string
+
+func (t *tsField) UnmarshalJSON(b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+	if b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*t = tsField(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	*t = tsField(n.String())
+	return nil
+}
+
 // dispatch turns one socket frame into one UI event. Unknown types are dropped
 // quietly: Slack adds them all the time and none of them should stop the socket.
 func (m *manager) dispatch(teamID string, f frame) {
@@ -683,17 +708,17 @@ func (m *manager) dispatch(teamID string, f frame) {
 		payload = f.raw
 	}
 	var base struct {
-		Type      string `json:"type"`
-		Subtype   string `json:"subtype"`
-		Channel   string `json:"channel"`
-		ChannelID string `json:"channel_id"`
-		TS        string `json:"ts"`
-		ThreadTS  string `json:"thread_ts"`
-		User      string `json:"user"`
-		BotID     string `json:"bot_id"`
-		Latest    string `json:"latest"`
-		Text      string `json:"text"`
-		Presence  string `json:"presence"`
+		Type      string  `json:"type"`
+		Subtype   string  `json:"subtype"`
+		Channel   string  `json:"channel"`
+		ChannelID string  `json:"channel_id"`
+		TS        string  `json:"ts"`
+		ThreadTS  string  `json:"thread_ts"`
+		User      string  `json:"user"`
+		BotID     string  `json:"bot_id"`
+		Latest    tsField `json:"latest"`
+		Text      string  `json:"text"`
+		Presence  string  `json:"presence"`
 	}
 	if err := json.Unmarshal(payload, &base); err != nil {
 		// One field of an unexpected type used to drop the whole frame. Slack's
@@ -815,7 +840,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l == nil || channel == "" {
 			return
 		}
-		latest := base.Latest
+		latest := string(base.Latest)
 		if latest == "" {
 			latest = base.TS
 		}
