@@ -42,12 +42,23 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             };
             return Action::None;
         }
+        // ctrl+k is the quick switcher, and it has to be answered here: the plain
+        // `k` arms below match the key with any modifiers and would swallow it.
+        (KeyCode::Char('k'), true) => {
+            app.switching = true;
+            app.switch_query.clear();
+            app.switch_cursor = 0;
+            return Action::None;
+        }
         _ => {}
     }
 
     // The search line takes every key while it is open, the way a prompt does.
     if app.searching {
         return search_keys(app, key);
+    }
+    if app.switching {
+        return switch_keys(app, key);
     }
     if app.bookmarks_open {
         return bookmark_keys(app, key);
@@ -70,11 +81,52 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
-/// The file picker: arrows move, Enter takes a file (or walks into a folder),
-/// Backspace goes up a directory, Esc leaves it alone.
-/// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
-/// emoji under the cursor to the message it was opened on, backspace removes it,
-/// Esc cancels.
+/// The quick switcher: letters narrow the list, arrows move, enter opens the row
+/// under the cursor, esc closes without opening anything.
+fn switch_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.switching = false;
+            Action::None
+        }
+        KeyCode::Up => {
+            app.switch_cursor = app.switch_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down => {
+            if app.switch_cursor + 1 < app.switch_hits().len() {
+                app.switch_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Backspace => {
+            app.switch_query.pop();
+            app.switch_cursor = 0;
+            Action::None
+        }
+        KeyCode::Enter => {
+            let id = app
+                .switch_hits()
+                .get(app.switch_cursor)
+                .and_then(|i| app.rows.get(*i).map(|r| r.id.clone()));
+            app.switching = false;
+            match id {
+                Some(id) => Action::OpenChannel(id),
+                None => {
+                    app.status = "nothing matches".into();
+                    Action::None
+                }
+            }
+        }
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.switch_query.push(c);
+            app.switch_cursor = 0;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 /// The bookmarks list: j/k or the arrows move, enter hands the link to the desktop's
 /// opener, esc or `b` closes.
 fn bookmark_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -147,6 +199,9 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
+/// emoji under the cursor to the message it was opened on, backspace removes it,
+/// Esc cancels.
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     let last = crate::app::EMOJI.len().saturating_sub(1);
     match key.code {
@@ -191,6 +246,8 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The file picker: arrows move, Enter takes a file (or walks into a folder),
+/// Backspace goes up a directory, Esc leaves it alone.
 fn pick_keys(app: &mut App, key: KeyEvent) -> Action {
     let join = |app: &App, name: &str| {
         let mut p = std::path::PathBuf::from(&app.pick_dir);
@@ -646,6 +703,33 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // ctrl+k narrows to what has been typed and enter opens the row under the cursor;
+    // a query that matches nothing says so instead of opening the wrong channel.
+    #[test]
+    fn ctrl_k_jumps_to_a_channel_by_name() {
+        let mut app = fixture::app();
+        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        handle(&mut app, ctrl_k);
+        assert!(app.switching);
+        for c in "gen".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.switch_query, "gen");
+        let hits = app.switch_hits();
+        assert_eq!(hits.len(), 1, "only one row holds gen");
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, app.rows[hits[0]].id),
+            other => panic!("expected an open, got {:?}", other),
+        }
+        assert!(!app.switching);
+        handle(&mut app, ctrl_k);
+        for c in "zzz".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
+        assert_eq!(app.status, "nothing matches");
     }
 
     // The open reply's header counts land on the app, a count sent as a string still

@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+121. tui: ctrl+k is the quick switcher. letters narrow the sidebar rows to those whose
+     name holds what has been typed, arrows move, enter opens the row under the cursor,
+     esc closes without opening, and a query that matches nothing says so rather than
+     opening the nearest channel. an empty query lists every row, so the switcher is
+     also a way to see the whole list. it is answered in the global match before focus
+     dispatch, because the plain `k` arms below match the key with any modifiers and
+     swallowed ctrl+k on the first try - the test caught it as `app.switching` false,
+     and the fix is the global arm plus the dead one removed. also put four doc comments
+     back on their own functions; earlier insertions had stacked them above the wrong
+     one. test: ctrl+k, type gen, one hit, enter returns that row's open, and zzz says
+     nothing matches. seen failing with the global arm emptied. seen on the built exe:
+     `--keys ctrl+k,g,e,n --dump-frame` draws the switcher with the query and the hit.
+
 120. tui: the channel header shows the counts the open reply already carried and the ui
      threw away. pins and bookmarks are read off the reply as generic values and parsed
      by hand, because a count that arrives as a string is still a count and one that is

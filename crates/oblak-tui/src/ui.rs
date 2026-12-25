@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.switching {
+        draw_switch(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.bookmarks_open {
         draw_bookmarks(f, list, app);
         draw_composer(f, composer, app);
@@ -211,6 +216,72 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The quick switcher: what has been typed, then the rows that match it with the
+/// cursor on one, so the jump is visible before it is taken.
+fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" jump to: {}", app.switch_query),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let hits = app.switch_hits();
+    let height = body.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    if hits.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  nothing matches",
+            Style::default().fg(palette::FAINT),
+        )));
+    }
+    let first = app.switch_cursor.saturating_sub(height.saturating_sub(2));
+    for (n, i) in hits.iter().enumerate().skip(first) {
+        let row = match app.rows.get(*i) {
+            Some(r) => r,
+            None => continue,
+        };
+        let selected = n == app.switch_cursor;
+        let bg = if selected {
+            palette::RAISED
+        } else {
+            palette::PANEL
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let kind = match row.kind {
+            RowKind::Channel => glyph::CHANNEL,
+            RowKind::Private => glyph::PRIVATE,
+            RowKind::Dm => glyph::PERSON,
+            RowKind::GroupDm => glyph::GROUP_DM,
+        };
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(
+                format!(" {}{} ", kind, row.name),
+                Style::default().fg(palette::TEXT).bg(bg),
+            ),
+        ]));
+        if lines.len() + 1 >= height {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " ⏎ open · ↑↓ move · esc cancel",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The bookmarks list: title and where it goes, the cursor one marked.
