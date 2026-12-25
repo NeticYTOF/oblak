@@ -999,6 +999,31 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+205. the pane sweep, closed out. every pane that can be opened without a live session was photographed on
+the built exe at 80x20, 100x30 and 180x50, and the two things it found are fixed above it: the react
+picker's doubled key line (203) and the help pane paging to a constant (204). what the sweep checked, and
+what it found:
+
+| pane | key | 80x20 | 100x30 | 180x50 |
+| --- | --- | --- | --- | --- |
+| thread | `t` | header cut with `\u{2026}` | same | same |
+| person card | `i` | `loading` on the press | same | same |
+| channel browser | `C` | `loading`, one key line | same | same |
+| activity | `A` | `loading`, no stale rows | same | same |
+| drafts | `D` | `loading` | same | same |
+| pins / bookmarks | `P` / `b` | `loading` | same | same |
+| react picker | `r` | key line once | same | same |
+| emoji picker | `:` | grid, `\u23ce insert` | same | same |
+| help | `?` | page 1 of 4 | fills | page 1 of 2 |
+| settings | `ctrl+comma` | rows, `6 below` | fills | fills |
+| search | `ctrl+f` | `/` prompt, `\u23ce search` | same | same |
+| file picker | `ctrl+o` | entries, `\u23ce take` | same | same |
+| path prompt | `a` | `path:` prompt | same | same |
+
+nothing else was clipped, doubled or blank. two panes cannot be photographed this way yet: the search
+results pane needs a real search reply, and the settings pane's second page needs `j` past six rows - both
+are reachable in a live session and are on the two live-session items that remain.
+
 204. the help pane wasted the screen it had. a page was the constant `HELP_ROWS` (14) whatever the screen,
 so at 180x50 page one of four used fourteen rows and left thirty blank. the pane now pages by what fits -
 the head, the keys, the footer - and records that in `help_rows` the way the message list records its own
