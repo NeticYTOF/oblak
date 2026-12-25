@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+139. tui: space opens the selected message in full and a second press folds it back. a
+     row is one line so a channel stays scannable, which is right for reading a channel
+     and wrong for one long message: the text now wraps under the row, on spaces, at the
+     pane's width, and nothing is cut. the wrap is one small function that measures with
+     the same width helper the rows use, so a wide character cannot push a line over the
+     edge. seen on the built exe with a long fake message: the row keeps its cut line and
+     the full sentence sits under it across three lines. test: space sets the expansion to
+     the cursor's ts and a second press clears it, seen failing with the fold removed.
+     note from the same frame: space typed into the composer is a space, not an
+     expansion, because the composer has the keys by default - tab first, then space.
+
 138. tui: `R` shows who reacted with what. the sidecar's `reactions` command answers
      {channel_id, ts, reactions[]{name, count, users[]}} with the names already resolved
      against the workspace's users, so the pane never does a second lookup; the row tail

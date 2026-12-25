@@ -1043,6 +1043,9 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Span::raw(" ")
             };
+            // A message being read in full: its text wrapped under the row, one line
+            // per screen-width of words, so nothing is cut.
+            let open = app.expanded.as_deref() == Some(m.ts.as_str());
             let who = match m.user_id.as_deref() {
                 Some(id) if !id.is_empty() => app.name_of(id),
                 _ => "?".to_string(),
@@ -1074,6 +1077,16 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                     Style::default().fg(palette::DIM).bg(bg),
                 ),
             ]));
+            // A message being read in full: its text wrapped under the row, so nothing is
+            // cut at the pane's edge.
+            if open {
+                for piece in wrap(&m.text, (area.width as usize).saturating_sub(4)) {
+                    lines.push(Line::from(Span::styled(
+                        format!("   {}", piece),
+                        Style::default().fg(palette::TEXT).bg(bg),
+                    )));
+                }
+            }
         }
     }
 
@@ -1081,6 +1094,29 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
         area,
     );
+}
+
+/// Break text into lines of at most `width` columns, on spaces where it can, so a long
+/// message reads in full instead of being cut at the pane's edge.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let extra = if line.is_empty() { 0 } else { 1 };
+        if !line.is_empty()
+            && crate::text::width(&line) + extra + crate::text::width(word) > width
+        {
+            out.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        out.push(line);
+    }
+    out
 }
 
 /// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
