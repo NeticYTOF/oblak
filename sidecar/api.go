@@ -313,15 +313,20 @@ func retryAfterSeconds(err error) int {
 		return 5
 	}
 	n := 0
+	digits := false
 	for _, c := range msg[i+len("retry_after="):] {
 		if c < '0' || c > '9' {
 			break
 		}
+		digits = true
 		n = n*10 + int(c-'0')
 	}
-	if n <= 0 {
+	if !digits {
+		// No header at all: a guess is better than retrying at once.
 		return 5
 	}
+	// An explicit zero means Slack is ready now, and waiting five seconds for
+	// that is five seconds the UI spends looking stuck.
 	return n
 }
 
@@ -501,7 +506,8 @@ func (a *api) userInfo(ctx context.Context, userID string) (userInfo, error) {
 	var out struct {
 		User userInfo `json:"user"`
 	}
-	err := a.call(ctx, "users.info", form, &out)
+	// A read like any other: wait out one 429 rather than failing a profile card.
+	err := a.callRetrying(ctx, "users.info", form, &out)
 	return out.User, err
 }
 
