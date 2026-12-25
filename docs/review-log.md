@@ -65,6 +65,37 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     drops that channel's page. Proved by
     `TestAnArrivingMessageDropsTheCachedPage` and `TestUntouchedChannelKeepsItsPage`.
 
+12. **`users.info` did not wait out a rate limit.** Every other read does; a
+    profile card failed outright if Slack asked for a second. Now it retries once
+    like the rest.
+
+13. **`Retry-After: 0` was treated as a missing header.** Slack saying "now" cost
+    a guessed five seconds, which is five seconds the UI spends looking stuck.
+    An explicit zero now means retry immediately; a missing header still guesses.
+
+14. **The emoji lock covered the request, not the cache.** `emoji` held its mutex
+    across `emoji.list`, so a second caller waited for the first one's round trip
+    and a slow fetch made the picker look frozen for a reason it could not see.
+    The lock now covers the cache and the request happens outside it.
+
+15. **The `presence` command ignored the presence cache.** `sidebar` cached
+    presence for a minute, and `presence` - the command a UI calls when it draws a
+    DM list - did not, so it paid full price every redraw against a rate-limited
+    endpoint. Both go through one cache now.
+
+16. **A saved file could be caught half-written.** `os.WriteFile` truncates then
+    writes, so a download that died mid-way left a truncated image that the UI
+    then failed to decode. Both save paths now write a temp file in the same
+    directory and rename it, so a file appears whole or not at all.
+
+## a disagreement worth recording
+
+`people` caches a user Slack refused to show (`user_not_found`) so a page of
+messages from deleted accounts does not ask about them on every redraw. I changed
+that to not cache, on the argument that visibility can change, and Claude Code's
+own test failed on it. Its reasoning is better: a page of messages would otherwise
+pay for the same missing users forever. Reverted, and the test stands.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
