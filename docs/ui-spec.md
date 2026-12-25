@@ -1008,6 +1008,12 @@ dms | all | nothing`, keywords, quiet hours.
 
 - Every value is persisted in `ui_state` except the account ones, which go to
   Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
+- Wired today: `presence` (`set_presence`), `do not disturb` (`snooze` / `unsnooze`)
+  and the `about` row. The appearance, reading and files groups wait on the store's
+  `ui_state`; the notification rows wait on what the `prefs` reply actually carries
+  from a real workspace. They are not drawn until they can move, so the list never
+  shows a value that will not change. Ctrl+, opens over an open list (the list is
+  still there on esc) and is kept out only by a prompt that is taking text.
 - `theme` offers `slack dark` and `slack light`; nothing else in v1.
 - Changing `history per channel` or `image cache budget` takes effect
   immediately, and the store trims to the new bound without a restart.
