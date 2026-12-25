@@ -465,6 +465,13 @@ Not checked this way, and still only as good as the fake that answers them:
 `client.counts`, `conversations.history` and `conversations.replies` shapes,
 `users.channelSections.list`, and the socket's query string.
 
+57. **A timestamp that arrives as a number took the whole frame with it.** Slack sends a
+    ts as a string in most places and as a number in a few. `base.Latest` was a plain
+    string, so a numeric one failed the parse of the whole frame - and with it the
+    channel id, the user, the text, everything the switch needs. That is the same
+    shape of bug as the object-in-a-string-field one from 25, arriving by a different
+    door: one field of an unexpected type should never cost the frame. `tsField`
+    accepts either and the rest of the frame survives.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
