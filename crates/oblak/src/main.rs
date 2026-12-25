@@ -6,7 +6,6 @@
 mod boot;
 mod ipc;
 
-use oblak_protocol::Line;
 use oblak_tui::{fixture, handle, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::time::Duration;
