@@ -516,10 +516,23 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
                 RowKind::GroupDm => glyph::GROUP_DM,
             };
             let left = format!(" {}{} ", mark, r.name);
-            let right = if r.mention > 0 {
-                format!("{} {} ", glyph::UNREAD, r.mention)
-            } else {
+            // The header's right side: a mention count, then the counts the sidecar
+            // sent with the open reply. A count of -1 means it did not arrive, and
+            // showing "0 pins" for an unknown number would be a lie.
+            let mut parts: Vec<String> = Vec::new();
+            if r.mention > 0 {
+                parts.push(format!("{} {}", glyph::UNREAD, r.mention));
+            }
+            if app.head_pins >= 0 {
+                parts.push(format!("{} pins", app.head_pins));
+            }
+            if app.head_bookmarks >= 0 {
+                parts.push(format!("{} bookmarks", app.head_bookmarks));
+            }
+            let right = if parts.is_empty() {
                 " ".to_string()
+            } else {
+                format!("{} ", parts.join(" · "))
             };
             (left, right)
         }

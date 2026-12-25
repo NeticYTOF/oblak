@@ -145,6 +145,24 @@ struct SessionsPayload {
 #[derive(Deserialize)]
 struct OpenChannel {
     id: String,
+    // Read as generic values and parsed by hand: a count that arrives as a string is
+    // still a count, and one that arrives as something else must cost that count and
+    // not the whole open reply.
+    #[serde(default)]
+    pins: Option<serde_json::Value>,
+    #[serde(default)]
+    bookmarks: Option<serde_json::Value>,
+    #[serde(default)]
+    topic: Option<serde_json::Value>,
+}
+
+/// A count from the header, or -1 when it is missing or is not a number at all.
+fn count_of(v: &Option<serde_json::Value>) -> i64 {
+    match v {
+        Some(serde_json::Value::Number(n)) => n.as_i64().unwrap_or(-1),
+        Some(serde_json::Value::String(s)) => s.trim().parse().unwrap_or(-1),
+        _ => -1,
+    }
 }
 
 #[derive(Deserialize)]
@@ -589,6 +607,16 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         Some(id) if !id.is_empty() => id,
         _ => return,
     };
+    if let Some(channel) = payload.channel.as_ref() {
+        app.head_pins = count_of(&channel.pins);
+        app.head_bookmarks = count_of(&channel.bookmarks);
+        app.head_topic = channel
+            .topic
+            .as_ref()
+            .and_then(|t| t.as_str())
+            .unwrap_or_default()
+            .to_string();
+    }
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
         .into_iter()
