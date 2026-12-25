@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+137. tui: `l` copies the message's permalink. it asks the sidecar's `permalink` command
+     (chat.getPermalink) rather than building the link from the team domain and the ts:
+     the rows already carry a built link, but the canonical one is worth one request when
+     a person asks for it, and building it here would be a second implementation of a
+     rule Slack owns. the reply puts the link in hand and the loop copies it with the same
+     `cmd /C clip` path as `y`, so both keys stay non-blocking and there is one clipboard
+     implementation. an empty link says "no link came back" instead of copying nothing
+     over the clipboard. test: `l` returns the cursor's ts, the reply fills the pending
+     copy, the empty reply reports instead. seen failing with the empty-link branch
+     removed. the clipboard itself is still only checked by the `clip` exit code.
+
 136. tui: `y` copies the selected message's text. the text goes to the desktop's own
      clipboard through `cmd /C clip` on stdin, the way a saved file goes to its opener,
      because a terminal client cannot set the clipboard itself; `clip` on this machine

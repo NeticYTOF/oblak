@@ -176,6 +176,9 @@ pub struct App {
     pub drafts_open: bool,
     pub draft_cursor: usize,
     pub drafts_pane_wanted: bool,
+    /// Text the loop should put on the clipboard: a copied message, or the permalink the
+    /// sidecar just answered with.
+    pub pending_copy: Option<String>,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -342,6 +345,7 @@ impl App {
             drafts_open: false,
             draft_cursor: 0,
             drafts_pane_wanted: false,
+            pending_copy: None,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
