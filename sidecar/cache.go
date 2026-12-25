@@ -181,7 +181,22 @@ func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
 	if !ok || time.Since(cp.at) > ttl {
 		return cachedPage{}, false
 	}
+	// Reading a page makes its channel the newest, not the oldest. With four
+	// slots and insertion order alone, the channel on screen was the first one
+	// evicted by the next channel opened.
+	p.touchLocked(channel)
 	return cp, true
+}
+
+// touchLocked moves a channel to the newest end of the eviction order.
+func (p *pageCache) touchLocked(channel string) {
+	for i, id := range p.order {
+		if id == channel {
+			p.order = append(p.order[:i], p.order[i+1:]...)
+			break
+		}
+	}
+	p.order = append(p.order, channel)
 }
 
 // drop forgets one channel's page. A message that just arrived makes the cached
@@ -203,10 +218,8 @@ func (p *pageCache) count() int {
 func (p *pageCache) put(channel string, cp cachedPage) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, ok := p.pages[channel]; !ok {
-		p.order = append(p.order, channel)
-	}
 	p.pages[channel] = cp
+	p.touchLocked(channel)
 	for len(p.pages) > maxCachedChannels && len(p.order) > 0 {
 		oldest := p.order[0]
 		p.order = p.order[1:]
