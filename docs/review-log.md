@@ -10,6 +10,9 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
+- There is no way to delete a cloud draft (`save_draft` writes, `drafts` lists).
+  Clearing a composer writes an empty draft that comes back. Needs the delete
+  endpoint confirmed against a real workspace before it is built.
 - `login.go` reads the workspace tokens from `localStorage['localConfig_v2']`. That
   key is the whole login flow's one unverified assumption and only a real sign-in
   can settle it. If it has been renamed, the failure is honest ("signed in, but no
@@ -413,6 +416,15 @@ pass saw and did not fix, with the reason it was left.
     it, from an endpoint that had just been asked for something absurd. A page number
     is not a cursor, so there is nothing to clamp to: past 100 the sidecar says so
     itself and does not spend the request.
+55. **A draft cannot be deleted, only overwritten.** `save_draft` writes one and
+    `drafts` lists them; there is no delete. A composer cleared to empty text
+    therefore writes an empty draft, which reappears next time the channel is opened
+    - the one thing a person who just cleared a draft does not want to see. Slack has
+    a drafts delete endpoint, but this sidecar has not confirmed it against a real
+    workspace and guessing an endpoint is how a client starts failing silently for no
+    reason anyone can find. Written down on the coverage page and the next-pass list
+    instead of half-built.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
