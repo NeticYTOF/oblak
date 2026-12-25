@@ -224,13 +224,16 @@ watches for `session` events from `connect`/`connect_all`.
   as the channel's last page would be a lie.
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
-- **Uploads can show a real bar.** `upload` is one call (ticket, bytes,
-  complete, post) and stays that way for anyone already using it, but it is now a
-  wrapper over `upload_begin` + `upload_commit`. Begin takes the ticket and
-  returns; commit streams the file and emits `upload_progress` with `sent`,
-  `total` and `percent` as the bytes actually leave, so a 40 MiB file is a bar and
-  not a spinner. A ticket is single use, four are held at a time, and they expire
-  after 30 minutes so a UI that begins and never commits cannot leak a slot.
+- **Uploads can show a real bar.** `upload` is one call (ticket, bytes, complete,
+  post) and stays that way for anyone already using it. It takes a ticket and moves
+  the bytes for each file, then completes every file in one call with one message,
+  so two screenshots and a caption are one message and not two. Its progress is
+  quiet: no `upload_progress` events, because a caller that wants a bar uses the
+  pair below. Begin takes the ticket and returns; commit streams the file and emits
+  `upload_progress` with `sent`, `total` and `percent` as the bytes actually leave,
+  so a 40 MiB file is a bar and not a spinner. A ticket is single use, four are held
+  at a time, and they expire after 30 minutes so a UI that begins and never commits
+  cannot leak a slot.
 - **Mark all read is the expensive one.** There is no Slack endpoint for it:
   each channel needs a history call to find its newest message and then a mark.
   The sidecar caps it at 25 channels, runs them one at a time, and returns
