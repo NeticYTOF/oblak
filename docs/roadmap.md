@@ -72,6 +72,11 @@ person is asked to sign in rather than being left guessing), plus tests for both
 error is `{code, message}`; the sidecar already maps Slack's own codes through
 (`errorCode` in `ipc.go`), so the message is Slack's words, which is what a person should see.
 
+The same lens on the other half: 39 of the 42 `send` calls in `main.rs` discard their result
+with `let _ =`. A write that fails because the pipe is closed is invisible - the `Dead` state
+catches the common case (the reader channel closes too), but not a send that fails while the
+channel is still open. When the failure branch goes in, the sends should report through it.
+
 ## A guard worth having: citations that resolve
 
 Every document in here cites the review log by number, and a citation to an entry that does
