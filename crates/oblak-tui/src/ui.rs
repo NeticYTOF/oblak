@@ -19,7 +19,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
     if area.width < 20 || area.height < 6 {
         let p = Paragraph::new("oblak needs a bigger window")
-            .style(Style::default().fg(palette::DIM).bg(palette::GROUND));
+            .style(Style::default().fg(palette::dim()).bg(palette::ground()));
         f.render_widget(p, area);
         return;
     }
@@ -57,13 +57,13 @@ fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(Span::styled(
         " ▎",
-        Style::default().fg(palette::ACCENT),
+        Style::default().fg(palette::accent()),
     )));
     lines.push(Line::from(Span::styled(
         format!(" {} ", initial(&app.team)),
-        Style::default().fg(palette::TEXT).bg(palette::RAISED),
+        Style::default().fg(palette::text()).bg(palette::raised()),
     )));
-    let p = Paragraph::new(lines).style(Style::default().bg(palette::GROUND));
+    let p = Paragraph::new(lines).style(Style::default().bg(palette::ground()));
     f.render_widget(p, area);
 }
 
@@ -80,7 +80,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
         Span::styled("  ", Style::default()),
         Span::styled(
             fit(&app.team, area.width as usize - 3),
-            Style::default().fg(palette::TEXT),
+            Style::default().fg(palette::text()),
         ),
     ]));
 
@@ -93,7 +93,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
         };
         lines.push(Line::from(Span::styled(
             format!(" {} {}", mark, section.name),
-            Style::default().fg(palette::DIM),
+            Style::default().fg(palette::dim()),
         )));
         if section.collapsed {
             continue;
@@ -105,12 +105,12 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             let selected = app.focus == Focus::Sidebar && flat == app.cursor;
             let is_open = app.open_channel == Some(*row_index);
             let bg = if selected || is_open {
-                palette::RAISED
+                palette::raised()
             } else {
-                palette::PANEL
+                palette::panel()
             };
             let edge = if selected || is_open {
-                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
             } else {
                 Span::raw(" ")
             };
@@ -133,13 +133,13 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             };
             let name_style = if row.mention > 0 {
                 Style::default()
-                    .fg(palette::TEXT)
+                    .fg(palette::text())
                     .bg(bg)
                     .add_modifier(Modifier::BOLD)
             } else if row.unread > 0 {
-                Style::default().fg(palette::TEXT).bg(bg)
+                Style::default().fg(palette::text()).bg(bg)
             } else {
-                Style::default().fg(palette::DIM).bg(bg)
+                Style::default().fg(palette::dim()).bg(bg)
             };
             let badge = if row.mention > 0 {
                 format!("{} ", row.mention)
@@ -155,18 +155,18 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 .saturating_sub(3 + crate::text::width(&lead) + badge_w);
             lines.push(Line::from(vec![
                 edge,
-                Span::styled(lead, Style::default().fg(palette::FAINT).bg(bg)),
+                Span::styled(lead, Style::default().fg(palette::faint()).bg(bg)),
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
                 Span::styled(
                     badge,
-                    Style::default().fg(palette::MENTION).bg(bg),
+                    Style::default().fg(palette::mention()).bg(bg),
                 ),
             ]));
             flat += 1;
         }
     }
 
-    let p = Paragraph::new(lines).style(Style::default().bg(palette::PANEL));
+    let p = Paragraph::new(lines).style(Style::default().bg(palette::panel()));
     f.render_widget(p, area);
 }
 
@@ -270,39 +270,39 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " diagnostics",
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
     if app.diag.is_empty() {
         lines.push(Line::from(Span::styled(
             " asking the sidecar",
-            Style::default().fg(palette::FAINT).bg(palette::PANEL),
+            Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
     }
     for (label, value) in &app.diag {
         lines.push(Line::from(vec![
             Span::styled(
                 format!(" {:<16}", label),
-                Style::default().fg(palette::DIM).bg(palette::PANEL),
+                Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
                 format!(
                     "{} ",
                     fit(value, (area.width as usize).saturating_sub(19))
                 ),
-                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+                Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
     }
     lines.push(Line::from(Span::styled(
         " esc closes",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -316,9 +316,9 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " settings",
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let rows = app.settings();
@@ -328,12 +328,12 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         if i == 0 || rows[i - 1].group != row.group {
             lines.push(Line::from(Span::styled(
                 format!(" {}", row.group),
-                Style::default().fg(palette::ACCENT).bg(palette::PANEL),
+                Style::default().fg(palette::accent()).bg(palette::panel()),
             )));
         }
         let here = i == app.settings_cursor;
-        let fg = if here { palette::TEXT } else { palette::DIM };
-        let bg = if here { palette::RAISED } else { palette::PANEL };
+        let fg = if here { palette::text() } else { palette::dim() };
+        let bg = if here { palette::raised() } else { palette::panel() };
         let label = format!("   {:<26}", row.label);
         let tail = match row.kind {
             SettingKind::ReadOnly => String::new(),
@@ -350,17 +350,17 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             ),
             Span::styled(
                 format!("{} ", fit(&row.value, room)),
-                Style::default().fg(if here { palette::TEXT } else { palette::FAINT }).bg(bg),
+                Style::default().fg(if here { palette::text() } else { palette::faint() }).bg(bg),
             ),
-            Span::styled(tail, Style::default().fg(palette::FAINT).bg(bg)),
+            Span::styled(tail, Style::default().fg(palette::faint()).bg(bg)),
         ]));
     }
     lines.push(Line::from(Span::styled(
         " j/k moves · enter changes · esc closes",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -375,9 +375,9 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" keys · page {} of {}", app.help_page + 1, pages.max(1)),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
@@ -385,27 +385,27 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
         if key.is_empty() {
             lines.push(Line::from(Span::styled(
                 format!(" {}", what),
-                Style::default().fg(palette::ACCENT).bg(palette::PANEL),
+                Style::default().fg(palette::accent()).bg(palette::panel()),
             )));
             continue;
         }
         lines.push(Line::from(vec![
             Span::styled(
                 format!(" {:<18}", key),
-                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+                Style::default().fg(palette::text()).bg(palette::panel()),
             ),
             Span::styled(
                 format!("{} ", fit(what, (area.width as usize).saturating_sub(21))),
-                Style::default().fg(palette::DIM).bg(palette::PANEL),
+                Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
         ]));
     }
     lines.push(Line::from(Span::styled(
         " j/k pages · esc closes",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -418,16 +418,16 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" reactions · {}", app.reactions_detail.len()),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
     for (name, people) in &app.reactions_detail {
         lines.push(Line::from(Span::styled(
             format!(" :{}: {}", name, people.len()),
-            Style::default().fg(palette::TEXT).bg(palette::PANEL),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )));
         if people.is_empty() {
             continue;
@@ -437,15 +437,15 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
                 "    {}",
                 fit(&people.join(", "), (area.width as usize).saturating_sub(6))
             ),
-            Style::default().fg(palette::DIM).bg(palette::PANEL),
+            Style::default().fg(palette::dim()).bg(palette::panel()),
         )));
     }
     lines.push(Line::from(Span::styled(
         " esc closes",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -458,9 +458,9 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" drafts · {}", app.cloud_drafts.len()),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -468,19 +468,19 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     if app.cloud_drafts.is_empty() {
         lines.push(Line::from(Span::styled(
             "  no drafts",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app.draft_cursor.saturating_sub(height.saturating_sub(2));
     for (i, (_, channel, text)) in app.cloud_drafts.iter().enumerate().skip(first) {
         let selected = i == app.draft_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -496,7 +496,7 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {} {}", fit(&name, 20), fit(&words, width)),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -505,10 +505,10 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ open · j/k move · esc close",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -526,9 +526,9 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" channels · {}{}", app.browse.len(), more),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -536,19 +536,19 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     if app.browse.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing came back",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app.browse_cursor.saturating_sub(height.saturating_sub(2));
     for (i, row) in app.browse.iter().enumerate().skip(first) {
         let selected = i == app.browse_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -565,7 +565,7 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {}{} {}", mark, fit(&row.name, width), note),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -574,10 +574,10 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ open or join · j/k move · esc close",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -597,13 +597,13 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             title,
             Style::default()
                 .fg(if app.activity_stale {
-                    palette::WARN
+                    palette::warn()
                 } else {
-                    palette::TEXT
+                    palette::text()
                 })
-                .bg(palette::GROUND),
+                .bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -611,7 +611,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     if app.activity.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing unread",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app
@@ -620,12 +620,12 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     for (i, row) in app.activity.iter().enumerate().skip(first) {
         let selected = i == app.activity_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -648,7 +648,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {}{} ", name, mark),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -657,10 +657,10 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ open · j/k move · esc close",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -674,9 +674,9 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" person · {}", person.id),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
@@ -687,11 +687,11 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(vec![
             Span::styled(
                 format!(" {:<10}", label),
-                Style::default().fg(palette::DIM).bg(palette::PANEL),
+                Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
                 format!("{} ", value),
-                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+                Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
     };
@@ -714,10 +714,10 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " esc closes",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -730,9 +730,9 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" jump to: {}", app.switch_query),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let hits = app.switch_hits();
@@ -741,7 +741,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
     if hits.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing matches",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app.switch_cursor.saturating_sub(height.saturating_sub(2));
@@ -752,12 +752,12 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         };
         let selected = n == app.switch_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -771,7 +771,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {}{} ", kind, row.name),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -780,10 +780,10 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ open · ↑↓ move · esc cancel",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -795,9 +795,9 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" bookmarks · {}", app.bookmarks.len()),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -805,7 +805,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     if app.bookmarks.is_empty() {
         lines.push(Line::from(Span::styled(
             "  no bookmarks here",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let width = (area.width as usize).saturating_sub(6);
@@ -815,12 +815,12 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     for (i, b) in app.bookmarks.iter().enumerate().skip(first) {
         let selected = i == app.bookmark_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -833,7 +833,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {} ", fit(&title, width)),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -842,10 +842,10 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ open · j/k move · esc close",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -858,9 +858,9 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" pinned · {}", app.pins.len()),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -868,7 +868,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     if app.pins.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing pinned here",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let width = (area.width as usize).saturating_sub(6);
@@ -876,12 +876,12 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     for (i, pin) in app.pins.iter().enumerate().skip(first) {
         let selected = i == app.pin_cursor;
         let bg = if selected {
-            palette::RAISED
+            palette::raised()
         } else {
-            palette::PANEL
+            palette::panel()
         };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -895,7 +895,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {}{} ", who, text),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -904,10 +904,10 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ jump · j/k move · esc close",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -924,9 +924,9 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
@@ -935,13 +935,13 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         for (col, (_, glyph)) in chunk.iter().enumerate() {
             let i = row * crate::app::EMOJI_COLS + col;
             let bg = if i == app.react_cursor {
-                palette::RAISED
+                palette::raised()
             } else {
-                palette::PANEL
+                palette::panel()
             };
             spans.push(Span::styled(
                 format!(" {}  ", glyph),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ));
         }
         lines.push(Line::from(spans));
@@ -951,10 +951,10 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ react · ⌫ unreact · arrows move · esc cancel",
-        Style::default().fg(palette::FAINT),
+        Style::default().fg(palette::faint()),
     )));
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -966,9 +966,9 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" pick a file · {}", app.pick_dir),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -976,15 +976,15 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     if app.pick_entries.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing here. backspace goes up.",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
     for (i, name) in app.pick_entries.iter().enumerate().skip(first) {
         let selected = i == app.pick_cursor;
-        let bg = if selected { palette::RAISED } else { palette::PANEL };
+        let bg = if selected { palette::raised() } else { palette::panel() };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -992,7 +992,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 format!(" {} ", fit(name, (area.width as usize).saturating_sub(3))),
-                Style::default().fg(palette::TEXT).bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         if lines.len() >= height {
@@ -1000,7 +1000,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -1019,9 +1019,9 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" thread · {} replies{}", count, who),
-            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+            Style::default().fg(palette::text()).bg(palette::ground()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         head,
     );
     let height = body.height as usize;
@@ -1029,7 +1029,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     if app.thread_messages.is_empty() {
         lines.push(Line::from(Span::styled(
             "  no replies yet",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     }
     let first = app.thread_messages.len().saturating_sub(height);
@@ -1039,7 +1039,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         let text_w = (body.width as usize)
             .saturating_sub(crate::text::width(&author) + 2);
         lines.push(Line::from(vec![
-            Span::styled(author, Style::default().fg(palette::TEXT).bg(palette::PANEL)),
+            Span::styled(author, Style::default().fg(palette::text()).bg(palette::panel())),
             Span::styled(
                 pad(
                     &fit(
@@ -1053,12 +1053,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                     ),
                     text_w,
                 ),
-                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+                Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
     }
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
 }
@@ -1071,12 +1071,12 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
         let line = Line::from(vec![
             Span::styled(
                 pad(&fit(&left, left_w), left_w),
-                Style::default().fg(palette::TEXT).bg(palette::GROUND),
+                Style::default().fg(palette::text()).bg(palette::ground()),
             ),
-            Span::styled(right, Style::default().fg(palette::DIM).bg(palette::GROUND)),
+            Span::styled(right, Style::default().fg(palette::dim()).bg(palette::ground())),
         ]);
         f.render_widget(
-            Paragraph::new(line).style(Style::default().bg(palette::GROUND)),
+            Paragraph::new(line).style(Style::default().bg(palette::ground())),
             area,
         );
         return;
@@ -1115,11 +1115,11 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     };
     let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
     let line = Line::from(vec![
-        Span::styled(pad(&fit(&left, left_w), left_w), Style::default().fg(palette::TEXT)),
-        Span::styled(right, Style::default().fg(palette::MENTION)),
+        Span::styled(pad(&fit(&left, left_w), left_w), Style::default().fg(palette::text())),
+        Span::styled(right, Style::default().fg(palette::mention())),
     ]);
     f.render_widget(
-        Paragraph::new(line).style(Style::default().bg(palette::GROUND)),
+        Paragraph::new(line).style(Style::default().bg(palette::ground())),
         area,
     );
 }
@@ -1138,14 +1138,14 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 "  nothing matched. esc closes this.",
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             )));
         }
         for (i, hit) in app.search_hits.iter().enumerate() {
             let selected = i == app.search_cursor;
-            let bg = if selected { palette::RAISED } else { palette::PANEL };
+            let bg = if selected { palette::raised() } else { palette::panel() };
             let edge = if selected {
-                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
             } else {
                 Span::raw(" ")
             };
@@ -1164,15 +1164,15 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             );
             lines.push(Line::from(vec![
                 edge,
-                Span::styled(author, Style::default().fg(palette::TEXT).bg(bg)),
-                Span::styled(where_, Style::default().fg(palette::DIM).bg(bg)),
+                Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
+                Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
                 Span::styled(
                     pad(&fit(&hit.text, text_w), text_w),
-                    Style::default().fg(palette::TEXT).bg(bg),
+                    Style::default().fg(palette::text()).bg(bg),
                 ),
                 Span::styled(
                     format!(" {} ", stamp),
-                    Style::default().fg(palette::DIM).bg(bg),
+                    Style::default().fg(palette::dim()).bg(bg),
                 ),
             ]));
             if lines.len() >= height {
@@ -1180,7 +1180,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             }
         }
         f.render_widget(
-            Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+            Paragraph::new(lines).style(Style::default().bg(palette::panel())),
             area,
         );
         return;
@@ -1190,7 +1190,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "  nothing here yet. say something.",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
     } else {
         let first = app.messages.len().saturating_sub(height);
@@ -1200,13 +1200,13 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             if Some(i) == divider {
                 lines.push(Line::from(Span::styled(
                     format!(" new {}", "─".repeat((area.width as usize).saturating_sub(5))),
-                    Style::default().fg(palette::ACCENT),
+                    Style::default().fg(palette::accent()),
                 )));
             }
             let selected = i == app.msg_cursor;
-            let bg = if selected { palette::RAISED } else { palette::PANEL };
+            let bg = if selected { palette::raised() } else { palette::panel() };
             let edge = if selected {
-                Span::styled(glyph::FOCUS, Style::default().fg(palette::ACCENT).bg(bg))
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
             } else {
                 Span::raw(" ")
             };
@@ -1223,7 +1223,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
             lines.push(Line::from(vec![
                 edge,
-                Span::styled(author, Style::default().fg(palette::TEXT).bg(bg)),
+                Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
                 Span::styled(
                     pad(
                         &fit(
@@ -1237,11 +1237,11 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                         ),
                         text_w,
                     ),
-                    Style::default().fg(palette::TEXT).bg(bg),
+                    Style::default().fg(palette::text()).bg(bg),
                 ),
                 Span::styled(
                     format!(" {} ", stamp),
-                    Style::default().fg(palette::DIM).bg(bg),
+                    Style::default().fg(palette::dim()).bg(bg),
                 ),
             ]));
             // A message being read in full: its text wrapped under the row, so nothing is
@@ -1250,7 +1250,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 for piece in wrap(&m.text, (area.width as usize).saturating_sub(4)) {
                     lines.push(Line::from(Span::styled(
                         format!("   {}", piece),
-                        Style::default().fg(palette::TEXT).bg(bg),
+                        Style::default().fg(palette::text()).bg(bg),
                     )));
                 }
             }
@@ -1258,7 +1258,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     }
 
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
     );
 }
@@ -1343,21 +1343,21 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 "─".repeat(area.width as usize),
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             rule,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 format!(" results for {}", app.search_query),
-                Style::default().fg(palette::TEXT),
+                Style::default().fg(palette::text()),
             ))),
             input,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 " esc close · ctrl+f search again",
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             help,
         );
@@ -1373,14 +1373,14 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 "─".repeat(area.width as usize),
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             rule,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 if app.reacting { " react to this message" } else { " attach a file" },
-                Style::default().fg(palette::TEXT),
+                Style::default().fg(palette::text()),
             ))),
             input,
         );
@@ -1391,7 +1391,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
                 } else {
                     " ⏎ take · backspace up · esc cancel"
                 },
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             help,
         );
@@ -1408,7 +1408,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 "─".repeat(area.width as usize),
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             rule,
         );
@@ -1422,15 +1422,15 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         };
         f.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled("", Style::default().fg(palette::TEXT)),
-                Span::styled(line, Style::default().fg(palette::TEXT)),
+                Span::styled("", Style::default().fg(palette::text())),
+                Span::styled(line, Style::default().fg(palette::text())),
             ])),
             input,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 help_text,
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             help,
         );
@@ -1446,16 +1446,16 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 "─".repeat(area.width as usize),
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             rule,
         );
         f.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(" / ", Style::default().fg(palette::ACCENT)),
+                Span::styled(" / ", Style::default().fg(palette::accent())),
                 Span::styled(
                     format!("{}▏", app.search_query),
-                    Style::default().fg(palette::TEXT),
+                    Style::default().fg(palette::text()),
                 ),
             ])),
             input,
@@ -1463,7 +1463,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 " ⏎ search · esc cancel",
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             ))),
             help,
         );
@@ -1479,9 +1479,9 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             "─".repeat(area.width as usize),
-            Style::default().fg(palette::LINE),
+            Style::default().fg(palette::line()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         rule,
     );
 
@@ -1499,20 +1499,20 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
     let (text, style) = if app.draft.is_empty() {
         (
             pad("", area.width as usize - label_w),
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )
     } else {
         (
             fit(&app.draft, area.width as usize - label_w),
-            Style::default().fg(palette::TEXT),
+            Style::default().fg(palette::text()),
         )
     };
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(label, Style::default().fg(palette::ACCENT)),
+            Span::styled(label, Style::default().fg(palette::accent())),
             Span::styled(text, style),
         ]))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         input,
     );
 
@@ -1539,8 +1539,8 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             rows.push(Line::from(Span::styled(
                 format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, name),
                 Style::default()
-                    .fg(palette::TEXT)
-                    .bg(if picked { palette::RAISED } else { palette::PANEL }),
+                    .fg(palette::text())
+                    .bg(if picked { palette::raised() } else { palette::panel() }),
             )));
         }
         if rows.is_empty() {
@@ -1550,12 +1550,12 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
                 } else {
                     " no channel by that name"
                 },
-                Style::default().fg(palette::FAINT),
+                Style::default().fg(palette::faint()),
             )));
         }
         rows.push(Line::from(Span::styled(
             " tab takes the name · esc drops it",
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )));
         let height = rows.len() as u16;
         // Above the rule that separates the composer, so the list never lands on the
@@ -1568,7 +1568,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
                 height,
             };
             f.render_widget(
-                Paragraph::new(rows).style(Style::default().bg(palette::PANEL)),
+                Paragraph::new(rows).style(Style::default().bg(palette::panel())),
                 area,
             );
         }
@@ -1584,20 +1584,20 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" {}", fit(&hint, area.width as usize - 1)),
-            Style::default().fg(palette::FAINT),
+            Style::default().fg(palette::faint()),
         )))
-        .style(Style::default().bg(palette::GROUND)),
+        .style(Style::default().bg(palette::ground())),
         help,
     );
 }
 
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let (mark, colour, word) = match app.state {
-        SessionState::Live => (glyph::ACTIVE, palette::OK, "live".to_string()),
-        SessionState::Connecting => (glyph::SYNCING, palette::WARN, "connecting".to_string()),
-        SessionState::Reconnecting => (glyph::WARN, palette::WARN, "reconnecting".to_string()),
-        SessionState::Expired => (glyph::WARN, palette::DANGER, "session expired".to_string()),
-        SessionState::Dead => (glyph::FAILED, palette::DANGER, "disconnected".to_string()),
+        SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
+        SessionState::Connecting => (glyph::SYNCING, palette::warn(), "connecting".to_string()),
+        SessionState::Reconnecting => (glyph::WARN, palette::warn(), "reconnecting".to_string()),
+        SessionState::Expired => (glyph::WARN, palette::danger(), "session expired".to_string()),
+        SessionState::Dead => (glyph::FAILED, palette::danger(), "disconnected".to_string()),
     };
     let left = format!(" {} {} · {} ", mark, word, app.team);
     let right = format!(" {} unread ", app.unread_total());
@@ -1615,9 +1615,37 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         Span::styled(left, Style::default().fg(colour)),
         Span::styled(
             pad(&fit(&centre, centre_w), centre_w),
-            Style::default().fg(palette::DIM),
+            Style::default().fg(palette::dim()),
         ),
-        Span::styled(right, Style::default().fg(palette::DIM)),
+        Span::styled(right, Style::default().fg(palette::dim())),
     ]);
-    f.render_widget(Paragraph::new(line).style(Style::default().bg(palette::GROUND)), area);
+    f.render_widget(Paragraph::new(line).style(Style::default().bg(palette::ground())), area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+
+    /// The ground colour behind one cell of a frame drawn off-screen.
+    fn ground_of(app: &App, x: u16, y: u16) -> ratatui::style::Color {
+        let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
+        term.draw(|f| draw(f, app)).expect("draw");
+        term.backend().buffer()[(x, y)].bg
+    }
+
+    // The theme reaches the pixels, not only the settings row: a frame drawn in the light
+    // theme has the light ground behind it, and the dark one has the dark ground. A palette
+    // that changed nothing on screen would still pass a test of its own state.
+    #[test]
+    fn the_theme_reaches_the_pixels() {
+        let app = crate::fixture::app();
+        crate::palette::set_theme("slack dark");
+        assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);
+        crate::palette::set_theme("slack light");
+        assert_eq!(ground_of(&app, 0, 0), crate::palette::LIGHT.ground);
+        assert_ne!(crate::palette::LIGHT.ground, crate::palette::DARK.ground);
+        crate::palette::set_theme("slack dark");
+    }
 }

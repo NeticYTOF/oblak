@@ -498,6 +498,18 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::Theme => {
+            let themes = crate::palette::THEMES;
+            let at = themes
+                .iter()
+                .position(|t| *t == crate::palette::theme_name())
+                .unwrap_or(0);
+            let next = themes[(at + 1) % themes.len()];
+            crate::palette::set_theme(next);
+            app.ui.set("theme", next);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::Diagnostics => {
             // The spec reaches diagnostics from here as well as from ctrl+shift+d: a person
             // looking for it in a list should not have to know a key.
@@ -1640,6 +1652,30 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // The theme row is a real setting: it changes the colours in force as well as the value
+    // that is kept, and it cycles back round to the one it started on.
+    #[test]
+    fn the_theme_row_changes_the_screen_and_is_kept() {
+        let mut app = fixture::app();
+        crate::palette::set_theme("slack dark");
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "theme")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(crate::palette::theme_name(), "slack light");
+        assert_eq!(app.ui.get("theme"), Some("slack light"));
+        assert_ne!(crate::palette::ground(), crate::palette::DARK.ground);
+        assert_eq!(app.settings()[row].value, "slack light", "the row says what it did");
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(crate::palette::theme_name(), "slack dark");
+        // Leave the palette as the rest of the tests expect it.
+        crate::palette::set_theme("slack dark");
     }
 
     // The diagnostics row opens the diagnostics pane and closes the list, because the pane

@@ -30,6 +30,9 @@ fn main() -> std::io::Result<()> {
             app.status = format!("settings could not be read: {}", e);
         }
         app.ui_path = Some(path);
+        // The theme is read before the first frame, so a person who chose the light one
+        // never sees a dark flash at start-up.
+        oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
     }
 
     // `--keys` runs keystrokes through the same `handle` the live loop uses, so a

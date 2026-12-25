@@ -365,6 +365,9 @@ pub enum SettingKind {
     Dnd,
     /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
     ThreadWidth,
+    /// The screen's colours, which live in the palette rather than in `ui_state` alone:
+    /// the row changes the theme in force as well as remembering it.
+    Theme,
     /// A row that opens another pane instead of changing a value.
     Diagnostics,
     ReadOnly,
@@ -435,6 +438,12 @@ impl App {
                 label: "do not disturb",
                 value: dnd,
                 kind: SettingKind::Dnd,
+            },
+            Setting {
+                group: "appearance",
+                label: "theme",
+                value: crate::palette::theme_name().to_string(),
+                kind: SettingKind::Theme,
             },
             Setting {
                 group: "reading",

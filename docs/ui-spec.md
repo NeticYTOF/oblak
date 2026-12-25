@@ -1011,6 +1011,7 @@ dms | all | nothing`, keywords, quiet hours.
 - Every value is persisted in `ui_state` except the account ones, which go to
   Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
 - Wired today: `presence` (`set_presence`), `do not disturb` (`snooze` / `unsnooze`),
+  `theme` (`slack dark` / `slack light`, applied to every colour and kept in `ui_state`),
   `thread pane width` (50 / 62 / 75, kept in `ui_state` and clamped to 30-80 so a value
   typed into the file by hand cannot leave the channel a sliver) and the `about` row. The appearance, reading and files groups wait on the store's
   `ui_state`; the notification rows wait on what the `prefs` reply actually carries
