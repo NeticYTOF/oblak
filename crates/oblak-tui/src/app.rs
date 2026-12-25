@@ -288,6 +288,9 @@ pub struct App {
     pub activity_expanded: Option<String>,
     pub activity_messages: Vec<Message>,
     pub activity_asked: bool,
+    /// Whether the open view has its answer yet. Open and unanswered says `loading`: `nothing
+    /// unread` before the reply is a claim the pane has no answer for.
+    pub activity_loaded: bool,
     /// Set when `M` has been pressed once, so a second press is what marks everything
     /// read: one key that clears every unread badge should never be a slip.
     pub mark_armed: bool,
@@ -872,6 +875,7 @@ impl App {
         activity_expanded: None,
         activity_messages: Vec::new(),
         activity_asked: false,
+            activity_loaded: false,
             mark_armed: false,
         leave_armed: None,
             sidebar_wanted: false,

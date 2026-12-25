@@ -411,6 +411,7 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     app.activity_open = true;
+    app.activity_loaded = true;
     app.activity_cursor = 0;
     if app.activity.is_empty() {
         app.status = "nothing unread".into();
