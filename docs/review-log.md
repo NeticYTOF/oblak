@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+147. `ui_state` in the store: the values the settings list changes, as one JSON object of
+     short strings, so a restart does not forget them. no database exists yet - the store
+     is an in-memory window - so this is a file, and architecture.md now says so instead
+     of claiming SQLite cells that are not built. two rules kept: a file that will not
+     parse loads as empty and keeps the reason (the bytes are left alone, nothing deletes
+     what it could not read), and a key this version does not know is kept and written
+     back, so a newer version's settings are not thrown away by an older one. a value that
+     is not a string - a number, a true - is kept as it was written rather than dropped;
+     planted dropping it and `odd_values_are_kept_and_read_carefully` failed, then
+     reverted. saved through a neighbour file and a rename, so a crash mid-write leaves
+     the previous settings. five tests, store suite 11 green.
+
 146. diagnostics, ctrl+shift+d: the sidecar's own report as label/value rows, in a fixed
      order, from `diagnostics`. it is the screen a person is sent to when something is
      wrong, so it says "asking the sidecar" until the answer lands rather than showing an

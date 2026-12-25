@@ -5,9 +5,11 @@
 //! docs/memory.md, rule 1) and nothing else grows.
 
 pub mod message;
+pub mod ui_state;
 pub mod window;
 
 pub use message::Message;
+pub use ui_state::UiState;
 pub use window::{ChannelWindow, DEFAULT_CAP, HARD_CAP};
 
 use std::collections::HashMap;
@@ -16,6 +18,8 @@ use std::collections::HashMap;
 pub struct Store {
     channels: HashMap<String, ChannelWindow>,
     cap: usize,
+    /// The values that outlive the process: what the settings list changes.
+    ui: UiState,
 }
 
 impl Default for Store {
@@ -29,7 +33,19 @@ impl Store {
         Self {
             channels: HashMap::new(),
             cap: cap.clamp(1, HARD_CAP),
+            ui: UiState::new(),
         }
+    }
+
+    /// The values the settings list changes, read-only.
+    pub fn ui(&self) -> &UiState {
+        &self.ui
+    }
+
+    /// The same values, to change them. The caller saves when it is ready: a settings
+    /// file written on every keypress is a disk write per keystroke.
+    pub fn ui_mut(&mut self) -> &mut UiState {
+        &mut self.ui
     }
 
     pub fn channel(&self, id: &str) -> Option<&ChannelWindow> {
