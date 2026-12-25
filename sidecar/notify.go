@@ -263,6 +263,14 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 	}
 
 	mention := mentionsUser(text, l.rec.UserID)
+
+	// Dedupe before counting, not after. A frame delivered twice notified once
+	// but counted twice, so a flapping link or a reconnect replay inflated the
+	// badge on a channel nobody had written to since. The key is one message, so
+	// a duplicate is now ignored outright.
+	if !n.firstTime(channel + "|" + ts) {
+		return
+	}
 	hint := n.bump(channel, ts, mention)
 
 	reasons := make([]string, 0, 3)
@@ -279,10 +287,8 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 		return
 	}
 	// One dedupe key per message, not per reason: a mention inside a DM is one
-	// notification with two reasons, never two notifications.
-	if !n.firstTime(channel + "|" + ts) {
-		return
-	}
+	// notification with two reasons, never two notifications. The key was already
+	// taken above, before the count.
 	m.emit("notify", map[string]interface{}{
 		"channel_id":   channel,
 		"channel_name": l.channelName(channel),
