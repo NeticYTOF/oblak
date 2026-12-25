@@ -291,6 +291,12 @@ func (m *manager) startSocket(teamID string) error {
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "live"})
 			if counts, err := l.api.clientCounts(ctx); err == nil {
 				l.cache.putCounts(counts)
+				// Slack's counts are the truth; the hints counted message frames
+				// before the drop, and a message that arrived during the outage is
+				// in both, so keeping them counts it twice.
+				if l.note != nil {
+					l.note.clearHints("")
+				}
 			}
 
 			s.onFrame = func(f frame) { m.dispatch(teamID, f) }
