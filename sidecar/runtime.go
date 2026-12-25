@@ -2024,7 +2024,7 @@ func (m *manager) drafts(teamID string) (map[string]interface{}, error) {
 		}
 		rows = append(rows, map[string]interface{}{
 			"id": d.ID, "channel_id": channel, "thread_ts": thread,
-			"text": text, "created": d.Created, "updated": d.LastUpdatedTS,
+			"text": text, "created": int64(d.Created), "updated": string(d.LastUpdatedTS),
 		})
 	}
 	return map[string]interface{}{"drafts": rows, "available": true}, nil
