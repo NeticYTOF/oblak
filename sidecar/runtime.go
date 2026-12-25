@@ -451,7 +451,7 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	// channel must not cost a request, and Slack counts them.
 	plain := cursor == "" && oldest == "" && latest == ""
 	if plain {
-		if cp, ok := l.pages.get(channelID, 45*time.Second); ok {
+		if cp, ok := l.pages.get(channelID, pageTTL); ok {
 			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor}
 			return out, nil
 		}
@@ -946,7 +946,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		"caps": map[string]interface{}{
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,
-			"page_cache_seconds": 45, "upload_bytes": maxUploadBytes,
+			"page_cache_seconds": int(pageTTL.Seconds()), "upload_bytes": maxUploadBytes,
 			"mark_all_read": 25,
 		},
 	}, nil
