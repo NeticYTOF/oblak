@@ -998,6 +998,20 @@ Not checked this way, and still only as good as the fake that answers them:
     archive are notices while a bot's post and a broadcast reply are not. `pinned` is
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
+
+111. tui: ctrl+o lists the directory instead of asking for a path. folders first,
+     then files, each group sorted; enter takes a file and returns the upload, enter
+     on a folder walks in, backspace goes up, esc cancels. `a` keeps the typed-path
+     prompt for a file the picker cannot reach. found while wiring it: the plain esc
+     arm sat above the `esc if search_open` arm, so esc never closed a result pane,
+     only moved focus; the guarded arm is now first and the dead one gone. new
+     `--keys` on the exe runs keystrokes through the same `handle` the live loop uses
+     and prints any action above the frame, so a frame can be dumped from any state
+     the keyboard reaches. tests: folders-first order, enter returns Upload(path),
+     esc closes the pane and leaves focus. all three seen failing with the picking
+     routing disabled or the esc arms swapped back. seen on the built exe:
+     `oblak.exe --fake ... --keys ctrl+o --dump-frame 100x24` draws the picker with
+     its directory line, entries and key hint.
     built: `https://<team>.slack.com/archives/<channel>/p<ts digits>`, the shape
     `chat.getPermalink` answers, with the fraction padded to six digits. Asking Slack per
     row would be one request per message on the hottest path in the client. A stored
