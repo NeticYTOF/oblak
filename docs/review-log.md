@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+232. the person card's header promised a value it did not have. it was `person · {id}` with the id taken from
+`unwrap_or_default()`, so the first frame of the card read `person ·` with nothing behind the separator -
+the same defect as 230 and 231 one step further out, where the number is not even a wrong number but an
+invitation to look for one. the header says `person` alone while the id is empty, and `person · U1` once the
+card has an answer.
+
+proved by `the_person_header_promises_nothing_it_does_not_have`, seen failing both ways: with the guard
+replaced by `true` the answered half fails (`person` with no id), and with it replaced by `false` the loading
+half fails (`person ·` alone). both branches are exercised, which is what the drafts plant (231) taught.
+suite 142 (14 bin, 2 protocol, 11 store, 145 tui). the 180x50 frame of the unanswered card now reads
+`person` over `loading`.
+
 231. the same count in the drafts pane, found by photographing the panes 230 was not: `drafts · 0` over a
 body saying `loading`. fixed the same way, `?` until `drafts_open`, then the count. the 180x50 sweep of
 thread, person card, react picker, diagnostics and bookmarks found nothing else in that class; bookmarks

@@ -924,9 +924,16 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let person = app.person.clone().unwrap_or_default();
+    // A separator promises a value. Before the answer lands there is no id, so the header says
+    // `person` on its own rather than `person ·` with nothing behind it.
+    let head_text = if person.id.is_empty() {
+        " person".to_string()
+    } else {
+        format!(" person · {}", person.id)
+    };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" person · {}", person.id),
+            head_text,
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2721,6 +2728,37 @@ fn frame_text(app: &App) -> String {
         let frame = frame_text(&app);
         assert!(frame.contains("40%"), "the percent is on the screen:\n{}", frame);
         assert!(frame.contains("uploading"), "and the line says what it is doing:\n{}", frame);
+    }
+
+    // The person card's header does not promise a value it has not got: while the card is
+    // loading there is no id, so there is no separator either.
+    #[test]
+    fn the_person_header_promises_nothing_it_does_not_have() {
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        app.person_asked = false;
+        app.person = None;
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("person"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(!head.contains('\u{00b7}'), "no separator without a value: {:?}", head);
+        // Answered, it carries the id behind the separator.
+        app.person_asked = true;
+        app.person = Some(crate::app::Person {
+            id: "U1".into(),
+            display_name: "ada".into(),
+            ..Default::default()
+        });
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("person"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains("person \u{00b7} U1"), "the id is on the header: {:?}", head);
     }
 
     // A long fact on the person card is cut with an ellipsis, not by the pane.
