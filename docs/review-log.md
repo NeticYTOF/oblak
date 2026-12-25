@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+219. a message with a conversation under it said nothing about it. `reply_count` was on every message, read
+from the wire, and drawn nowhere, so 10.3's row - which carries the thread's size - was a message and no more.
+the row now ends `\u{21b3} N replies` when there are any, next to the file and reaction summaries it already
+carried, and says nothing when there are none.
+
+what is not there yet: the spec's row also says `last reply 2h ago`, which needs the last reply's timestamp,
+and the wire message does not carry one. that is a sidecar field, not a drawing decision, so it stays open and
+is recorded rather than faked.
+
+proved by `a_message_with_replies_says_how_many` (4 draws `4 replies`, 0 draws nothing), seen failing with
+the summary forced empty. suite 137 (14 bin, 2 protocol, 11 store, 133 tui).
+
 218. the channel's topic was read and never drawn. the open reply carries it, `head_topic` held it, a keymap
 test asserted it, and no frame showed it: 10.3's header is `# general` in text, the topic in dim, then the
 counts. it is on the row now, in dim, between the name and the counts.
