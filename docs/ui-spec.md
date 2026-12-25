@@ -356,6 +356,10 @@ Ctrl+Tab      next workspace
 Esc           back
 ```
 
+Wired today: the settings row `workspaces` opens a picker and Enter switches the whole
+client. `1..9` and `Ctrl+Tab` are not bound yet, and the rail draws one workspace rather
+than one column per workspace, so the picker is the way to switch until those land.
+
 ### 8.3 Sidebar
 
 ```
