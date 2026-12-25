@@ -1607,6 +1607,30 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // Every character key bound in this file has a row in docs/key-audit.md: a key nobody wrote
+    // down is a key the person cannot find, and the audit is only worth having if it cannot drift.
+    #[test]
+    fn every_bound_key_has_an_audit_row() {
+        let audit = include_str!("../../../docs/key-audit.md");
+        let source = include_str!("keymap.rs");
+        let production = source.split("mod tests").next().unwrap_or_default();
+        let mut missing: Vec<char> = Vec::new();
+        let mut rest = production;
+        while let Some(i) = rest.find("KeyCode::Char('") {
+            rest = &rest[i + "KeyCode::Char('".len()..];
+            let c = match rest.chars().next() {
+                Some(c) if rest.chars().nth(1) == Some('\'') => c,
+                _ => continue,
+            };
+            let label = if c == ' ' { "Space".to_string() } else { c.to_string() };
+            if !audit.contains(&format!("| `{}` |", label)) && !missing.contains(&c) {
+                missing.push(c);
+            }
+        }
+        assert!(missing.is_empty(), "keys bound but not in docs/key-audit.md: {:?}", missing);
+    }
+
+
     use super::*;
     use crate::fixture;
 
