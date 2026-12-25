@@ -141,7 +141,7 @@ Event (pushed to the UI)
   is the table in `sidecar-coverage.md`.
   Session{team_id, state, error?, snooze_minutes?}
   ChannelUpsert{id, name?, topic?, is_member?, archived?}
-  MessageNew{channel_id, ts, user_id, text, thread_ts}
+  MessageNew{channel_id, then every field of Message}
   MessageChanged{channel_id, ts, subtype, text?}
   MessageDeleted{channel_id, ts}
   ReactionsChanged{channel_id, ts, emoji, action}
