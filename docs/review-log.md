@@ -377,6 +377,13 @@ pass saw and did not fix, with the reason it was left.
       else" was stale by five caches. It points at `diagnostics`, which reports what
       each one holds.
 
+50. **The event names on the wire are not the names in the spec.** `ui-spec.md`
+    talks about `MessageNew` and `ReadStateChanged`; the sidecar emits `message_new`
+    and `read_state_changed`. Nothing said so, and a UI that switched on the spec's
+    names would have listened for events that never arrive, with no error anywhere to
+    explain it. `protocol.md` now says the mapping in the line above the event list
+    and points at the table with the payloads.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

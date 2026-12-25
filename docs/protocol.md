@@ -121,6 +121,9 @@ Draft
   updated_at timestamp
 
 Event (pushed to the UI)
+  On the wire every one of these is its snake_case name: `MessageNew` arrives as
+  `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. The full set
+  with the fields each carries is the table in `sidecar-coverage.md`.
   SessionState{state, error?}
   ChannelUpsert{channel}
   ChannelListPage{section_id, channels[], next_cursor?}
