@@ -842,6 +842,17 @@ Not checked this way, and still only as good as the fake that answers them:
     reports exactly that name and nothing else, and the planted line is gone again.
     A test that has never failed is a test nobody has checked.
 
+88. **The page's own rule was false for one event.** `protocol.md` says every event on
+    the wire is the snake_case of the name it lists, and it listed `SessionState` - which
+    would be `session_state`. The sidecar emits `session`, so a UI written from that
+    sentence would wait for an event that never arrives, on the one event that carries
+    every session state change. `TestTheProtocolOnlyNamesEventsThatAreEmitted` reads the
+    event names out of `protocol.md`, converts them the way the page says, and compares
+    them with the `emit` calls in the package's own source; it caught this on its first
+    run. The page says `Session` now, which is what goes on the wire. The three reply
+    payloads entry 79 moved out of that block are allowed by name, with the reason in
+    the test, because the page still names them in the note under the block.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
