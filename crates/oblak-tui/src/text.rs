@@ -7,7 +7,6 @@ pub fn width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
-/// Cut to `max` display columns, appending `…` when something was removed.
 /// What a control character is drawn as. `\u{2421}` is the symbol for delete, which is
 /// the thing the terminal would otherwise do.
 const CONTROL: char = '\u{2421}';
@@ -28,6 +27,7 @@ pub fn visible(s: &str) -> String {
         .collect()
 }
 
+/// Cut to `max` display columns, appending an ellipsis when something was removed.
 pub fn fit(s: &str, max: usize) -> String {
     // Everything drawn goes through here or through `pad`, which calls it, so this is the
     // one place that has to be sure nothing from the wire reaches the terminal raw.
