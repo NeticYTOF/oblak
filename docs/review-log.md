@@ -546,6 +546,11 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestACarriageReturnLineStillParses` and
     `TestTheLastLineWithoutANewlineIsRead`. `docs/protocol.md` says what the limit
     does now instead of calling it fatal.
+    Also checked by running the built binary on his laptop, not only by tests: a
+    8 MiB line followed by `{"kind":"cmd","id":9,"cmd":"hello"}` answers
+    `line_too_long` and then replies to id 9 with `ok:true`; `not-json` answers
+    `bad_json` and the process stays up; `hello` over `echo` (which ends its line
+    with CRLF) parses, which is the carriage return being dropped as the scanner did.
 
 64. **A number in the envelope dropped the whole frame.** `frame.VersionTS` was a
     `string`, so a frame whose `_x_version_ts` was a number failed to unmarshal, and
