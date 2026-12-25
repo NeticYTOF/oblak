@@ -579,7 +579,9 @@ Not checked this way, and still only as good as the fake that answers them:
     frame that really does carry them. The reaction event also carries the
     reaction's name as `emoji` now, the key the `react` command already emits: the
     frame has it in `reaction`, and without it the UI knew a reaction changed but
-    not which one. Proved by `TestAReactionFrameUsesTheNestedItem`,
+    not which one. An edit also carries the new text now, the same `text` field the
+    edit command emits, so somebody else's edit can be drawn without fetching the
+    page again. Proved by `TestAReactionFrameUsesTheNestedItem`,
     `TestADeletedMessageReportsTheDeletedTs` and `TestAChangedMessageReportsTheMessageTs`,
     each built from Slack's documented frame shape rather than from a shape this code
     would accept. The existing `TestAFrameStillDispatches` uses the flat shape and
