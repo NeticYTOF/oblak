@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+212. `show presence in sidebar` was in the spec's 10.15 screen and in nothing else: the sidebar drew the
+mark on a DM row unconditionally, so there was no row to turn it off and no way to say what it was doing.
+the row is there now, in appearance, cycling on and off, and the sidebar honours it - off gives the row its
+column back rather than drawing a blank mark.
+
+the mark itself was already right: `presence` is on every row (active, away, dnd, unknown) and the DM rows
+draw it in front of the name. the setting only decides whether it is drawn.
+
+proved by `the_presence_mark_follows_its_setting`, which renames the fixture's DM row so the assertion lands
+on that row rather than on any glyph anywhere in the frame - the first version looked for the glyph in the
+whole frame and found the muted-channel mark, which is the same character. seen failing with the gate forced
+open. suite 137 (13 bin, 2 protocol, 11 store, 127 tui).
+
 211. `history per channel` was a constant, not a setting. the spec's 10.15 lists it in the reading group
 and the client asked for `HISTORY_PAGE` (50) whatever the person wanted; the row is now there, in the group
 the spec puts it in, and both history requests - the first page and the older ones - ask for what it says.
