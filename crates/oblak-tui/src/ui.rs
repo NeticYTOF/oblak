@@ -337,6 +337,9 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         let label = format!("   {:<26}", row.label);
         let tail = match row.kind {
             SettingKind::ReadOnly => String::new(),
+            // A row that opens something says so with the key that opens it, not with the
+            // arrows that change a value: two different promises must not look the same.
+            SettingKind::Diagnostics => "  ⏎".to_string(),
             _ => "  < >".to_string(),
         };
         let room = width.saturating_sub(label.len() + tail.len() + 1);

@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+149. the settings list reaches diagnostics: a session row that opens the pane and closes
+     the list behind it, so a person looking for it in a list does not have to know
+     ctrl+shift+d. a row that opens something is drawn with the key that opens it and not
+     with the arrows that change a value - two different promises must not look the same.
+     one thing learned the hard way while proving it: the plant reverted with a string
+     that turned out to appear 91 times in the file, so the revert failed and the planted
+     bug stayed in the tree while the suite went on saying 70 passed. a plant whose revert
+     anchor is not unique leaves the bug in place, which is the same hazard as a test that
+     can never fail, pointed at the code instead of the test. the revert anchor is now the
+     whole match arm.
+
 148. the settings list reads and writes `ui_state`: the thread pane width is the first row
      that proves the whole path - the value comes out of the store, cycles 50/62/75, goes
      back in and is saved to the file, and the draw reads it instead of a constant. a value

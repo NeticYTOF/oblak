@@ -365,6 +365,8 @@ pub enum SettingKind {
     Dnd,
     /// A value the UI keeps in `ui_state`: the thread pane's share of the window.
     ThreadWidth,
+    /// A row that opens another pane instead of changing a value.
+    Diagnostics,
     ReadOnly,
 }
 
@@ -439,6 +441,12 @@ impl App {
                 label: "thread pane width",
                 value: format!("{}%", self.thread_pct()),
                 kind: SettingKind::ThreadWidth,
+            },
+            Setting {
+                group: "session",
+                label: "diagnostics",
+                value: "sidecar, cache, last error".to_string(),
+                kind: SettingKind::Diagnostics,
             },
             Setting {
                 group: "about",
