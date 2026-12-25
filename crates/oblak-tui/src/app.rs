@@ -69,6 +69,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("enter", "send"),
     ("tab", "hand the keys to the message list"),
     ("ctrl+o", "attach a file"),
+    (":", "the emoji picker"),
     ("#", "channel completion"),
     ("@", "mention completion"),
     ("", "settings"),
@@ -394,6 +395,9 @@ pub struct App {
     pub pick_entries: Vec<String>,
     pub pick_cursor: usize,
     pub reacting: bool,
+    /// The composer's emoji picker: the same grid the reaction picker uses, with enter putting
+    /// the shortcode into the draft instead of sending a reaction.
+    pub emoji_picking: bool,
     pub react_cursor: usize,
     /// Where the last file was saved, waiting for the loop to hand it to the opener.
     pub last_saved: Option<String>,
@@ -927,6 +931,7 @@ impl App {
             pick_entries: Vec::new(),
             pick_cursor: 0,
             reacting: false,
+            emoji_picking: false,
             react_cursor: 0,
             last_saved: None,
             upload_name: None,

@@ -285,6 +285,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_composer(f, composer, app);
         return;
     }
+    if app.emoji_picking {
+        draw_emoji(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.reacting {
         draw_react(f, list, app);
         draw_composer(f, composer, app);
@@ -1177,6 +1182,53 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::from(Span::styled(
         " ⏎ react · ⌫ unreact · arrows move · esc cancel",
+        Style::default().fg(palette::faint()),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        body,
+    );
+}
+
+/// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
+/// never a guess at a glyph. Enter writes it into the draft.
+fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let title = match crate::app::EMOJI.get(app.react_cursor) {
+        Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
+        None => " emoji".to_string(),
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            title,
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
+        let mut spans: Vec<Span> = Vec::new();
+        for (col, (_, glyph)) in chunk.iter().enumerate() {
+            let i = row * crate::app::EMOJI_COLS + col;
+            let bg = if i == app.react_cursor {
+                palette::raised()
+            } else {
+                palette::panel()
+            };
+            spans.push(Span::styled(
+                format!(" {}  ", glyph),
+                Style::default().fg(palette::text()).bg(bg),
+            ));
+        }
+        lines.push(Line::from(spans));
+        if lines.len() + 2 >= body.height as usize {
+            break;
+        }
+    }
+    lines.push(Line::from(Span::styled(
+        " \u{23ce} insert \u{00b7} arrows move \u{00b7} esc cancel",
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -2281,6 +2333,17 @@ fn frame_text(app: &App) -> String {
             }
         }
         assert!(missing.is_empty(), "keys in the audit but not in the help pane: {:?}", missing);
+    }
+
+    // The composer's emoji picker draws its grid and says what enter does, so the key is never a
+    // mystery about which of the two emoji grids is on the screen.
+    #[test]
+    fn the_emoji_picker_draws_its_grid() {
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("emoji"), "the picker says what it is:\n{}", frame);
+        assert!(frame.contains("insert"), "and what enter does:\n{}", frame);
     }
 
     // A card that is open and unanswered says `loading`, and a card that has been answered draws

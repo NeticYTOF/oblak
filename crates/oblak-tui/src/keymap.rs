@@ -63,6 +63,12 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
+    // The emoji picker takes the keys while it is open: it sits over the composer, where a
+    // printable key would otherwise be a word.
+    if app.emoji_picking {
+        return emoji_keys(app, key);
+    }
+
     // Global keys first.
     match (key.code, ctrl) {
         (KeyCode::Char('q'), true) => {
@@ -388,6 +394,13 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc | KeyCode::Tab => {
             app.composer_focus = false;
             app.status = String::new();
+            Action::None
+        }
+        // `:` is the emoji picker, as 8.5 has said all along: a grid over the composer, and the
+        // shortcode lands in the draft where the cursor is.
+        KeyCode::Char(':') => {
+            app.emoji_picking = true;
+            app.react_cursor = 0;
             Action::None
         }
         KeyCode::Enter => {
@@ -995,6 +1008,45 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
 /// emoji under the cursor to the message it was opened on, backspace removes it,
 /// Esc cancels.
+/// The composer's emoji picker. The grid is the reaction picker's, the keys are the same, and
+/// only what enter does differs: it writes the shortcode into the draft.
+fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = crate::app::EMOJI.len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.emoji_picking = false;
+            Action::None
+        }
+        KeyCode::Left | KeyCode::Char('h') => {
+            app.react_cursor = app.react_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            if app.react_cursor < last {
+                app.react_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.react_cursor = app.react_cursor.saturating_sub(crate::app::EMOJI_COLS);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            app.react_cursor = (app.react_cursor + crate::app::EMOJI_COLS).min(last);
+            Action::None
+        }
+        KeyCode::Enter => {
+            if let Some((name, _)) = crate::app::EMOJI.get(app.react_cursor) {
+                let shortcode = format!(":{}: ", name);
+                app.draft.push_str(&shortcode);
+            }
+            app.emoji_picking = false;
+            Action::Typing
+        }
+        _ => Action::None,
+    }
+}
+
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     let last = crate::app::EMOJI.len().saturating_sub(1);
     match key.code {
@@ -1607,6 +1659,21 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // `:` opens the emoji picker in the composer, and enter writes the shortcode into the draft
+    // rather than sending a reaction: 8.5 has promised the key since the spec was written.
+    #[test]
+    fn colon_opens_the_emoji_picker_and_enter_writes_the_shortcode() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char(':'))), Action::None));
+        assert!(app.emoji_picking, "the picker is open");
+        let name = crate::app::EMOJI[0].0;
+        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::Typing));
+        assert!(!app.emoji_picking, "and closes once it has inserted");
+        assert_eq!(app.draft, format!(":{}: ", name));
+    }
+
+
     // Every character key bound in this file has a row in docs/key-audit.md: a key nobody wrote
     // down is a key the person cannot find, and the audit is only worth having if it cannot drift.
     #[test]
