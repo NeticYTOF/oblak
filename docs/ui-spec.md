@@ -435,6 +435,27 @@ not: mark-all-read is `M`, pressed twice, which is the confirm.
 - No key that does something destructive without either a confirm or an undo.
 - No key that changes meaning between the sidebar and the message list.
 
+### 8.7 One-key aliases and pane keys
+
+The keys that are not in 8.2-8.5 because they are aliases or belong to one pane. They are
+all bound today, and `docs/key-audit.md` is the mechanical list of every key against this
+section.
+
+```
+A             activity: threads, mentions, unreads
+C  L          channel browser, the same as Ctrl+Shift+L
+D             drafts
+b             bookmarks
+d             delete your own message (twice, which is the confirm)
+a             attach a file by typed path
+P             the list of pinned items
+i             person card for the message under the cursor
+n  N          next / previous row with something unread
+M M           mark every unread channel read (twice, which is the confirm)
+f             start typing a search in the search pane
+h  l          previous / next value on a settings row
+```
+
 ## 9. The performance contract
 
 The numbers are the product. A screen that is right but slow is wrong. Each rule

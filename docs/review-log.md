@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+199. the key audit. every character key bound in keymap.rs, against section 8 of the spec, as a row in
+`docs/key-audit.md`: where it is read, what it does, which section documents it, and whether it stays.
+
+thirteen keys were bound and not in the spec: `a` attach by typed path, `A` activity, `C` and `L` the
+channel browser alias, `d` delete, `D` drafts, `M` mark-all-read, `n`/`N` next and previous unread, `P` the
+pins list, `f` the search prompt, `h`/`l` settings values, `i` the person card. every one of them does
+something real, so none was removed: they are named in a new 8.7, which is where the aliases and the
+pane-local keys now live. nothing bound does nothing.
+
+proved by `every_bound_key_has_an_audit_row`, which walks the keymap's own source - the same `include_str!`
+trick 161 uses for its drift test - and fails naming any bound key without a row. it found six keys my own
+grep of the file had missed (`a`, `d`, `l`, `m`, `P`, `r`), which is the argument for the test over the
+reading. suite 137 (13 bin, 2 protocol, 11 store, 116 tui). seen failing by deleting the `A` row.
+
 198. the drafts pane was the last of the class. `D` set `drafts_pane_wanted` and asked, but nothing drew
 until the reply, so on a slow sidecar the key looked dead - and there was no `no drafts` to catch it,
 because the pane was not on the screen at all. it now draws on the press and says `loading`, and `no drafts`

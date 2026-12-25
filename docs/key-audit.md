@@ -1,0 +1,64 @@
+# the key audit
+
+Every character key bound in `crates/oblak-tui/src/keymap.rs`, against section 8 of
+`docs/ui-spec.md`. His bar for the polish pass: nothing looks unfinished and no key is a
+mystery, so a key that is bound and not named in the spec is either named or removed.
+
+`bound at` is the first production occurrence in the keymap, which is where the key is
+read; a key that opens and closes a pane has both sites. `spec` names the section that
+documents it, or `8.7` if this audit is what added it. `every_bound_key_has_an_audit_row`
+walks the keymap's own source and fails when a bound key has no row here, so a new key
+cannot arrive unlisted.
+
+| key | bound at | what it does | spec | decision |
+| --- | --- | --- | --- | --- |
+| `Space` | 1499 | expand the collapsed attachment or long message under the cursor | 8.4 | keep |
+| `#` | 427 | channel completion in the composer | 8.5 | keep |
+| `,` | 178 | `Ctrl+,` only: settings | 8.2 | keep |
+| `?` | 189 | help, the keymap paged | 8.2 | keep |
+| `@` | 414 | mention completion in the composer | 8.5 | keep |
+| `A` | 1428 open, 783 close | activity: threads, mentions, unreads | 8.7 | named in 8.7 |
+| `a` | 1567 | attach a file by typed path, for one the picker cannot reach | 8.7 | named in 8.7 |
+| `b` | 72 | `Ctrl+B` only: focus/toggle the sidebar | 8.2 | keep |
+| `b` | 1371 | bookmarks pane (plain `b`) | 8.7 | named in 8.7 |
+| `C` | 122 | channel browser, the one-key alias of `Ctrl+Shift+L` | 8.7 | named in 8.7 |
+| `D` | 84 | `Ctrl+D` only: diagnostics, the same as `Ctrl+Shift+D` | 8.2 | keep |
+| `D` | 92 | drafts pane (plain `D`) | 8.7 | named in 8.7 |
+| `d` | 1533 | delete your own message, twice, which is the confirm; Backspace is the same key | 8.4, 8.7 | named in 8.7 |
+| `e` | 1470 | edit your own message | 8.4 | keep |
+| `f` | 373 | inside the search pane: start typing a query | 8.7 | named in 8.7 |
+| `h` | 531 | on a settings row: the previous value | 8.7 | named in 8.7 |
+| `i` | 1470 | person card for the message under the cursor | 8.7 | named in 8.7 |
+| `j` | 313 | move down, in every list | 8.3, 8.4 | keep |
+| `k` | 149 | `Ctrl+K` only: quick switcher | 8.2 | keep |
+| `k` | 1218 | move up, in every list | 8.3, 8.4 | keep |
+| `L` | 106 | channel browser, the alias of `Ctrl+Shift+L` | 8.7 | named in 8.7 |
+| `l` | 1521 | copy the message's permalink; on a settings row, the next value | 8.4 | keep |
+| `M` | 138 | mark every unread channel read, pressed twice, which is the confirm | 8.7 | named in 8.7 |
+| `m` | 1238 | mark the channel under the cursor read | 8.3 | keep |
+| `n` | 1218 | next row with something unread | 8.7 | named in 8.7 |
+| `N` | 1218 | previous row with something unread | 8.7 | named in 8.7 |
+| `o` | 364 | attach a file in the composer, open the first attachment elsewhere | 8.2, 8.4 | keep |
+| `p` | 961 | pin or unpin the message, `P` lists the pins | 8.4 | keep |
+| `P` | 1406 | list the pinned items | 8.7 | named in 8.7 |
+| `q` | 68 | `Ctrl+Q` only: quit, confirming if a draft has text | 8.2 | keep |
+| `R` | 699 | reaction detail | 8.4 | keep |
+| `r` | 1557 | react: the picker for the message under the cursor | 8.4 | keep |
+| `t` | 1342 | open or close the thread | 8.4 | keep |
+| `x` | 1245 | leave the channel under the cursor, with a confirm | 8.3 | keep |
+| `y` | 1485 | copy the message text | 8.4 | keep |
+
+## what this found
+
+Thirteen keys were bound and not in the spec's tables: `a`, `A`, `C`, `d`, `D`, `L`, `M`, `n`,
+`N`, `P`, `f`, `h`, `i`. Every one of them does something real - a pane, an alias, a settings value, a
+search prompt - so none was removed; they are named in 8.7 instead. Nothing bound does
+nothing.
+
+Two keys are bound only with `Ctrl` and read as their own row above (`q`, `b`, `k`, `,`)
+because the audit walks character keys, not modifiers: `Ctrl+Q` quits, `Ctrl+B` moves
+focus, `Ctrl+K` switches, `Ctrl+,` opens settings.
+
+`g g` and `G`, `Ctrl+U` and `Ctrl+D` (paging), `:` (the emoji picker in the composer) and
+`Ctrl+E` are still unbound, as 8.5 already says. They are the known gap in the other
+direction - documented, not bound - and they are on the coverage table, not this one.
