@@ -329,6 +329,14 @@ pass saw and did not fix, with the reason it was left.
     and leaves the loop running for the next line. Proved by driving a panicking
     handler through it and then a real command after.
 
+45. **The same hole on the event path.** `guard` covers commands; the socket
+    goroutine called `dispatch` directly, so a panic on one frame was the process
+    too, and that goroutine runs on every frame that arrives. `dispatchSafe` now goes
+    through the same recover and answers with an `error` event naming the frame,
+    because the UI draws from these events and a silent gap is worse than a loud
+    one. The reporting itself is wrapped in its own recover: an emit that panics
+    while reporting a panic is how a fix turns into the same crash with more steps.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

@@ -833,6 +833,34 @@ func (m *manager) dispatch(teamID string, f frame) {
 	}
 }
 
+// recoverFrame runs one frame handler and turns a panic into an error event. The
+// socket goroutine is the other place a panic ends the process, and it runs on
+// every frame that arrives, so one odd frame is the whole client. The event says
+// which frame and what happened, because a silent gap in the events is the worst
+// thing this sidecar can hand a UI that draws from them.
+func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			ok = false
+			// Reporting must not panic too.
+			func() {
+				defer func() { _ = recover() }()
+				m.emit("error", map[string]string{
+					"code":    "failed",
+					"message": fmt.Sprintf("internal error on a %s frame: %v", f.Type, r),
+				})
+			}()
+		}
+	}()
+	run()
+	return true
+}
+
+// dispatchSafe is dispatch behind recoverFrame.
+func (m *manager) dispatchSafe(teamID string, f frame) bool {
+	return m.recoverFrame(f, func() { m.dispatch(teamID, f) })
+}
+
 // maxParticipants bounds the participant list in a thread reply.
 const maxParticipants = 50
 

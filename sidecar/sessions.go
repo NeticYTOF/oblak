@@ -299,7 +299,7 @@ func (m *manager) startSocket(teamID string) error {
 				}
 			}
 
-			s.onFrame = func(f frame) { m.dispatch(teamID, f) }
+			s.onFrame = func(f frame) { m.dispatchSafe(teamID, f) }
 			err = s.run(ctx)
 			l.setSock(nil)
 			if ctx.Err() != nil {
