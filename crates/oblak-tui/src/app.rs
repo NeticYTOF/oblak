@@ -52,6 +52,8 @@ pub struct Row {
     pub mention: u32,
     pub muted: bool,
     pub presence: Presence,
+    /// The channel's read marker as Slack last reported it, empty when unknown.
+    pub last_read: String,
     pub member: bool,
 }
 
@@ -320,6 +322,19 @@ impl App {
             c = len - 1;
         }
         self.msg_cursor = c as usize;
+    }
+
+    /// Where the unread divider goes in the open channel's page: the index of the
+    /// first message newer than the read marker, or None when there is nothing new or
+    /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
+    /// compare is the one that is right.
+    pub fn divider_at(&self) -> Option<usize> {
+        let row = self.open_channel.and_then(|i| self.rows.get(i))?;
+        let marker: f64 = row.last_read.trim().parse().ok()?;
+        self.messages
+            .iter()
+            .position(|m| m.order_key() > marker)
+            .filter(|_| marker > 0.0)
     }
 
     /// The rows the quick switcher is offering: every row whose name holds what has

@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+122. tui: the unread divider. the sidebar's channel rows already carried `last_read`
+     (protocol.md documents it) and the ui dropped it; a row now keeps it, and the
+     message pane draws a `new ───` line above the first message newer than that
+     marker. ts are compared as numbers, because a slack ts is "seconds.micros" and a
+     string compare puts "99.0" above "100.0". no marker, a marker that is not a ts,
+     or nothing newer than it means no divider at all - an empty marker must not draw a
+     line at the top of every channel. `last_read` is read off the sidebar row as a
+     generic value, so a marker sent as something else costs the divider and not the
+     row. test: divider lands on the third of three messages with the marker on the
+     second, and none of the three no-divider cases draws one. seen failing with the
+     compare made `>=`. seen on the built exe with a fake page straddling the marker.
+
 121. tui: ctrl+k is the quick switcher. letters narrow the sidebar rows to those whose
      name holds what has been typed, arrows move, enter opens the row under the cursor,
      esc closes without opening, and a query that matches nothing says so rather than
