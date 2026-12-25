@@ -57,6 +57,21 @@ Written from the tree, not from memory (review-log 161).
 - login: the sidecar answers `login`, and no workspace has been stored, so every screen has
   only ever drawn fixtures. This is the one thing that cannot be finished from here.
 
+## Broken now: every failed reply is dropped
+
+`apply.rs` matches `Line::Reply(Reply { id, ok: true, data: Some(data), .. })` and has no
+branch for `ok: false` - the wire's `Reply` carries `error: Option<WireError>` with a code and
+a message, and nothing in the client ever reads it. So a rate limit, a dead session, a
+refused command, `use_cli`, a workspace that is not connected: all of it is silence, and the
+key that caused it looks like it did nothing.
+
+This is above `mark_read` in the queue, because a silent failure hides every other problem -
+including the ones the next few items fix. What it needs: a branch for `ok: false` that puts
+the error's message in the status line (and for `session_expired`, sets the state so the
+person is asked to sign in rather than being left guessing), plus tests for both. The wire
+error is `{code, message}`; the sidecar already maps Slack's own codes through
+(`errorCode` in `ipc.go`), so the message is Slack's words, which is what a person should see.
+
 ## A guard worth having: citations that resolve
 
 Every document in here cites the review log by number, and a citation to an entry that does

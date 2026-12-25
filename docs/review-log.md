@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+170. every failed reply is dropped. `apply.rs` matches `Reply { id, ok: true, data: Some(data) }`
+     and has no arm for `ok: false`; the wire's `Reply` carries `error: {code, message}` and
+     nothing in the client reads it. rate limits, dead sessions, refused commands, `use_cli`,
+     a workspace that is not connected - all of it arrives and is thrown away, so the key that
+     caused it looks like it did nothing. found by looking for the failure branch after
+     reading the success one, which is the check nobody makes.
+     this goes above `mark_read` in the queue: a silent failure hides every other problem,
+     including the ones the next items fix. what it needs is one branch that puts the message
+     in the status line and one that turns `session_expired` into the state where the person
+     is asked to sign in, plus tests for both. the sidecar already maps Slack's own codes
+     through `errorCode`, so the message is Slack's words, which is what should be shown.
+
 169. every `review-log N` citation in the docs checked against the log, mechanically: eight
      citations, all eight resolve, and each points at the entry whose first line says what
      the sentence claims it does. that is the citation half of the doc rule, and it passed -
