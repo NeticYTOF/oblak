@@ -567,6 +567,21 @@ Not checked this way, and still only as good as the fake that answers them:
     counted. Command replies still write synchronously: a reply to a command that
     asked for one must not be dropped, so a stuck pipe still holds that command.
 
+66. **Two socket frames were read from the wrong level.** A `reaction_added` or
+    `reaction_removed` frame carries the message it is about in `item:
+    {type, channel, ts}`; the code read the flat `channel` and `ts`, which are not
+    there, so every reaction reached the UI with both empty and there was nothing to
+    put the reaction against. And a `message_changed` or `message_deleted` frame's
+    own `ts` is when Slack told us: the message that changed is `message.ts`, and a
+    deleted one is named `deleted_ts`. Emitting the frame ts drew the change against
+    a message that does not exist, and the old text stayed on screen until a reload.
+    Both read the nested fields now, with the flat ones kept as a fallback for a
+    frame that really does carry them. Proved by `TestAReactionFrameUsesTheNestedItem`,
+    `TestADeletedMessageReportsTheDeletedTs` and `TestAChangedMessageReportsTheMessageTs`,
+    each built from Slack's documented frame shape rather than from a shape this code
+    would accept. The existing `TestAFrameStillDispatches` uses the flat shape and
+    still passes, which is the fallback working.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
