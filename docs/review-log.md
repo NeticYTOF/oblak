@@ -213,6 +213,12 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     was in both, so a badge showed two for one message. Slack's counts win; the
     hints go when they land.
 
+32. **A new custom emoji took ten minutes to appear.** The picker keeps one table
+    for ten minutes and `emoji_changed` was one of the frames `dispatch` dropped, so
+    the emoji somebody added and announced in the channel was missing from the
+    picker until the table expired. The frame now empties the cached table, and the
+    next picker open fetches it.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
