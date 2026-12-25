@@ -21,6 +21,8 @@ pub enum Action {
     Edit(String, String),
     Delete(String),
     Pins,
+    Bookmarks,
+    OpenLink(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -47,6 +49,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.bookmarks_open {
+        return bookmark_keys(app, key);
+    }
     if app.pins_open {
         return pin_keys(app, key);
     }
@@ -70,6 +75,41 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 /// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
 /// emoji under the cursor to the message it was opened on, backspace removes it,
 /// Esc cancels.
+/// The bookmarks list: j/k or the arrows move, enter hands the link to the desktop's
+/// opener, esc or `b` closes.
+fn bookmark_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('b') => {
+            app.bookmarks_open = false;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.bookmark_cursor = app.bookmark_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if app.bookmark_cursor + 1 < app.bookmarks.len() {
+                app.bookmark_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Enter => {
+            let link = app
+                .bookmarks
+                .get(app.bookmark_cursor)
+                .map(|b| b.link.clone())
+                .unwrap_or_default();
+            if link.is_empty() {
+                app.status = "that bookmark has no link".into();
+                Action::None
+            } else {
+                Action::OpenLink(link)
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 /// The pins list: j/k or the arrows move, enter jumps to that message when it is in
 /// the page on screen, esc or `p` closes the list.
 fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -424,6 +464,24 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.pick_cursor = 0;
             Action::None
         }
+        // `b` lists the channel's bookmarks; enter opens one in the browser, since a
+        // terminal cannot draw what a link points at.
+        KeyCode::Char('b') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if app.bookmarks_open {
+                app.bookmarks_open = false;
+                return Action::None;
+            }
+            match app
+                .open_channel
+                .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+            {
+                Some(_) => Action::Bookmarks,
+                None => {
+                    app.status = "open a channel first".into();
+                    Action::None
+                }
+            }
+        }
         // `p` lists the channel's pinned messages; a second `p` or esc closes the list.
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             if app.pins_open {
@@ -588,6 +646,36 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `b` asks for the channel's bookmarks; enter hands the link to the opener, and a
+    // bookmark with no link says so instead of opening nothing.
+    #[test]
+    fn b_lists_bookmarks_and_enter_opens_one() {
+        let mut app = fixture::app();
+        app.open_channel = Some(0);
+        app.focus = Focus::Main;
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('b'))),
+            Action::Bookmarks
+        ));
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","bookmarks":[{"id":"Bk1","title":"runbook","link":"https://example.test/runbook","type":"link"},{"id":"Bk2","title":"no link","link":7,"type":"link"}]}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.bookmarks_open);
+        assert_eq!(app.bookmarks.len(), 2);
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenLink(link) => assert_eq!(link, "https://example.test/runbook"),
+            other => panic!("expected a link, got {:?}", other),
+        }
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.bookmark_cursor, 1);
+        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
+        assert_eq!(app.status, "that bookmark has no link");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.bookmarks_open);
     }
 
     // `p` asks for the channel's pins, and the reply opens the list; enter jumps to a

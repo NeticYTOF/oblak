@@ -274,6 +274,32 @@ fn run(
                             }
                         }
                     }
+                    Action::OpenLink(link) => {
+                        // The desktop's own opener, the same way a saved file is
+                        // handed over: a terminal cannot draw a web page.
+                        let _ = std::process::Command::new("cmd")
+                            .args(["/C", "start", "", &link])
+                            .spawn();
+                        app.status = format!("opened {}", link);
+                    }
+                    Action::Bookmarks => {
+                        let open = app
+                            .open_channel
+                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                        match (open, conn.as_deref_mut()) {
+                            (Some(channel_id), Some(c)) => {
+                                let _ = c.send(
+                                    "bookmarks",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": channel_id,
+                                    }),
+                                );
+                            }
+                            (None, _) => app.status = "open a channel first".into(),
+                            (_, None) => app.status = "no sidecar".into(),
+                        }
+                    }
                     Action::Pins => {
                         let open = app
                             .open_channel
