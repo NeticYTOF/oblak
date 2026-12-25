@@ -683,6 +683,18 @@ Not checked this way, and still only as good as the fake that answers them:
     prints the id message, `status` still lists nothing on a machine with no stored
     session, and the protocol loop still answers `hello` with a reply and an event.
 
+75. **Five tests left a reconnect loop running.** Found by running the suite with
+    `-count=3`: `TestNoDialAfterDisconnect` failed with "dialled again after
+    disconnect: 5 then 78". Nothing was wrong with the product - `socketURL` reads the
+    package's socket base at dial time, so a loop that outlived its test went on
+    dialling whatever the *next* test pointed that base at, and the next test was
+    counting dials. `reconnect_test.go` (both tests), `reconnectcache_test.go`,
+    `reconnecthints_test.go` and `TestAnHTTPErrorIsNotADeadSession` started a socket
+    and never closed it; each now has `t.Cleanup(m.closeAll)`. Proved by
+    `go test -count=4 ./...` twice in a row after the change, where `-count=3` had
+    failed once before it. A test that fails one run in three is worse than a failing
+    one: it teaches everyone to run it again.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

@@ -236,6 +236,11 @@ func TestCleanSocketCloseReconnectsWithoutExpiring(t *testing.T) {
 	if err := m.startSocket("T1"); err != nil {
 		t.Fatalf("startSocket: %v", err)
 	}
+	// A reconnect loop outlives the test unless it is closed: it reads the
+	// package's socket base at dial time, so it would go on dialling whatever the
+	// next test points that at, which is how TestNoDialAfterDisconnect once saw
+	// dials it never asked for.
+	t.Cleanup(m.closeAll)
 	waitForEvent(t, buf, "reconnecting", 6*time.Second)
 	for _, st := range sessionStates(buf) {
 		if st == "expired" {

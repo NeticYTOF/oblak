@@ -28,6 +28,9 @@ func TestSocketDropReconnects(t *testing.T) {
 	if err := m.startSocket("T1"); err != nil {
 		t.Fatalf("startSocket: %v", err)
 	}
+	// A reconnect loop outlives the test unless it is closed, and it reads the
+	// package's socket base at dial time.
+	t.Cleanup(m.closeAll)
 	waitForEvent(t, buf, "reconnecting", 4*time.Second)
 }
 
@@ -48,6 +51,7 @@ func TestSocketStopsWhenSessionIsDead(t *testing.T) {
 	if err := m.startSocket("T1"); err != nil {
 		t.Fatalf("startSocket: %v", err)
 	}
+	t.Cleanup(m.closeAll)
 	waitForEvent(t, buf, "expired", 6*time.Second)
 	if l := m.get("T1"); l.state != "expired" {
 		t.Fatalf("state = %q, want expired", l.state)
