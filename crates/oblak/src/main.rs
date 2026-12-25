@@ -146,6 +146,14 @@ fn run(
                 app.draft_dirty = false;
             }
         }
+        // A mention somewhere else rings the terminal's bell once: a status line alone is
+        // easy to miss, and the bell is the only sound a terminal client has.
+        if app.mention_notice.take().is_some() {
+            use std::io::Write;
+            let mut out = std::io::stdout();
+            let _ = out.write_all(b"\x07");
+            let _ = out.flush();
+        }
         // Whatever the last copy or permalink put in hand goes to the clipboard here, so
         // the keys stay non-blocking.
         if let Some(text) = app.pending_copy.take() {

@@ -651,6 +651,19 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         .map(|r| r.id.clone())
                         .unwrap_or_default();
                     if channel != open {
+                        // A mention somewhere else is the one thing worth interrupting
+                        // for: the status line says where, and the loop rings once.
+                        let me = format!("<@{}>", app.self_id);
+                        if !app.self_id.is_empty() && m.text.contains(&me) {
+                            let name = app
+                                .rows
+                                .iter()
+                                .find(|r| r.id == channel)
+                                .map(|r| r.name.clone())
+                                .unwrap_or_else(|| channel.clone());
+                            app.status = format!("mentioned in #{}", name);
+                            app.mention_notice = Some(name);
+                        }
                         return;
                     }
                     if !m.ts.is_empty() && !channel.is_empty() {

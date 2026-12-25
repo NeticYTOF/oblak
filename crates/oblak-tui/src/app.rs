@@ -244,6 +244,9 @@ pub struct App {
     /// The workspace's people, for `@` mentions: the directory reply, kept for the
     /// session because a mention is typed far more often than a directory changes.
     pub directory: Vec<(String, String)>,
+    /// A mention that arrived while the user was looking somewhere else: the channel's
+    /// name, for the status line and one bell.
+    pub mention_notice: Option<String>,
     /// Ids to display names, as the `people` reply brings them. A row shows the name
     /// when it has one and the id otherwise, because an id is ugly but a wrong name is
     /// worse.
@@ -420,6 +423,7 @@ impl App {
             complete_query: String::new(),
             complete_cursor: 0,
             directory: Vec::new(),
+            mention_notice: None,
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),

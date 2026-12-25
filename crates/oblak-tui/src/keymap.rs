@@ -1223,6 +1223,35 @@ mod tests {
         assert_eq!(app.status, "no file on this message");
     }
 
+    // A mention in another channel is noticed: the status line names the channel and the
+    // loop rings once. A mention in the open channel is just a message.
+    #[test]
+    fn a_mention_somewhere_else_is_noticed() {
+        let mut app = fixture::app();
+        app.self_id = "U1".to_string();
+        app.open_channel = Some(0);
+        app.messages.clear();
+        let open = app.rows[0].id.clone();
+        let line: oblak_protocol::Line = serde_json::from_str(&format!(
+            r#"{{"kind":"event","seq":1,"event":"message_new","data":{{"channel_id":"C2","ts":"200.0","user_id":"U2","text":"hey <@U1> look"}}}}"#,
+        ))
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.mention_notice.as_deref(), Some("general"));
+        assert_eq!(app.status, "mentioned in #general");
+        assert!(app.messages.is_empty(), "the row still belongs to its own channel");
+        // A mention in the channel on screen is a row, not a notice.
+        app.mention_notice = None;
+        let here: oblak_protocol::Line = serde_json::from_str(&format!(
+            r#"{{"kind":"event","seq":2,"event":"message_new","data":{{"channel_id":"{}","ts":"201.0","user_id":"U2","text":"hey <@U1> here"}}}}"#,
+            open
+        ))
+        .unwrap();
+        crate::apply::apply_line(&mut app, &here);
+        assert!(app.mention_notice.is_none());
+        assert_eq!(app.messages.len(), 1);
+    }
+
     // `@` asks for the directory once and then completes from it; the name goes into the
     // draft the same way a channel name does.
     #[test]
