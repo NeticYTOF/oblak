@@ -61,8 +61,11 @@ func socketURL(teamID, token string) string {
 // frame is one websocket message. Slack wraps some frames in an envelope that
 // carries _x_version_ts; the payload is what the event handlers want.
 type frame struct {
-	Type      string          `json:"type"`
-	VersionTS string          `json:"_x_version_ts"`
+	Type string `json:"type"`
+	// tsField, not string: a number in this envelope field used to fail the whole
+	// unmarshal, and a frame that fails to unmarshal is dropped in silence - every
+	// event of that type, for as long as Slack keeps sending it that way.
+	VersionTS tsField         `json:"_x_version_ts"`
 	Payload   json.RawMessage `json:"payload"`
 	raw       json.RawMessage
 }

@@ -32,6 +32,25 @@ func TestAPanickingFrameDoesNotKillTheSidecar(t *testing.T) {
 	}
 }
 
+// The envelope's version timestamp is a number in some frames. It used to be
+// decoded into a string, so the whole frame failed to unmarshal and was dropped
+// without a word: every event of that type, for as long as Slack sent it that way.
+func TestANumericEnvelopeVersionStillParses(t *testing.T) {
+	f, err := parseFrame([]byte(`{"type":"message","_x_version_ts":1750000000,"channel":"C1"}`))
+	if err != nil {
+		t.Fatalf("parseFrame: %v", err)
+	}
+	if f.Type != "message" {
+		t.Errorf("type = %q", f.Type)
+	}
+	if string(f.VersionTS) != "1750000000" {
+		t.Errorf("version = %q", f.VersionTS)
+	}
+	if describe(f) != "message@1750000000" {
+		t.Errorf("describe = %q", describe(f))
+	}
+}
+
 // A normal frame still goes through.
 func TestAFrameStillDispatches(t *testing.T) {
 	f := newFakeSlack(t)
