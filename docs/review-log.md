@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+220. a system message looked like a person's message. `is_system` was on every message and used nowhere, so
+`alice joined #general` drew with an author column and a timestamp in front of it, which reads as alice saying
+it. 10.3 asks for one centred line in dim, and that is what it is now: no author column, no timestamp, cut to
+the pane.
+
+proved by `a_system_message_is_a_centred_line`, which finds the row and requires the name to appear once - no
+author column in front of it - and no timestamp. the first version measured the indent of the whole frame line
+and passed with the bug still in, because the sidebar's columns were being measured; the second version
+looked for the name twice, which is what distinguishes a system row from an authored one. seen failing with
+the branch disabled. suite 137 (14 bin, 2 protocol, 11 store, 134 tui).
+
 219. a message with a conversation under it said nothing about it. `reply_count` was on every message, read
 from the wire, and drawn nowhere, so 10.3's row - which carries the thread's size - was a message and no more.
 the row now ends `\u{21b3} N replies` when there are any, next to the file and reaction summaries it already
