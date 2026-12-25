@@ -292,6 +292,13 @@ pass saw and did not fix, with the reason it was left.
     table grows with the workspace for the rest of the session. The relation is a
     test now instead of a coincidence.
 
+41. **A presence that arrived on the socket was thrown away.** `presence_changed` was
+    emitted to the UI and the presence cache was left alone, so the sidebar answered
+    the next redraw from the value it had cached before the change and the dot went
+    back the way it was. From the person's side that looks like someone coming back
+    online a second after they went away. The frame writes the cache now, which also
+    saves a `users.getPresence` for anyone the socket has already told us about.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
