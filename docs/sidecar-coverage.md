@@ -56,7 +56,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score`; each result has `thread_ts`, the root of the thread it replies to, empty for a top-level message | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
 | `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
-| `upload_commit` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
+| `upload_commit` / `upload_finish` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
 | `upload_cancel` | drop the pending ticket for `upload_id` and free its slot, answers `accepted`; an id that is not pending (never begun, committed, already cancelled) answers `unknown_upload`. commands run one at a time, so it cannot stop a commit already streaming | - | - |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
 | `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
@@ -65,7 +65,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `pins` | pinned messages in a channel | `pins.list` | - |
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |
 | `bookmarks` | channel bookmarks | `bookmarks.list` | - |
-| `follow_thread` | follow or unfollow a thread | `subscriptions.thread.add` / `.remove` | `thread_upsert` |
+| `follow_thread` / `subscribe_thread` | follow or unfollow a thread; the two names are the same command | `subscriptions.thread.add` / `.remove` | `thread_upsert` |
 | `channels` | channel directory, paged | `conversations.list` | - |
 | `directory` | people directory, paged, filtered locally | `users.list` | - |
 | `members` | channel members, paged | `conversations.members` | - |
@@ -98,9 +98,26 @@ line out, newline-delimited JSON on stdin/stdout.
 | `permalink` | canonical link for a message | `chat.getPermalink` | - |
 | `disconnect` | close every socket and drop the live sessions | - | - |
 
-Socket frames mapped to UI events: `message` (with `message_changed` and
-`message_deleted` subtypes), `reaction_added`/`reaction_removed`,
-`presence_change`, `user_typing`. Unknown frame types are dropped.
+Socket frames mapped to UI events. Unknown frame types are dropped quietly:
+Slack adds them all the time and none of them may stop the socket.
+
+| frame | event | what it carries |
+| --- | --- | --- |
+| `message` | `message_new` | `channel_id`, `ts`, `user_id`, `text`, `thread_ts`; plus `notify` when there is a reason (see below) |
+| `message` with subtype `message_changed` | `message_changed` | `channel_id`, `ts` of the changed message, `subtype`, `text` |
+| `message` with subtype `message_deleted` | `message_changed` | `channel_id`, `deleted_ts` as `ts`, `subtype` |
+| `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
+| `reaction_added`, `reaction_removed` | `reactions_changed` | `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
+| `presence_change` | `presence_changed` | `user_id`, `presence`; the presence cache is updated first |
+| `user_typing` | `typing_start` | `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
+| `read_state_changed`, `channel_marked` | `read_state_changed` | `channel_id` and `latest`; the badge and the channel's hints are cleared first |
+| `emoji_changed` | - | the emoji table is emptied, so the next picker asks again |
+| `user_change`, `team_join` | - | the person is dropped from the profile cache |
+| `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page is dropped |
+
+The last three rows fix a cache and emit nothing: the UI learns the new name or
+profile on its next `sidebar` or `person` call, which it makes anyway. Emitting a
+partial row instead would mean inventing a payload shape the commands do not use.
 
 ## Notifications
 

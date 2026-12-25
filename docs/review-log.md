@@ -651,6 +651,19 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestTheCapsTableNamesBothLimits`, which reads the numbers back off the
     diagnostics reply.
 
+72. **The coverage doc did not list every command or every event.** It is the page
+    this project uses as its authoritative table, so a missing row is a page that
+    says a command does not exist. `subscribe_thread` and `upload_finish` are
+    implemented and were absent; the two rows now name both spellings.
+    `docs/protocol.md` already had them, which is how the gap survived: the two
+    pages were checked by eye against each other and not by a search. The event
+    section was a sentence naming four frames; it is now a table of every frame the
+    dispatch switch handles, the event it produces and the fields it carries,
+    including the three that fix a cache and emit nothing (`emoji_changed`,
+    `user_change`/`team_join`, `channel_rename` and friends) and why they are
+    deliberately silent. Found by pulling the `case` labels out of `ipc.go` and the
+    `emit` names out of the runtime and diffing them against the page.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
