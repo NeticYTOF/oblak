@@ -131,6 +131,13 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     trusting that comment would have gone looking for security work that was
     already done, and might have "added" it twice.
 
+24. **Every message from an app was dropped on the live path.** `dispatch` kept a
+    short allowlist of subtypes and `bot_message` was not on it, while
+    `conversations.history` shows bot messages and `toWireMessage` already knew
+    how to name one. So a deploy notice or a pager alert appeared only after the
+    user refreshed the channel, and a busy channel looked dead until then. Allowed
+    now, with `user_id` falling back to `bot_id` exactly as history does.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
