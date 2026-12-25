@@ -161,6 +161,21 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     for a whole document turns one odd field into a missing event, and dropping
     things quietly is where that goes to hide.
 
+26. **The login profile was deleted once, and the error ignored.** `Close` killed the
+    browser, called `os.RemoveAll` and dropped the result. The browser's own child
+    processes outlive the one process the sidecar started and hold files in the
+    profile for a moment, so the delete could fail exactly when it mattered. That
+    folder holds a live Slack session in a temp profile, which is the one thing the
+    login file promises not to leave behind. It now retries for two seconds and, if
+    it still cannot delete it, prints the path and says to remove it by hand.
+
+    Also written down because only a real sign-in can settle it: `capture` reads the
+    workspace tokens out of `localStorage['localConfig_v2']`, which is the key the
+    web client has used for years. If Slack has renamed it, login will report
+    "signed in, but no workspace token was found" while everything else works. The
+    error is honest and the browser stays open long enough to see it, but the fix
+    would be one string. Not verifiable without signing in, and that stays his.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
