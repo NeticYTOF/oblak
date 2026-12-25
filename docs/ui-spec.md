@@ -783,7 +783,7 @@ uploaded as-is; no clipboard image capture in v1.
 `failed` (`✕ failed, ⏎ retry`), `too big` (Slack's own limit, said plainly),
 `unsupported preview` (`no preview in a terminal`).
 
-**Data**: `FileRef`, `save_file{file_id, to_path}`, `upload_begin`,
+**Data**: `WireFile`, `save_file{file_id, to_path}`, `upload_begin`,
 `upload_finish`, `FileShared`.
 
 ### 10.8 Search
