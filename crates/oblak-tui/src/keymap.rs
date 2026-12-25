@@ -2538,8 +2538,23 @@ mod tests {
         assert!(!app.bookmarks_open);
     }
 
-    // `p` asks for the channel's pins, and the reply opens the list; enter jumps to a
-    // pin that is in the page on screen and says so when it is not.
+    // `p` pins the message under the cursor: the ts is the selected one, and a message the
+    // client does not already hold as pinned is pinned.
+    #[test]
+    fn p_pins_the_selected_message() {
+        let mut app = crate::fixture::app();
+        let want = app.messages[app.msg_cursor].ts.clone();
+        match handle(&mut app, key(KeyCode::Char('p'))) {
+            Action::Pin(ts, on) => {
+                assert_eq!(ts, want);
+                assert!(on, "a message the client does not hold as pinned is pinned");
+            }
+            other => panic!("expected a pin, got {:?}", other),
+        }
+    }
+
+    // `P` asks for the channel's pins, and the reply opens the list; enter jumps to a pin that
+    // is in the page on screen and says so when it is not.
     #[test]
     fn shift_p_lists_pins_and_enter_jumps_to_one() {
         let mut app = fixture::app();
