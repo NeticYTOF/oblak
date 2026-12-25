@@ -73,6 +73,12 @@ line out, newline-delimited JSON on stdin/stdout.
 | `create_channel` | create a public or private channel | `conversations.create` | `channel_upsert` |
 | `rename_channel` / `set_topic` | rename, set topic | `conversations.rename`, `conversations.setTopic` | `channel_upsert` |
 | `drafts` | Slack cloud drafts, `available:false` when the workspace has none or the request was refused; `error` carries Slack's code in the second case, so an empty list and a wrong request shape are not the same answer | `drafts.list` | - |
+| `channels_page` | page the workspace's channels, for a picker that is not the sidebar | `conversations.list` | - |
+| `prefs_get` | read the workspace's stored preferences, as Slack keeps them | `users.prefs.get` | - |
+| `prefs_set` | write one preference back, untyped, because a guessed type corrupts the account | `users.prefs.set` | - |
+| `notify_settings_get` | read the notification settings out of the same preferences | `users.prefs.get` | - |
+| `notify_settings_set` | write one notification setting back | `users.prefs.set` | - |
+| `delete_draft` | remove one cloud draft, so a composer cleared to empty text does not come back with words in it | `drafts.delete` | - |
 | `save_draft` | write one cloud draft: the words go in `blocks` as a rich text section, the target in `destinations`, and `is_from_composer:false` is sent because Slack refuses the request without it | `drafts.create` | - |
 | `delete_draft{draft_id, ts}` | remove one cloud draft; `ts` is the row's `updated`, sent as `client_last_updated_ts` padded to microseconds so a draft somebody edited on another device is not deleted from under them. An Enterprise Grid workspace may refuse with `team_is_restricted` when the session holds a team-level token, and that code is passed through as Slack sent it | `drafts.delete` | - |
 | `emoji` | workspace emoji table, kept on the session for 10 minutes; `refresh:true` fetches it again, and a refresh that fails is an error that leaves the previous table in place; a table that has expired is still served if the refetch fails, unless the session is dead | `emoji.list` | - |

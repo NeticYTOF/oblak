@@ -1242,6 +1242,24 @@ Not checked this way, and still only as good as the fake that answers them:
     Checked that the widened test can fail: with `at` removed from the Notify list it
     reports the page's list against the emit's, and the word is back.
 
+107. **Six commands the switch answers had no row in the table a UI is written from.**
+    `docs/sidecar-coverage.md` is the file the next session reads first: every command,
+    the Slack method behind it, the events it answers with. Nothing checked it, and six
+    commands had no row - `channels_page`, `prefs_get`, `prefs_set`,
+    `notify_settings_get`, `notify_settings_set` and `delete_draft` - so a UI built from
+    the table could not find the channel picker, the settings screens, or the way to
+    clear a draft that had been emptied. Each has a row now, with the Slack method the
+    code actually calls (`conversations.list`, `users.prefs.get`, `users.prefs.set`,
+    `drafts.delete`).
+    `TestTheCoverageTableListsEveryCommand` reads the first table in the Commands
+    section - not the socket-frame table below it, whose names are Slack's - and compares
+    it both ways with `everyCommand`: a command with no row fails, and a row naming
+    something the switch does not answer fails. `login`, `logout` and `connect_all` are
+    allowed by name with the reason written next to them: the first two are command-line
+    verbs, and `connect_all` is answered by the switch but left out of `everyCommand` for
+    its own reason. Checked that it can fail: with the `channels_page` row deleted it
+    reports exactly that name, and the row is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
