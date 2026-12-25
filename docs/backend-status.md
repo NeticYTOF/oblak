@@ -10,8 +10,15 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-100 tests, `go test ./...` green, and `go test -race ./...` clean on Windows with Go 1.27, also green from a fresh
-clone of the branch with nothing but the repo on disk. The fake covers every
+173 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
+green from a fresh clone of the branch with nothing but the repo on disk.
+
+The race detector is **not** available on this machine: `go test -race` needs
+cgo and there is no C toolchain here, so it fails before running a test. This
+page used to claim a clean race run on Windows, which cannot have happened here.
+What is claimed now: the suite has been run under `-race` in the Linux sandbox,
+and every change since then is proved by plain `go test ./...` on his laptop.
+Anyone about to trust a concurrency change should know that gap is real. The fake covers every
 endpoint the sidecar calls, so these are behaviour tests, not mocks of our own
 functions:
 
@@ -65,7 +72,7 @@ thread) and asserts the bounds rather than describing them:
 | sidebar is two requests, and never walks history | 500 channels in, 0 history requests, 1 counts request |
 | a page is clamped to 200 whatever Slack sends | a 1,000 message response keeps 200 |
 | the page cache does not grow with use | 20 channels opened, cache holds at most 4 |
-| the message cache does not grow with use | at most 4 channels and 800 messages held |
+| learned channel kinds do not grow with use | 550 channels in, at most 500 held |
 | a row costs a handful of allocations, not a copy per field | `toWireMessage` under 4 allocations per row, `testing.AllocsPerRun` |
 | a long thread comes back whole and in order | 50 replies, sorted |
 | heap stays near the caps | 20 channels loaded, heap after two GCs grew under 16 MiB |
