@@ -498,6 +498,18 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::SaveTo => {
+            // The same one-line path prompt the attach key uses, with the current folder
+            // already in it: a person changing a path should be editing one, not typing a
+            // whole path from nothing.
+            app.path_prompt = true;
+            app.save_to_prompt = true;
+            app.path_input = app.save_dir();
+            // The list closes behind the prompt: the prompt is the thing taking the keys
+            // now, and a pane still open would keep them.
+            app.settings_open = false;
+            Action::None
+        }
         SettingKind::Density => {
             const MODES: [&str; 2] = ["comfortable", "compact"];
             let at = MODES.iter().position(|m| *m == app.density()).unwrap_or(0);
@@ -908,6 +920,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
             app.path_prompt = false;
+            app.save_to_prompt = false;
             app.path_input.clear();
             Action::None
         }
@@ -915,6 +928,15 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             let path = app.path_input.trim().to_string();
             app.path_prompt = false;
             app.path_input.clear();
+            if app.save_to_prompt {
+                app.save_to_prompt = false;
+                if path.is_empty() {
+                    return Action::None;
+                }
+                app.ui.set("save to", &path);
+                app.save_ui();
+                return Action::None;
+            }
             if path.is_empty() {
                 Action::None
             } else {
@@ -1671,6 +1693,49 @@ mod tests {
         assert_eq!(app.thread_pct(), 30);
         app.ui.set_i64("thread pane width", 100);
         assert_eq!(app.thread_pct(), 80);
+    }
+
+    // The save folder is a real setting: the default is oblak's own folder inside
+    // Downloads, the row opens a prompt with the current folder in it, and what is typed is
+    // kept and used instead.
+    #[test]
+    fn the_save_folder_row_is_a_path_you_can_change() {
+        let mut app = fixture::app();
+        let default = app.save_dir();
+        assert!(default.ends_with("oblak"), "a folder of its own, got {}", default);
+        if std::env::var("USERPROFILE").map(|p| !p.trim().is_empty()).unwrap_or(false) {
+            assert!(
+                default.to_lowercase().contains("downloads"),
+                "under Downloads when the system says where that is, got {}",
+                default
+            );
+        }
+        app.settings_open = true;
+        let row = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "save to")
+            .expect("the row is in the list");
+        app.settings_cursor = row;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(app.path_prompt, "the prompt opens");
+        assert_eq!(app.path_input, default, "with the current folder in it");
+        // Typing replaces it, and Enter keeps it without uploading anything.
+        app.path_input.clear();
+        for c in "D:\\shots".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(!app.path_prompt);
+        assert!(!app.save_to_prompt);
+        assert_eq!(app.save_dir(), "D:\\shots");
+        assert_eq!(app.ui.get("save to"), Some("D:\\shots"));
+        // Esc leaves the folder alone.
+        app.settings_cursor = row;
+        handle(&mut app, key(KeyCode::Enter));
+        handle(&mut app, key(KeyCode::Esc));
+        assert_eq!(app.save_dir(), "D:\\shots");
+        assert!(!app.path_prompt);
     }
 
     // Density is a real setting: compact is kept in `ui_state` and cycles back.
