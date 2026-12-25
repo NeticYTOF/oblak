@@ -799,6 +799,18 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestFramesFlowAgainAfterADisconnect`, which dispatches a frame, disconnects,
     reconnects the workspace and dispatches another.
 
+84. **Only seven commands were ever driven through the IPC switch.** Every other test
+    calls the runtime directly, so a rename in `ipc.go` - `team_id` to `team`, `ts` to
+    `timestamp` - would break the UI and nothing would notice. `TestTheIPCSwitchWiresEveryCommandArgument`
+    drives `conversation_open`, `activity`, `mark_read`, `react`, `drafts` and `edit`
+    through the real loop and checks the reply each one produces, plus the failure path
+    of a mark with no ts.
+    That test found the second thing: `errBadArgs` came back to the UI as code
+    `failed`, the same code as a Slack refusal, so the one thing the UI most needs to
+    tell apart - "your request was wrong" from "Slack said no" - was the one thing it
+    could not. It is `bad_args` now, the code the switch already uses for arguments
+    that are not JSON.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

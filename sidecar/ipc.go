@@ -791,6 +791,11 @@ func errorCode(err error) string {
 		return "session_expired"
 	case errors.Is(err, errNotAJSON):
 		return "session_expired"
+	case errors.Is(err, errBadArgs):
+		// The same code the switch uses for arguments that are not JSON: a caller
+		// mistake, told apart from a Slack refusal so the UI can say which side of
+		// the wire was wrong.
+		return "bad_args"
 	case errors.Is(err, errNoSuchWorkspace):
 		return "no_such_workspace"
 	case errors.Is(err, errUnknownUpload):
