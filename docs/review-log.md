@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+230. the channel browser counted before it had an answer. its header was `channels · {len}` with no regard
+for whether the reply had landed, so the first frame of the pane said `channels · 0` over a body saying
+`loading` - a number presented as fact while the pane was saying it did not know yet. the header says `?`
+until `browse_asked`, then the count.
+
+found by the 180x50 sweep, which is the size where the header and the body are far enough apart to read as
+two statements rather than one line.
+
+proved by `the_browser_header_does_not_count_before_the_answer` (no `0` in the header row, a `?`, and the
+body still saying `loading`), seen failing with the count put back. suite 140 (14 bin, 2 protocol, 11 store,
+143 tui).
+
 229. the key audit called six keys unbound that its own table listed as bound. the paragraph at the end of
 `docs/key-audit.md` said `g g`, `G`, `Ctrl+U`, `Ctrl+D`, `:` and `Ctrl+E` were "still unbound, as 8.5 already
 says", while the rows a few lines above carried all six and 8.5 says every key in 8.3-8.5 is bound. the

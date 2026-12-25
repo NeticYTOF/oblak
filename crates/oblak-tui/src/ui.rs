@@ -692,6 +692,13 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
 fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // A count is a claim about the world. Before the answer lands there is no number, and `0` over
+    // a `loading` body reads as an empty browser that happens to still be loading.
+    let count = if app.browse_asked {
+        app.browse.len().to_string()
+    } else {
+        "?".to_string()
+    };
     let more = if app.browse_next.is_empty() {
         String::new()
     } else {
@@ -699,7 +706,7 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" channels · {}{}", app.browse.len(), more),
+            format!(" channels · {}{}", count, more),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2419,6 +2426,25 @@ fn frame_text(app: &App) -> String {
         app.activity_loaded = true;
         let frame = frame_text(&app);
         assert!(frame.contains("nothing unread"), "an answered empty view says so:\n{}", frame);
+    }
+
+    // The browser's header does not count before its answer lands: `channels · 0` over a
+    // `loading` body is a number the pane does not have.
+    #[test]
+    fn the_browser_header_does_not_count_before_the_answer() {
+        let mut app = crate::fixture::app();
+        app.browse_open = true;
+        app.browse_asked = false;
+        app.browse.clear();
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("channels"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains('?'), "the header says the count is not known yet: {:?}", head);
+        assert!(!head.contains('0'), "and does not say zero: {:?}", head);
+        assert!(frame.contains("loading"), "the body still says it is waiting:\n{}", frame);
     }
 
     // The channel browser says `loading` until its answer lands: an empty browser before the reply
