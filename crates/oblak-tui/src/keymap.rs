@@ -92,9 +92,13 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         (KeyCode::Char('D'), false) if !prompting(app) && !typing_now(app) => {
             if app.drafts_open {
                 app.drafts_open = false;
+            app.drafts_pane_wanted = false;
                 return Action::None;
             }
             app.drafts_pane_wanted = true;
+            // The last answer is not shown under `loading`.
+            app.cloud_drafts.clear();
+            app.draft_cursor = 0;
             return Action::Drafts;
         }
         // The channel browser is Ctrl+Shift+L in the spec; `C` stays as the one-key
@@ -704,6 +708,7 @@ fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('D') => {
             app.drafts_open = false;
+            app.drafts_pane_wanted = false;
             Action::None
         }
         KeyCode::Up | KeyCode::Char('k') => {
@@ -722,6 +727,7 @@ fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
                 .get(app.draft_cursor)
                 .map(|(_, channel, _)| channel.clone());
             app.drafts_open = false;
+            app.drafts_pane_wanted = false;
             match channel {
                 Some(id) if !id.is_empty() => Action::OpenChannel(id),
                 _ => Action::None,
