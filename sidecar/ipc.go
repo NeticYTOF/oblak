@@ -361,7 +361,7 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
-	case "upload_commit":
+	case "upload_commit", "upload_finish":
 		data, err := s.m.uploadCommit(str("team_id"), str("upload_id"), str("channel_id"), str("text"), str("thread_ts"), false)
 		if err != nil {
 			s.failErr(cmd.ID, str("team_id"), err)
@@ -426,7 +426,7 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, data)
 
-	case "follow_thread":
+	case "follow_thread", "subscribe_thread":
 		on := true
 		if v, ok := args["on"].(bool); ok {
 			on = v

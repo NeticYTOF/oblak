@@ -150,7 +150,7 @@ logout{team_id}
 
 sidebar{}                              me + sections + counts, from cache, instant
 channels_page{section_id, cursor?, limit?}
-conversation_open{channel_id}          mark open, return cached page immediately
+conversation_open{channel_id}          the page and the header in one round trip
 history{channel_id, before?, limit}    older page
 thread{channel_id, root_ts, limit?}
 directory{kind, query?, cursor?}       channels | users | members{channel_id}
@@ -159,8 +159,8 @@ send{channel_id, text, thread_ts?, files[], client_id}
 edit{channel_id, ts, text}
 delete{channel_id, ts}
 react{channel_id, ts, emoji}           unreact{channel_id, ts, emoji}
-mark_read{channel_id, ts}              mark_unread{channel_id, ts}
-subscribe_thread{channel_id, root_ts, on}
+mark_read{channel_id, ts}
+subscribe_thread{channel_id, root_ts, on}   also follow_thread
 
 search{query, kind, cursor?, limit}
 person{user_id}                        profile card fields
@@ -169,7 +169,7 @@ channel_info{channel_id}
 
 upload_begin{files[]} -> {upload_id}
 upload_cancel{upload_id}               drop a ticket that was begun, not sent
-upload_finish{upload_id, channel_id, text?, thread_ts?, client_id}
+upload_finish{upload_id, channel_id, text?, thread_ts?, client_id}   also upload_commit
 
 set_presence{state}                    set_status{emoji?, text?, expires_at?}
 prefs_get{}                            prefs_set{field, value}
@@ -181,17 +181,29 @@ save_file{file_id, to_path}
 diagnostics{}
 ```
 
+Two names in that list are not answered by the sidecar, and it is better to say so
+here than to let a UI find out at run time:
+
+- `mark_unread` is not built. Slack has no way to move a read cursor backwards
+  that this sidecar can rely on, and inventing one would put a wrong unread count
+  in front of the person. `mark_read` is built.
+- `login` over the line protocol answers `use_cli`. Signing in opens a browser and
+  waits for a human; a UI that can start that can start it by accident. Spawn
+  `oblak-sidecar.exe login` and watch `workspaces` and the `session` events.
+
 ## 3. Rules the sidecar owes the UI
 
-- **Never block.** A command replies within 100 ms with either data or
-  `accepted`. Anything that touches the network and does not have data to return
-  is asynchronous.
+- **Answer, or say you are working.** Most commands reply immediately. A read that
+  meets a rate limit waits it out once (capped at 30s) and then answers, which is
+  why the UI needs a slow state rather than a failure; `mark_all_read` walks up to
+  25 channels and may take longer, and says what it skipped.
 - **One page, never more.** Any list reply is at most the requested page size.
   `history` default 50, max 200. `channels_page` default 100, max 500.
 - **Cache the cheap things in the sidecar.** Sidebar counts, the open channel's
   last page and the user table are kept in the sidecar's memory so a UI restart
-  draws instantly. The sidecar's cache is bounded: 4 channels x 200 messages,
-  2000 users, and nothing else.
+  draws instantly. Every one of those caches is bounded, and `diagnostics` reports
+  what each is holding against its cap rather than asking you to trust a number
+  written in a document.
 - **Ordering is ours.** The UI may receive `MessageChanged` before `MessageNew`
   for a message it has never seen; the sidecar guarantees `MessageNew` precedes
   any change for the same `ts`, or synthesises one.
