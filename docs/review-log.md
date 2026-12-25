@@ -104,6 +104,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     straight into `filepath.Join`, so `..\..\something` deleted a file oblak never
     wrote. Ids are now checked against what Slack actually issues.
 
+20. **Every HTTP error read as a dead session.** A 502 from a proxy, a Cloudflare
+    challenge, a wifi captive portal: all of them fell through to the JSON check,
+    became `errNotAJSON`, and reached the user as "session expired". That is the
+    worst possible message for a network that came back a minute later, because
+    the fix it asks for is the cookie dance. Only a non-2xx that is not Slack's own
+    JSON envelope is now reported as what it is. `invalid_auth` still says the
+    session is dead, because that is Slack saying it.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
