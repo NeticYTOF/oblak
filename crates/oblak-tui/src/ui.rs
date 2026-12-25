@@ -1416,15 +1416,27 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             let right = if parts.is_empty() {
                 " ".to_string()
             } else {
-                format!("{} ", parts.join(" · "))
+                format!(" {} ", parts.join(" · "))
             };
             (left, right)
         }
         None => (" pick a channel ".to_string(), " ".to_string()),
     };
-    let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
+    // The topic sits between the name and the counts, in dim, cut to half the pane so a long
+    // topic cannot push the counts off the line: 10.3 asks for exactly this row.
+    let topic = if app.head_topic.is_empty() {
+        String::new()
+    } else {
+        format!("  {} ", app.head_topic.replace('\n', " "))
+    };
+    // The name comes first and keeps the room it needs; the topic gets what is left, cut. A topic
+    // that squeezed the channel name to three letters would be the wrong trade.
+    let room = (area.width as usize).saturating_sub(crate::text::width(&right));
+    let left_w = crate::text::width(&left).min(room);
+    let topic = fit(&topic, room.saturating_sub(left_w).saturating_sub(1));
     let line = Line::from(vec![
         Span::styled(pad(&fit(&left, left_w), left_w), Style::default().fg(palette::text())),
+        Span::styled(topic, Style::default().fg(palette::dim())),
         Span::styled(right, Style::default().fg(palette::mention())),
     ]);
     f.render_widget(
@@ -2478,6 +2490,22 @@ fn frame_text(app: &App) -> String {
         app.head_members = -1;
         let frame = frame_text(&app);
         assert!(!frame.contains("members"), "and nothing is claimed when it is unknown:\n{}", frame);
+    }
+
+    // The header carries the channel's topic, in dim, between the name and the counts - 10.3's
+    // own row. A long topic is cut so the counts stay on the line.
+    #[test]
+    fn the_header_carries_the_topic() {
+        let mut app = crate::fixture::app();
+        app.head_topic = "deploys and noise".to_string();
+        app.head_members = 48;
+        let frame = frame_text(&app);
+        assert!(frame.contains("deploys and noise"), "the topic is in the header:\n{}", frame);
+        assert!(frame.contains("#general"), "and the channel name keeps its room:\n{}", frame);
+        assert!(frame.contains("48 members"), "and the counts are still there:\n{}", frame);
+        app.head_topic = "a topic so long that it would push the member count off the line if it were left whole".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("48 members"), "a long topic is cut, not the counts:\n{}", frame);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
