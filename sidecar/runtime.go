@@ -626,6 +626,13 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 		m.mu.Unlock()
 		note.follow(threadKey(rep.Channel, threadTS), true)
 	}
+	// The cached page for this channel was fetched before this message existed.
+	// The socket echo usually drops it a moment later, but the echo is exactly
+	// what is missing when the socket is reconnecting, and then reopening the
+	// channel showed it without the message just sent.
+	if l.pages != nil {
+		l.pages.drop(rep.Channel)
+	}
 	m.emit("send_result", map[string]interface{}{
 		"client_id":  clientID,
 		"channel_id": rep.Channel,
@@ -874,6 +881,11 @@ func (m *manager) editMessage(teamID, channelID, ts, text string) error {
 	if _, err := l.api.updateMessage(ctx, channelID, ts, text); err != nil {
 		return err
 	}
+	// Same as send: the page cache holds the old text until the socket echo
+	// drops it, and there is no echo while the socket is down.
+	if l.pages != nil {
+		l.pages.drop(channelID)
+	}
 	m.emit("message_changed", map[string]interface{}{
 		"channel_id": channelID, "ts": ts, "text": text,
 	})
@@ -889,6 +901,9 @@ func (m *manager) deleteMessage(teamID, channelID, ts string) error {
 	defer cancel()
 	if err := l.api.deleteMessage(ctx, channelID, ts); err != nil {
 		return err
+	}
+	if l.pages != nil {
+		l.pages.drop(channelID)
 	}
 	m.emit("message_deleted", map[string]interface{}{"channel_id": channelID, "ts": ts})
 	return nil
@@ -1492,6 +1507,11 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 
 	if err := l.api.completeUpload(ctx, []string{up.fileID}, channelID, text, threadTS); err != nil {
 		return nil, err
+	}
+	// A completed upload posts a message like any other, so the cached page for
+	// the channel is wrong from here.
+	if l.pages != nil {
+		l.pages.drop(channelID)
 	}
 	m.emit("send_result", map[string]interface{}{
 		"channel_id": channelID, "files": 1, "client_id": "",
