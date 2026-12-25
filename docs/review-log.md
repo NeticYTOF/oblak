@@ -480,14 +480,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the row still carries `created` as seconds and `updated` as a ts string so the
     wire shape did not move. The reason this was worth doing is that another client
     has a type for exactly this field, which is a strong hint it is not theoretical.
-59. **One odd message blanked the whole channel.** The history response decoded into
-    `[]slackMessage` in one pass, so a single row with a field of an unexpected type -
-    a `reply_count` sent as a string, an `edited` that was not an object - failed the
-    decode of the entire page. From the outside that is not a parse error, it is a
-    channel that comes back empty with nothing to explain it, on the hottest path in
-    the client. `messageList` decodes a row at a time and drops only the row that
-    will not parse. A body that is not a list of messages at all is still an error,
-    because that is something wrong with the answer rather than with one message.
+59. **One odd row blanked the whole list.** The history response decoded into
+    `[]slackMessage` in one pass, so a single message with a field of an unexpected
+    type - a `reply_count` sent as a string, an `edited` that was not an object -
+    failed the decode of the entire page. From the outside that is not a parse error,
+    it is a channel that comes back empty with nothing to explain it, on the hottest
+    path in the client. Search results and file search had the same shape.
+
+    `lenientList[T]` decodes an element at a time and drops only the element that
+    will not parse, and it is used for all three lists. A body that is not a list at
+    all is still an error, because that is something wrong with the answer rather
+    than with one row of it. Tests cover a bad message among good ones and a bad
+    search match among good ones - the second one needed its fixture fixed before it
+    proved anything, because the first version of it was not actually unparseable and
+    passed for the wrong reason.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
