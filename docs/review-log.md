@@ -238,6 +238,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     short page. Both clamp to 100 now, and both truncate a response that ignores the
     limit, the same way history and search do.
 
+36. **A cap the diagnostics screen advertised was never applied.** `maxCachedChannelIDs`
+    was in the caps table and used nowhere else, while `live.kinds` - the map that
+    remembers which conversations are DMs, learned one entry per channel ever opened
+    - had no cap at all. That is the workspace growing in the sidecar's memory, which
+    is the one thing memory.md rule 8 forbids, and the number the screen showed made
+    it look handled. The cap applies to the map now, and an evicted kind is learned
+    again the next time that channel is opened.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
