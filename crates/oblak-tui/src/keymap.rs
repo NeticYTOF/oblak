@@ -29,6 +29,7 @@ pub enum Action {
     Browse(String),
     JoinChannel(String),
     Drafts,
+    Copy(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -895,6 +896,21 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
             Action::None
         }
+        // `y` copies the message's text, which is the one thing a terminal client must
+        // still be able to do for a message it cannot render.
+        KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.messages.get(app.msg_cursor) {
+                Some(m) if !m.text.trim().is_empty() => Action::Copy(m.text.clone()),
+                Some(_) => {
+                    app.status = "nothing to copy on this message".into();
+                    Action::None
+                }
+                None => {
+                    app.status = "no message selected".into();
+                    Action::None
+                }
+            }
+        }
         // `d` deletes the message under the cursor, but only on a second press: one
         // key that erases a message for everyone should never be a slip. Backspace is
         // the same key in the spec's terms, so it does the same thing.
@@ -1032,6 +1048,25 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `y` copies the selected message's text, and says so when there is nothing to copy
+    // rather than copying an empty string over whatever was on the clipboard.
+    #[test]
+    fn y_copies_the_message_text() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        let text = app.messages[0].text.clone();
+        match handle(&mut app, key(KeyCode::Char('y'))) {
+            Action::Copy(copied) => assert_eq!(copied, text),
+            other => panic!("expected a copy, got {:?}", other),
+        }
+        app.messages[0].text = "   ".to_string();
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('y'))), Action::None));
+        assert_eq!(app.status, "nothing to copy on this message");
+        app.messages.clear();
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('y'))), Action::None));
+        assert_eq!(app.status, "no message selected");
     }
 
     // `D` asks for every cloud draft and the reply opens the list; enter opens that
