@@ -1016,6 +1016,21 @@ fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::
 
 #[cfg(test)]
 mod tests {
+    // The dump can press the keys the spec gives with two modifiers, which is what the diagnostics
+    // screen needs.
+    #[test]
+    fn a_key_token_can_carry_two_modifiers() {
+        let k = key_event("ctrl+shift+d").expect("a token");
+        assert_eq!(k.code, KeyCode::Char('d'));
+        assert!(k.modifiers.contains(KeyModifiers::CONTROL));
+        assert!(k.modifiers.contains(KeyModifiers::SHIFT));
+        let k = key_event("alt+up").expect("a token");
+        assert_eq!(k.code, KeyCode::Up);
+        assert!(k.modifiers.contains(KeyModifiers::ALT));
+        assert!(key_event("hyper+x").is_none(), "an unknown modifier is not a key");
+    }
+
+
     use super::*;
 
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
@@ -1151,12 +1166,21 @@ fn ui_state_path() -> std::path::PathBuf {
 /// One key from a `--keys` token: `ctrl+o`, `enter`, `esc`, `backspace`, `up`,
 /// `down`, `tab`, or a single character.
 fn key_event(tok: &str) -> Option<KeyEvent> {
-    let (mods, name) = match tok.split_once('+') {
-        Some(("ctrl", rest)) => (KeyModifiers::CONTROL, rest),
-        Some(("alt", rest)) => (KeyModifiers::ALT, rest),
-        Some(_) => return None,
-        None => (KeyModifiers::NONE, tok),
-    };
+    // A token is `modifier+modifier+key` or a bare key: `ctrl+shift+d`, `alt+up`, `esc`. The last
+    // segment is the key and everything before it is a modifier, so the screen the spec reaches
+    // with two of them - diagnostics, the browser alias - can be pressed on the built exe. An
+    // unknown modifier is a token this cannot press, not a key that quietly does nothing.
+    let mut mods = KeyModifiers::NONE;
+    let mut parts: Vec<&str> = tok.split('+').collect();
+    let name = parts.pop()?;
+    for part in parts {
+        mods |= match part {
+            "ctrl" => KeyModifiers::CONTROL,
+            "shift" => KeyModifiers::SHIFT,
+            "alt" => KeyModifiers::ALT,
+            _ => return None,
+        };
+    }
     let code = match name {
         "enter" => KeyCode::Enter,
         "esc" => KeyCode::Esc,
