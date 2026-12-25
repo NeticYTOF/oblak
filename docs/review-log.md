@@ -219,6 +219,14 @@ the code did, what it does now, and how it is proved. Everything here is fixed o
     picker until the table expired. The frame now empties the cached table, and the
     next picker open fetches it.
 
+33. **Somebody who joined mid-session stayed unknown.** `people` caches the ids
+    Slack says it does not know, so a page of messages from a deleted account does
+    not ask about them on every redraw. The cost of that is a person who joins
+    while the client is open: they were "unknown" a moment before they existed, and
+    without handling `team_join` they stayed unknown for the whole session. The
+    frame now forgets that one id, which is the narrowest thing that fixes it
+    without giving up the caching.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
