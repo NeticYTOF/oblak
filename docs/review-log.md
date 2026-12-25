@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+155. the settings list scrolls. with seven rows and their group headings it no longer fits a
+     short window, and the list simply ran off the bottom: a frame at 100x12 stopped at
+     `density` while the cursor walked on to rows that were not drawn at all. the window now
+     follows the cursor and the hint keeps its line. the first attempt scrolled one row too
+     early because the line remembered was the group heading's rather than the row's - the
+     heading is pushed first, so the cursor's line has to be taken after it. the test draws
+     a 60x10 frame with the cursor on the last row and asserts that row is on screen;
+     planted the window back to the top and it failed with "the last row is on screen", then
+     reverted. this is the same shape as any pane that can outgrow its space, and the fix is
+     the pattern for them.
+
 154. files land where a person can find them: `save_file` now goes to
      %USERPROFILE%\Downloads\oblak instead of %TEMP%\oblak, and `save to` is a settings row
      that opens the same one-line path prompt the attach key uses, with the current folder
