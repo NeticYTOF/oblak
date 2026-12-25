@@ -181,6 +181,13 @@ struct HistoryPayload {
     channel_id: String,
     #[serde(default)]
     messages: Vec<WireMessage>,
+    /// Where the next older page starts, and whether this one was the start of the
+    /// channel. Both are read off a generic value: the sidecar sends "" for "no more",
+    /// and a null must not cost the whole page.
+    #[serde(default)]
+    next_cursor: Option<serde_json::Value>,
+    #[serde(default)]
+    reached_start: bool,
 }
 
 /// The pins reply. Each row is read field by field off a generic value, so a pin with
@@ -1151,6 +1158,11 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }
+    // A first page shorter than a page's worth is the whole channel, so there is nothing
+    // older to ask for. Anything else leaves the beginning unproven until a page says so.
+    app.reached_start = messages.len() < crate::app::HISTORY_PAGE;
+    app.history_asked = false;
+    app.history_cursor = None;
     app.messages = messages;
     app.msg_cursor = app.messages.len().saturating_sub(1);
     app.focus = crate::app::Focus::Main;
@@ -1175,17 +1187,79 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
-    if let Some(idx) = app.rows.iter().position(|r| r.id == payload.channel_id) {
-        app.open_channel = Some(idx);
+    // A page for a channel nobody is looking at any more is dropped rather than merged:
+    // merging it would put another channel's messages in this one's list.
+    let open = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    if open.as_deref() != Some(payload.channel_id.as_str()) {
+        app.history_asked = false;
+        return;
     }
-    app.messages = messages;
-    app.msg_cursor = app.messages.len().saturating_sub(1);
+    // An older page goes above the list, and the message under the cursor stays under it:
+    // its ts is noted before the merge and found again after, so the person's place does
+    // not move when a page arrives. A page that arrives twice does not double the list.
+    let held = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+    let mut all = std::mem::take(&mut app.messages);
+    for m in messages {
+        if !all.iter().any(|h| h.ts == m.ts) {
+            all.push(m);
+        }
+    }
+    all.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.messages = all;
+    app.msg_cursor = held
+        .and_then(|ts| app.messages.iter().position(|m| m.ts == ts))
+        .unwrap_or_else(|| app.messages.len().saturating_sub(1));
+    app.reached_start = payload.reached_start;
+    app.history_cursor = payload
+        .next_cursor
+        .and_then(|v| v.as_str().map(|s| s.to_string()))
+        .filter(|s| !s.is_empty());
+    app.history_asked = false;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // An older page goes above the list and the message being read keeps the cursor; the
+    // same page twice does not double the list; and a page for a channel nobody has open is
+    // dropped rather than merged into this one.
+    #[test]
+    fn an_older_page_lands_above_and_keeps_the_cursor() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"newer"},{"ts":"6.0","text":"newest"}]}}"#),
+        );
+        let open = app
+            .open_channel
+            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+            .unwrap_or_default();
+        assert_eq!(open, "C1", "the fixture opens C1");
+        app.msg_cursor = 0;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#),
+        );
+        let texts: Vec<&str> = app.messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, vec!["older", "newer", "newest"]);
+        assert_eq!(app.messages[app.msg_cursor].text, "newer");
+        assert!(app.reached_start);
+        assert_eq!(app.history_cursor, None);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#),
+        );
+        assert_eq!(app.messages.len(), 3);
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":4,"ok":true,"data":{"channel_id":"C9","messages":[{"ts":"1.0","text":"elsewhere"}],"reached_start":true}}"#),
+        );
+        assert_eq!(app.messages.len(), 3);
+    }
 
     // A refused command says what Slack said, and an expired session asks for a sign-in
     // instead of leaving a screen that quietly stops working.
@@ -1535,16 +1609,26 @@ mod tests {
         assert_eq!(app.messages[0].channel_id, "C1");
     }
 
+    // A page lands in ts order whatever order it arrives in. It lands in the channel that is
+    // open - a page for a channel nobody is looking at is dropped, see the paging test - which
+    // is why this one opens the channel first. Before paging existed this test applied a page
+    // to an app with no channel open, because a page was the only thing that filled the list;
+    // `conversation_open` does that now.
     #[test]
     fn a_history_reply_lands_in_ts_order() {
-        let mut app = App::new("x");
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","user_id":"U1","text":"second"}]}}"#),
+        );
         apply_line(
             &mut app,
             &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","user_id":"U1","text":"third"},{"ts":"1.0","user_id":"U1","text":"first"}]}}"#),
         );
-        assert_eq!(app.messages.len(), 2);
+        assert_eq!(app.messages.len(), 3);
         assert_eq!(app.messages[0].text, "first");
-        assert_eq!(app.messages[1].text, "third");
+        assert_eq!(app.messages[1].text, "second");
+        assert_eq!(app.messages[2].text, "third");
     }
 
     // A live message is appended to the channel it belongs to, which means a channel

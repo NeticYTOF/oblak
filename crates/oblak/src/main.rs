@@ -153,6 +153,9 @@ fn run(
         // picture on disk yet, then decoded once. Nothing here runs for a message nobody is
         // looking at: a preview is memory, and memory is spent on what is on screen.
         preview_step(app, conn.as_deref_mut());
+        // Older messages are asked for when the cursor is on the first one: the person has
+        // read to the top, which is the only moment a page is worth a request.
+        history_step(app, conn.as_deref_mut());
         // The composer's text is written back as a cloud draft two seconds after the
         // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
         // not worth one. An emptied composer deletes the draft instead.
@@ -784,6 +787,40 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// Ask for the page above the list when the cursor has reached the first message.
+///
+/// Once per channel: `history_asked` is cleared when the page lands (or when a page for
+/// another channel is dropped), so a loop that runs every frame does not become a loop that
+/// asks Slack every frame. `before` is always sent - a `history` call without a bound is
+/// answered from the sidecar's page cache and would hand back the page already on screen.
+fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
+    if app.reached_start || app.history_asked || app.msg_cursor > 0 {
+        return;
+    }
+    let Some(c) = conn else {
+        return;
+    };
+    let Some(channel_id) = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+    else {
+        return;
+    };
+    let Some(oldest) = app.messages.first().map(|m| m.ts.clone()) else {
+        return;
+    };
+    let _ = c.send(
+        "history",
+        serde_json::json!({
+            "team_id": app.team_id,
+            "channel_id": channel_id,
+            "before": oldest,
+            "limit": oblak_tui::app::HISTORY_PAGE,
+        }),
+    );
+    app.history_asked = true;
 }
 
 /// The arguments for `mark_read`, or why there are none.

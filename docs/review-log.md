@@ -999,6 +999,31 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+177. there was no way to read older messages (found in 171). the client now asks for the page
+above the list when the cursor reaches the first message: `history_step` sends `history` with
+`before` set to the oldest ts held and a limit of `HISTORY_PAGE` (50), once per channel, because
+`history_asked` is set while the request is out and cleared when the page lands. `before` is
+always sent: a `history` call with no bound is answered from the sidecar's page cache and would
+hand back the page already on screen (runtime.go 588).
+
+`apply_history` used to replace the list, which was right when a page was the only thing that
+filled one and wrong the moment it could be a second page. it now merges: an older page goes
+above, a message already held is not added twice, and the message under the cursor is found
+again by ts after the merge so the person's place does not move. a page for a channel nobody has
+open is dropped rather than merged, which is the one case where merging would put another
+channel's messages in this one's list.
+
+`reached_start` comes from the page, and a first page shorter than 50 counts as the start
+without spending a request to be told. the old test `a_history_reply_lands_in_ts_order` applied a
+page to an app with no channel open, because that was the only way to fill a list then; it now
+opens the channel first and keeps its ordering claim. that is a test whose subject changed, not
+a test weakened to pass.
+
+proved by `an_older_page_lands_above_and_keeps_the_cursor` - the page lands above, the cursor
+stays on the message being read, the same page twice does not double the list, and another
+channel's page is dropped - seen failing with the cursor put back at the end, which is the bug
+this test exists to catch. the suite is 117.
+
 176. `m` did nothing. `Action::MarkRead` landed on the catch-all arm beside `Action::None`, so
 the badge stayed lit and no command was sent (found in 168). now it sends `mark_read` with the
 newest ts the client holds, decided by `mark_read_args`, which refuses a channel that is not

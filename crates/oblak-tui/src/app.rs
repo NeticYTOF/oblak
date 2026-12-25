@@ -181,6 +181,12 @@ pub struct App {
     pub open_channel: Option<usize>,
     pub messages: Vec<Message>,
     pub msg_cursor: usize,
+    /// Older pages. `reached_start` is the channel's beginning, `history_cursor` is where the
+    /// next older page starts, and `history_asked` says a page is already in flight so the
+    /// loop asks once rather than once per frame.
+    pub reached_start: bool,
+    pub history_cursor: Option<String>,
+    pub history_asked: bool,
     pub draft: String,
     pub status: String,
     pub thread_open: bool,
@@ -653,6 +659,10 @@ impl App {
 /// How big a preview is, in cells. Fixed rather than following the pane: a picture that
 /// resizes with the window is a decode per resize, and the cache exists to avoid exactly
 /// that.
+/// How many messages a page of history holds. A first page shorter than this is the whole
+/// channel, which is the answer `reached_start` gives without spending a request on it.
+pub const HISTORY_PAGE: usize = 50;
+
 pub const PREVIEW_COLS: u16 = 40;
 pub const PREVIEW_ROWS: u16 = 8;
 
@@ -696,6 +706,9 @@ impl App {
             open_channel: None,
             messages: Vec::new(),
             msg_cursor: 0,
+        reached_start: false,
+        history_cursor: None,
+        history_asked: false,
             draft: String::new(),
             status: String::new(),
             thread_open: false,
