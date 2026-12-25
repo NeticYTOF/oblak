@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.person_open {
+        draw_person(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.switching {
         draw_switch(f, list, app);
         draw_composer(f, composer, app);
@@ -216,6 +221,63 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The person card: who wrote the selected message, one line per fact that the
+/// sidecar actually sent, so an empty field is a line that is not drawn.
+fn draw_person(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let person = app.person.clone().unwrap_or_default();
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" person · {}", person.id),
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    let mut fact = |label: &str, value: &str| {
+        if value.is_empty() {
+            return;
+        }
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(" {:<10}", label),
+                Style::default().fg(palette::DIM).bg(palette::PANEL),
+            ),
+            Span::styled(
+                format!("{} ", value),
+                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+            ),
+        ]));
+    };
+    let name = if person.display_name.is_empty() {
+        person.real_name.clone()
+    } else {
+        person.display_name.clone()
+    };
+    fact("name", &name);
+    fact("real name", &person.real_name);
+    fact("title", &person.title);
+    fact("timezone", &person.timezone);
+    fact("status", &person.status);
+    fact("email", &person.email);
+    if person.is_bot {
+        fact("kind", "bot");
+    }
+    if person.deleted {
+        fact("kind", "deactivated");
+    }
+    lines.push(Line::from(Span::styled(
+        " esc closes",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The quick switcher: what has been typed, then the rows that match it with the

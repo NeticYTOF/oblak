@@ -18,6 +18,20 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// A person card: what the sidecar's person reply says about one account.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Person {
+    pub id: String,
+    pub display_name: String,
+    pub real_name: String,
+    pub title: String,
+    pub email: String,
+    pub timezone: String,
+    pub status: String,
+    pub is_bot: bool,
+    pub deleted: bool,
+}
+
 /// One bookmark: what to call it and where it goes. A bookmark with no link still
 /// lists, because the title is the only thing the user can act on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -116,6 +130,9 @@ pub struct App {
     pub bookmarks: Vec<Bookmark>,
     pub bookmarks_open: bool,
     pub bookmark_cursor: usize,
+    /// The person card for whoever wrote the selected message, when one is open.
+    pub person: Option<Person>,
+    pub person_open: bool,
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
@@ -243,6 +260,8 @@ impl App {
             bookmarks: Vec::new(),
             bookmarks_open: false,
             bookmark_cursor: 0,
+            person: None,
+            person_open: false,
             pin_cursor: 0,
             editing: None,
             deleting: None,

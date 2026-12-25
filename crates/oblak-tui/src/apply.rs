@@ -191,6 +191,30 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The person reply. Read field by field off the generic value for the same reason as
+/// the others: a title sent as a number costs the title and not the card.
+fn apply_person(app: &mut App, data: &serde_json::Value) {
+    let field = |key: &str| {
+        data.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let flag = |key: &str| data.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    app.person = Some(crate::app::Person {
+        id: field("id"),
+        display_name: field("display_name"),
+        real_name: field("real_name"),
+        title: field("title"),
+        email: field("email"),
+        timezone: field("timezone"),
+        status: field("status_text"),
+        is_bot: flag("is_bot"),
+        deleted: flag("deleted"),
+    });
+    app.person_open = true;
+}
+
 /// The bookmarks reply, read the same way as the pins one: field by field off a
 /// generic value, so a wrong type costs its own row and not the list.
 #[derive(serde::Deserialize)]
@@ -267,6 +291,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("display_name").is_some() && data.get("id").is_some() {
+                apply_person(app, data);
             } else if let Some(payload) = data
                 .get("bookmarks")
                 .and_then(|_| serde_json::from_value::<BookmarksPayload>(data.clone()).ok())

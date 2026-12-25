@@ -23,6 +23,7 @@ pub enum Action {
     Pins,
     Bookmarks,
     OpenLink(String),
+    Person(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -57,6 +58,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.searching {
         return search_keys(app, key);
     }
+    if app.person_open {
+        return person_keys(app, key);
+    }
     if app.switching {
         return switch_keys(app, key);
     }
@@ -83,6 +87,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 
 /// The quick switcher: letters narrow the list, arrows move, enter opens the row
 /// under the cursor, esc closes without opening anything.
+/// The person card closes on esc or a second `i`; there is nothing to move in it.
+fn person_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('i') => {
+            app.person_open = false;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 fn switch_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
@@ -556,6 +571,21 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // `i` shows who wrote the message under the cursor: the card is one request
+        // and says what the row cannot, like the title and the timezone.
+        KeyCode::Char('i') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app
+                .messages
+                .get(app.msg_cursor)
+                .and_then(|m| m.user_id.clone())
+            {
+                Some(id) if !id.is_empty() => Action::Person(id),
+                _ => {
+                    app.status = "no author on this message".into();
+                    Action::None
+                }
+            }
+        }
         // `e` edits the message under the cursor: its text goes into the composer and
         // Enter saves it back, so the edit is visible before it is sent.
         KeyCode::Char('e') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -662,8 +692,8 @@ mod tests {
         let mut app = fixture::app();
         app.focus = Focus::Main;
         handle(&mut app, key(KeyCode::Char('h')));
-        handle(&mut app, key(KeyCode::Char('i')));
-        assert_eq!(app.draft, "hi");
+        handle(&mut app, key(KeyCode::Char('z')));
+        assert_eq!(app.draft, "hz");
         // A keystroke asks the loop for one typing frame, which is what shows as
         // typing to everyone else.
         assert!(matches!(
@@ -703,6 +733,36 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `i` asks for the author of the selected message and the reply opens the card;
+    // esc closes it and a message with no author says so.
+    #[test]
+    fn i_opens_the_person_card_for_the_author() {
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        app.focus = Focus::Main;
+        let who = app.messages[0].user_id.clone().unwrap_or_default();
+        match handle(&mut app, key(KeyCode::Char('i'))) {
+            Action::Person(id) => assert_eq!(id, who),
+            other => panic!("expected a person, got {:?}", other),
+        }
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U1","name":"alice","display_name":"alice","real_name":"Alice Chen","title":"designer","email":"alice@example.test","is_bot":false,"deleted":false,"timezone":"IST","status_emoji":":palm_tree:","status_text":"out friday","avatar":"https://example.test/a.png"}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert!(app.person_open);
+        let person = app.person.clone().unwrap();
+        assert_eq!(person.display_name, "alice");
+        assert_eq!(person.title, "designer");
+        assert_eq!(person.status, "out friday");
+        assert!(!person.is_bot);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.person_open);
+        app.messages[0].user_id = None;
+        assert!(matches!(handle(&mut app, key(KeyCode::Char('i'))), Action::None));
+        assert_eq!(app.status, "no author on this message");
     }
 
     // The unread divider lands on the first message past the read marker, and goes

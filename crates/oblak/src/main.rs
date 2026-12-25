@@ -274,6 +274,18 @@ fn run(
                             }
                         }
                     }
+                    Action::Person(user_id) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "person",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "user_id": user_id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::OpenLink(link) => {
                         // The desktop's own opener, the same way a saved file is
                         // handed over: a terminal cannot draw a web page.
