@@ -83,8 +83,12 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()).bg(palette::ground()),
         )),
     ];
+    // Wrapped, not clipped: the sentence explaining the login is longer than the pane on a
+    // narrow window, and a line cut at the edge reads as a sentence that stops mid-word.
     f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::ground())),
+        Paragraph::new(lines)
+            .style(Style::default().bg(palette::ground()))
+            .wrap(ratatui::widgets::Wrap { trim: false }),
         area,
     );
 }
@@ -2408,6 +2412,28 @@ fn frame_text(app: &App) -> String {
             "and gone when the setting is off: {:?}",
             row
         );
+    }
+
+    // The first-run screen wraps its explanation instead of clipping it: on a narrow window the
+    // sentence about signing in is longer than the pane.
+    #[test]
+    fn the_first_run_screen_wraps_its_words() {
+        let mut app = crate::fixture::app();
+        app.rows.clear();
+        app.sections.clear();
+        app.team_id.clear();
+        let mut term = Terminal::new(TestBackend::new(60, 16)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..16 {
+            for x in 0..60 {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        assert!(out.contains("oblak-sidecar.exe login"), "the command is on the screen:\n{}", out);
+        assert!(out.contains("password"), "and the sentence reaches its end:\n{}", out);
     }
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
