@@ -1218,8 +1218,13 @@ func (f fileRow) thread() string {
 }
 
 func (a *api) filesList(ctx context.Context, channel, cursor string, limit int) ([]fileRow, string, error) {
-	if limit <= 0 || limit > 100 {
+	// Clamp, do not reset: asking for 200 used to be answered with 20, which
+	// looks like an empty page rather than a limit.
+	if limit <= 0 {
 		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
 	}
 	form := url.Values{}
 	form.Set("count", strconv.Itoa(limit))
@@ -1236,12 +1241,19 @@ func (a *api) filesList(ctx context.Context, channel, cursor string, limit int) 
 		} `json:"response_metadata"`
 	}
 	err := a.call(ctx, "files.list", form, &out)
-	return out.Files, out.Metadata.NextCursor, err
+	files := out.Files
+	if len(files) > limit {
+		files = files[:limit]
+	}
+	return files, out.Metadata.NextCursor, err
 }
 
 func (a *api) searchFiles(ctx context.Context, query string, count, page int, sortBy string) ([]fileRow, int, error) {
-	if count <= 0 || count > 100 {
+	if count <= 0 {
 		count = 20
+	}
+	if count > 100 {
+		count = 100
 	}
 	if page <= 0 {
 		page = 1
@@ -1258,7 +1270,11 @@ func (a *api) searchFiles(ctx context.Context, query string, count, page int, so
 		} `json:"files"`
 	}
 	err := a.call(ctx, "search.files", form, &out)
-	return out.Files.Matches, out.Files.Total, err
+	matches := out.Files.Matches
+	if len(matches) > count {
+		matches = matches[:count]
+	}
+	return matches, out.Files.Total, err
 }
 
 // ---- reactions.get ----
