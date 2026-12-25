@@ -999,6 +999,25 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+172. a failed reply is dropped, so the screen says nothing. entry 170 found that no arm
+matched `Reply { ok: false }`, so every refusal fell through to the catch-all and the person
+saw nothing at all: no sign-in prompt, no rate-limit word, no "not in that channel". now
+`apply.rs` has a `Reply { ok: false, error, .. }` arm before the success arm. it puts Slack's
+own message in the status line, appends the retry delay when the sidecar passed one on
+(`slow down (retry in 30s)`), falls back to the error code when the message is empty, and
+falls back again to "the sidecar refused that" when there is no error object at all. a
+session-shaped code (`session_expired`, `invalid_auth`, `token_revoked`, `not_authed`) also
+moves `app.state` to `Expired`, which is the state the login screen will key off.
+
+what it deliberately does not do: it does not retry a rate-limited command. showing the wait
+is honest; silently queueing the send and firing it later is not, because the person has no
+way to know whether it went. a retry belongs where the person can see it.
+
+proved by `a_failed_reply_is_said_out_loud` (four cases: message with retry, expired session
+with state, no error object, code with empty message). **not compiled yet** - written during
+the compiler pause, so the test has not been seen failing or passing. first thing to check
+when a build is allowed.
+
 171. there is no way to read older messages. `history` appears once in the client, in a
      comment; nothing sends it, so a channel shows the first page `conversation_open`
      answered and scrolling to the top stops there. memory.md's "only fetch history when you

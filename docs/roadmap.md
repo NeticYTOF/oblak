@@ -128,7 +128,11 @@ surfaces the sidecar answers and the client never asks for: `leave` (no way to l
 channel), `pin` / `unpin` (pins list, no way to pin), `follow_thread`, `open_dm` (person
 card, no "message this person").
 
-## Next item: the sidecar can die and the UI does not notice
+## Queue right now, top first: verify the three uncompiled commits (172's failure branch, then
+162's dead-sidecar drain, then the first-run screen), then `mark_read` (168), then history
+paging (171), then the spawn machinery below.
+
+Next item: the sidecar can die and the UI does not notice
 
 `drain` in `crates/oblak/src/main.rs` is `rx.try_recv().ok()`, which cannot tell "nothing
 right now" from "the channel is closed". When the sidecar exits, the loop goes quiet: no
