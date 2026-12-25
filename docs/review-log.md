@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+189. the activity filter and the drawing of thread rows, which 188 left out on purpose. `f` cycles
+all, threads, unreads and puts the cursor back at the top, because the row it was on may not be in the
+list it is now looking at; the header names the filter; and `draw_activity` walks `activity_visible()`
+rather than the raw list, so what the cursor can reach and what the screen shows are the same list. a
+thread row draws as `thread in #pxl` with the newest reply's time, and opens the thread.
+
+proved by `the_activity_filter_decides_what_is_drawn` - a thread row is on an 80x20 frame under `all`
+and `threads` and is not there under `unreads` - seen failing with the draw pointed back at the raw
+list, which is exactly the bug: a filter that changes the cursor and not the screen. and by
+`f_cycles_the_activity_filter`. suite 132.
+
+10.11 now says which keys do this, because a key nobody wrote down is a key nobody finds.
+
 188. the activity view was one shape: `ActivityRow { channel_id, mentions, muted }`, so a followed
 thread had nowhere to live and the spec's thread rows could not exist at all. the model is now a kind -
 `ActivityKind::{Unread, Thread}` - with the fields each kind actually has: a channel name, the channel's

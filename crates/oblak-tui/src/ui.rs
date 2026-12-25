@@ -719,7 +719,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let title = if app.activity_stale {
         format!(" activity · {} unread · counts may be behind", app.activity.len())
     } else {
-        format!(" activity · {} unread", app.activity.len())
+        format!(" activity · {} unread · filter {}", app.activity.len(), app.activity_filter.name())
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -743,10 +743,14 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
+    // The list the filter lets through, and the window on it: the cursor walks the visible
+    // rows, so a filtered list starts at its own top rather than at a raw index into a list
+    // that is no longer on screen.
+    let visible = app.activity_visible();
     let first = app
         .activity_cursor
         .saturating_sub(height.saturating_sub(2));
-    for (i, row) in app.activity.iter().enumerate().skip(first) {
+    for (i, row) in visible.iter().enumerate().skip(first) {
         let selected = i == app.activity_cursor;
         let bg = if selected {
             palette::raised()
@@ -758,6 +762,36 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         } else {
             Span::raw(" ")
         };
+        // A thread row says which thread it is and when it last moved, and Enter opens the
+        // thread rather than expanding it: a thread is a place, not a pile of unread messages.
+        if row.kind == crate::app::ActivityKind::Thread {
+            let where_ = if row.channel_name.is_empty() {
+                app.rows
+                    .iter()
+                    .find(|r| r.id == row.channel_id)
+                    .map(|r| r.name.clone())
+                    .unwrap_or_else(|| row.channel_id.clone())
+            } else {
+                row.channel_name.clone()
+            };
+            let when = if row.last_ts.is_empty() {
+                String::new()
+            } else {
+                format!("  {}", time_of(&row.last_ts, app.timestamp_mode()))
+            };
+            lines.push(Line::from(vec![
+                edge,
+                Span::styled(
+                    format!(" thread in #{} ", where_),
+                    Style::default().fg(palette::text()).bg(bg),
+                ),
+                Span::styled(when, Style::default().fg(palette::faint()).bg(bg)),
+            ]));
+            if lines.len() + 1 >= height {
+                break;
+            }
+            continue;
+        }
         // The sidebar already knows this channel's name; the activity reply carries
         // only the id, so the name comes from there and falls back to the id.
         let name = app
@@ -1994,6 +2028,48 @@ fn an_expanded_unread_row_shows_its_messages() {
     assert!(
         frame.contains("after the cursor"),
         "the expanded row's messages reached the screen:\n{}",
+        frame
+    );
+}
+
+// The filter decides what is drawn: a thread row is a thread row under `all` and `threads`,
+// and it is not on the screen at all under `unreads`.
+#[test]
+fn the_activity_filter_decides_what_is_drawn() {
+    let mut app = crate::fixture::app();
+    app.activity_open = true;
+    app.activity = vec![
+        crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Unread,
+            channel_id: "C2".to_string(),
+            channel_name: String::new(),
+            mentions: 2,
+            muted: false,
+            last_read: String::new(),
+            root_ts: String::new(),
+            last_ts: String::new(),
+        },
+        crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Thread,
+            channel_id: "C3".to_string(),
+            channel_name: "pxl".to_string(),
+            mentions: 0,
+            muted: false,
+            last_read: String::new(),
+            root_ts: "100.0".to_string(),
+            last_ts: "120.0".to_string(),
+        },
+    ];
+    let frame = frame_text(&app);
+    assert!(frame.contains("thread in #pxl"), "all shows the thread:\n{}", frame);
+    app.activity_filter = crate::app::ActivityFilter::Threads;
+    let frame = frame_text(&app);
+    assert!(frame.contains("thread in #pxl"), "threads shows the thread");
+    app.activity_filter = crate::app::ActivityFilter::Unreads;
+    let frame = frame_text(&app);
+    assert!(
+        !frame.contains("thread in #pxl"),
+        "unreads hides the thread:\n{}",
         frame
     );
 }

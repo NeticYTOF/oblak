@@ -782,6 +782,13 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         // Enter expands the row into the messages since the read cursor, which is what 10.11
         // asks for and what keeps Activity cheap: nothing is fetched until a row is opened.
+        // `f` cycles the filter: all, threads, unreads. The cursor goes back to the top,
+        // because it was pointing at a row in a list that is no longer there.
+        KeyCode::Char('f') => {
+            app.activity_filter = app.activity_filter.next();
+            app.activity_cursor = 0;
+            Action::None
+        }
         // Enter opens what the row is about: a thread row opens that thread in its channel,
         // which is what 10.11 says a reply row does; an unread row expands into the messages
         // since its read cursor, because that is what "unread" means.
@@ -2652,6 +2659,23 @@ mod tests {
 
     // `f` follows the thread on screen and the same key stops following it; outside a thread
     // it is a letter, not a command.
+    // `f` cycles the filter and puts the cursor back at the top of the list it is now looking
+    // at, because the row it was on may not be in that list any more.
+    #[test]
+    fn f_cycles_the_activity_filter() {
+        let mut app = fixture::app();
+        app.activity_open = true;
+        app.activity_cursor = 3;
+        assert_eq!(app.activity_filter, crate::app::ActivityFilter::All);
+        handle(&mut app, key(KeyCode::Char('f')));
+        assert_eq!(app.activity_filter, crate::app::ActivityFilter::Threads);
+        assert_eq!(app.activity_cursor, 0, "the cursor goes back to the top");
+        handle(&mut app, key(KeyCode::Char('f')));
+        assert_eq!(app.activity_filter, crate::app::ActivityFilter::Unreads);
+        handle(&mut app, key(KeyCode::Char('f')));
+        assert_eq!(app.activity_filter, crate::app::ActivityFilter::All);
+    }
+
     // A thread row in Activity opens the thread in its channel, which is what 10.11 says a
     // reply row does; an unread row expands instead.
     #[test]
