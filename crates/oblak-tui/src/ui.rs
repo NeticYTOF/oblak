@@ -1759,10 +1759,12 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     if app.picking || app.reacting {
+        // The react pane draws its own key line, so this row keeps its height only for the file
+        // picker: the same line twice on one screen reads as a rendering fault, not as help.
         let [rule, input, help] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
-            Constraint::Length(1),
+            Constraint::Length(if app.reacting { 0 } else { 1 }),
         ])
         .areas(area);
         f.render_widget(
@@ -2336,6 +2338,22 @@ fn frame_text(app: &App) -> String {
             }
         }
         assert!(missing.is_empty(), "keys in the audit but not in the help pane: {:?}", missing);
+    }
+
+    // The react picker says its keys once: the pane has its own footer, and the composer row
+    // repeating it puts the same line on the screen twice at 80x20.
+    #[test]
+    fn the_react_picker_says_its_keys_once() {
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        let frame = frame_text(&app);
+        let hits = frame.matches("unreact").count();
+        assert_eq!(hits, 1, "the key line appears once:\n{}", frame);
+        // The file picker has no pane of its own, so its row keeps its key line.
+        let mut app = crate::fixture::app();
+        app.picking = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("backspace up"), "the picker still says its keys:\n{}", frame);
     }
 
     // The composer's emoji picker draws its grid and says what enter does, so the key is never a

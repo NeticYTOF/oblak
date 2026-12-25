@@ -999,6 +999,16 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+203. the react picker said its keys twice. the pane draws its own footer, and the composer row under it
+repeated the same line, so at 80x20 the screen carried `⏎ react · ⌫ unreact · arrows move · esc cancel` twice -
+found by the 80x20 sweep in 202's pass and fixed here. the composer row keeps its height for the file
+picker, which has no pane of its own and needs the line, and gives it up while reacting.
+
+proved by `the_react_picker_says_its_keys_once` (the line appears once in an 80x20 frame with the picker
+open) and the same test now also checks the picker's own line is still there when the file picker is open.
+seen failing with the row's height put back to one. suite 137 (13 bin, 2 protocol, 11 store, 121 tui). the
+built exe at 80x20 shows the grid, one key line, then `react to this message` and nothing under it.
+
 202. the last three unbound keys in 8.4 and 8.5. `g g` is the first loaded message and `G` the last, both
 moving the cursor rather than loading anything, and a pending `g` is dropped by any other key in the list.
 `Ctrl+U` and `Ctrl+D` move by the screen the list last drew, not by a number nobody can see: the draw
