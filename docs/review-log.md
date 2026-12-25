@@ -764,6 +764,18 @@ Not checked this way, and still only as good as the fake that answers them:
     rather than replacing them, because the fallbacks are still what the UI should
     build first.
 
+81. **The mutations sent empty ids to Slack.** `kick`, `archive_channel` and `invite`
+    passed whatever they were given straight through, so an empty user id went to
+    `conversations.kick` and an empty channel id to `conversations.archive` - the two
+    most damaging requests this sidecar can make on a wrong id, and both answered with
+    a Slack error that sends whoever reads it looking in the wrong place. Both are
+    `bad_args` before any request now. `invite` also drops blank and repeated ids
+    instead of failing the whole invite for one blank row in a UI selection, and says
+    "nobody to invite" if that is all there was. Proved by
+    `TestMutationsRefuseEmptyIds`, whose fake fails the test if any of the three
+    endpoints is reached, and `TestInviteDropsBlanksAndRepeats`, which checks the ids
+    Slack actually received.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

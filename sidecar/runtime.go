@@ -2641,6 +2641,11 @@ func (m *manager) archiveChannel(teamID, channelID string) error {
 	if l == nil {
 		return errNoSuchWorkspace
 	}
+	// Archiving is not undoable from here, and an empty channel id is a caller
+	// mistake that Slack would answer with an error of its own.
+	if channelID == "" {
+		return errBadArgs
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := l.api.archiveChannel(ctx, channelID); err != nil {
@@ -2657,6 +2662,22 @@ func (m *manager) invite(teamID, channelID string, users []string) (map[string]i
 	if l == nil {
 		return nil, errNoSuchWorkspace
 	}
+	if channelID == "" {
+		return nil, errBadArgs
+	}
+	// An empty id in the list used to go to Slack with the rest, and Slack refuses
+	// the whole invite for it. Drop them, and drop repeats, so one blank row in a
+	// UI selection is not an error the person cannot explain.
+	clean := make([]string, 0, len(users))
+	seen := make(map[string]bool, len(users))
+	for _, u := range users {
+		if u == "" || seen[u] {
+			continue
+		}
+		seen[u] = true
+		clean = append(clean, u)
+	}
+	users = clean
 	if len(users) == 0 {
 		return nil, errors.New("nobody to invite")
 	}
@@ -2676,6 +2697,11 @@ func (m *manager) kick(teamID, channelID, userID string) error {
 	l := m.get(teamID)
 	if l == nil {
 		return errNoSuchWorkspace
+	}
+	// Removing somebody from a channel is the most damaging thing this sidecar can
+	// do on a wrong id, and an empty one used to be sent to Slack.
+	if channelID == "" || userID == "" {
+		return errBadArgs
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
