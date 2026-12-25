@@ -1189,6 +1189,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the test reports the Channel block's field lists and nothing else, and the planted
     line is back.
 
+104. **Two events carried fields no page mentioned.** Rule 4 on the event payloads, which
+    are maps built by hand at every emit site. `protocol.md` said
+    `ChannelUpsert{id, name?, topic?, is_member?, archived?}`; opening a DM also sends
+    `kind` and `users`, and a UI written from the page could not tell which kind of
+    conversation it had just opened or who was in it. `ReadStateChanged` was written as
+    two alternative lists - `{channel_id, latest}` or `{all, channels[], skipped[]}` -
+    which reads well and cannot be checked; it is one list of optional fields now, with
+    the note that it is one shape or the other, and the page says what each shape means.
+    `TestTheEventPayloadsMatchTheirEmits` reads each event's list out of the page, pulls
+    every key out of every `m.emit("...", map[string]interface{}{...})` for that event in
+    `runtime.go`, and compares the two sets. That is the check that would have caught
+    both drifts, and it can be pointed at the next event by adding one line. Checked that
+    it can fail: with `users?` removed from the ChannelUpsert list it reports "the page
+    lists [archived id is_member kind name topic], the emits carry [archived id
+    is_member kind name topic users]", and the planted word is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
