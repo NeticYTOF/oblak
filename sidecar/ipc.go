@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -783,14 +784,68 @@ func serve(r io.Reader, c *conn) error {
 	return serveWith(r, s)
 }
 
+// errLineTooLong is one line past maxLineBytes. It is not fatal: the rest of the
+// line is swallowed and the loop carries on from the next frame boundary.
+var errLineTooLong = errors.New("line over limit")
+
+// readLine returns one line without its ending, and without a trailing carriage
+// return, which is what the old scanner did and what a UI writing on Windows
+// sends. A line longer than max is swallowed to its end and reported as
+// errLineTooLong: the scanner this replaced stopped on that error, and the
+// scanner stopping is the process ending with every workspace on it, for one
+// oversized paste.
+func readLine(br *bufio.Reader, max int) ([]byte, error) {
+	var buf []byte
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if len(buf)+len(chunk) > max {
+			for errors.Is(err, bufio.ErrBufferFull) {
+				chunk, err = br.ReadSlice('\n')
+			}
+			return nil, errLineTooLong
+		}
+		buf = append(buf, chunk...)
+		switch {
+		case err == nil:
+			buf = bytes.TrimSuffix(buf, []byte("\n"))
+			return bytes.TrimSuffix(buf, []byte("\r")), nil
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		case errors.Is(err, io.EOF):
+			if len(buf) == 0 {
+				return nil, io.EOF
+			}
+			// A last frame written without a newline is still a frame.
+			buf = bytes.TrimSuffix(buf, []byte("\r"))
+			return buf, nil
+		default:
+			return buf, err
+		}
+	}
+}
+
 // serveWith is the loop with the server injected, so a test can drive the real
 // routing against a fake Slack.
 func serveWith(r io.Reader, s *server) error {
 	defer s.m.closeAll()
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
-	for sc.Scan() {
-		line := sc.Bytes()
+	br := bufio.NewReaderSize(r, 64*1024)
+	for {
+		line, err := readLine(br, maxLineBytes)
+		if err != nil {
+			if errors.Is(err, errLineTooLong) {
+				// Say so and keep going: the UI can shrink what it sent, and
+				// every other workspace stays up either way.
+				_ = s.c.emit("error", map[string]string{
+					"code":    "line_too_long",
+					"message": "one frame was over the 8 mb limit and was ignored",
+				})
+				continue
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
 		if len(line) == 0 {
 			continue
 		}
@@ -801,5 +856,4 @@ func serveWith(r io.Reader, s *server) error {
 		}
 		s.guard(cmd, func() { s.handle(cmd) })
 	}
-	return sc.Err()
 }
