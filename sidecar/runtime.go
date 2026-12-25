@@ -264,6 +264,17 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 	return out, nil
 }
 
+// forgetChannelName drops one cached name. A rename arrives as a socket frame that
+// carries the new name in a nested field this sidecar does not read, so the honest
+// move is to forget the old one: the next sidebar is told the new name by Slack,
+// and until then channelName returns empty and the UI shows the id rather than a
+// name that is no longer true.
+func (l *live) forgetChannelName(id string) {
+	l.nameMu.Lock()
+	defer l.nameMu.Unlock()
+	delete(l.chNames, id)
+}
+
 // channelName is what the last boot called a conversation, or empty when no boot
 // has been fetched or it did not name this one. It never asks Slack.
 func (l *live) channelName(id string) string {
@@ -857,8 +868,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 			// started would have stayed "unknown" for the whole session.
 			l.cache.forgetUser(id)
 		}
-		if id := nested.Channel.ID; id != "" && l.pages != nil {
-			l.pages.drop(id)
+		if id := nested.Channel.ID; id != "" {
+			// The page holds the messages; the name is cached separately, and a
+			// rename that dropped only the page left the old name in place for the
+			// rest of the session, which is the exact staleness this case exists to
+			// prevent.
+			if l.pages != nil {
+				l.pages.drop(id)
+			}
+			l.forgetChannelName(id)
 		}
 	case "emoji_changed":
 		// Someone added, renamed or removed a custom emoji. The picker keeps one

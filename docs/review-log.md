@@ -664,6 +664,16 @@ Not checked this way, and still only as good as the fake that answers them:
     deliberately silent. Found by pulling the `case` labels out of `ipc.go` and the
     `emit` names out of the runtime and diffing them against the page.
 
+73. **A rename kept the old channel name.** The frame handler for `channel_rename`
+    dropped the channel's cached page, and its own comment said the point was that "a
+    renamed channel keeps its old name in a cached page". The name is not in the page:
+    it lives in the sidebar's own `chNames` table, which the handler never touched, so
+    a rename left the old name on screen for the rest of the session. It calls
+    `forgetChannelName` now, so the next sidebar is told the new name by Slack and
+    until then the UI shows the id rather than a name that is no longer true. Proved by
+    `TestARenameForgetsTheCachedChannelName`, and the profile half of the same case is
+    covered by `TestAProfileChangeForgetsTheCachedPerson`.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
