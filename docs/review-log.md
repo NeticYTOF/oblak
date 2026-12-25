@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+201. `:` was the spec's emoji picker and did nothing: it typed a colon, because the composer had no arm
+for it. the reaction pane's picker is already a grid of shortcodes with the name spelled out, so the
+composer gets the same grid as its own pane - `draw_emoji` - and enter writes `:name: ` into the draft
+instead of sending a reaction. arrows, hjkl, esc and enter behave as they do in the reaction picker, so the
+two grids are one grid with a different verb.
+
+the frame at 80x20 shows `emoji · :thumbsup:` over the grid and `⏎ insert · arrows move · esc cancel`. the key
+audit's own test caught the new key before I could forget it - `:` was bound and had no row - which is what
+that test is for.
+
+proved by `colon_opens_the_emoji_picker_and_enter_writes_the_shortcode`, seen failing with the arm made to
+set the flag false, and by `the_emoji_picker_draws_its_grid`. suite 137 (13 bin, 2 protocol, 11 store, 119
+tui). 8.5's "not bound yet" list loses `:`; what is left there is `g g`/`G`, `Ctrl+U`/`Ctrl+D` and
+`Ctrl+E`.
+
 200. the help pane had drifted from the keymap. it is the one keymap a person can read from inside the
 app, and it was missing `x` (leave a channel), `n`/`N` (next and previous unread), `P` (the list of pins),
 the `L` alias, `#` and `@` (the composer's completions), it said `p` was "pinned messages" when `p` pins
