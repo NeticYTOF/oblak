@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+116. session line carries the user's own id, and the ui uses it. the sidecar's
+     `session` event now sends `user_id` from the stored record (protocol.md already
+     documented it as optional, so the doc did not change), and the ui keeps it as
+     app.self_id; `e` and `d` refuse a message whose author is not us with "not your
+     message" instead of arming an edit or a delete on someone else's text. with no
+     own id yet - an older sidecar, or before the session line - nothing counts as
+     ours, which fails closed. test: a message from another author arms neither key.
+     seen failing with the guard removed from `e`.
+
 115. tui: edit and delete from the keyboard. `e` puts the message's own text in the
      composer, the label turns to `Edit #channel`, and enter sends `edit` for that ts
      instead of a new message; esc drops the edit and clears the draft. `d` arms a

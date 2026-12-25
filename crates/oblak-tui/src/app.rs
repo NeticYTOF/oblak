@@ -77,6 +77,9 @@ pub struct App {
     pub thread_messages: Vec<Message>,
     pub thread_participants: Vec<String>,
     pub typing: Option<String>,
+    /// Our own user id, from the session line: what says which messages are ours to
+    /// edit or delete.
+    pub self_id: String,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
     /// The ts of the message waiting for a second `d` to delete it.
@@ -142,6 +145,15 @@ pub const EMOJI: &[(&str, &str)] = &[
 /// How many emoji sit on one row of the picker.
 pub const EMOJI_COLS: usize = 4;
 
+impl App {
+    /// Whether a message is the user's own. Before the session line arrives there is
+    /// no own id, so nothing counts as ours: the keys say so instead of editing or
+    /// deleting someone else's message.
+    pub fn mine(&self, m: &Message) -> bool {
+        !self.self_id.is_empty() && m.user_id.as_deref() == Some(self.self_id.as_str())
+    }
+}
+
 pub fn pick_entries(dir: &str) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
@@ -182,6 +194,7 @@ impl App {
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
+            self_id: String::new(),
             editing: None,
             deleting: None,
             typing_at: None,

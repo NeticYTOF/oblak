@@ -1546,7 +1546,7 @@ func (m *manager) unsnooze(teamID string) error {
 	if err := l.api.endSnooze(ctx); err != nil {
 		return err
 	}
-	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.stateNow(), "snooze_minutes": 0})
+	m.emit("session", map[string]interface{}{"team_id": teamID, "state": l.stateNow(), "snooze_minutes": 0, "user_id": l.rec.UserID})
 	return nil
 }
 
