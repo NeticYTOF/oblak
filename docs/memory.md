@@ -86,6 +86,16 @@ one lives, and how a test catches it.
 These are printed in the commit message whenever they move, and a regression
 over 10% fails CI.
 
+## Which of the tests named here exist
+
+Every rule above names the test that catches it. Checked by grepping the tree for each
+name (review-log 158). Written today: `test_boot_commands`, `test_frame_limit`,
+`test_window_cap`. Not written, so the rule they name is a rule nobody is enforcing yet:
+`test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`,
+`test_queue_overflow`, `test_sidecar_cache_cap`, `test_image_budget`, and every `perf_*`
+number in the table below. The numbers in that table are targets, not measurements,
+until the tests that produce them exist.
+
 ## How to argue with this file
 
 If a feature genuinely needs more than a window, more than one page, or a decode

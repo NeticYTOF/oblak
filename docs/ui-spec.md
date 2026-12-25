@@ -429,10 +429,11 @@ names where it is enforced and how a test catches it.
 | History page | 50 default, 200 max | sidecar | `test_page_cap` |
 
 **Which of those tests exist today.** Checked by grepping the tree for every name this
-table and `memory.md` claim (review-log 158). Written: `test_window_cap`. Not written,
-and therefore not evidence of anything yet: `perf_rss_idle`, `perf_frame_time`,
-`perf_switch_cached`, `perf_switch_cold`, `test_image_budget`, `test_sidecar_cache_cap`,
-`test_queue_overflow`, `test_page_cap`. The numbers above are targets, not measurements,
+table and `memory.md` claim (review-log 158). Written: `test_window_cap`, and (named in memory.md) `test_boot_commands` and
+`test_frame_limit`. Not written, and therefore not evidence of anything yet:
+`perf_rss_idle`, `perf_rss_busy`, `perf_frame_time`, `perf_switch_cached`,
+`perf_switch_cold`, `test_image_budget`, `test_sidecar_cache_cap`, `test_queue_overflow`,
+`test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`. The numbers above are targets, not measurements,
 until those exist; the two that are measured by hand today are noted where they are
 reported.
 
