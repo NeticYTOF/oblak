@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+180. the rest of `mark_read`: a row marked from the sidebar. 176 left it refusing every row that was
+not open, because the client only holds messages for the channel on screen and `mark_read` needs a ts.
+the ts was already arriving: the sidebar's channel payload carries `latest` (api.go 177) and the
+client simply never decoded it. `Row` has it now, and `mark_read_args` marks up to the newest message
+held for the open channel, or up to the row's `latest` for any other. a row with no `latest` still
+sends nothing and says why, which is the honest answer for a channel the sidebar has not reported on.
+
+the new field touched seven `Row` literals, which is the cost of a struct this size - mechanical, and
+the compiler finds every one.
+
+proved by `a_sidebar_row_is_marked_read_up_to_its_latest` (a row that is not open marks up to its own
+latest, and an empty latest still refuses), seen failing with the empty-check changed to a length test.
+suite 122.
+
 179. the sidecar is owned, so it can be replaced. `run` was handed `Option<&mut Ipc>` - a borrow -
 which is why the dead branch could only describe the death and not undo it. it now takes a
 `sidecar::Sidecar` that owns the process, and the loop asks it for the pipe in exactly the shape it

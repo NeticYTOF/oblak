@@ -147,6 +147,10 @@ pub struct Row {
     pub presence: Presence,
     /// The channel's read marker as Slack last reported it, empty when unknown.
     pub last_read: String,
+    /// The channel's newest ts as the sidebar last reported it, empty when unknown. This is
+    /// what `mark_read` marks up to for a row that is not open, since the client only holds
+    /// messages for the channel on screen.
+    pub latest: String,
     pub member: bool,
 }
 

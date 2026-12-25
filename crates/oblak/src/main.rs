@@ -868,11 +868,20 @@ fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::
     let open = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-    if open.as_deref() != Some(channel_id) {
-        return Err("open the channel to mark it read");
-    }
-    let Some(ts) = app.messages.iter().map(|m| m.ts.clone()).max() else {
-        return Err("nothing in that channel to mark read");
+    // Where to mark up to: the newest message held, for the channel on screen; for any other
+    // row, the newest ts the sidebar last reported for it, because that is the only ts the
+    // client has for a channel it is not holding messages for.
+    let ts = if open.as_deref() == Some(channel_id) {
+        app.messages.iter().map(|m| m.ts.clone()).max()
+    } else {
+        app.rows
+            .iter()
+            .find(|r| r.id == channel_id)
+            .map(|r| r.latest.clone())
+            .filter(|ts| !ts.is_empty())
+    };
+    let Some(ts) = ts else {
+        return Err("nothing to mark read there yet");
     };
     Ok(serde_json::json!({
         "team_id": app.team_id,
@@ -884,6 +893,23 @@ fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A row that is not open is marked up to the newest ts the sidebar reported for it, which
+    // is the only ts the client has for a channel it is not holding messages for.
+    #[test]
+    fn a_sidebar_row_is_marked_read_up_to_its_latest() {
+        let mut app = oblak_tui::fixture::app();
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let other = (0..app.rows.len())
+            .find(|i| *i != at)
+            .expect("the fixture has more than one row");
+        app.rows[other].latest = "9.9".to_string();
+        let id = app.rows[other].id.clone();
+        let args = mark_read_args(&app, &id).expect("a row with a latest ts");
+        assert_eq!(args["ts"], serde_json::Value::String("9.9".to_string()));
+        app.rows[other].latest = String::new();
+        assert!(mark_read_args(&app, &id).is_err(), "no latest, nothing to send");
+    }
 
     // A respawned sidecar is told which channel was open, so the pane is not empty until the
     // person moves off it and back.
