@@ -92,6 +92,16 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 		return fmt.Errorf("%w retry_after=%s", errRateLimited, wait)
 	}
 
+	// Anything that is not a 2xx and not a 429 is not Slack talking. A proxy's
+	// error page, a Cloudflare challenge and a hotel wifi captive portal all used
+	// to fall through to the JSON check, become errNotAJSON, and reach the user as
+	// "session expired" - which sends them through the cookie dance for a network
+	// that came back a minute later. Only a JSON envelope gets to say the session
+	// is dead.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("slack answered http %d", resp.StatusCode)
+	}
+
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return err
