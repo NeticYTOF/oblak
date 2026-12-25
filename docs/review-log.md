@@ -501,6 +501,12 @@ Not checked this way, and still only as good as the fake that answers them:
     `lenientList` the history page uses, and the test answers with a channel whose
     `is_channel` is a string: the two good channels and the DM survive, that one does
     not.
+61. **And the badges.** `client.counts` decoded its three lists in one pass too, so one
+    unread row with a field of an unexpected type cost every badge in the workspace -
+    the same failure as 59 and 60, on the third of the three lists a client draws
+    first. All three go through `lenientList` now, and the test answers with a row
+    whose `has_unreads` is a string: the two good rows keep their counts, that one is
+    dropped.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
