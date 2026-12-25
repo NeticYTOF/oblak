@@ -1,7 +1,7 @@
 //! The frame. Everything here is drawn from `App`; nothing here fetches, decodes
 //! or allocates per row beyond building the line it draws.
 
-use crate::app::{App, Focus, Presence, RowKind};
+use crate::app::{App, Focus, Presence, RowKind, SettingKind};
 use crate::palette::{self, glyph};
 use crate::text::{fit, pad};
 use oblak_protocol::SessionState;
@@ -179,6 +179,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
+    if app.settings_open {
+        draw_settings(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.help_open {
         draw_help(f, list, app);
         draw_composer(f, composer, app);
@@ -246,6 +251,61 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The settings list: one list, grouped, the row under the cursor lit. A changeable row
+/// ends in the two arrows that change it; a row that only reads has no arrows, so the
+/// list never looks like it is hiding a control.
+fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " settings",
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let rows = app.settings();
+    let width = area.width as usize;
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if i == 0 || rows[i - 1].group != row.group {
+            lines.push(Line::from(Span::styled(
+                format!(" {}", row.group),
+                Style::default().fg(palette::ACCENT).bg(palette::PANEL),
+            )));
+        }
+        let here = i == app.settings_cursor;
+        let fg = if here { palette::TEXT } else { palette::DIM };
+        let bg = if here { palette::RAISED } else { palette::PANEL };
+        let label = format!("   {:<26}", row.label);
+        let tail = match row.kind {
+            SettingKind::ReadOnly => String::new(),
+            _ => "  < >".to_string(),
+        };
+        let room = width.saturating_sub(label.len() + tail.len() + 1);
+        lines.push(Line::from(vec![
+            Span::styled(
+                fit(&label, width.saturating_sub(1)),
+                Style::default().fg(fg).bg(bg),
+            ),
+            Span::styled(
+                format!("{} ", fit(&row.value, room)),
+                Style::default().fg(if here { palette::TEXT } else { palette::FAINT }).bg(bg),
+            ),
+            Span::styled(tail, Style::default().fg(palette::FAINT).bg(bg)),
+        ]));
+    }
+    lines.push(Line::from(Span::styled(
+        " j/k moves · enter changes · esc closes",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The keymap, one page at a time. A line with no key is a group heading, so the list

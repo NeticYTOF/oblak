@@ -532,6 +532,48 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
+/// Slack's do-not-disturb answer: whether a snooze is on and how long is left. Seconds
+/// become whole minutes rounded up, because a row that says "0m left" while the snooze
+/// still holds is the kind of small lie a person notices.
+fn apply_dnd(app: &mut App, data: &serde_json::Value) {
+    let on = data
+        .get("snooze")
+        .and_then(|v| v.as_bool())
+        .or_else(|| data.get("enabled").and_then(|v| v.as_bool()))
+        .unwrap_or(false);
+    let secs = data
+        .get("snooze_remaining")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    app.dnd_on = on;
+    app.dnd_minutes_left = if on && secs > 0 { (secs + 59) / 60 } else { 0 };
+    app.status = if on {
+        format!("do not disturb on, {}m left", app.dnd_minutes_left)
+    } else {
+        "do not disturb off".into()
+    };
+}
+
+/// The presence answer for our own account, out of a map of ids. Only our own id is read:
+/// the rest of the map is whoever the sidebar is drawing. A value that is not a bare
+/// string is looked into once, because Slack has sent both shapes.
+fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
+    if app.self_id.is_empty() {
+        return;
+    }
+    let Some(map) = data.get("presence").and_then(|v| v.as_object()) else {
+        return;
+    };
+    let state = map.get(&app.self_id).and_then(|v| {
+        v.as_str()
+            .map(|s| s.to_string())
+            .or_else(|| v.get("presence").and_then(|p| p.as_str()).map(|s| s.to_string()))
+    });
+    if let Some(state) = state {
+        app.own_presence = state;
+    }
+}
+
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply { ok: true, data: Some(data), .. }) => {
@@ -550,6 +592,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("snooze").is_some() || data.get("snooze_remaining").is_some() {
+                apply_dnd(app, data);
+            } else if data.get("presence").is_some() {
+                apply_own_presence(app, data);
             } else if data.get("reactions").is_some() && data.get("ts").is_some() {
                 apply_reactions_detail(app, data);
             } else if let Some(link) = data.get("permalink").and_then(|v| v.as_str()) {
@@ -1014,6 +1060,50 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // Slack's do-not-disturb answer fills the settings row: seconds become whole minutes
+    // rounded up, so a live snooze never reads as "0m left".
+    #[test]
+    fn dnd_reply_fills_the_settings_row() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"enabled":false,"snooze":true,"snooze_remaining":2519,"next_end":1766000000}}"#),
+        );
+        assert!(app.dnd_on);
+        assert_eq!(app.dnd_minutes_left, 42, "2519s is 42 minutes up");
+        // The same reply with the snooze over reads as off, not as zero minutes left.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"enabled":false,"snooze":false,"snooze_remaining":0}}"#),
+        );
+        assert!(!app.dnd_on);
+        assert_eq!(app.dnd_minutes_left, 0);
+    }
+
+    // The presence answer fills our own row only, and a shape Slack has also sent (an
+    // object per person rather than a bare string) is read instead of dropped.
+    #[test]
+    fn own_presence_reply_fills_the_settings_row() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U1".to_string();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"presence":{"U1":"away","U2":"active"}}}"#),
+        );
+        assert_eq!(app.own_presence, "away");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"presence":{"U1":{"presence":"active"}}}}"#),
+        );
+        assert_eq!(app.own_presence, "active");
+        // Someone else's presence never lands on our row.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"presence":{"U2":"away"}}}"#),
+        );
+        assert_eq!(app.own_presence, "active");
+    }
 
     // A typing notice shows on the channel that is open and nowhere else: a DM
     // typing while a channel is open must not put a stranger's notice in the bar.

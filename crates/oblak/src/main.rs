@@ -607,6 +607,57 @@ fn run(
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
+                    Action::SetPresence(state) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "set_presence",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "state": state,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::Dnd(on) => match conn.as_deref_mut() {
+                        Some(c) => {
+                            // An hour, because it is the length Slack offers first and
+                            // the one a person means by "not now".
+                            let _ = if on {
+                                c.send(
+                                    "snooze",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "minutes": 60,
+                                    }),
+                                )
+                            } else {
+                                c.send(
+                                    "unsnooze",
+                                    serde_json::json!({ "team_id": app.team_id }),
+                                )
+                            };
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
+                    Action::Settings => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "dnd",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
+                            if !app.self_id.is_empty() {
+                                let _ = c.send(
+                                    "presence",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "users": [app.self_id],
+                                    }),
+                                );
+                            }
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::MarkRead(_) | Action::None => {}
                 },
                 _ => {}
@@ -674,6 +725,9 @@ fn key_event(tok: &str) -> Option<KeyEvent> {
         "left" => KeyCode::Left,
         "right" => KeyCode::Right,
         "space" => KeyCode::Char(' '),
+        // A comma is a key of its own: `--keys` splits its list on commas, so the
+        // settings key could not be pressed on the built exe without a name for it.
+        "comma" => KeyCode::Char(','),
         other => {
             let mut it = other.chars();
             match (it.next(), it.next()) {
