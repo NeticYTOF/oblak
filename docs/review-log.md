@@ -540,6 +540,15 @@ Not checked this way, and still only as good as the fake that answers them:
     `TestTheLastLineWithoutANewlineIsRead`. `docs/protocol.md` says what the limit
     does now instead of calling it fatal.
 
+64. **A number in the envelope dropped the whole frame.** `frame.VersionTS` was a
+    `string`, so a frame whose `_x_version_ts` was a number failed to unmarshal, and
+    `parseFrame`'s error makes `run` skip the frame without a word. Every event of
+    that type would have gone missing for as long as Slack sent it that way, and
+    nothing would have said so. It is a `tsField` now, the same type the message
+    list and the drafts already use for exactly this. Proved by
+    `TestANumericEnvelopeVersionStillParses`, which parses a frame with a numeric
+    version and checks the type and the describe string survive it.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
