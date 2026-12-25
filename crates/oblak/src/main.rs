@@ -362,6 +362,15 @@ fn run(
                             }
                         }
                     }
+                    Action::Directory => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "directory",
+                                serde_json::json!({ "team_id": app.team_id, "limit": 200 }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Reactions(ts) => {
                         let open = app
                             .open_channel

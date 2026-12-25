@@ -191,6 +191,32 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The directory: {people[], next_cursor}, the workspace's people for a mention. Only
+/// the first page is kept: a mention list is narrowed by typing, not paged.
+fn apply_directory(app: &mut App, data: &serde_json::Value) {
+    app.directory = data
+        .get("people")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let id = r.get("id").and_then(|v| v.as_str())?;
+                    let name = r
+                        .get("display_name")
+                        .and_then(|v| v.as_str())
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| r.get("real_name").and_then(|v| v.as_str()))
+                        .unwrap_or(id);
+                    Some((id.to_string(), name.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if app.directory.is_empty() {
+        app.status = "nobody in the directory".into();
+    }
+}
+
 /// The reaction detail: {channel_id, ts, reactions[]{name, count, users[]}}. The names
 /// are already resolved by the sidecar; an emoji with no people still lists, because the
 /// count is the thing that says somebody reacted.
@@ -543,6 +569,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<DraftsPayload>(data.clone()).ok())
             {
                 apply_cloud_drafts(app, payload, data);
+            } else if data.get("next_cursor").is_some() && data.get("people").is_some() {
+                apply_directory(app, data);
             } else if let Some(payload) = data
                 .get("people")
                 .and_then(|_| serde_json::from_value::<PeoplePayload>(data.clone()).ok())

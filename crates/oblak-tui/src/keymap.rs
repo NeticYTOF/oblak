@@ -31,6 +31,7 @@ pub enum Action {
     Drafts,
     Copy(String),
     Permalink(String),
+    Directory,
     Reactions(String),
 }
 
@@ -229,16 +230,17 @@ fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
-            if app.complete_cursor + 1 < app.complete_hits().len() {
+            let count = match app.completing {
+                Some('@') => app.mention_hits().len(),
+                _ => app.complete_hits().len(),
+            };
+            if app.complete_cursor + 1 < count {
                 app.complete_cursor += 1;
             }
             Action::None
         }
         KeyCode::Tab | KeyCode::Enter => {
-            let name = app
-                .complete_hits()
-                .get(app.complete_cursor)
-                .and_then(|i| app.rows.get(*i).map(|r| r.name.clone()));
+            let name = app.completion_name(app.complete_cursor);
             match name {
                 Some(name) => {
                     app.accept_completion(&name);
@@ -325,6 +327,18 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Backspace => {
             app.draft.pop();
             app.draft_dirty = true;
+            Action::Typing
+        }
+        // `@` opens a mention completion; the directory is asked for once and kept.
+        KeyCode::Char('@') => {
+            app.draft.push('@');
+            app.draft_dirty = true;
+            app.completing = Some('@');
+            app.complete_query.clear();
+            app.complete_cursor = 0;
+            if app.directory.is_empty() {
+                return Action::Directory;
+            }
             Action::Typing
         }
         // `#` opens channel completion on what follows it, which is how a person names
@@ -1207,6 +1221,38 @@ mod tests {
         app.messages[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
+    }
+
+    // `@` asks for the directory once and then completes from it; the name goes into the
+    // draft the same way a channel name does.
+    #[test]
+    fn at_completes_a_person_from_the_directory() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        app.draft = "ask ".to_string();
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('@'))),
+            Action::Directory
+        ));
+        let line: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":19,"ok":true,"data":{"people":[{"id":"U1","display_name":"alice"},{"id":"U2","display_name":"bob","real_name":"Bob Ray"}],"next_cursor":""}}"#,
+        )
+        .unwrap();
+        crate::apply::apply_line(&mut app, &line);
+        assert_eq!(app.directory.len(), 2);
+        for c in "ali".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.mention_hits().len(), 1);
+        handle(&mut app, key(KeyCode::Tab));
+        assert_eq!(app.draft, "ask @alice ");
+        assert!(app.completing.is_none());
+        // A second `@` with the directory already in hand asks for nothing.
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('@'))),
+            Action::Typing
+        ));
     }
 
     // `#` opens channel completion: the letters narrow it, tab puts the name in the
