@@ -5,6 +5,28 @@ because a compile is not a test and a test is not a reading. Each entry says wha
 the code did, what it does now, and how it is proved. Everything here is fixed on
 `backend/sessions` unless it says otherwise.
 
+## where to look next
+
+Not bugs, just the places the next pass should start. Each one is something this
+pass saw and did not fix, with the reason it was left.
+
+- `login.go` reads the workspace tokens from `localStorage['localConfig_v2']`. That
+  key is the whole login flow's one unverified assumption and only a real sign-in
+  can settle it. If it has been renamed, the failure is honest ("signed in, but no
+  workspace token was found") but the fix is one string.
+- `activity` clears every hint when Slack's counts arrive, so a message that lands
+  during that request is counted and then cleared. The badge is right again on the
+  next message; making it exact needs a generation counter per channel.
+- `people` evicts an arbitrary cached profile when it is full, because it walks a
+  map. A page being drawn can lose the profile it just fetched. Insertion order,
+  the way the page cache does it, would fix it.
+- `notifier.follows` grows with every thread replied to and is never pruned. Small,
+  but it is the same rule-8 shape as the channel kinds map that was just capped.
+- `search` and `files` pass the page number through unbounded. Slack refuses page
+  10,000 and the user reads Slack's error rather than a bound of ours.
+- `docs/protocol.md` has not been re-read against the code since the frame handling
+  changed. `sidecar-coverage.md` has.
+
 ## fixed
 
 1. **A dead session was not terminal.** A command that learned the session was
