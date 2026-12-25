@@ -82,25 +82,24 @@ User
 UserStatus
   emoji  string?   text string?   expires_at timestamp?
 
-Message
-  channel_id    string
+Message           one row of a channel or of a thread
   ts            string        Slack ts, the identity of a message
+  user_id       string?       null for bots/system
+  user_name     string?       the name the sidebar already gave us
+  text          string        raw Slack mrkdwn, stored as received; empty when deleted
   thread_ts     string?       root ts when this is a reply
   reply_count   int?
   reply_users   string[]?
-  user_id       string?       null for bots/system
-  bot_name      string?
-  text          string        raw Slack mrkdwn, stored as received
-  blocks        json?         only kept for the rows on screen
+  latest_reply  string?
+  subtype       string?
+  edited_ts     string?
+  reactions     WireReaction[]
   files         WireFile[]
   cards         WireCard[]
-  reactions     Reaction[]
-  edited_ts     string?
-  is_deleted    bool
-  is_system     bool
-  subtype       string?
-  pinned        bool
-  permalink     string?
+  deleted       bool?         a tombstone: its text is not sent at all
+  is_system     bool?         a join/leave/topic row, not something a person typed
+  permalink     string?       built from the workspace domain, not fetched per row
+  pinned        bool?         the message carried pinned_to, so no request was made
 
 WireReaction      a reaction row, names already resolved
   name     string

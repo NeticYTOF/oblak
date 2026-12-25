@@ -22,7 +22,7 @@ func TestToWireMessageCarriesWhatARowDraws(t *testing.T) {
 		{ID: "F2", Name: "tiny.png", Mimetype: "image/png", Size: 900, Thumb64: "https://t/64"},
 	}
 
-	w := toWireMessage(msg)
+	w := toWireMessage(msg, "")
 	if w.EditedTS != "10.5" {
 		t.Errorf("edited = %q", w.EditedTS)
 	}
@@ -47,7 +47,7 @@ func TestToWireMessageCarriesWhatARowDraws(t *testing.T) {
 // An app message with no user still has to draw as something, and a bot id is
 // honest about what it is.
 func TestToWireMessageFallsBackToBotID(t *testing.T) {
-	w := toWireMessage(slackMessage{TS: "11.1", BotID: "B9", Text: "deploy finished"})
+	w := toWireMessage(slackMessage{TS: "11.1", BotID: "B9", Text: "deploy finished"}, "")
 	if w.UserID != "B9" {
 		t.Errorf("user id = %q", w.UserID)
 	}
@@ -151,7 +151,7 @@ func TestToWireMessageKeepsCards(t *testing.T) {
 		{Fallback: "only a fallback"},
 		{FromURL: "https://y/q", ThumbURL: "https://y/t.png"},
 	}
-	w := toWireMessage(msg)
+	w := toWireMessage(msg, "")
 	if len(w.Cards) != 3 {
 		t.Fatalf("cards = %+v", w.Cards)
 	}
@@ -174,7 +174,7 @@ func TestToWireMessageCapsCards(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		msg.Attachments = append(msg.Attachments, slackAttachment{Title: "card"})
 	}
-	if n := len(toWireMessage(msg).Cards); n != 4 {
+	if n := len(toWireMessage(msg, "").Cards); n != 4 {
 		t.Errorf("cards kept = %d", n)
 	}
 }

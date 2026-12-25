@@ -285,6 +285,9 @@ type slackMessage struct {
 	Reactions   []slackReaction   `json:"reactions"`
 	Attachments []slackAttachment `json:"attachments"`
 	Files       []slackFile       `json:"files"`
+	// PinnedTo is the channels a message is pinned in. Slack puts it on the
+	// message itself (slack-go calls it PinnedTo), so a pin mark costs no request.
+	PinnedTo []string `json:"pinned_to"`
 	// A message from an app carries bot_id and sometimes no user, which is why
 	// the UI needs both rather than a guessed user id.
 	Username   string `json:"username"`
@@ -365,6 +368,15 @@ func (m *slackMessage) UnmarshalJSON(b []byte) error {
 	decodeList(fields["reactions"], &m.Reactions)
 	decodeList(fields["attachments"], &m.Attachments)
 	decodeList(fields["files"], &m.Files)
+	var pinned []json.RawMessage
+	if err := json.Unmarshal(fields["pinned_to"], &pinned); err == nil {
+		m.PinnedTo = make([]string, 0, len(pinned))
+		for _, p := range pinned {
+			if s := rawString(p); s != "" {
+				m.PinnedTo = append(m.PinnedTo, s)
+			}
+		}
+	}
 
 	if raw, ok := fields["bot_profile"]; ok && len(raw) > 0 && string(raw) != "null" {
 		var bp map[string]json.RawMessage

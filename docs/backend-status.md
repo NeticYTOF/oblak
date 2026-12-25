@@ -10,7 +10,7 @@ workspace, because the sign-in is his to run.
 
 ## Proven, by tests
 
-263 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
+267 test functions, `go test ./...` green with Go 1.27.1 on Windows, also
 green from a fresh clone of the branch with nothing but the repo on disk. The
 count is a moving number and it is written down here only because the page said
 100 for a day after it stopped being true.
@@ -56,6 +56,10 @@ functions:
   one-call `upload` still works because it is now a wrapper over the two.
 - **Cards, not blocks.** Link previews and bot cards arrive as `cards` with title,
   link, text, service and image, capped at four; Slack blocks are dropped.
+- **A message row says what it is.** `deleted` (a tombstone, its text withheld),
+  `is_system` (a join or a topic change, not something a person typed), `pinned`
+  (from the message's own `pinned_to`) and `permalink` (built from the workspace
+  domain, so no request per row) are on every row.
 - **Fresh clone.** A clone of `backend/sessions` into an empty folder builds and
   passes the whole suite, so the branch carries everything it needs.
 - **The line protocol.** One end-to-end test drives the real loop with real JSON
