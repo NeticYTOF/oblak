@@ -472,6 +472,14 @@ Not checked this way, and still only as good as the fake that answers them:
     shape of bug as the object-in-a-string-field one from 25, arriving by a different
     door: one field of an unexpected type should never cost the frame. `tsField`
     accepts either and the rest of the frame survives.
+58. **A draft's timestamps arrive in two encodings.** Slack sends `date_created` as a
+    number in some answers and as a string in others, and `last_updated_ts` the same
+    way round. A plain `int64` made the string kind a failed parse for the whole
+    draft - which does not look like a parse error from the outside, it looks like a
+    workspace with no drafts at all. `draftSeconds` and `tsField` take either, and
+    the row still carries `created` as seconds and `updated` as a ts string so the
+    wire shape did not move. The reason this was worth doing is that another client
+    has a type for exactly this field, which is a strong hint it is not theoretical.
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of

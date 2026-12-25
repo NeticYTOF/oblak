@@ -939,17 +939,39 @@ func (a *api) endSnooze(ctx context.Context) error {
 // ---- cloud drafts ----
 
 type draft struct {
-	ID            string `json:"id"`
-	ChannelID     string `json:"channel_id"`
-	ThreadTS      string `json:"thread_ts"`
-	Text          string `json:"text"`
-	Created       int64  `json:"date_created"`
-	LastUpdatedTS string `json:"last_updated_ts"`
+	ID            string       `json:"id"`
+	ChannelID     string       `json:"channel_id"`
+	ThreadTS      string       `json:"thread_ts"`
+	Text          string       `json:"text"`
+	Created       draftSeconds `json:"date_created"`
+	LastUpdatedTS tsField      `json:"last_updated_ts"`
 	// The web client stores a draft as destinations and blocks. A client that only
 	// reads channel_id and text sees a draft with no channel and no words in it,
 	// which is what this sidecar used to do.
 	Destinations []draftDestination `json:"destinations"`
 	Blocks       json.RawMessage    `json:"blocks"`
+}
+
+// draftSeconds is a draft's created time, which Slack encodes as a number in some
+// answers and as a string in others. A plain int64 turns the second kind into a
+// failed parse for the whole draft, which is why another client has a type for
+// exactly this field.
+type draftSeconds int64
+
+func (d *draftSeconds) UnmarshalJSON(b []byte) error {
+	if len(b) == 0 || string(b) == "null" {
+		return nil
+	}
+	raw := strings.Trim(string(b), `"`)
+	if raw == "" {
+		return nil
+	}
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return err
+	}
+	*d = draftSeconds(int64(f))
+	return nil
 }
 
 type draftDestination struct {
