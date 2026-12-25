@@ -39,6 +39,8 @@ pub enum Action {
     Dnd(bool),
     /// Settings was opened: ask Slack for the account facts it shows.
     Settings,
+    /// Diagnostics was opened: ask the sidecar what it knows about itself.
+    Diagnostics,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -61,6 +63,16 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         // `C` browses every channel in the workspace, not only the ones in the sidebar.
         // `D` lists every cloud draft, so a message started on another machine is
         // findable without opening each channel.
+        // Ctrl+Shift+D is diagnostics: what the sidecar knows about itself, which is what
+        // a person needs when the thing in front of them is not working.
+        (KeyCode::Char('D'), true) if !text_prompt(app) => {
+            if app.diag_open {
+                app.diag_open = false;
+                return Action::None;
+            }
+            app.diag_open = true;
+            return Action::Diagnostics;
+        }
         (KeyCode::Char('D'), false) if !prompting(app) && !typing_now(app) => {
             if app.drafts_open {
                 app.drafts_open = false;
@@ -170,6 +182,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     if app.settings_open {
         return settings_keys(app, key);
+    }
+    if app.diag_open {
+        return diag_keys(app, key);
     }
     if app.help_open {
         return help_keys(app, key);
@@ -405,6 +420,22 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
 /// the composer, esc or `D` closes.
 /// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
+/// The diagnostics pane: it is a report, so esc or ctrl+shift+d closes it and nothing
+/// inside it moves.
+fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.diag_open = false;
+            Action::None
+        }
+        KeyCode::Char('D') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.diag_open = false;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 /// The settings list: j/k or the arrows move, enter or left/right changes the row under
 /// the cursor, esc or ctrl+, closes. A row that only reads says nothing back.
 fn settings_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -1540,6 +1571,29 @@ mod tests {
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.settings_open);
         assert_eq!(app.draft, "half a thought");
+    }
+
+    // Ctrl+Shift+D opens diagnostics from either focus, and esc closes it. A read-only
+    // report does not care where the keys are.
+    #[test]
+    fn ctrl_shift_d_opens_diagnostics() {
+        let mut app = fixture::app();
+        let d = KeyEvent::new(KeyCode::Char('D'), KeyModifiers::CONTROL);
+        app.focus = Focus::Sidebar;
+        assert_eq!(handle(&mut app, d), Action::Diagnostics);
+        assert!(app.diag_open);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.diag_open);
+        // From the composer too, and it does not eat the half-written message.
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        app.draft = "still here".to_string();
+        assert_eq!(handle(&mut app, d), Action::Diagnostics);
+        assert!(app.diag_open);
+        assert_eq!(app.draft, "still here");
+        // The same key closes it again.
+        handle(&mut app, d);
+        assert!(!app.diag_open);
     }
 
     // Space opens the selected message in full and a second press folds it back, so

@@ -184,6 +184,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_composer(f, composer, app);
         return;
     }
+    if app.diag_open {
+        draw_diagnostics(f, list, app);
+        draw_composer(f, composer, app);
+        return;
+    }
     if app.help_open {
         draw_help(f, list, app);
         draw_composer(f, composer, app);
@@ -251,6 +256,52 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
         draw_messages(f, list, app);
     }
     draw_composer(f, composer, app);
+}
+
+/// The diagnostics pane: what the sidecar says about itself, one label and value per
+/// line. It is the screen a person is sent to when something is wrong, so it says
+/// "asking" rather than showing an empty box before the first answer arrives.
+fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " diagnostics",
+            Style::default().fg(palette::TEXT).bg(palette::GROUND),
+        )))
+        .style(Style::default().bg(palette::GROUND)),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    if app.diag.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " asking the sidecar",
+            Style::default().fg(palette::FAINT).bg(palette::PANEL),
+        )));
+    }
+    for (label, value) in &app.diag {
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(" {:<16}", label),
+                Style::default().fg(palette::DIM).bg(palette::PANEL),
+            ),
+            Span::styled(
+                format!(
+                    "{} ",
+                    fit(value, (area.width as usize).saturating_sub(19))
+                ),
+                Style::default().fg(palette::TEXT).bg(palette::PANEL),
+            ),
+        ]));
+    }
+    lines.push(Line::from(Span::styled(
+        " esc closes",
+        Style::default().fg(palette::FAINT),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::PANEL)),
+        body,
+    );
 }
 
 /// The settings list: one list, grouped, the row under the cursor lit. A changeable row

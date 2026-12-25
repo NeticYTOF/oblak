@@ -532,6 +532,47 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
+/// The sidecar's own report, as label/value rows in a fixed order so the pane reads the
+/// same every time. A field that is missing or of another type costs its own row, never
+/// the pane: that is the whole point of a diagnostics screen.
+fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
+    let show = |v: &serde_json::Value| -> String {
+        if let Some(b) = v.as_bool() {
+            return if b { "yes".into() } else { "no".into() };
+        }
+        if let Some(s) = v.as_str() {
+            return s.to_string();
+        }
+        if v.is_number() {
+            return v.to_string();
+        }
+        if v.is_null() {
+            return "-".into();
+        }
+        // An object or array is summarised rather than dropped, so a field we have not
+        // learned yet still says something.
+        format!("{} fields", v.as_object().map(|o| o.len()).unwrap_or(0))
+    };
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for (label, key) in [
+        ("sidecar", "sidecar"),
+        ("protocol", "protocol"),
+        ("state", "state"),
+        ("socket", "socket"),
+        ("connected", "connected"),
+        ("pages", "pages"),
+        ("page messages", "page_messages"),
+        ("threads", "threads"),
+        ("cache", "cache"),
+        ("last error", "last_error"),
+    ] {
+        if let Some(v) = data.get(key) {
+            rows.push((label.to_string(), show(v)));
+        }
+    }
+    app.diag = rows;
+}
+
 /// Slack's do-not-disturb answer: whether a snooze is on and how long is left. Seconds
 /// become whole minutes rounded up, because a row that says "0m left" while the snooze
 /// still holds is the kind of small lie a person notices.
@@ -592,6 +633,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
             {
                 apply_search(app, payload);
+            } else if data.get("sidecar").is_some() && data.get("protocol").is_some() {
+                apply_diagnostics(app, data);
             } else if data.get("snooze").is_some() || data.get("snooze_remaining").is_some() {
                 apply_dnd(app, data);
             } else if data.get("presence").is_some() {
@@ -1060,6 +1103,30 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // The sidecar's report becomes rows in a fixed order, and a field of a type nobody
+    // expected costs its own row rather than the whole pane.
+    #[test]
+    fn diagnostics_reply_fills_the_pane() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"team_id":"T1","state":"connected","socket":true,"connected":true,"pages":3,"page_messages":120,"threads":2,"cache":{"channels":4,"users":9},"last_error":"none"}}"#),
+        );
+        assert_eq!(app.diag.len(), 10, "every field it knows, and nothing else");
+        assert_eq!(app.diag[0], ("sidecar".to_string(), "0.1.0".to_string()));
+        assert_eq!(app.diag[3], ("socket".to_string(), "yes".to_string()));
+        assert_eq!(app.diag[8], ("cache".to_string(), "2 fields".to_string()));
+        // A field of the wrong type costs its own row: pages arrives as a string here and
+        // the rest of the report still lands.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"pages":"three","connected":false}}"#),
+        );
+        assert_eq!(app.diag.len(), 4);
+        assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
+        assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
 
     // Slack's do-not-disturb answer fills the settings row: seconds become whole minutes
     // rounded up, so a live snooze never reads as "0m left".

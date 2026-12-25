@@ -640,6 +640,15 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Diagnostics => match conn.as_deref_mut() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "diagnostics",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Settings => match conn.as_deref_mut() {
                         Some(c) => {
                             let _ = c.send(

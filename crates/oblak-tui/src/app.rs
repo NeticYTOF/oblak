@@ -317,6 +317,10 @@ pub struct App {
     /// Whole minutes left on a snooze, 0 when none. Slack counts in seconds; a row that
     /// says "42m left" is read, a row that says "2519" is arithmetic.
     pub dnd_minutes_left: i64,
+    /// The diagnostics pane: whether it is open, and the label/value rows the sidecar
+    /// answered with. Empty before the first answer, and drawn as "asking" then.
+    pub diag_open: bool,
+    pub diag: Vec<(String, String)>,
     pub quit: bool,
 }
 
@@ -460,6 +464,8 @@ impl App {
             own_presence: String::new(),
             dnd_on: false,
             dnd_minutes_left: 0,
+            diag_open: false,
+            diag: Vec::new(),
             head_pins: -1,
             head_bookmarks: -1,
             head_topic: String::new(),
