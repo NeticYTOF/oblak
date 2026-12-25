@@ -177,6 +177,23 @@ func (m *manager) markExpired(teamID string, err error) {
 	})
 }
 
+// notifier returns the workspace's notifier, creating it on first use.
+//
+// Every caller needs the same one. The notifier was created lazily by whoever
+// needed it first, so a counts request that started before the first message of
+// a session had no notifier to mark, and the answer that came back cleared a
+// hint it had never been told about. Creating it here, under the same lock that
+// guards the workspace, means a message and a counts request always see the same
+// object.
+func (m *manager) notifier(l *live) *notifier {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if l.note == nil {
+		l.note = newNotifier()
+	}
+	return l.note
+}
+
 func (m *manager) get(teamID string) *live {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -291,14 +308,18 @@ func (m *manager) startSocket(teamID string) error {
 				l.pages.clear()
 			}
 			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "live"})
+			note := m.notifier(l)
+			note.beginCounts()
 			if counts, err := l.api.clientCounts(ctx); err == nil {
 				l.cache.putCounts(counts)
-				// Slack's counts are the truth; the hints counted message frames
-				// before the drop, and a message that arrived during the outage is
-				// in both, so keeping them counts it twice.
-				if l.note != nil {
-					l.note.clearHints("")
-				}
+				// Slack's counts are the truth after a reconnect: the hints counted
+				// frames from before the drop, and a message that arrived during the
+				// outage is in both, so keeping them counts it twice. Anything that
+				// arrives while this request is in flight is newer than the answer
+				// and survives endCounts.
+				note.endCounts()
+			} else {
+				note.abortCounts()
 			}
 
 			s.onFrame = func(f frame) { m.dispatchSafe(teamID, f) }

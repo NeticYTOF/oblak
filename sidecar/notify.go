@@ -51,6 +51,11 @@ type unreadHint struct {
 	Count   int
 	Mention bool
 	LastTS  string
+	// after counts the messages that arrived while a counts request was in
+	// flight. Slack's answer was taken before they existed, so they are not in it
+	// and must survive the clear that answer causes.
+	after        int
+	afterMention bool
 }
 
 type notifier struct {
@@ -62,6 +67,10 @@ type notifier struct {
 	// lastReply is the newest ts dispatched per thread, followed or not, so a
 	// thread followed later still knows about the reply that made you follow it.
 	lastReply map[string]string
+	// counting is how many client.counts requests are in flight. It is a depth,
+	// not a flag: the Activity screen and the reconnect loop can both ask at
+	// once, and the first answer back must not close the other one's window.
+	counting int
 }
 
 func newNotifier() *notifier {
@@ -112,6 +121,12 @@ func (n *notifier) bump(channel, ts string, mention bool) unreadHint {
 	if mention {
 		h.Mention = true
 	}
+	if n.counting > 0 {
+		h.after++
+		if mention {
+			h.afterMention = true
+		}
+	}
 	if ts > h.LastTS {
 		h.LastTS = ts
 	}
@@ -131,6 +146,68 @@ func (n *notifier) clearHints(channel string) {
 		return
 	}
 	delete(n.hints, channel)
+}
+
+// beginCounts marks the start of a client.counts request. Anything counted from
+// here until endCounts is newer than the answer that request will bring back, and
+// must not be cleared by it.
+func (n *notifier) beginCounts() {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.counting == 0 {
+		// Outermost request: nothing counted before it is news any more.
+		for _, h := range n.hints {
+			h.after, h.afterMention = 0, false
+		}
+	}
+	n.counting++
+}
+
+// endCounts applies an answer: every hint becomes what arrived while the request
+// was in flight, and a hint with nothing left in it goes.
+func (n *notifier) endCounts() {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.counting == 0 {
+		return // no request in flight: nothing to apply
+	}
+	n.counting--
+	if n.counting > 0 {
+		return // another request is still out; its answer settles it
+	}
+	for channel, h := range n.hints {
+		h.Count, h.Mention = h.after, h.afterMention
+		h.after, h.afterMention = 0, false
+		if h.Count == 0 && !h.Mention {
+			delete(n.hints, channel)
+		}
+	}
+}
+
+// abortCounts is endCounts for a request that failed: the hints stay as they were,
+// because nothing arrived to replace them.
+func (n *notifier) abortCounts() {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.counting == 0 {
+		return
+	}
+	n.counting--
+	if n.counting > 0 {
+		return // another request is still out and its answer still counts
+	}
+	for _, h := range n.hints {
+		h.after, h.afterMention = 0, false
+	}
 }
 
 // hintRows is the sorted hint table, for a UI that wants to paint badges before
@@ -260,12 +337,7 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 	if l == nil || channel == "" || ts == "" {
 		return
 	}
-	m.mu.Lock()
-	if l.note == nil {
-		l.note = newNotifier()
-	}
-	n := l.note
-	m.mu.Unlock()
+	n := m.notifier(l)
 
 	// Your own reply is not news, but it is still the newest one in its thread.
 	if threadTS != "" {
