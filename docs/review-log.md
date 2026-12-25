@@ -824,6 +824,14 @@ Not checked this way, and still only as good as the fake that answers them:
     because deriving it would make the test agree with the switch by construction - the
     same reason entry 66's fixtures are built from Slack's frames and not from ours.
 
+86. **Nothing checked that the caps table matched the code.** The diagnostics table is
+    how these numbers get checked instead of taken on faith, and until now it was
+    checked by reading: entry 70 found the mark-all-read cap written twice, and today's
+    three new caps (the download limit, the thumbnail limit, the name list) each had to
+    be added to it by hand. `TestTheCapsTableMatchesTheConstants` reads the table back
+    off the diagnostics reply and compares every value with the constant the code
+    enforces, so a cap that is applied but not reported fails the suite.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
