@@ -66,21 +66,19 @@ Unread
   latest         string?     Slack ts
   muted          bool
 
-User
+User              a person, as a profile card and as a row in `people`
   id            string
   name          string        handle without @
-  display_name  string?
+  display_name  string        the profile name, else the real name, else the handle
   real_name     string?
   title         string?
   email         string?       only if the workspace exposes it
-  avatar_url    string?       fetch on demand only
-  presence      enum          active | away | unknown
   is_bot        bool
-  is_deleted    bool
-  status        UserStatus?
-
-UserStatus
-  emoji  string?   text string?   expires_at timestamp?
+  deleted       bool
+  timezone      string?       Slack's label, e.g. IST
+  status_emoji  string?
+  status_text   string?
+  avatar        string?       the 72px image, fetched only when drawn
 
 Message           one row of a channel or of a thread
   ts            string        Slack ts, the identity of a message

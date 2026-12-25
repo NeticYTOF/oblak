@@ -1081,6 +1081,26 @@ Not checked this way, and still only as good as the fake that answers them:
     `MessageNew{channel_id, then every field of Message}` and the coverage table's
     `message` row says the same.
 
+98. **The page's User block was not the profile card.** Rule 4 again, on the shape the
+    profile card and every row of `people` are built from. `protocol.md` said a User has
+    `avatar_url`, `is_deleted` and a `status` object with `emoji`, `text` and
+    `expires_at`; `personRow` builds `avatar`, `deleted`, `status_emoji` and
+    `status_text`, and also a `timezone` the page never mentioned. So a UI written from
+    the page would look for a status object that never arrives and an avatar under the
+    wrong name, and would not draw the timezone at all. The page lists what `personRow`
+    builds now, field for field, and the `UserStatus` block is gone because there is no
+    such object on the wire - the two status fields are flat on the user.
+    `presence` came off the block too: it is real, but it is not part of a user row. It
+    arrives on its own event and is kept in the presence cache, so a page that expected
+    it here would show everyone as unknown.
+    `TestTheUserBlockMatchesThePersonRow` reads the User block out of the page and
+    compares its field names with the keys `personRow` returns, so the next field added
+    to one side has to be added to the other. Checked that it can fail: with the
+    `timezone` line removed from the page it reports "the page lists [avatar deleted
+    display_name email id is_bot name real_name status_emoji status_text title],
+    personRow builds [avatar deleted display_name email id is_bot name real_name
+    status_emoji status_text timezone title]", and the planted line is back.
+
 ## a disagreement worth recording
 
 `people` caches a user Slack refused to show (`user_not_found`) so a page of
