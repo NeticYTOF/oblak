@@ -4216,7 +4216,9 @@ pay for the same missing users forever. Reverted, and the test stands.
     The test's own first run failed and it was the test that was wrong: it asked for C7 back and
     got a request, because 200 channels is more than the cache holds and C7 had been evicted. The
     comment records that, because "a repeat call is a cache hit" is only true inside the cap.
-    Go suite green, 284 tests.
+    Go suite green. The count is 291 by `go test -v` (functions and subtests); the 282 I had been
+    quoting in this log and in reports was the non-verbose count, so that number is corrected here
+    rather than in a later entry.
 
 ## process note, 24 dec
 
