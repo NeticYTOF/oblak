@@ -4832,6 +4832,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     proved nothing: the store's own tests are the ones holding that path. Suite: 48 bin, 2 protocol,
     15 store, 3 store-scale, 208 tui.
 
+353. **The numbers after the store switch: memory flat, the busy frame not comparable.**
+    Release binary rebuilt 27 dec (40.7 s, thin LTO, codegen-units 1, unchanged profile) and the
+    three perf fixtures regenerated, because the ones the 26 dec rows used are not in the tree.
+    Peak working set: 7.25 MiB idle, 7.53 with 200 messages, 10.26 with 2,000 - the same band as
+    26 dec, so the switch cost no memory and the window still bounds it.
+    The busy frame reads p50 0.63 ms and p99 1.12-1.66 ms at 200x60 with 2,000 messages, against
+    0.236 and 0.333 on 26 dec. The empty frame is identical to three decimals, so the fixed cost of
+    a frame did not move; the difference is in the row loop. The regenerated fixture's message text
+    is not the text the 26 dec fixture carried, and row text is what the draw measures and cuts, so
+    the two readings are not comparable until the same fixture runs through both binaries. Not
+    claimed as a regression and not dismissed as noise: it is a reading with a known difference in
+    the input. Still 25x inside the 16 ms budget.
+    Wall time is not reported: the sampling harness adds ~900 ms per run regardless of fixture, so
+    it measured itself. The 26 dec wall column stands.
+    Suite unchanged and green: 48 bin, 2 protocol, 15 store, 3 store-scale, 208 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -39,6 +39,43 @@ Reading it straight:
   in the same band on both columns. The window cap (200 default, 2,000 hard) is what that
   shows: the store holds the page, the draw walks only what fits on the screen.
 
+## 27 dec, after the pane began drawing the store's window
+
+The store switch (review-log 352) changed what the paint path reads, so the numbers were taken
+again. Release binary, `cargo build --release` 27 dec, `target\release\oblak.exe`, three runs per
+row. The fixtures are regenerated (`fixtures/perf_0.jsonl`, `perf_200.jsonl`, `perf_2000.jsonl`):
+one channel open, N plain messages, 60 characters each. Peak working set sampled from PowerShell
+while the process lived, which is coarser than the 1 ms sampler the 26 dec rows used.
+
+| fixture | messages | peak working set, MiB (three runs) |
+| --- | --- | --- |
+| `perf_0.jsonl` | 0 | 7.28, 7.25, 7.25 |
+| `perf_200.jsonl` | 200 | 7.55, 7.53, 7.53 |
+| `perf_2000.jsonl` | 2000 | 10.26, 10.25, 10.26 |
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 0.254 ms | 0.447-0.491 ms | 0.577-0.700 ms |
+| `perf_2000.jsonl` | 2000 | 0.616-0.634 ms | 1.120-1.659 ms | 1.752-4.431 ms |
+
+Reading it:
+
+- **Memory did not move.** 7.25 MiB idle, 10.26 with 2,000 messages: the same band as the 26 dec
+  rows (2.6-9.8), and 2,000 messages still costs about 3 MiB rather than ten times the empty
+  figure. The UI budget is 40 MiB idle, so this is a fifth of it.
+- **The busy frame is not the 26 dec number, and the fixture is not the same.** p50 0.63 ms against
+  0.236 ms, p99 1.12-1.66 ms against 0.333 ms. The empty frame is identical to three decimal places
+  (0.254 vs 0.253), so nothing changed in the fixed cost of a frame; the difference is in the row
+  loop, and the two fixtures carry different text, which changes how much of each row is measured
+  and cut. So this is either the longer text or the store read, and the honest position is that the
+  two readings are not comparable until the same fixture is run through both binaries.
+- **Still twenty-five times inside the budget.** 16 ms at 200x60, worst frame 4.4 ms. Nothing here
+  is close enough to matter yet, but the row loop is now the thing to watch.
+- Wall time is not reported this time: the harness that sampled memory adds about 900 ms of its own
+  per run (every fixture, empty or 2,000, came back at 1,020 ms), so it measures PowerShell, not
+  startup. The 26 dec wall column stands as the reading until a harness that does not pay that cost
+  is written.
+
 ## the frame loop, timed from inside
 
 `--frame-time N WxH` draws the whole frame N times into a test backend at that size and
