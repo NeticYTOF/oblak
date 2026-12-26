@@ -269,7 +269,10 @@ pub struct App {
     pub thread_following: bool,
     pub thread_messages: Vec<Message>,
     pub thread_participants: Vec<String>,
-    pub typing: Option<String>,
+    /// Who is typing in the open channel, by id and name, in the order they started. The
+    /// hint is built from this at draw time: the spec names two people, and a
+    /// `typing_stop` has to take one off without taking the others with it.
+    pub typing: Vec<(String, String)>,
     /// Our own user id, from the session line: what says which messages are ours to
     /// edit or delete.
     pub self_id: String,
@@ -625,6 +628,42 @@ impl App {
         mib as usize * 1024 * 1024
     }
 
+    /// The typing hint, or nothing when nobody is: `alice is typing…`,
+    /// `alice and bob are typing…`, `alice, bob and 2 others are typing…`, which is what
+    /// `ui-spec.md` 10.13 draws. A person whose name the client does not have reads as
+    /// `someone`, and two of them still read as two people.
+    pub fn typing_hint(&self) -> Option<String> {
+        if self.typing.is_empty() {
+            return None;
+        }
+        let names: Vec<String> = self
+            .typing
+            .iter()
+            .map(|(id, name)| {
+                if name.is_empty() || name == id {
+                    "someone".to_string()
+                } else {
+                    name.clone()
+                }
+            })
+            .collect();
+        let verb = if names.len() == 1 { "is" } else { "are" };
+        let who = match names.len() {
+            1 => names[0].clone(),
+            2 => format!("{} and {}", names[0], names[1]),
+            // Three people are "alice, bob and 1 other", not "1 others": the count is read
+            // at a glance and a wrong plural reads as a bug in the count itself.
+            n => format!(
+                "{}, {} and {} {}",
+                names[0],
+                names[1],
+                n - 2,
+                if n - 2 == 1 { "other" } else { "others" }
+            ),
+        };
+        Some(format!("{} {} typing\u{2026}", who, verb))
+    }
+
     /// The first image on a message, as id and name: what a preview would draw.
     pub fn image_file(&self, m: &Message) -> Option<(String, String)> {
         m.files
@@ -925,7 +964,7 @@ impl App {
             thread_following: false,
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
-            typing: None,
+            typing: Vec::new(),
             self_id: String::new(),
             settings_open: false,
             settings_cursor: 0,
