@@ -27,7 +27,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.14 | notifications | none | - | - | **not built**: the settings pane draws no notification rows at all, and `prefs` / `set_pref` are never sent - see `docs/live-session-handover.md` for what a session has to answer first |
 | 10.15 | settings | `ui` (11 rows) | `draw_settings` | `set_status`, `set_pref` (not yet) | read; rows persist in `ui_state` (145-155); the status row sets it through the prompt (`main.rs:781`) |
 | 10.16 | diagnostics | `diag_open` | `draw_diagnostics` | `diagnostics` | photographed at 80x20 and 180x50 from `fixtures/diagnostics.jsonl`: 10 rows, labels aligned, `esc closes` last, no defect |
-| 10.17 | channel info | `info_open` | `draw_channel_info` | `channel_info` | photographed at 80x20 from `fake_chinfo.jsonl`: 9 rows, `channel` first, `esc closes` last, a long purpose cut at the line |
+| 10.17 | channel info | `info_open` | `draw_channel_info` | `channel_info` | **not photographed from a fixture**: `--fake` applies its replies at startup, and the pane clears the last answer when it opens so it never shows another channel's rows, so the frame always reads `asking the sidecar`. Seen at 80x20 that way: header ` channel info`, `asking the sidecar`, `esc closes`. The rows themselves are covered by `channel_info_reply_fills_the_pane` and `the_channel_info_pane_draws_its_rows` |
 | 7.3 | confirmations | `mark_armed`, `deleting` | the pane that asked | - | read |
 | 7.4 | toasts | `status` only | `draw_status` | - | **status line only**, no stack; the spec's toast list is not built |
 

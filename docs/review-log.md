@@ -3705,9 +3705,14 @@ pay for the same missing users forever. Reverted, and the test stands.
     the count is not the list. And the surface itself is an addition: the brief has no
     channel info screen, so 7.2 and a new 10.17 both say "added 26 dec, not in the original
     brief" rather than pretending it was always there.
-    Not done: nothing photographs this pane yet. `--fake` applies canned replies at startup
-    and no fixture answers `channel_info`, so the exe shows `asking the sidecar` and I have
-    not claimed a frame for it. The coverage row says so.
+    Not done: nothing photographs this pane's rows. `--fake` applies every reply in the file
+    at startup (`app_from_fake`), and the pane clears the last answer when it opens - which
+    is right, or a new channel would open showing the old one's rows - so the frame always
+    reads `asking the sidecar`. Seen at 80x20 that way, from `fake_chinfo.jsonl` with
+    `--keys "tab,I"`: header ` channel info`, `asking the sidecar`, `esc closes`, and the
+    composer still on its own line. A fixture cannot photograph this pane until the fake can
+    answer a request after a key, which is the same wall items 4-6 of the handover note are
+    behind. The coverage row says all of that rather than claiming a frame.
 
 ## process note, 24 dec
 
