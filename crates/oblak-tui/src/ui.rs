@@ -2822,11 +2822,24 @@ mod tests {
         let (_, bytes) = crate::alloc_probe::measure(|| {
             term.draw(|f| draw(f, &app)).expect("draw");
         });
-        println!("frame allocation 200x60: {} bytes", bytes);
+        // The floor matters as much as the figure: an empty message list already costs 66,388
+        // bytes, so the 64 KiB budget is not something the rows can be made to fit into.
+        let mut bare = crate::fixture::app();
+        bare.messages.clear();
+        let mut t2 = Terminal::new(TestBackend::new(200, 60)).expect("backend");
+        t2.draw(|f| draw(f, &bare)).expect("warm");
+        let (_, b2) = crate::alloc_probe::measure(|| {
+            t2.draw(|f| draw(f, &bare)).expect("draw");
+        });
+        println!(
+            "frame allocation 200x60: {} bytes with messages, {} without",
+            bytes, b2
+        );
         assert!(
             bytes < 96 * 1024,
-            "a frame allocated {} bytes; it was 82,206 when this was measured, and the documented \
-             budget is 64 KiB",
+            "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
+             was measured, and the documented budget is 64 KiB - which the empty frame alone \
+             already breaks",
             bytes
         );
     }

@@ -17,14 +17,22 @@ const CONTROL: char = '\u{2421}';
 /// of them as commands: an escape sequence can move the cursor, clear the screen, or set
 /// the clipboard through OSC 52. So every control character is replaced with a visible
 /// marker on its way to a cell. A tab becomes a space, because that is what it looks like.
-pub fn visible(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            '\t' => ' ',
-            c if c.is_control() => CONTROL,
-            c => c,
-        })
-        .collect()
+pub fn visible(s: &str) -> std::borrow::Cow<'_, str> {
+    // Almost every message has no control character in it, and a frame draws a row per message:
+    // copying each one to prove it has nothing to clean was most of what a frame allocated
+    // (review-log 322). Borrowed when there is nothing to do.
+    if !s.chars().any(|c| c == '\t' || c.is_control()) {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    std::borrow::Cow::Owned(
+        s.chars()
+            .map(|c| match c {
+                '\t' => ' ',
+                c if c.is_control() => CONTROL,
+                c => c,
+            })
+            .collect(),
+    )
 }
 
 /// Cut to `max` display columns, appending an ellipsis when something was removed.
@@ -36,7 +44,10 @@ pub fn fit(s: &str, max: usize) -> String {
         return String::new();
     }
     if width(&clean) <= max {
-        return clean;
+        return match clean {
+            std::borrow::Cow::Borrowed(s) => s.to_string(),
+            std::borrow::Cow::Owned(s) => s,
+        };
     }
     let mut out = String::new();
     let mut w = 0usize;
@@ -61,6 +72,40 @@ pub fn pad(s: &str, max: usize) -> String {
         w += 1;
     }
     out
+}
+
+/// The same as `fit`, written into a buffer that is reused across rows. A frame draws sixty
+/// rows and each one used to allocate its own; this is what makes one row cost one buffer.
+pub fn fit_into(out: &mut String, s: &str, max: usize) {
+    out.clear();
+    let clean = visible(s);
+    if max == 0 {
+        return;
+    }
+    if width(&clean) <= max {
+        out.push_str(&clean);
+        return;
+    }
+    let mut w = 0usize;
+    for ch in clean.chars() {
+        let cw = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if w + cw + 1 > max {
+            break;
+        }
+        out.push(ch);
+        w += cw;
+    }
+    out.push('…');
+}
+
+/// `pad`, written into a buffer.
+pub fn pad_into(out: &mut String, s: &str, max: usize) {
+    fit_into(out, s, max);
+    let mut w = width(out);
+    while w < max {
+        out.push(' ');
+        w += 1;
+    }
 }
 
 #[cfg(test)]
