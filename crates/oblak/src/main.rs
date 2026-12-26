@@ -1033,6 +1033,49 @@ mod tests {
 
     use super::*;
 
+    // A session's worth of traffic on the same pipe: every command gets its own id, the queue
+    // hands the replies back in the order they arrived, an empty queue is `Empty` and not
+    // `Closed`, and a connection with no process behind it stops without panicking.
+    #[test]
+    fn the_pipe_carries_a_sessions_worth_of_traffic() {
+        let (mut c, reply_tx, written) = ipc::Ipc::without_a_process();
+        assert!(matches!(c.next(), ipc::Drain::Empty), "nothing yet is empty, not closed");
+        for cmd in ["session", "channels", "history"] {
+            let _ = c.send(cmd, serde_json::json!({})).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let ids: Vec<u64> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => cmd.id,
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(ids, vec![1, 2, 3], "each command has its own id");
+
+        for (n, name) in [(1u64, "hackclub"), (2, "pxl"), (3, "general")] {
+            let line = format!(
+                r#"{{"kind":"reply","id":{},"ok":true,"data":{{"sessions":[{{"team_id":"T{}","team_name":"{}","user_id":"U1"}}]}}}}"#,
+                n, n, name
+            );
+            reply_tx
+                .send(ipc::parse_line(&line).expect("a reply parses"))
+                .expect("queued");
+        }
+        let mut app = oblak_tui::App::new("oblak");
+        for want in ["hackclub", "pxl", "general"] {
+            match c.next() {
+                ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
+                other => panic!("a line, not {:?}", other),
+            }
+            assert_eq!(app.team, want, "the replies arrive in order");
+        }
+        assert!(matches!(c.next(), ipc::Drain::Empty), "and then it is empty again");
+
+        // No process behind it: stopping is not a panic.
+        c.stop();
+    }
+
     // The transport without a process behind it: the command the client writes lands in a buffer
     // the test can read, and a reply the test pushes comes back through the same queue the reader
     // thread fills. Nothing here depends on what cargo has built - which is what the process

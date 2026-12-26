@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+240. a session's worth of traffic on one pipe, on the harness from 239: three commands get ids 1, 2 and 3, the
+three replies come back in the order they were queued and each reaches the state, an empty queue reads as
+`Empty` rather than `Closed`, and a connection with no process behind it stops without panicking - which the
+old `stop` would have, because it killed a child it no longer has.
+
+the id assertion is the one that matters: an id that does not advance makes a reply indistinguishable from the
+one before it, and every pane would then apply the wrong answer.
+
+proved by stopping the counter from advancing (`self.next_id += 0`): the ids come back `[1, 1, 1]` and the
+assertion fails. suite 148 (17 bin, 2 protocol, 11 store, 147 tui).
+
 239. the transport test without a process, which is what 238 should have been. `Ipc` holds its writer behind a
 `Box<dyn Write + Send>` and its child as an `Option` now, and `without_a_process()` gives a test the same
 connection with the far end in the test's own hands: what the client writes lands in a buffer, what the test
