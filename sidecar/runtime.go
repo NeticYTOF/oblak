@@ -35,9 +35,12 @@ func needsIDs(ids ...string) error {
 
 var (
 	errNoSuchWorkspace = errors.New("no such workspace")
-	errBadArgs         = errors.New("missing argument")
-	errTooManyPeople   = errors.New("too many people for one conversation")
-	errUnknownUpload   = errors.New("unknown upload id; begin it again")
+	// The record is on disk and will not open: a different thing from a workspace nobody has
+	// signed in to, and it needs a different sentence (review-log 329).
+	errUnreadableSession = errors.New("the stored session for this workspace could not be read")
+	errBadArgs           = errors.New("missing argument")
+	errTooManyPeople     = errors.New("too many people for one conversation")
+	errUnknownUpload     = errors.New("unknown upload id; begin it again")
 )
 
 // The sidebar's presence lookup: how many people, how many at a time, and how

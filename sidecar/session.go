@@ -125,6 +125,27 @@ func loadSessionsReport() ([]session, int) {
 // saveSession writes one record, encrypted, replacing any earlier record for
 // the same workspace. Written to a temporary file and renamed so a crash cannot
 // leave half a session behind.
+// sessionRecordUnreadable reports whether a record file exists for this workspace and will not
+// open. `connect` says "no such workspace" for an id it cannot find among the readable records,
+// which is misleading when the file is there and corrupt: the person did sign in, and the record
+// will not open (review-log 329).
+func sessionRecordUnreadable(teamID string) bool {
+	p, err := sessionPath(teamID)
+	if err != nil {
+		return false
+	}
+	sealed, err := os.ReadFile(p)
+	if err != nil {
+		return false
+	}
+	b, err := unprotect(sealed)
+	if err != nil {
+		return true
+	}
+	var s session
+	return json.Unmarshal(b, &s) != nil
+}
+
 func saveSession(s session) error {
 	p, err := sessionPath(s.TeamID)
 	if err != nil {

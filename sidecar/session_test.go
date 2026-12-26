@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,28 @@ func TestSessionDirIsLocalAppData(t *testing.T) {
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		t.Errorf("dir was not created: %v", err)
+	}
+}
+
+// A workspace whose record will not open is not "no such workspace": the person did sign in, and
+// telling them the workspace does not exist sends them looking for the wrong problem.
+func TestConnectSaysWhenTheRecordWillNotOpen(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	dir, err := sessionDir()
+	if err != nil {
+		t.Fatalf("session dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "T-BAD.json"), []byte("not a sealed record"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	m := managerWith(newFakeSlack(t), newSafeBuf())
+	m.sessions = map[string]*live{}
+	if err := m.connect("T-BAD"); !errors.Is(err, errUnreadableSession) {
+		t.Fatalf("connect on an unreadable record answered %v, want errUnreadableSession", err)
+	}
+	if err := m.connect("T-NONE"); !errors.Is(err, errNoSuchWorkspace) {
+		t.Fatalf("connect on a workspace with no record answered %v, want errNoSuchWorkspace", err)
 	}
 }
 

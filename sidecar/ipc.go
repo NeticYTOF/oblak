@@ -802,6 +802,11 @@ func errorCode(err error) string {
 		return "session_expired"
 	case errors.Is(err, errNotAJSON):
 		return "session_expired"
+	case errors.Is(err, errUnreadableSession):
+		// Not session_expired: an expired token is fixed by signing in again from a browser that
+		// still has the session, and an unreadable record may be a different machine or a
+		// different user profile. The message says which.
+		return "session_unreadable"
 	case errors.Is(err, errBadArgs):
 		// The same code the switch uses for arguments that are not JSON: a caller
 		// mistake, told apart from a Slack refusal so the UI can say which side of

@@ -4449,6 +4449,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     `connect_all` retries it, so it is degraded rather than wrong - recorded here so it is a
     decision and not an oversight.
 
+329. **`connect` says the record will not open instead of "no such workspace".**
+    `connect` looked for the team among the readable records and answered `errNoSuchWorkspace` when
+    it was not there - which for a record that exists and is corrupt sends the person looking for a
+    workspace they never signed in to, when the truth is that they signed in and the record will not
+    open. `sessionRecordUnreadable` checks the file itself, and the error is now
+    `errUnreadableSession`, with its own code (`session_unreadable`) rather than `session_expired`:
+    an expired token is fixed by signing in again from a browser that still has the session, and an
+    unreadable record may be a different machine or profile.
+    Test: `TestConnectSaysWhenTheRecordWillNotOpen` - a garbage `T-BAD.json` gives
+    `errUnreadableSession`, and an id with no file at all still gives `errNoSuchWorkspace`. Planted
+    by making the check unreachable: the test fails with `want errUnreadableSession`.
+    This is the third of the same shape today (326, 328, this): the store skips a record it cannot
+    read, which is right, and every caller then reports "nothing here" instead of "something is
+    wrong". The remaining callers of `loadAllSessions` are `main.go`'s CLI and `workspaces`; the
+    first has a person reading it and the second is a list, so both were left alone deliberately.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

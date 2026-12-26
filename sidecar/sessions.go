@@ -271,6 +271,9 @@ func (m *manager) connect(teamID string) error {
 		}
 	}
 	if !found {
+		if sessionRecordUnreadable(teamID) {
+			return errUnreadableSession
+		}
 		return errNoSuchWorkspace
 	}
 
