@@ -1473,6 +1473,44 @@ mod tests {
         assert!(missing.is_empty(), "actions nothing handles: {:?}", missing);
     }
 
+    // Every command the sidecar answers is a row on its coverage page. That page is what a person
+    // reads to find out what the process can do, so a command that exists and is not on it is a
+    // feature nobody can find - and the page cannot be kept true by reading it.
+    #[test]
+    fn every_sidecar_command_is_in_the_coverage_page() {
+        let go = include_str!("../../../sidecar/ipc.go");
+        let doc = include_str!("../../../docs/sidecar-coverage.md");
+        let mut missing: Vec<String> = Vec::new();
+        for line in go.lines() {
+            if !line.trim_start().starts_with("case ") {
+                continue;
+            }
+            let mut rest = line;
+            while let Some(at) = rest.find('"') {
+                rest = &rest[at + 1..];
+                let Some(end) = rest.find('"') else { break };
+                let name = &rest[..end];
+                rest = &rest[end + 1..];
+                let looks_like_a_command = !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit());
+                if !looks_like_a_command {
+                    continue;
+                }
+                if !doc.contains(&format!("`{}`", name)) && !missing.iter().any(|m| m == name) {
+                    missing.push(name.to_string());
+                }
+            }
+        }
+        missing.sort();
+        assert!(
+            missing.is_empty(),
+            "commands missing from docs/sidecar-coverage.md: {:?}",
+            missing
+        );
+    }
+
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
     // is the only ts the client has for a channel it is not holding messages for.
     #[test]
