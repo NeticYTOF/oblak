@@ -4922,6 +4922,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     `an_emoji_reply_adds_the_workspaces_own_to_the_picker` red; reverted, green. Suite: 51 bin,
     2 protocol, 15 store, 3 store-scale, 211 tui.
 
+358. **7.3's confirms: built, tested, and a frame the keys path cannot reach.**
+    Five arms, each with its own test: `mark_armed`, `leave_armed`, `kick_armed`, `archive_armed`
+    and `deleting`, and each test checks both that the second press acts and that a move, an esc or
+    a used-up press disarms. That is 7.3's press-twice shape, decided on 24 dec with no y/n dialog.
+    What is missing is a photograph, and the reason is worth writing down: a `--fake` dump starts
+    with the composer holding the keyboard, `esc` there does not hand it to the message list, and a
+    letter with the list focused becomes text by design (265). So `tab,x`, `esc,x`, `tab,tab,x` and
+    `esc,tab,x` all end with `x` in the draft and the status line unchanged - the frame cannot reach
+    a sidebar key. Whether that is right is a separate question and I am not claiming it is a bug:
+    in a live session `esc` may blur the composer, and the keys path may differ from the loop's.
+    It needs one read of the composer branch against 8.1's "esc always means back one level", and
+    that is the next thing after this entry.
+    `ui-coverage.md` 7.3 says built-and-tested rather than `read` now, with the test lines named.
+    Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 211 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
