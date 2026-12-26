@@ -3572,6 +3572,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     (`#announcements-and-th… the deploy is gre…`), with a short channel name still
     intact beside it.
 
+275. **The key audit promised a test that did not exist.** `key-audit.md` says
+    `every_bound_key_has_an_audit_row` walks the keymap's own source and fails when a
+    bound key has no row. Nothing by that name was in the tree - `findstr` over both
+    crates found no `key-audit` and no such test - so the page's central claim, and the
+    spec's sentence that the page is "the mechanical list of every key", rested on a
+    hand-maintained table. The test exists now: it reads every single-character
+    `KeyCode::Char('x')` literal in the keymap's production half and looks for a row
+    starting `| `x` |` in the page.
+    It found one gap on the first run: the space key, which the page writes `Space`
+    because a table row cannot hold a blank one. With that mapped, every bound key has a
+    row. Checked that it can fail: with the `i` row deleted the test reports
+    "bound keys with no audit row: [\"i\"]", and the row is back and the suite green (27
+    bin, 2 protocol, 11 store, 170 tui).
+    Limit: the test checks that a bound key is *listed*, not that the row's `bound at`
+    line number is still right - those drift with every edit above them, and the page says
+    so itself.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
