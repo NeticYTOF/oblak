@@ -5,7 +5,7 @@
 
 use oblak_protocol::{Line, MAX_LINE_BYTES};
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, SyncSender};
 use std::thread;
 
@@ -47,9 +47,10 @@ pub fn parse_line(line: &str) -> Result<Line, IpcError> {
 }
 
 pub struct Ipc {
-    #[allow(dead_code)]
-    child: Child,
-    stdin: ChildStdin,
+    /// None when there is no process behind the connection, which is how a test gets a
+    /// transport without depending on what cargo has built.
+    child: Option<Child>,
+    stdin: Box<dyn Write + Send>,
     pub rx: Receiver<Line>,
     next_id: u64,
 }
@@ -88,7 +89,12 @@ impl Ipc {
             }
         });
 
-        Ok(Self { child, stdin, rx, next_id: 1 })
+        Ok(Self {
+            child: Some(child),
+            stdin: Box::new(stdin),
+            rx,
+            next_id: 1,
+        })
     }
 
     /// One line, nothing, or the end: the three answers the loop has to tell apart.
@@ -109,8 +115,48 @@ impl Ipc {
 
     #[allow(dead_code)]
     pub fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// A connection with no process behind it: what the client writes lands in a buffer the test
+    /// can read, and what the test sends comes back through the same queue the reader thread
+    /// fills. This is the transport exercised without a second binary, so no test depends on what
+    /// cargo has already built - which is what made the process version of this test go red in a
+    /// tree where the fake sidecar had never been compiled.
+    #[cfg(test)]
+    pub fn without_a_process() -> (
+        Self,
+        SyncSender<Line>,
+        std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    ) {
+        let (tx, rx): (SyncSender<Line>, Receiver<Line>) = std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        struct Tee(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl Write for Tee {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0
+                    .lock()
+                    .expect("the buffer")
+                    .extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        (
+            Self {
+                child: None,
+                stdin: Box::new(Tee(written.clone())),
+                rx,
+                next_id: 1,
+            },
+            tx,
+            written,
+        )
     }
 }
 

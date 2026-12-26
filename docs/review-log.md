@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+239. the transport test without a process, which is what 238 should have been. `Ipc` holds its writer behind a
+`Box<dyn Write + Send>` and its child as an `Option` now, and `without_a_process()` gives a test the same
+connection with the far end in the test's own hands: what the client writes lands in a buffer, what the test
+pushes comes back through the queue the reader thread fills. the test asserts the line that went out is one line
+the sidecar can parse - id, command, arguments - that the reply reaches the state, and that a closed queue reads
+as `Closed` rather than silence.
+
+238 is withdrawn: it spawned a second binary, and `cargo test` does not build a bin that no test target depends
+on, so it went red in the worktree that had never built the bins. a test that depends on build order fails in
+someone else's clean tree, and this one depends on nothing cargo has built.
+
+proved twice: green after `cargo clean -p oblak`, and failing with the newline dropped from `send` (`a command is
+one line: ...`). suite 147 (16 bin, 2 protocol, 11 store, 147 tui).
+
 238. the transport walked against a real process. `crates/oblak/src/bin/fake_sidecar.rs` speaks the same line
 protocol the real sidecar does - it answers `session`, `channels` and `history`, and refuses anything else with
 `unknown_cmd` - and `a_command_goes_out_and_its_reply_comes_back` spawns it, sends a command, takes the reply
