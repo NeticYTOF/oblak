@@ -183,6 +183,18 @@ before the workspace matters: `conversation_open` (`missing argument`) and `peop
 None of them answers with data it does not have, which is the point of the table: a first session
 that sees a populated `sidebar` before signing in is looking at a bug, not a cache.
 
+The three commands that would touch a session, run the same way with a team id that does not exist:
+
+| command | answer |
+|---|---|
+| `connect` `{"team_id":"T-NOT-A-TEAM"}` | `no_such_workspace` - a clean refusal, no crash, and `session` still answers afterwards |
+| `connect_all` `{}` | `ok`, `{"connected":[],"failed":{}}` |
+| `disconnect` `{"team_id":"T-NOT-A-TEAM"}` | `ok`, `{"accepted":true}` |
+
+That last one is worth knowing before a session: `disconnect` accepts a team id it has never seen.
+It cannot lose a session it does not have, but it means **never run `disconnect` with a guessed or
+pasted-wrong team id** - the reply will not warn you.
+
 ## what this checklist deliberately does not do
 
 - Sign out as a keystroke: step 15 shows why there is none to give.
