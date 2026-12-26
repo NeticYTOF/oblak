@@ -10,7 +10,7 @@ pub mod window;
 
 pub use message::{FileRef, Message};
 pub use ui_state::UiState;
-pub use window::{ChannelWindow, DEFAULT_CAP, HARD_CAP};
+pub use window::{cap_rows, ChannelWindow, DEFAULT_CAP, HARD_CAP};
 
 use std::collections::{HashMap, VecDeque};
 

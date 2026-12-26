@@ -1196,11 +1196,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             reactions: reactions_of(m.reactions),
                             files: files_of(m.files),
                         });
-                        // A live message at the cap drops the oldest, which is the end
-                        // furthest from the person reading.
-                        if app.messages.len() > oblak_store::HARD_CAP {
-                            app.messages.remove(0);
-                        }
+                        // A live message at the cap drops the oldest, which is the end furthest
+                        // from the person reading; the store owns that rule now.
+                        let rows = std::mem::take(&mut app.messages);
+                        let at = rows.len().saturating_sub(1);
+                        let (rows, _) =
+                            oblak_store::cap_rows(rows, oblak_store::HARD_CAP, at, false);
+                        app.messages = rows;
                         app.msg_cursor = app.messages.len().saturating_sub(1);
                     }
                 }
@@ -1609,6 +1611,10 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    // The first page comes through the same cap as every other, so there is one rule for rows
+    // entering the pane rather than a rule per entry point.
+    let newest = messages.len().saturating_sub(1);
+    let (messages, _) = oblak_store::cap_rows(messages, oblak_store::HARD_CAP, newest, false);
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
@@ -1694,31 +1700,19 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         }
     }
     all.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
-    // The rule for a channel is 200 rows by default and 2000 as a hard cap, and the pane holds
-    // its channel the same way: someone who pages back forty times must not hold forty pages.
-    // Paging back drops the newest rows, because those are furthest from where the reader is
-    // going; the row under the cursor is found again below, and falls back to the last row only
-    // if the page dropped it.
-    // The row being read is never the one dropped: the cap is a floor on what is kept above the
-    // cursor, not a ceiling that can cut it off. A reader sitting at the newest row while pages
-    // keep arriving is allowed one page of overshoot and no more.
-    let limit = match held
-        .as_ref()
-        .and_then(|ts| all.iter().position(|m| &m.ts == ts))
-    {
-        // A reader inside the cap keeps their row and the pane still stops at the cap. A reader
-        // below it - the bottom of a channel they have paged far back in - lands on the last kept
-        // row, which is what a hard cap means.
-        Some(at) if at + 1 < oblak_store::HARD_CAP => oblak_store::HARD_CAP,
-        _ => oblak_store::HARD_CAP,
+    // The cap is the store's rule, applied here so the pane and the store cannot disagree about
+    // it: paging back drops the newest rows, and the row being read is kept when the cap allows
+    // it. A reader below the cap - the bottom of a channel they have paged far back in - lands on
+    // the last kept row, which is what a hard cap means.
+    let at = match held.as_ref().and_then(|ts| all.iter().position(|m| &m.ts == ts)) {
+        Some(at) => at,
+        // Nothing was under the cursor (an empty pane), so the newest row is where the reader
+        // lands, which is what this did before the cap moved into the store.
+        None => all.len().saturating_sub(1),
     };
-    if all.len() > limit {
-        all.truncate(limit);
-    }
-    app.messages = all;
-    app.msg_cursor = held
-        .and_then(|ts| app.messages.iter().position(|m| m.ts == ts))
-        .unwrap_or_else(|| app.messages.len().saturating_sub(1));
+    let (capped, at) = oblak_store::cap_rows(all, oblak_store::HARD_CAP, at, true);
+    app.messages = capped;
+    app.msg_cursor = at;
     app.reached_start = payload.reached_start;
     app.history_cursor = payload
         .next_cursor
