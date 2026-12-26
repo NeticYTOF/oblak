@@ -4848,6 +4848,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     it measured itself. The 26 dec wall column stands.
     Suite unchanged and green: 48 bin, 2 protocol, 15 store, 3 store-scale, 208 tui.
 
+354. **A frame harness that answers the ask, which is what five rows were waiting for.**
+    `--fake` applied its lines once at startup and then had nothing left to answer with, so every
+    pane that asks when it opens - the thread pane, the person card, activity, the channel info
+    rows, drafts - could only ever be photographed in its loading state. `--answers <path>` fixes
+    that: one JSON object per line, `{"action":"OpenThread","reply":{...a protocol line...}}`,
+    applied when a key produces that action. `answer_action` is one function, and the keys path and
+    the tests both call it.
+    It answers the action and not the command, on purpose: the command a key sends is the live
+    loop's business, and a second copy of that mapping in a harness would be one more thing to keep
+    in step. What it therefore does not prove is that the live loop sends the right command for a
+    key - that stays the loop's own reading - and the fixture carries the protocol shapes the
+    sidecar sends, which `apply` already tests.
+    Photographed with it: the thread pane at 100x30 (root and two replies, `thread · 2 replies ·
+    3 i…`), the channel info box at 100x30 (ten rows, `m members · esc closes`), and the member
+    list under it (`members · 5`, `m closes the list · esc closes`). `ui-coverage.md` 10.4 and 10.17
+    say so now instead of "read" and "not photographed".
+    Plant: `answer_action` returning zero without applying turns
+    `an_action_is_answered_by_the_lines_that_name_it` red; reverted, green. Suite: 51 bin,
+    2 protocol, 15 store, 3 store-scale, 208 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
