@@ -262,6 +262,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         draw_composer(f, composer, app, narrow);
         return;
     }
+    if app.info_open {
+        draw_channel_info(f, list, app);
+        draw_composer(f, composer, app, narrow);
+        return;
+    }
     if app.ws_open {
         draw_workspaces(f, list, app);
         draw_composer(f, composer, app, narrow);
@@ -439,6 +444,48 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
             ),
             Span::styled(
                 format!("{} ", fit(value, (area.width as usize).saturating_sub(19))),
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            ),
+        ]));
+    }
+    lines.push(Line::from(Span::styled(
+        " esc closes",
+        Style::default().fg(palette::faint()),
+    )));
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        body,
+    );
+}
+
+/// The channel info pane: what the channel on screen is, one label and value per line.
+/// Read-only, so its footer says only how to leave. A purpose longer than the line is cut
+/// rather than wrapped, which is honest for a glance and wrong for reading it whole.
+fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " channel info",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
+    let mut lines: Vec<Line> = Vec::new();
+    if app.info.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " asking the sidecar",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    for (label, value) in &app.info {
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!(" {:<12}", label),
+                Style::default().fg(palette::dim()).bg(palette::panel()),
+            ),
+            Span::styled(
+                format!("{} ", fit(value, (area.width as usize).saturating_sub(15))),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -3457,6 +3504,44 @@ mod tests {
             "keys in the audit but not in the help pane: {:?}",
             missing
         );
+    }
+
+    // The channel info pane says what the channel is, and says it on the row it belongs
+    // to: a whole-frame search for "general" would pass on the sidebar's own row.
+    #[test]
+    fn the_channel_info_pane_draws_its_rows() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains(" asking the sidecar"),
+            "before the answer it says it is asking:\n{}",
+            frame
+        );
+        app.info = vec![
+            ("channel".into(), "general".into()),
+            ("members".into(), "42".into()),
+            ("purpose".into(), "what we ship".into()),
+        ];
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("channel") && l.contains("general"))
+            .unwrap_or_else(|| panic!("the channel row is on the screen:\n{}", frame));
+        assert!(row.contains("general"), "the row carries the name: {}", row);
+        assert!(
+            frame
+                .lines()
+                .any(|l| l.contains("42") && l.contains("members")),
+            "the member count is on its own row:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("what we ship"),
+            "the purpose is drawn:\n{}",
+            frame
+        );
+        assert!(frame.contains("esc closes"), "the pane says how to leave");
     }
 
     // The keymap uses the pane it has: a page is what fits, so a tall screen pages less often.

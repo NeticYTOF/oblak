@@ -59,6 +59,9 @@ pub enum Action {
     SwitchWorkspace(String),
     /// Diagnostics was opened: ask the sidecar what it knows about itself.
     Diagnostics,
+    /// The channel info pane was opened: the channel on screen's own details, which is
+    /// what `channel_info` answers. Read-only, so nothing here changes anything on Slack.
+    ChannelInfo,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -96,6 +99,18 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             }
             app.diag_open = true;
             return Action::Diagnostics;
+        }
+        // `I` is the channel's own details: its topic, its purpose, how many people are in
+        // it, pins and bookmarks. A pane rather than a line because purpose is prose.
+        (KeyCode::Char('I'), false) if !prompting(app) && !typing_now(app) => {
+            if app.info_open {
+                app.info_open = false;
+                return Action::None;
+            }
+            app.info_open = true;
+            // The last answer is not shown for another channel.
+            app.info.clear();
+            return Action::ChannelInfo;
         }
         (KeyCode::Char('D'), false) if !prompting(app) && !typing_now(app) => {
             if app.drafts_open {
@@ -224,6 +239,11 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     if app.diag_open {
         return diag_keys(app, key);
+    }
+    // The channel info pane is a report too: esc or `I` closes it, and nothing inside it
+    // moves, because there is nothing in it to move.
+    if app.info_open {
+        return info_keys(app, key);
     }
     if app.help_open {
         return help_keys(app, key);
@@ -513,6 +533,17 @@ fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Char('D') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.diag_open = false;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
+/// The channel info pane: a report, so esc or `I` closes it and nothing inside moves.
+fn info_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('I') => {
+            app.info_open = false;
             Action::None
         }
         _ => Action::None,

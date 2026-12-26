@@ -3681,6 +3681,34 @@ pay for the same missing users forever. Reverted, and the test stands.
     stayed green - that screen has two rows (diagnostics and help), so one removal leaves
     the other to satisfy the grep. Worth knowing before trusting any future plant here.
 
+281. **`channel_info` is wired: `I` opens a read-only channel info pane.**
+    First item off the parity list. `I` in the message list sends `channel_info` with the
+    channel on screen, and the reply fills a pane of label/value rows in a fixed order:
+    channel, kind, members, topic, purpose, pins, bookmarks, archived, private. A field of
+    the wrong type costs its own row and an empty topic draws `-`, same rule as the
+    diagnostics pane; a purpose longer than the line is cut rather than wrapped, which is
+    honest for a glance and wrong for reading it whole.
+    The reply is matched by shape - a flat row with `name`, `purpose` and `members` and no
+    `messages` - because that is how this client matches every reply, and the `messages`
+    guard is what keeps it apart from the channel-open reply, which nests the same row
+    under `channel` and carries a page of messages beside it.
+    Tests: the decoder with every field and with three wrong ones, the key opening and
+    closing the pane, the pane drawing its rows off their own lines rather than anywhere in
+    the frame, and the two doc guards. The decoder test was made to fail: the `members`
+    label pointed at the `member` key gives `channel_info_reply_fills_the_pane` FAILED, and
+    the revert gives green.
+    Three doc guards fired on the way in, each correctly: no key-audit row for `I`, no
+    coverage row for `draw_channel_info`, and the parity page still listing `channel_info`
+    as never sent. All three pages now say the new thing. Two doc facts to be straight
+    about: `members` was only ever named in the `channel_info` row's prose, so deleting that
+    row left the command unnamed and the guard caught it - it has its own row now, because
+    the count is not the list. And the surface itself is an addition: the brief has no
+    channel info screen, so 7.2 and a new 10.17 both say "added 26 dec, not in the original
+    brief" rather than pretending it was always there.
+    Not done: nothing photographs this pane yet. `--fake` applies canned replies at startup
+    and no fixture answers `channel_info`, so the exe shows `asking the sidecar` and I have
+    not claimed a frame for it. The coverage row says so.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

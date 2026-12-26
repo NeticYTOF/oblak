@@ -20,6 +20,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `?` | 189 | help, the keymap paged | 8.2 | keep |
 | `@` | 414 | mention completion in the composer | 8.5 | keep |
 | `A` | 1428 open, 783 close | activity: threads, mentions, unreads | 8.7 | named in 8.7 |
+| `I` | 733 open, 733 close | channel info: topic, purpose, members, pins, bookmarks | 10.17 | a surface the spec did not have; added 26 dec |
 | `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |
 | `a` | 1567 | attach a file by typed path, for one the picker cannot reach | 8.7 | named in 8.7 |
 | `b` | 72 | `Ctrl+B` only: focus/toggle the sidebar | 8.2 | keep |
