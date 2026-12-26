@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+242. leaving a channel on the wire, in order. the arm sent `leave` and then `sidebar` inline; `leave_commands`
+returns the two now, and `leaving_a_channel_is_a_leave_then_a_sidebar` sends them through the pipe harness and
+reads them back off the wire: two commands, `leave` first with the channel and the team, `sidebar` second with
+the team. the order is the assertion that matters - a sidebar asked for before the leave shows the row the
+leave is about to remove, and the pane would keep a channel the person has left.
+
+the confirm itself is the keymap's and was already tested: `x` on a channel arms `leave_armed` and says so, `x`
+again sends, `esc` cancels, and a DM is refused because a DM is hidden rather than left. nothing there changed.
+
+proved by swapping the two commands: the test fails on `the leave goes first`. suite 150 (19 bin, 2 protocol,
+11 store, 147 tui).
+
 241. the send path's own command, in one place and under test. the arm built `{team_id, channel_id, text}` inline
 and added `thread_ts` when a thread was open, which meant the shape of the most important command in the
 client could only be read by eye. `send_args` returns it now, and `a_send_carries_the_channel_and_the_thread`
