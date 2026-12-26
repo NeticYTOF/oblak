@@ -158,37 +158,32 @@ fn run(
         // The composer's text is written back as a cloud draft two seconds after the
         // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
         // not worth one. An emptied composer deletes the draft instead.
-        let dirty_since = match (app.draft_dirty, dirty_since) {
-            (false, _) => None,
-            (true, None) => Some(std::time::Instant::now()),
-            (true, Some(at)) => Some(at),
-        };
-        if let Some(at) = dirty_since {
-            if at.elapsed() >= Duration::from_secs(2) {
-                if let Some((channel_id, text)) = app.draft_to_save() {
-                    if let Some(c) = side.ipc() {
-                        let _ = c.send(
-                            "save_draft",
-                            serde_json::json!({
-                                "team_id": app.team_id,
-                                "channel_id": channel_id,
-                                "text": text,
-                            }),
-                        );
-                    }
-                } else if let Some(draft_id) = app.draft_to_delete() {
-                    if let Some(c) = side.ipc() {
-                        let _ = c.send(
-                            "delete_draft",
-                            serde_json::json!({
-                                "team_id": app.team_id,
-                                "draft_id": draft_id,
-                            }),
-                        );
-                    }
+        let (dirty_since, due) =
+            draft_clock(app.draft_dirty, dirty_since, std::time::Instant::now());
+        if due {
+            if let Some((channel_id, text)) = app.draft_to_save() {
+                if let Some(c) = side.ipc() {
+                    let _ = c.send(
+                        "save_draft",
+                        serde_json::json!({
+                            "team_id": app.team_id,
+                            "channel_id": channel_id,
+                            "text": text,
+                        }),
+                    );
                 }
-                app.draft_dirty = false;
+            } else if let Some(draft_id) = app.draft_to_delete() {
+                if let Some(c) = side.ipc() {
+                    let _ = c.send(
+                        "delete_draft",
+                        serde_json::json!({
+                            "team_id": app.team_id,
+                            "draft_id": draft_id,
+                        }),
+                    );
+                }
             }
+            app.draft_dirty = false;
         }
         // A mention somewhere else rings the terminal's bell once: a status line alone is
         // easy to miss, and the bell is the only sound a terminal client has.
@@ -384,8 +379,7 @@ fn run(
                         // seconds while the draft has something in it is enough to
                         // show as typing without looking like a stuck key.
                         let now = std::time::Instant::now();
-                        let due = last_typing
-                            .map_or(true, |t| now.duration_since(t) >= Duration::from_secs(3));
+                        let due = typing_due(last_typing, now);
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
@@ -925,6 +919,36 @@ fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'st
     Ok(args)
 }
 
+/// How long the composer waits after the last keystroke before the cloud draft is written:
+/// `save_draft` is a Slack call and a keystroke is not worth one.
+const DRAFT_SAVE_AFTER: Duration = Duration::from_secs(2);
+
+/// The clock a dirty draft runs on. It starts on the first frame that finds the draft dirty and
+/// stops the moment the draft is clean, so the write lands two seconds after the last keystroke
+/// rather than two seconds after the first. Returns the timer to keep and whether the write is due.
+fn draft_clock(
+    dirty: bool,
+    since: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> (Option<std::time::Instant>, bool) {
+    let since = match (dirty, since) {
+        (false, _) => None,
+        (true, None) => Some(now),
+        (true, Some(at)) => Some(at),
+    };
+    let due = since.map_or(false, |at| now.duration_since(at) >= DRAFT_SAVE_AFTER);
+    (since, due)
+}
+
+/// Typing is sent at most once every three seconds while there is something in the composer:
+/// Slack rate limits it, and one frame every few seconds shows as typing without looking like a
+/// stuck key.
+const TYPING_EVERY: Duration = Duration::from_secs(3);
+
+fn typing_due(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    last.map_or(true, |t| now.duration_since(t) >= TYPING_EVERY)
+}
+
 /// What a fresh connection asks for, and whether each has been asked. One sequence for a first
 /// connect and for a respawn, because they are the same questions: a reconnect that forgets the
 /// sidebar is a client that looks connected and is not.
@@ -1259,6 +1283,38 @@ mod tests {
             "open a channel first",
             "no channel is an answer, not a command with a blank channel"
         );
+    }
+
+    // The two clocks the composer runs on, which are the parts of the loop nothing could test
+    // while they lived inside it: a draft is written two seconds after the last keystroke, and
+    // typing is sent at most once every three seconds.
+    #[test]
+    fn a_draft_waits_for_the_last_keystroke_and_typing_waits_three_seconds() {
+        let t0 = std::time::Instant::now();
+
+        // A clean composer has no clock and nothing to write.
+        let (since, due) = draft_clock(false, Some(t0), t0 + Duration::from_secs(9));
+        assert!(since.is_none(), "a clean draft has no clock");
+        assert!(!due, "and nothing is due");
+
+        // The first dirty frame starts the clock and does not write.
+        let (since, due) = draft_clock(true, None, t0);
+        assert_eq!(since, Some(t0), "the clock starts on the first dirty frame");
+        assert!(!due, "and the first frame does not write");
+
+        // One second later: still waiting, and the clock has not restarted.
+        let (since, due) = draft_clock(true, since, t0 + Duration::from_secs(1));
+        assert_eq!(since, Some(t0), "the clock keeps its start");
+        assert!(!due, "one second is not two");
+
+        // Two seconds after the first keystroke: due.
+        let (_, due) = draft_clock(true, since, t0 + Duration::from_secs(2));
+        assert!(due, "two seconds after the last keystroke, the draft is written");
+
+        // Typing: the first frame is due, then not for three seconds.
+        assert!(typing_due(None, t0), "the first keystroke is sent");
+        assert!(!typing_due(Some(t0), t0 + Duration::from_secs(2)), "two seconds later, no");
+        assert!(typing_due(Some(t0), t0 + Duration::from_secs(3)), "three seconds later, yes");
     }
 
     // A connection asks for four things, in order, and a respawn asks again from the top with the

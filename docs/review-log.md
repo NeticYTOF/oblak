@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+244. the two clocks the composer runs on, which were the last loop-only behaviour with no test. the draft save
+waited two seconds and the typing send three, both written as inline arithmetic inside the frame loop, so
+neither could be tested without a terminal and neither had ever been seen failing. `draft_clock` and
+`typing_due` return the decisions now, and one test pins both: a clean composer has no clock and nothing due,
+the first dirty frame starts the clock and does not write, one second later still nothing, two seconds after
+the first keystroke the write is due, and typing goes on the first keystroke, not two seconds later, and again
+at three.
+
+what the test pins is what would rot quietly: a draft written on the first dirty frame is a Slack call per
+keystroke, and typing sent on every frame is the thing Slack rate limits.
+
+proved twice: `since.is_some()` makes the first dirty frame write (fails on `and the first frame does not
+write`), and a typing rule of `true` sends every frame (fails on `two seconds later, no`). suite 152 (21 bin,
+2 protocol, 11 store, 147 tui).
+
 243. a reconnect mid-session, and the requests it makes, in one place under test. the loop asked for four
 things through four flags - connect, sidebar, the channel that was open, the workspaces - inline in the frame
 loop, so the sequence a respawn runs could only be read by eye. `connect_requests` and a `Connected` struct
