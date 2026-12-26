@@ -1637,8 +1637,18 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 _ => "?".to_string(),
             };
             let author = format!(" {} ", fit(&who, 12));
-            let where_ = format!(" #{} ", hit.channel_name);
             let stamp = time_of(&hit.ts, app.timestamp_mode());
+            // The channel is context and the text is the answer: the name gets what is left
+            // once the author, the time and a share of the row for the text are paid for, and
+            // is cut with an ellipsis rather than eating the result. A long channel name used
+            // to take the whole row, leaving a result with no result in it.
+            let stamp_w = crate::text::width(&stamp);
+            let author_w = crate::text::width(&author);
+            let text_share = (area.width as usize) / 3;
+            let name_room = (area.width as usize)
+                .saturating_sub(author_w + stamp_w + 3 + text_share)
+                .max(6);
+            let where_ = format!(" #{} ", fit(&hit.channel_name, name_room.saturating_sub(2)));
             let text_w = (area.width as usize).saturating_sub(
                 crate::text::width(&author)
                     + crate::text::width(&where_)
@@ -3615,6 +3625,40 @@ mod tests {
                 last
             );
         }
+    }
+
+    // A result's channel is context and its text is the answer: a long channel name is cut
+    // with an ellipsis rather than taking the whole row, which used to leave a result with no
+    // result in it.
+    #[test]
+    fn a_long_channel_name_does_not_eat_the_result() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_total = 1;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".to_string(),
+            channel_name: "announcements-and-then-some".to_string(),
+            user_id: Some("U2".to_string()),
+            ts: "1766700000.000100".to_string(),
+            text: "the deploy is green".to_string(),
+        }];
+        let frame = frame_text_at(&app, 40, 20);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("the dep"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(!row.is_empty(), "the row is drawn:\n{}", frame);
+        assert!(
+            row.contains("annou"),
+            "the channel is still named: {:?}",
+            row
+        );
+        assert!(
+            row.contains("\u{2026}"),
+            "and the name is cut, not dropped: {:?}",
+            row
+        );
     }
 
     // Below 40 columns of window the header drops the topic: the name and the counts are what
