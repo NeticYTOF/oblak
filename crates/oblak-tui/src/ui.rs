@@ -490,8 +490,38 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
     }
+    // The member list is the pane's one pageable thing: ids from `members`, names from the
+    // people reply. A list longer than the space left is cut at the space, not scrolled,
+    // and the count above it says how many there are so the cut is visible.
+    if app.members_open {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!(" members · {}", app.members.len()),
+            Style::default().fg(palette::accent()).bg(palette::panel()),
+        )));
+        let room = (body.height as usize).saturating_sub(lines.len() + 1);
+        for id in app.members.iter().take(room) {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "  {}",
+                    fit(&app.name_of(id), (area.width as usize).saturating_sub(4))
+                ),
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            )));
+        }
+        if app.members.len() > room {
+            lines.push(Line::from(Span::styled(
+                format!("  and {} more", app.members.len() - room),
+                Style::default().fg(palette::faint()).bg(palette::panel()),
+            )));
+        }
+    }
     lines.push(Line::from(Span::styled(
-        " esc closes",
+        if app.members_open {
+            " m closes the list · esc closes"
+        } else {
+            " m members · esc closes"
+        },
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -3515,6 +3545,35 @@ mod tests {
             missing.is_empty(),
             "keys in the audit but not in the help pane: {:?}",
             missing
+        );
+    }
+
+    // The member list draws the names the people reply gave, not the ids, and says how many
+    // there are so a list cut at the bottom of the pane is visible as a cut.
+    #[test]
+    fn the_member_list_draws_names_not_ids() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.info = vec![("channel".into(), "general".into())];
+        app.names = vec![("U1".into(), "alice".into()), ("U2".into(), "bob".into())];
+        app.members = vec!["U1".to_string(), "U2".to_string(), "U9".to_string()];
+        app.members_open = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains(" members · 3"),
+            "the count is above the list:\n{}",
+            frame
+        );
+        assert!(frame.contains("alice"), "the name, not the id:\n{}", frame);
+        assert!(frame.contains("bob"), "every name:\n{}", frame);
+        assert!(
+            frame.contains("U9"),
+            "an id with no name is drawn as the id, which is ugly but not wrong:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("m closes the list"),
+            "the footer says how to close it"
         );
     }
 

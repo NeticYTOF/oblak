@@ -3783,6 +3783,30 @@ pay for the same missing users forever. Reverted, and the test stands.
     and 10.17 are behind. So one row got better and one got an honest reason, and neither
     was called done for being built.
 
+286. **`members` is wired: `m` in the channel info pane draws the member list.**
+    Fifth off the parity list, and the first one that needed a list rather than a line. `m`
+    inside `I` opens it and asks once (`limit: 200`); a second `m` closes it without spending
+    another request, and `esc` closes the pane and the list together. The sidecar pages ids
+    and no names, so each row is drawn with the name the people reply gave it and the id when
+    it has none - an id is ugly, a wrong name is worse. A list longer than the space left is
+    cut with `and N more` and the count sits above it, so the cut is visible rather than
+    looking like the end of the list.
+    Photographed at 80x20 from a new `fake_members.jsonl` with `--keys "tab,I"`:
+    ` members · 3`, three rows, `m closes the list · esc closes`. The rows read `U1 U2 U3`
+    because that fixture carries no `people` reply - the id fallback, which is what a client
+    with no names yet should show. The same frame says `asking the sidecar` above the list,
+    because the fixture's `channel_info` answer did not land: `--fake` applies its replies at
+    startup, and pressing `m` afterwards toggles a list that is already open. So the list is
+    photographed and the info rows above it are not, and the coverage row says which.
+    Tests: `members_reply_fills_the_list` (ids in, empty and non-string entries dropped, the
+    answer opens the list), `m_in_the_info_pane_opens_the_member_list` (asks once, second
+    press closes, third reopens without asking, esc closes both) and
+    `the_member_list_draws_names_not_ids` (names from the people reply, the id fallback, the
+    count, the footer). The first was made to fail - the empty-id guard removed gives FAILED -
+    and the revert gives green.
+    Not done: `invite` and `kick`. The list is where they go, and neither is wired yet; the
+    parity page still carries them with what each would take.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
