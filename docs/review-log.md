@@ -4601,6 +4601,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     the other twelve, so a two-hit answer sits in a tall empty box. 7.1 says "never taller than
     80%", so sizing a box to its content is allowed and not done.
 
+339. **A box is as tall as its rows, and the confirm is the key pressed twice, not a dialog.**
+    `overlay_box` takes the content's row count now, so a two-hit search answer is a four-row box
+    instead of a pane-sized one with two rows at the top - which is what the 60x20 frame showed
+    before this. Search is the first pane to pass a count (`overlay_soft_rows`); the other twelve
+    still pass none and keep the 80% height, because their rows are built inside a head-and-body
+    layout after the box is drawn, so threading a count through them is a change per pane and is
+    not done here. The floor moved with it: five rows for a box with no hint, three for a hinted
+    one.
+    `the_search_box_is_as_tall_as_its_rows` pins it: one hit is a four-row box, four hits a six-row
+    one, and with the count ignored it reads eleven rows and fails. Seen: a 60x20 frame with two
+    hits, the box four rows tall in the middle of the conversation with the message rows readable
+    above and below it.
+    `a_long_channel_name_does_not_eat_the_result` needed a different finder for the same reason the
+    box itself did: with the answer no longer covering the list, the conversation row behind it
+    carries the same words, so the finder is the channel marker `#ann` and the text is asserted on
+    that row.
+    And the confirm, per the decision of the 26th: 7.2's row said `y` / `n` and 7.3 says the key
+    pressed twice. The row points at 7.3 now and the `y`/`n` wording is gone. The arms 7.3 lists
+    are already in the keymap: `d` twice on a message, `x` twice to leave, `X` twice to archive with
+    a DM refused ("a DM is hidden, not archived"), each saying in the status line what the second
+    press will do and that esc cancels. The member-list `x` has nothing to sit in yet: channel info
+    shows a member count, not a list of members.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

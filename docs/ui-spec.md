@@ -315,7 +315,7 @@ Rules:
 | Reaction detail | `R` on a message | Who reacted with what, paged |
 | Message actions | `⋯` or `Ctrl+Enter` on a message | The action list for that message |
 | File picker | `Ctrl+O` in composer | Local paths, drag-and-drop paths, recent |
-| Confirm | destructive actions | What will happen, `y` / `n` |
+| Confirm | destructive actions | The key pressed twice, as 7.3 says: the status line says what the second press does. No `y`/`n`, no dialog |
 | Channel browser | `Ctrl+Shift+L` | All channels, paged, join on Enter |
 | Person card | `Enter` on a name | Profile, status, DM button, presence |
 | Settings | `Ctrl+,` | The settings list (10.15) |
