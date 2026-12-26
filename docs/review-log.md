@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+247. the sidecar's coverage page, kept true by a test rather than by reading it. `every_sidecar_command_is_in_the
+coverage_page` walks every `case "..."` label in `sidecar/ipc.go` and fails when the name is not a row on
+`docs/sidecar-coverage.md` - that page is what a person reads to find out what the process can do, so a command
+that exists and is not on it is a feature nobody can find. it passes with 73 commands, which is the state I
+checked before writing it: the page is complete today.
+
+proved by taking the `set_presence` / `set_status` / `snooze` row out: the test fails naming all three. the
+plant's revert anchor was a bare newline and matched everywhere, so the file was restored with `git checkout`
+instead - the second time today a loose anchor cost a step, which is learning 6 said in advance. suite 155
+(24 bin, 2 protocol, 11 store, 147 tui).
+
 246. every action the keymap can emit is named in the loop that handles them, as a test rather than a reading of
 the match. `every_action_the_keymap_emits_is_handled` walks `keymap.rs` for `Action::` and fails when the name
 is not in `main.rs`; `Action::None` is the one exclusion, because it is the action that says nothing happened.
