@@ -83,7 +83,7 @@ pub fn app() -> App {
     app.composer_focus = false;
 
     app.open_channel = Some(1);
-    app.messages = vec![
+    app.set_messages(vec![
         msg("C2", "1766000000.000100", "alice", "morning all"),
         msg(
             "C2",
@@ -98,8 +98,8 @@ pub fn app() -> App {
             "@aarav can you look at #pxl?",
         ),
         msg("C2", "1766000300.000400", "aarav", "on it"),
-    ];
-    app.msg_cursor = app.messages.len() - 1;
+    ]);
+    app.msg_cursor = app.messages().len() - 1;
     app.state = SessionState::Live;
     app.status = "3 unread · 1 mention".into();
     app

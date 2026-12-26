@@ -22,9 +22,9 @@ own claims about itself.
 ## the store wiring, in the order it has to happen
 
 `Store` bounds rows per channel (200 default, 2000 hard cap) and channels per process (eight), and
-nothing on the paint path uses it: `App.messages` is a `Vec<Message>` the pane draws, bounded by its
-own truncation. The memory claim is therefore true of the pane and not of the store, and the store is
-a structure nothing reads. The steps, smallest first:
+the paint path reads it: the pane draws `store.channel(open_id).rows()`, with no second list beside
+it. This entry opened as "the store is a structure nothing reads"; it is closed (review-log 352). The
+steps, smallest first:
 
 1. Done (review-log 334): `ChannelWindow::insert_older` evicted the oldest rows, which for a page of
    older history means dropping the page it was just handed. It evicts the newest now, and `place`
@@ -32,18 +32,17 @@ a structure nothing reads. The steps, smallest first:
 2. Done (review-log 335): `oblak_store::cap_rows` is the one rule, and `apply_open`, `apply_history`
    and `message_new` all go through it - paging back keeps the top, a live message keeps the bottom,
    and the cursor lands on a row that exists.
-3. In progress. Done (review-log 349): `App` holds the `Store`, and `apply_open`, `apply_history` and
-   `message_new` fill it, with `the_store_holds_what_the_pane_draws` asserting the store's window and
-   the pane's rows are the same after each of the three. Left: the pane reads
-   `store.channel(open_id)`, `App.messages` disappears, and 138 call sites for `app.messages` and 68
-   for `msg_cursor` move with it - most of them in tests that assign `app.messages = vec![...]`
-   directly, so this is a mechanical pass and not a redesign, but it is the one that must not be done
-   in a hurry. Counted (review-log 350): 133 lines touch `app.messages` - 112 reads, 12 whole-list
-   assignments, 4 pushes, 2 `mem::take`, 2 `iter_mut`, 1 `&mut` in a loop over two lists - and 62
-   touch `msg_cursor`, which does not move. `ChannelWindow::edit` exists now for the two `iter_mut`
-   sites, and `ChannelWindow::rows()` answers the `&[Message]` the 112 reads want - which is why the
-   window's storage is a `Vec` and not a `VecDeque` (review-log 351). Left: three `App` methods
-   (`messages()`, `set_messages`, `push_message`) and a scripted rewrite of the 133.
+3. Done (review-log 349, then 352): `App` holds the `Store`, `apply_open`, `apply_history` and
+   `message_new` fill it, and the pane reads it - `messages()` answers
+   `store.channel(open_channel_id()).rows()`, and `App.messages` is gone. Rows go in through
+   `set_messages` (a page) and `push_message` (one live message into its own channel's window, so the
+   window owns the cap); a row changes through `ChannelWindow::edit` keyed by ts, which is how the
+   reaction event and the message edits land. The pane's cap is the window's, and `App` opens its
+   store at `HARD_CAP`, which is what the pane held before the switch. Counted before the pass
+   (review-log 350): 133 lines touched `app.messages`, 62 touched `msg_cursor`, and the cursor did
+   not move - it is a position over a window, not a row in it. `the_store_holds_what_the_pane_draws`
+   is the test that the store's window and the pane's rows are the same after each of the three
+   paths.
 
 ## decided, not missing
 

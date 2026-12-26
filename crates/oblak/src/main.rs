@@ -1396,7 +1396,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     else {
         return;
     };
-    let Some(oldest) = app.messages.first().map(|m| m.ts.clone()) else {
+    let Some(oldest) = app.messages().first().map(|m| m.ts.clone()) else {
         return;
     };
     let _ = c.send(
@@ -1433,7 +1433,7 @@ fn mark_read_args(
     // row, the newest ts the sidebar last reported for it, because that is the only ts the
     // client has for a channel it is not holding messages for.
     let ts = if open.as_deref() == Some(channel_id) {
-        app.messages.iter().map(|m| m.ts.clone()).max()
+        app.messages().iter().map(|m| m.ts.clone()).max()
     } else {
         app.rows
             .iter()
@@ -1583,7 +1583,7 @@ mod tests {
         for _ in 0..5 {
             oblak_tui::apply_line(&mut app, &acts.next().expect("an act"));
         }
-        assert!(!app.messages.is_empty(), "the history act loaded a page");
+        assert!(!app.messages().is_empty(), "the history act loaded a page");
         app.msg_cursor = 0;
         app.reached_start = false;
         app.history_asked = false;
@@ -1835,7 +1835,7 @@ mod tests {
         // 4. opening one: the pane fills, and the cursor is on it.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 4"));
         assert!(app.open_channel.is_some(), "a channel is open");
-        assert_eq!(app.messages.len(), 2, "its history is on screen");
+        assert_eq!(app.messages().len(), 2, "its history is on screen");
 
         // 5. the thread under the newest message.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 5"));
@@ -2288,7 +2288,7 @@ mod tests {
         app.reached_start = false;
         app.history_asked = false;
         let oldest = app
-            .messages
+            .messages()
             .first()
             .map(|m| m.ts.clone())
             .expect("the fixture holds messages");
@@ -2640,7 +2640,7 @@ mod tests {
         assert!(mark_read_args(&app, "C-not-open").is_err());
         let at = app.open_channel.expect("the fixture opens a channel");
         let id = app.rows[at].id.clone();
-        match app.messages.iter().map(|m| m.ts.clone()).max() {
+        match app.messages().iter().map(|m| m.ts.clone()).max() {
             Some(ts) => {
                 let args = mark_read_args(&app, &id).expect("the open channel with messages");
                 assert_eq!(args["ts"], serde_json::Value::String(ts));
@@ -2679,7 +2679,7 @@ fn preview_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     let Some(ts) = app.expanded.clone() else {
         return;
     };
-    let Some(message) = app.messages.iter().find(|m| m.ts == ts).cloned() else {
+    let Some(message) = app.messages().iter().find(|m| m.ts == ts).cloned() else {
         return;
     };
     let Some((file_id, _name)) = app.image_file(&message) else {

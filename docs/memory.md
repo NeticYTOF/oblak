@@ -18,10 +18,11 @@ one lives, and how a test catches it.
   feels slow in a session it becomes a settings row; it does not get built before that.
   Test: `the_ninth_channel_evicts_the_oldest`, and `ten_thousand_messages_across_two_hundred_channels`
   asserts the store holds eight after two hundred are written.
-- The pane holds its channel the same way: 2000 rows is the hard cap in `app.messages`, because
-  paging back forty times must not hold forty pages. A page arriving drops the newest rows, never
-  the row being read. Test: `paging_back_holds_the_hard_cap_and_keeps_the_reader`,
-  `a_live_message_at_the_cap_drops_the_oldest`.
+- The pane holds its channel the same way: it draws the store's window for the open channel, and
+  that window is opened at the 2000-row hard cap, because paging back forty times must not hold
+  forty pages. There is no second `Vec` beside it - `app.messages` is gone (review-log 352). A page
+  arriving drops the newest rows, never the row being read. Test:
+  `paging_back_holds_the_hard_cap_and_keeps_the_reader`, `a_live_message_at_the_cap_drops_the_oldest`.
 - Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
 - Test: `test_window_cap` inserts 5000 and asserts both the length and that the
   oldest are gone.

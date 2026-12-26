@@ -1195,7 +1195,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         return;
                     }
                     if !m.ts.is_empty() && !channel.is_empty() {
-                        app.messages.push(oblak_store::Message {
+                        app.push_message(oblak_store::Message {
                             channel_id: channel,
                             ts: m.ts,
                             thread_ts: m.thread_ts,
@@ -1210,16 +1210,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         });
                         // A live message at the cap drops the oldest, which is the end furthest
                         // from the person reading; the store owns that rule now.
-                        let rows = std::mem::take(&mut app.messages);
+                        let rows = app.take_messages();
                         let at = rows.len().saturating_sub(1);
                         let (rows, _) =
                             oblak_store::cap_rows(rows, oblak_store::HARD_CAP, at, false);
-                        app.messages = rows;
-                        app.msg_cursor = app.messages.len().saturating_sub(1);
-                        // The same row into the store, which owns the cap for both.
-                        if let Some(last) = app.messages.last().cloned() {
-                            app.store.channel_mut(&last.channel_id).insert(last);
-                        }
+                        app.set_messages(rows);
+                        app.msg_cursor = app.messages().len().saturating_sub(1);
                     }
                 }
             }
@@ -1233,14 +1229,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .unwrap_or_default();
                 let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
                 let text = data.get("text").and_then(|v| v.as_str());
-                for m in app.messages.iter_mut() {
-                    if m.channel_id == channel && m.ts == ts {
+                app.store.channel_mut(channel).edit(ts, |m| {
+                    if m.channel_id == channel {
                         if let Some(t) = text {
                             m.text = t.to_string();
                             m.edited_ts = Some(ts.to_string());
                         }
                     }
-                }
+                });
             }
             "message_deleted" => {
                 let channel = data
@@ -1248,11 +1244,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
-                for m in app.messages.iter_mut() {
-                    if m.channel_id == channel && m.ts == ts {
+                app.store.channel_mut(channel).edit(ts, |m| {
+                    if m.channel_id == channel {
                         m.is_deleted = true;
                     }
-                }
+                });
             }
             // Upload progress is the only sign of life for a big file, and a failure
             // has to be said out loud rather than leaving the composer claiming to be
@@ -1356,26 +1352,35 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
-                for list in [&mut app.messages, &mut app.thread_messages] {
-                    for m in list.iter_mut() {
-                        if m.channel_id != channel || m.ts != ts || emoji.is_empty() {
-                            continue;
+                // One rule, two places: the channel's window in the store, and the thread's own
+                // rows, which are a page the sidecar sent rather than a window (review-log 352).
+                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool) {
+                    match m.reactions.iter_mut().find(|(n, _)| n == emoji) {
+                        Some((_, count)) => {
+                            if added {
+                                *count += 1;
+                            } else if *count > 1 {
+                                *count -= 1;
+                            } else {
+                                m.reactions.retain(|(n, _)| n != emoji);
+                            }
                         }
-                        match m.reactions.iter_mut().find(|(n, _)| n == emoji) {
-                            Some((_, count)) => {
-                                if added {
-                                    *count += 1;
-                                } else if *count > 1 {
-                                    *count -= 1;
-                                } else {
-                                    m.reactions.retain(|(n, _)| n != emoji);
-                                }
+                        None => {
+                            if added {
+                                m.reactions.push((emoji.to_string(), 1));
                             }
-                            None => {
-                                if added {
-                                    m.reactions.push((emoji.to_string(), 1));
-                                }
-                            }
+                        }
+                    }
+                }
+                if !emoji.is_empty() {
+                    app.store.channel_mut(channel).edit(ts, |m| {
+                        if m.channel_id == channel {
+                            react(m, emoji, added);
+                        }
+                    });
+                    for m in app.thread_messages.iter_mut() {
+                        if m.channel_id == channel && m.ts == ts {
+                            react(m, emoji, added);
                         }
                     }
                 }
@@ -1597,7 +1602,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         .and_then(|i| app.rows.get(i))
         .map(|r| r.id == id)
         .unwrap_or(false);
-    let reading = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+    let reading = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
     if let Some(channel) = payload.channel.as_ref() {
         app.head_pins = count_of(&channel.pins);
         app.head_bookmarks = count_of(&channel.bookmarks);
@@ -1665,15 +1670,9 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             .unwrap_or_else(|| messages.len().saturating_sub(1)),
         None => messages.len().saturating_sub(1),
     };
-    let channel_id = app
-        .open_channel
-        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
-        .unwrap_or_default();
-    app.messages = messages;
+    app.set_messages(messages);
     app.msg_cursor = cursor;
     app.focus = crate::app::Focus::Main;
-    // The store holds the same rows; step 3 of the wiring reads it and deletes `messages`.
-    app.mirror_into_store(&channel_id);
 }
 
 fn apply_history(app: &mut App, payload: HistoryPayload) {
@@ -1714,8 +1713,8 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     // An older page goes above the list, and the message under the cursor stays under it:
     // its ts is noted before the merge and found again after, so the person's place does
     // not move when a page arrives. A page that arrives twice does not double the list.
-    let held = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
-    let mut all = std::mem::take(&mut app.messages);
+    let held = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
+    let mut all = app.take_messages();
     for m in messages {
         if !all.iter().any(|h| h.ts == m.ts) {
             all.push(m);
@@ -1736,13 +1735,8 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         None => all.len().saturating_sub(1),
     };
     let (capped, at) = oblak_store::cap_rows(all, oblak_store::HARD_CAP, at, true);
-    let channel_id = app
-        .open_channel
-        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
-        .unwrap_or_default();
-    app.messages = capped;
+    app.set_messages(capped);
     app.msg_cursor = at;
-    app.mirror_into_store(&channel_id);
     app.reached_start = payload.reached_start;
     app.history_cursor = payload
         .next_cursor
@@ -1782,7 +1776,7 @@ mod tests {
             vec!["before".to_string(), "carried".to_string()],
             "the page that landed is in the store"
         );
-        assert_eq!(texts(&app).len(), app.messages.len(), "and the two agree");
+        assert_eq!(texts(&app).len(), app.messages().len(), "and the two agree");
         // A page of older history, then a live message, and the store still agrees.
         apply_line(
             &mut app,
@@ -1797,7 +1791,7 @@ mod tests {
             ),
         );
         let store = texts(&app);
-        let pane: Vec<String> = app.messages.iter().map(|m| m.text.clone()).collect();
+        let pane: Vec<String> = app.messages().iter().map(|m| m.text.clone()).collect();
         assert_eq!(store, pane, "the store and the pane hold the same rows");
     }
 
@@ -1811,14 +1805,14 @@ mod tests {
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"before"},{"ts":"2.0","text":"carried"}]}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 2, "the fixture's page lands first");
+        assert_eq!(app.messages().len(), 2, "the fixture's page lands first");
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"good one"},{"text":"no ts at all"},{"ts":"4.0","text":12345},"a bare string where a message belongs",{"ts":"5.0","text":"\u0645\u0631\u062d\u0628\u0627 \ud83d\ude80 \u05e9\u05dc\u05d5\u05dd","user_id":null,"reply_count":"lots"},{"ts":"6.0","text":"with a bad reaction","reactions":[{"count":2},{"name":"tada","count":1}]},{"ts":"7.0","text":"last good one"}],"next_cursor":"","reached_start":true}}"#,
             ),
         );
-        let texts: Vec<&str> = app.messages.iter().map(|m| m.text.as_str()).collect();
+        let texts: Vec<&str> = app.messages().iter().map(|m| m.text.as_str()).collect();
         assert_eq!(
             texts,
             vec![
@@ -1832,7 +1826,7 @@ mod tests {
             "the four readable messages land, the three unreadable ones cost themselves"
         );
         let with_reaction = app
-            .messages
+            .messages()
             .iter()
             .find(|m| m.text == "with a bad reaction")
             .expect("the message with the bad reaction is still a message");
@@ -1854,7 +1848,7 @@ mod tests {
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"before"}]}}"#,
             ),
         );
-        let before = app.messages.len();
+        let before = app.messages().len();
         for data in [
             r#"{"channel_id":"C1","messages":null,"reached_start":true}"#,
             r#"{"channel_id":"C1","messages":"a string","reached_start":true}"#,
@@ -1865,7 +1859,7 @@ mod tests {
             let raw = format!(r#"{{"kind":"reply","id":2,"ok":true,"data":{}}}"#, data);
             apply_line(&mut app, &line(&raw));
             assert!(
-                app.messages.len() >= before,
+                app.messages().len() >= before,
                 "a hostile page never takes away what is already on screen: {}",
                 data
             );
@@ -1907,16 +1901,17 @@ mod tests {
             apply_line(&mut app, &line(&raw));
         }
         assert_eq!(
-            app.messages.len(),
+            app.messages().len(),
             oblak_store::HARD_CAP,
             "three thousand rows in, the pane holds the hard cap"
         );
         assert_eq!(
-            app.messages[app.msg_cursor].ts, "897001.0",
+            app.row_under_cursor().unwrap().ts, "897001.0",
             "and the reader is still on the row they were reading when the cap bit - the last row of the page before the final one, because a page arriving does not move them"
         );
         assert_eq!(
-            app.messages[0].ts, "896951.0",
+            app.messages_mut()[0].ts,
+            "896951.0",
             "while the oldest row held is the bottom of the last page"
         );
         assert!(
@@ -1938,7 +1933,7 @@ mod tests {
             rows.join(",")
         );
         apply_line(&mut app, &line(&raw));
-        assert_eq!(app.messages.len(), oblak_store::HARD_CAP);
+        assert_eq!(app.messages().len(), oblak_store::HARD_CAP);
         apply_line(
             &mut app,
             &line(
@@ -1946,13 +1941,14 @@ mod tests {
             ),
         );
         assert_eq!(
-            app.messages.len(),
+            app.messages().len(),
             oblak_store::HARD_CAP,
             "the pane does not grow past the cap for a live message"
         );
-        assert_eq!(app.messages[0].ts, "2.0", "the oldest row went");
+        assert_eq!(app.messages_mut()[0].ts, "2.0", "the oldest row went");
         assert_eq!(
-            app.messages[app.msg_cursor].ts, "999999.0",
+            app.row_under_cursor().unwrap().ts,
+            "999999.0",
             "and the live message is the one under the cursor"
         );
     }
@@ -2029,11 +2025,12 @@ mod tests {
         apply_line(&mut app, &line(page));
         app.msg_cursor = 1;
         app.draft = "half typed".to_string();
-        assert_eq!(app.messages[app.msg_cursor].text, "two");
+        assert_eq!(app.row_under_cursor().unwrap().text, "two");
         // the respawn: same channel, same page
         apply_line(&mut app, &line(page));
         assert_eq!(
-            app.messages[app.msg_cursor].text, "two",
+            app.row_under_cursor().unwrap().text,
+            "two",
             "the reader stays on the row they were reading"
         );
         assert_eq!(
@@ -2048,7 +2045,8 @@ mod tests {
             ),
         );
         assert_eq!(
-            app.messages[app.msg_cursor].text, "newest elsewhere",
+            app.row_under_cursor().unwrap().text,
+            "newest elsewhere",
             "opening another channel lands at its newest row"
         );
         assert_eq!(app.draft, "", "and the composer is empty, as it was for C2");
@@ -2078,9 +2076,9 @@ mod tests {
                 r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#,
             ),
         );
-        let texts: Vec<&str> = app.messages.iter().map(|m| m.text.as_str()).collect();
+        let texts: Vec<&str> = app.messages().iter().map(|m| m.text.as_str()).collect();
         assert_eq!(texts, vec!["older", "newer", "newest"]);
-        assert_eq!(app.messages[app.msg_cursor].text, "newer");
+        assert_eq!(app.row_under_cursor().unwrap().text, "newer");
         assert!(app.reached_start);
         assert_eq!(app.history_cursor, None);
         apply_line(
@@ -2089,14 +2087,14 @@ mod tests {
                 r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 3);
+        assert_eq!(app.messages().len(), 3);
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"reply","id":4,"ok":true,"data":{"channel_id":"C9","messages":[{"ts":"1.0","text":"elsewhere"}],"reached_start":true}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 3);
+        assert_eq!(app.messages().len(), 3);
     }
 
     // A refused command says what Slack said, and an expired session asks for a sign-in
@@ -2672,15 +2670,15 @@ mod tests {
                 r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","text":"from pxl"}}"#,
             ),
         );
-        assert!(app.messages.is_empty());
+        assert!(app.messages().is_empty());
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C1","ts":"6.0","text":"from general"}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 1);
-        assert_eq!(app.messages[0].text, "from general");
+        assert_eq!(app.messages().len(), 1);
+        assert_eq!(app.messages_mut()[0].text, "from general");
     }
 
     // An edit lands on the row already on screen, and a delete marks it rather than
@@ -2713,15 +2711,15 @@ mod tests {
                 r#"{"kind":"event","seq":2,"event":"message_changed","data":{"channel_id":"C1","ts":"5.0","text":"after"}}"#,
             ),
         );
-        assert_eq!(app.messages[0].text, "after");
+        assert_eq!(app.messages_mut()[0].text, "after");
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":3,"event":"message_deleted","data":{"channel_id":"C1","ts":"5.0"}}"#,
             ),
         );
-        assert!(app.messages[0].is_deleted);
-        assert_eq!(app.messages.len(), 1);
+        assert!(app.messages_mut()[0].is_deleted);
+        assert_eq!(app.messages().len(), 1);
     }
 
     // search answers `{query, page, total, results[]}`; the pane draws `total` in the
@@ -2766,9 +2764,9 @@ mod tests {
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"here","files":[{"id":"F1","name":"notes.txt","mimetype":"text/plain","size":2048},{"name":"no-id"}]}],"reached_start":true}}"#,
             ),
         );
-        assert_eq!(app.messages[0].files.len(), 1);
+        assert_eq!(app.messages_mut()[0].files.len(), 1);
         assert_eq!(
-            app.messages[0].files[0],
+            app.messages_mut()[0].files[0],
             oblak_store::FileRef {
                 id: "F1".to_string(),
                 name: "notes.txt".to_string(),
@@ -2810,28 +2808,37 @@ mod tests {
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":2,"users":["U1","U2"]}]}],"reached_start":true}}"#,
             ),
         );
-        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
+        assert_eq!(
+            app.messages_mut()[0].reactions,
+            vec![("tada".to_string(), 2)]
+        );
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
             ),
         );
-        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 3)]);
+        assert_eq!(
+            app.messages_mut()[0].reactions,
+            vec![("tada".to_string(), 3)]
+        );
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#,
             ),
         );
-        assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
+        assert_eq!(
+            app.messages_mut()[0].reactions,
+            vec![("tada".to_string(), 2)]
+        );
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#,
             ),
         );
-        assert_eq!(app.messages[0].reactions.len(), 2);
+        assert_eq!(app.messages_mut()[0].reactions.len(), 2);
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The
@@ -2885,10 +2892,10 @@ mod tests {
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","text":"second"},{"ts":"1.0","text":"first"}],"next_cursor":"","reached_start":true}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 2);
-        assert_eq!(app.messages[0].text, "first");
-        assert_eq!(app.messages[1].text, "second");
-        assert_eq!(app.messages[0].channel_id, "C1");
+        assert_eq!(app.messages().len(), 2);
+        assert_eq!(app.messages_mut()[0].text, "first");
+        assert_eq!(app.messages_mut()[1].text, "second");
+        assert_eq!(app.messages_mut()[0].channel_id, "C1");
     }
 
     // A page lands in ts order whatever order it arrives in. It lands in the channel that is
@@ -2911,10 +2918,10 @@ mod tests {
                 r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","user_id":"U1","text":"third"},{"ts":"1.0","user_id":"U1","text":"first"}]}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 3);
-        assert_eq!(app.messages[0].text, "first");
-        assert_eq!(app.messages[1].text, "second");
-        assert_eq!(app.messages[2].text, "third");
+        assert_eq!(app.messages().len(), 3);
+        assert_eq!(app.messages_mut()[0].text, "first");
+        assert_eq!(app.messages_mut()[1].text, "second");
+        assert_eq!(app.messages_mut()[2].text, "third");
     }
 
     // A live message is appended to the channel it belongs to, which means a channel
@@ -2941,8 +2948,8 @@ mod tests {
                 r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","user_id":"U2","text":"live"}}"#,
             ),
         );
-        assert_eq!(app.messages.len(), 1);
-        assert_eq!(app.messages[0].text, "live");
+        assert_eq!(app.messages().len(), 1);
+        assert_eq!(app.messages_mut()[0].text, "live");
     }
 
     // An activity answer is proof that the question was asked: the header counts what arrived
@@ -2964,12 +2971,12 @@ mod tests {
     #[test]
     fn an_unknown_event_is_ignored() {
         let mut app = App::new("x");
-        let before = app.messages.len();
+        let before = app.messages().len();
         apply_line(
             &mut app,
             &line(r#"{"kind":"event","seq":10,"event":"something_new","data":{"x":1}}"#),
         );
-        assert_eq!(app.messages.len(), before);
+        assert_eq!(app.messages().len(), before);
     }
 
     #[test]
