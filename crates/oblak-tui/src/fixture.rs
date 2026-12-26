@@ -9,19 +9,71 @@ pub fn app() -> App {
     let mut app = App::new("hackclub");
 
     let rows = vec![
-        row("C1", "pxl", RowKind::Channel, 0, 0, false, Presence::Unknown),
-        row("C2", "general", RowKind::Channel, 3, 1, false, Presence::Unknown),
-        row("C3", "announcements", RowKind::Channel, 12, 0, false, Presence::Unknown),
-        row("C4", "leadership", RowKind::Private, 0, 0, false, Presence::Unknown),
+        row(
+            "C1",
+            "pxl",
+            RowKind::Channel,
+            0,
+            0,
+            false,
+            Presence::Unknown,
+        ),
+        row(
+            "C2",
+            "general",
+            RowKind::Channel,
+            3,
+            1,
+            false,
+            Presence::Unknown,
+        ),
+        row(
+            "C3",
+            "announcements",
+            RowKind::Channel,
+            12,
+            0,
+            false,
+            Presence::Unknown,
+        ),
+        row(
+            "C4",
+            "leadership",
+            RowKind::Private,
+            0,
+            0,
+            false,
+            Presence::Unknown,
+        ),
         row("D1", "alice", RowKind::Dm, 1, 0, false, Presence::Active),
         row("D2", "bob", RowKind::Dm, 0, 0, false, Presence::Away),
-        row("G1", "design team", RowKind::GroupDm, 0, 0, false, Presence::Unknown),
+        row(
+            "G1",
+            "design team",
+            RowKind::GroupDm,
+            0,
+            0,
+            false,
+            Presence::Unknown,
+        ),
     ];
 
     app.sections = vec![
-        Section { name: "Priority".into(), rows: vec![0, 1, 4], collapsed: false },
-        Section { name: "Channels".into(), rows: vec![2, 3], collapsed: false },
-        Section { name: "Direct messages".into(), rows: vec![5, 6], collapsed: false },
+        Section {
+            name: "Priority".into(),
+            rows: vec![0, 1, 4],
+            collapsed: false,
+        },
+        Section {
+            name: "Channels".into(),
+            rows: vec![2, 3],
+            collapsed: false,
+        },
+        Section {
+            name: "Direct messages".into(),
+            rows: vec![5, 6],
+            collapsed: false,
+        },
     ];
     app.rows = rows;
     app.rebuild_order();
@@ -33,8 +85,18 @@ pub fn app() -> App {
     app.open_channel = Some(1);
     app.messages = vec![
         msg("C2", "1766000000.000100", "alice", "morning all"),
-        msg("C2", "1766000180.000200", "bob", "the deploy is green :tada:"),
-        msg("C2", "1766000240.000300", "carol", "@aarav can you look at #pxl?"),
+        msg(
+            "C2",
+            "1766000180.000200",
+            "bob",
+            "the deploy is green :tada:",
+        ),
+        msg(
+            "C2",
+            "1766000240.000300",
+            "carol",
+            "@aarav can you look at #pxl?",
+        ),
         msg("C2", "1766000300.000400", "aarav", "on it"),
     ];
     app.msg_cursor = app.messages.len() - 1;

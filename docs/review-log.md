@@ -3262,6 +3262,26 @@ that to not cache, on the argument that visibility can change, and Claude Code's
 own test failed on it. Its reasoning is better: a page of messages would otherwise
 pay for the same missing users forever. Reverted, and the test stands.
 
+258. **The activity pane kept saying it did not know after it knew.** Found while
+    photographing entry 257: the pane draws `loading` in the rows area until
+    `activity_loaded` is set, and the header carries a line saying the pane has no
+    answer yet. Nothing cleared that line, because the flag the header reads,
+    `activity_asked`, was only ever set where the question is sent, never where the
+    answer comes back. A session that answered slowly, or answered from a cache
+    before the header was drawn, kept the "does not know" line on screen while the
+    rows were already there - a claim on screen contradicting the screen.
+    `apply_activity` now sets `activity_asked` on the answer as well as on the
+    request: receiving the reply is proof the question was asked.
+    `an_activity_answer_stops_the_header_saying_it_does_not_know` applies an
+    activity answer and checks both `activity_asked` and `activity_loaded`. Checked
+    that it can fail: with `app.activity_asked = true;` removed from
+    `apply_activity`, the test reports "the answer counts as having asked", and the
+    line is back and the suite green again (26 bin, 2 protocol, 11 store, 150 tui).
+    Limit, stated because entry 257 claimed otherwise: the unit test proves the
+    flag, not the pane. The built exe still draws `loading` for the activity rows
+    from `fixtures/activity.jsonl`, so that fixture does not reach the pane through
+    the real loop and it is not in the tree. The answered pane is still unphotographed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

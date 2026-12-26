@@ -34,7 +34,10 @@ pub fn waiting(attempt: u32) -> String {
     if attempt > MAX_SPAWNS {
         return "sidecar keeps stopping; restart oblak".to_string();
     }
-    format!("sidecar stopped, retrying in {}s", backoff(attempt).as_secs())
+    format!(
+        "sidecar stopped, retrying in {}s",
+        backoff(attempt).as_secs()
+    )
 }
 
 /// The sidecar, as the loop sees it: a process it owns, and the state that decides when a
@@ -129,8 +132,16 @@ mod tests {
     fn the_wait_grows_and_then_stops_growing() {
         let secs: Vec<u64> = (1..=8).map(|a| backoff(a).as_secs()).collect();
         assert_eq!(secs, vec![1, 2, 4, 8, 16, 30, 30, 30]);
-        assert_eq!(backoff(0).as_secs(), 1, "the first attempt waits like the first retry");
-        assert_eq!(backoff(99).as_secs(), 30, "no attempt waits longer than the cap");
+        assert_eq!(
+            backoff(0).as_secs(),
+            1,
+            "the first attempt waits like the first retry"
+        );
+        assert_eq!(
+            backoff(99).as_secs(),
+            30,
+            "no attempt waits longer than the cap"
+        );
     }
 
     // A sidecar that dies is noticed as a closed pipe, its wait starts, and it is spawned
@@ -138,7 +149,8 @@ mod tests {
     // so the real spawn path runs - no mock, no terminal, and the process really is gone.
     #[test]
     fn a_dead_sidecar_is_spawned_again() {
-        let script = std::env::temp_dir().join(format!("oblak-fake-sidecar-{}.cmd", std::process::id()));
+        let script =
+            std::env::temp_dir().join(format!("oblak-fake-sidecar-{}.cmd", std::process::id()));
         std::fs::write(
             &script,
             "@echo off\r\necho {\"kind\":\"event\",\"seq\":1,\"event\":\"hello\",\"data\":{}}\r\n",
@@ -157,13 +169,19 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(closed, "the fake sidecar's pipe closes when the process exits");
+        assert!(
+            closed,
+            "the fake sidecar's pipe closes when the process exits"
+        );
         assert_eq!(side.died(), "sidecar stopped, retrying in 1s");
         assert!(!side.alive());
         // nothing happens before the wait is over
         assert_eq!(side.tick(), None);
         std::thread::sleep(Duration::from_millis(1100));
-        assert!(side.tick().is_some(), "the wait ended, so it is spawned again");
+        assert!(
+            side.tick().is_some(),
+            "the wait ended, so it is spawned again"
+        );
         assert!(side.alive());
         let _ = std::fs::remove_file(&script);
     }

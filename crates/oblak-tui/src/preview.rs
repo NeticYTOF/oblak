@@ -111,10 +111,9 @@ fn decode_jpeg(reader: impl std::io::BufRead) -> Option<Rgb> {
     let info = decoder.info()?;
     let (w, h) = (info.width as u32, info.height as u32);
     let rgb = match info.pixel_format {
-        jpeg_decoder::PixelFormat::RGB24 => pixels
-            .chunks_exact(3)
-            .map(|c| [c[0], c[1], c[2]])
-            .collect(),
+        jpeg_decoder::PixelFormat::RGB24 => {
+            pixels.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
+        }
         jpeg_decoder::PixelFormat::L8 => pixels.iter().map(|g| [*g, *g, *g]).collect(),
         jpeg_decoder::PixelFormat::L16 => pixels
             .chunks_exact(2)
@@ -199,12 +198,7 @@ mod tests {
         Rgb {
             width: 2,
             height: 2,
-            pixels: vec![
-                [255, 0, 0],
-                [0, 255, 0],
-                [0, 0, 255],
-                [255, 255, 255],
-            ],
+            pixels: vec![[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]],
         }
     }
 

@@ -30,7 +30,10 @@ pub const KEYS: &[(&str, &str)] = &[
     ("ctrl+k", "quick switcher: type a name, enter opens it"),
     ("ctrl+f", "search"),
     ("ctrl+b", "focus the sidebar or the message pane"),
-    ("ctrl+shift+l", "channel browser: every channel, join from here"),
+    (
+        "ctrl+shift+l",
+        "channel browser: every channel, join from here",
+    ),
     ("alt+down / alt+up", "next / previous unread channel"),
     ("esc", "back one level"),
     ("?", "this list"),
@@ -572,10 +575,7 @@ impl App {
     /// How many lines an expanded message may take. The spec's 10.15 calls this "collapse long
     /// messages": past it the row says how much is left rather than filling the list.
     pub fn collapse_lines(&self) -> usize {
-        let n = self
-            .ui
-            .get_i64("collapse long messages")
-            .unwrap_or(12);
+        let n = self.ui.get_i64("collapse long messages").unwrap_or(12);
         n.clamp(3, 60) as usize
     }
 
@@ -617,7 +617,11 @@ impl App {
     }
 
     pub fn preview_budget(&self) -> usize {
-        let mib = self.ui.get_i64("image cache budget").unwrap_or(32).clamp(4, 256);
+        let mib = self
+            .ui
+            .get_i64("image cache budget")
+            .unwrap_or(32)
+            .clamp(4, 256);
         mib as usize * 1024 * 1024
     }
 
@@ -690,7 +694,10 @@ impl App {
             .filter(|p| !p.trim().is_empty())
             .map(std::path::PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-        base.join("Downloads").join("oblak").to_string_lossy().to_string()
+        base.join("Downloads")
+            .join("oblak")
+            .to_string_lossy()
+            .to_string()
     }
 
     /// Write the settings file, if there is one. A failed write is said in the status line
@@ -908,14 +915,14 @@ impl App {
             msg_cursor: 0,
             pending_g: false,
             msg_page: std::cell::Cell::new(10),
-        reached_start: false,
-        history_cursor: None,
-        history_asked: false,
+            reached_start: false,
+            history_cursor: None,
+            history_asked: false,
             draft: String::new(),
             status: String::new(),
             thread_open: false,
             thread_root: None,
-        thread_following: false,
+            thread_following: false,
             thread_messages: Vec::new(),
             thread_participants: Vec::new(),
             typing: None,
@@ -924,9 +931,9 @@ impl App {
             settings_cursor: 0,
             own_presence: String::new(),
             dnd_on: false,
-        own_status: String::new(),
-        status_prompt: false,
-        topic_prompt: false,
+            own_status: String::new(),
+            status_prompt: false,
+            topic_prompt: false,
             dnd_minutes_left: 0,
             diag_open: false,
             diag: Vec::new(),
@@ -947,10 +954,10 @@ impl App {
             switch_cursor: 0,
             pins: Vec::new(),
             pins_open: false,
-        pins_loaded: false,
+            pins_loaded: false,
             bookmarks: Vec::new(),
             bookmarks_open: false,
-        bookmarks_loaded: false,
+            bookmarks_loaded: false,
             bookmark_cursor: 0,
             person: None,
             person_open: false,
@@ -959,13 +966,13 @@ impl App {
             activity_open: false,
             activity_cursor: 0,
             activity_stale: false,
-        activity_filter: ActivityFilter::All,
-        activity_expanded: None,
-        activity_messages: Vec::new(),
-        activity_asked: false,
+            activity_filter: ActivityFilter::All,
+            activity_expanded: None,
+            activity_messages: Vec::new(),
+            activity_asked: false,
             activity_loaded: false,
             mark_armed: false,
-        leave_armed: None,
+            leave_armed: None,
             sidebar_wanted: false,
             browse: Vec::new(),
             browse_open: false,
@@ -1091,7 +1098,8 @@ impl App {
             None => self.drafts.push((channel_id.to_string(), text.clone())),
         }
         if text.is_empty() {
-            self.drafts.retain(|(id, t)| !(id == channel_id && t.is_empty()));
+            self.drafts
+                .retain(|(id, t)| !(id == channel_id && t.is_empty()));
         }
     }
 

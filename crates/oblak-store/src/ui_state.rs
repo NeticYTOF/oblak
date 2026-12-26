@@ -213,10 +213,26 @@ mod tests {
         let path = d.join("ui_state.json");
         std::fs::write(&path, r#"{"history per channel": 200, "image previews": true, "density": "maybe", "thread pane width": "45%"}"#).unwrap();
         let ui = UiState::load(&path);
-        assert_eq!(ui.get_i64("history per channel"), Some(200), "a number in the file is a number");
-        assert_eq!(ui.get_bool("image previews"), Some(true), "a true in the file is on");
-        assert_eq!(ui.get_bool("density"), None, "a word that is neither is unknown");
-        assert_eq!(ui.get_i64("thread pane width"), None, "45% is not a number of lines");
+        assert_eq!(
+            ui.get_i64("history per channel"),
+            Some(200),
+            "a number in the file is a number"
+        );
+        assert_eq!(
+            ui.get_bool("image previews"),
+            Some(true),
+            "a true in the file is on"
+        );
+        assert_eq!(
+            ui.get_bool("density"),
+            None,
+            "a word that is neither is unknown"
+        );
+        assert_eq!(
+            ui.get_i64("thread pane width"),
+            None,
+            "45% is not a number of lines"
+        );
     }
 
     // Saving makes the directory it needs, and the write does not leave the half-written
@@ -229,7 +245,10 @@ mod tests {
         ui.set("theme", "slack light");
         ui.save(&path).expect("save");
         assert!(path.exists());
-        assert!(!path.with_extension("tmp").exists(), "the temporary file is gone");
+        assert!(
+            !path.with_extension("tmp").exists(),
+            "the temporary file is gone"
+        );
         assert_eq!(UiState::load(&path).get("theme"), Some("slack light"));
     }
 }

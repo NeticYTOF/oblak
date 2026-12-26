@@ -84,7 +84,10 @@ mod tests {
     // nothing that arrived over the wire is drawn as itself.
     #[test]
     fn escape_sequences_are_drawn_as_themselves() {
-        assert_eq!(visible("a\u{1b}]52;c;aGVsbG8=\u{7}b"), "a\u{2421}]52;c;aGVsbG8=\u{2421}b");
+        assert_eq!(
+            visible("a\u{1b}]52;c;aGVsbG8=\u{7}b"),
+            "a\u{2421}]52;c;aGVsbG8=\u{2421}b"
+        );
         assert_eq!(visible("two\twords"), "two words");
         assert_eq!(visible("plain"), "plain");
         assert_eq!(fit("\u{1b}[2J", 10), "\u{2421}[2J");
