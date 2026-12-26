@@ -4868,6 +4868,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     `an_action_is_answered_by_the_lines_that_name_it` red; reverted, green. Suite: 51 bin,
     2 protocol, 15 store, 3 store-scale, 208 tui.
 
+355. **The other three panes behind the same wall: person, activity, drafts.**
+    Three more answers in `fixtures/answers.jsonl` and no code change - the harness from 354 already
+    took any action name.
+    Person at 100x30 (`tab,i`): a box titled `person · alice`, six rows, `esc closes` last.
+    Activity at 100x30 (`tab,A`): `activity · 2 unread · filter all`, `general ⊙ 2` and a muted
+    `C3`, footer `⏎ open · j/k move · esc close`. The first attempt drew `loading` with the answer
+    applied, because `apply_line` routes a reply to `apply_activity` only when it carries
+    `unread_channels` (apply.rs:1063) - the fixture was wrong, not the client, and the coverage row
+    now says what it took.
+    Drafts at 100x30 (`tab,D`): `drafts · 2`, two named rows, the same footer.
+    Two honest limits: activity's `C3` row shows an id because the perf fixture's sidebar carries
+    two channels and not three, and the drafts rows come from the cloud drafts reply, so what this
+    proves is that the pane draws an answer - not that a live session returns one. Handover item 6
+    keeps the live half.
+    `ui-coverage.md` 10.9, 10.11 and the 8.7 drafts row say photographed now. Suite unchanged:
+    51 bin, 2 protocol, 15 store, 3 store-scale, 208 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
