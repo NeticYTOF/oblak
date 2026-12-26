@@ -4019,6 +4019,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     9.1 now lists both as written, and the four that remain - the two RSS readings and the two
     switch timings - all need a live session.
 
+299. **The failure paths, audited: one fixed, one half-covered, one already good.**
+    New page `docs/failure-paths.md`, because a person on a flaky connection meets these and
+    nothing had looked. Four paths:
+    **sidecar dies mid-send** - 57 `let _ = c.send(...)` swallow the failure, and what saves
+    the person is the loop noticing the process is gone (`side.died()`), so a pipe that
+    closes while the process lives is silent. Not fixed: it is a wide mechanical change and
+    wants one pass.
+    **a command that never answers** - the client has no deadline of its own and trusts the
+    sidecar's; two states stuck forever when a reply was lost, `history_asked` (paging never
+    asked again) and the upload line (`⇡ big.png 43%` for the rest of the session). **Fixed:**
+    a `session` event that says `live` clears both, and a `reconnecting` event clears
+    neither, because the connection may still deliver. Test
+    `a_live_session_clears_what_the_old_one_left_in_flight`, planted by emptying the clearing
+    block (red) and reverted (green).
+    **a reconnect during an upload** - the stuck line is the same fix; a resumed upload is
+    not a thing this client can do and it does not pretend to.
+    **a page that comes back as an error** - already handled and tested: `ratelimited` keeps
+    its `retry_after`, the four auth codes move the client to the sign-in state, and a
+    failure with no error object still says something.
+    The page also says what it did not cover: the sidecar's own retries (Go tests), and a
+    real flaky network, which is what his first live session is for.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
