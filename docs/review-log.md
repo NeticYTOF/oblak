@@ -4421,6 +4421,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     The write side was already right and is unchanged: `saveSession` writes a temp file and renames,
     so a crash cannot leave half a record, and the path refuses a team id that could name a path.
 
+327. **`disconnect` closes the workspace it names, and refuses one it has never seen.**
+    Found by exercising the session commands signed out (review-log 325): `disconnect` with a team
+    id nobody is connected to answered `{"accepted":true}`. Reading the arm explained it - it
+    ignored `team_id` entirely and called `closeAll`, so the answer was true and useless, and on a
+    machine with two workspaces "disconnect T1" closed both.
+    `manager.closeOne` closes one workspace and answers `errNoSuchWorkspace` for one it does not
+    have; the arm uses it when a team id is given and keeps `closeAll` for the no-id case, which is
+    what the command meant before it took an id.
+    Tests: `TestDisconnectClosesOnlyTheWorkspaceItNames` (an unconnected id is refused, no id still
+    closes everything) and `TestCloseOneRefusesATeamItDoesNotHave`. Planted by making the id
+    condition false again - the first test fails on `accepted:true` for `T-NOPE`.
+    The client never sends `disconnect`, so this is a hand-tool fix rather than a client bug; the
+    checklist row is corrected because a person with a live session may well run it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

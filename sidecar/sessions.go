@@ -446,6 +446,26 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// closeOne disconnects one workspace and says so when there is no such workspace. `disconnect`
+// used to ignore the team id it was given and close every workspace, which for a person with two
+// of them is a disconnect they did not ask for (review-log 327).
+func (m *manager) closeOne(teamID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l, ok := m.sessions[teamID]
+	if !ok {
+		return errNoSuchWorkspace
+	}
+	if c := l.cancelFn(); c != nil {
+		c()
+	}
+	if s := l.sockNow(); s != nil {
+		s.close()
+	}
+	delete(m.sessions, teamID)
+	return nil
+}
+
 func (m *manager) closeAll() {
 	// Stop the frame loop first, so nothing new queues while the sessions go. The
 	// queue is dropped rather than closed: a sender may hold the channel already,
