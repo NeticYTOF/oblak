@@ -1254,15 +1254,23 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
             app.search_query.pop();
             Action::None
         }
-        // Tab flips between messages and files, which is the one filter the sidecar
-        // takes today (`search{query, kind}`).
+        // Tab flips between messages and files, which the sidecar takes as one command
+        // with a kind (`search{query, kind}`). A query already typed is asked again under
+        // the new kind: the header says which kind the list is, and a list of message hits
+        // under `files` is an answer to a question nobody asked.
         KeyCode::Tab => {
             app.search_kind = if app.search_kind == "messages" {
                 "files".to_string()
             } else {
                 "messages".to_string()
             };
-            Action::None
+            let q = app.search_query.trim().to_string();
+            if q.is_empty() {
+                Action::None
+            } else {
+                app.search_page = 1;
+                Action::Search(q)
+            }
         }
         KeyCode::Char(c) => {
             app.search_query.push(c);
@@ -1975,6 +1983,25 @@ mod tests {
             second
         );
         assert_eq!(app.draft, "hi", "not a person card over a draft");
+    }
+
+    // Tab on the search line flips the kind and asks again: the pane's header names the
+    // kind, so leaving the old results under the new name would say they are something
+    // they are not.
+    #[test]
+    fn tab_in_search_asks_again_under_the_new_kind() {
+        let mut app = fixture::app();
+        app.searching = true;
+        app.search_query = "deploy".to_string();
+        app.search_kind = "messages".to_string();
+        let action = handle(&mut app, key(KeyCode::Tab));
+        assert_eq!(app.search_kind, "files");
+        assert_eq!(action, Action::Search("deploy".into()), "it asks again");
+        assert_eq!(app.search_page, 1, "from the first page");
+        // With nothing typed there is nothing to ask, and no request goes out.
+        app.search_query.clear();
+        assert_eq!(handle(&mut app, key(KeyCode::Tab)), Action::None);
+        assert_eq!(app.search_kind, "messages", "and the kind still flips");
     }
 
     #[test]

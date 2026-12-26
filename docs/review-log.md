@@ -3424,6 +3424,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     `Message #general  hi` and no card opens. The composer's `Message #channel` label
     beside the draft is by design, not a placeholder left on: the label is the target.
 
+266. **The search line changed its kind without changing its results.** `tab` on the
+    search line flipped `search_kind` and returned `Action::None`, so nothing was asked:
+    the pane's header names the kind (`files · 3 found`) beside the hits, so after a flip
+    it claimed message hits were files. The flip asks again under the new kind now, from
+    the first page, and only when there is a query - an empty line has nothing to ask.
+    The line also says which kind it will run under: `ui-spec.md` 10.8 draws the kind on
+    the search bar, and before this it only appeared after results landed, so a person
+    had to press enter to find out what `tab` had selected.
+    `tab_in_search_asks_again_under_the_new_kind` and `the_search_line_says_which_kind`
+    pin both. Checked that each can fail: with the flip back to `Action::None` the first
+    reports `left: None`, and with the kind span emptied the second fails on the frame;
+    both are back and the suite green (26 bin, 2 protocol, 11 store, 159 tui).
+    Photographed the built exe at 80x20 and 180x50: `/ deploy▏` with `files ▾` at the
+    right edge and the help line `⏎ search · tab messages or files · esc cancel`.
+    `search_files` came off the parity page's "not wired" table into the aliases: it is
+    the same arm as `search` with `kind: files`, which is what the client sends.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
