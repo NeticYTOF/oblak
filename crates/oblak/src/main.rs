@@ -764,19 +764,9 @@ fn run(
                     },
                     Action::Leave(channel_id) => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send(
-                                "leave",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                }),
-                            );
-                            // The sidebar is what shows a channel, so it is asked for again: a
-                            // row that stays after leaving is a lie about where the person is.
-                            let _ = c.send(
-                                "sidebar",
-                                serde_json::json!({ "team_id": app.team_id }),
-                            );
+                            for (cmd, args) in leave_commands(&app, &channel_id) {
+                                let _ = c.send(cmd, args);
+                            }
                             app.status = "left the channel".into();
                         }
                         None => app.status = "no sidecar".into(),
@@ -925,6 +915,22 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// Leaving a channel is two commands and their order matters: the leave, then the sidebar again,
+/// because the sidebar is what shows a channel and a row that stays after leaving is a lie about
+/// where the person is.
+fn leave_commands(
+    app: &oblak_tui::App,
+    channel_id: &str,
+) -> [(&'static str, serde_json::Value); 2] {
+    [
+        (
+            "leave",
+            serde_json::json!({ "team_id": app.team_id, "channel_id": channel_id }),
+        ),
+        ("sidebar", serde_json::json!({ "team_id": app.team_id })),
+    ]
 }
 
 /// What a message send puts on the wire: the team, the channel and the words, plus the thread when
@@ -1176,6 +1182,31 @@ mod tests {
         assert_eq!(app.search_total, 1, "the total the header draws");
         assert_eq!(app.search_hits.len(), 1, "and the row it draws it from");
         assert!(acts.next().is_none(), "the script ends where the walk does");
+    }
+
+    // Leaving a channel is two commands, and the order is the point: the leave, then the sidebar
+    // again. A sidebar asked for first would show the row the leave is about to remove.
+    #[test]
+    fn leaving_a_channel_is_a_leave_then_a_sidebar() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in leave_commands(&app, "C1") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "a leave is two commands");
+        assert_eq!(sent[0].0, "leave", "the leave goes first");
+        assert_eq!(sent[0].1["channel_id"], serde_json::json!("C1"), "for the channel asked for");
+        assert_eq!(sent[0].1["team_id"], serde_json::json!(app.team_id), "in this team");
+        assert_eq!(sent[1].0, "sidebar", "and the sidebar is asked for after it");
+        assert_eq!(sent[1].1["team_id"], serde_json::json!(app.team_id), "for the same team");
     }
 
     // What a message send puts on the wire: the team, the channel and the words, plus the thread
