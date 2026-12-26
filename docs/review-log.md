@@ -4345,6 +4345,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     Test: `a_greeting_is_not_the_answer` now also asserts that a reply to another id is not the
     answer, and that the handshake's own reply is not either.
 
+321. **The signed-out baseline: every read-only command against a real sidecar, recorded.**
+    Twenty-eight read-only commands, one `--ask` each, against a freshly built sidecar with no
+    workspace. Four answer `ok` with empty data (`hello`, `session`, `workspaces`, `diagnostics`),
+    twenty-two answer `no_such_workspace`, and two answer `bad_args` because their own arguments
+    are missing before the workspace matters (`conversation_open`, `people`). None of them invents
+    data, which is what the table in `docs/first-session-checklist.md` now records: a first session
+    that sees a populated `sidebar` before signing in is looking at a bug.
+    Two practical notes found doing it: `--ask` needs an absolute `--sidecar` path (a relative one
+    is not found even with the right working directory), and the whole sweep is one batch file and
+    about six seconds.
+    No test: the answers are the sidecar's, and a test that pinned them would fail on every honest
+    change to a payload. The checklist is the right place for a measurement that is meant to be
+    re-run.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
