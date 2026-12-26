@@ -1531,6 +1531,16 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         Some(id) if !id.is_empty() => id,
         _ => return,
     };
+    // A reopen of the channel already on screen is not a channel change: after a sidecar
+    // respawn the loop asks for the open channel again, and the person is still typing in the
+    // composer and still reading where they were. Both are kept, because a restart that moves
+    // the reader to the newest message and empties the composer is a restart they notice.
+    let was_open = app
+        .open_channel
+        .and_then(|i| app.rows.get(i))
+        .map(|r| r.id == id)
+        .unwrap_or(false);
+    let reading = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
     if let Some(channel) = payload.channel.as_ref() {
         app.head_pins = count_of(&channel.pins);
         app.head_bookmarks = count_of(&channel.bookmarks);
@@ -1564,7 +1574,14 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
     // takes the keys: a channel change is not a keystroke, it is a fresh place to type.
-    app.draft = app.kept_draft(&id);
+    // Typing in the composer wins over anything kept for the channel, and a reopen of the
+    // channel already on screen must not eat it. An empty composer still takes the kept draft,
+    // which is what makes switching away and back work.
+    app.draft = if was_open && !app.draft.trim().is_empty() {
+        app.draft.clone()
+    } else {
+        app.kept_draft(&id)
+    };
     app.composer_focus = true;
     app.drafts_wanted = true;
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
@@ -1578,8 +1595,17 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     }
     app.history_asked = false;
     app.history_cursor = None;
+    // The row being read survives the page if the same message is in it; otherwise the newest
+    // row is the only honest place to be.
+    let cursor = match reading.filter(|_| was_open) {
+        Some(ts) => messages
+            .iter()
+            .position(|m| m.ts == ts)
+            .unwrap_or_else(|| messages.len().saturating_sub(1)),
+        None => messages.len().saturating_sub(1),
+    };
     app.messages = messages;
-    app.msg_cursor = app.messages.len().saturating_sub(1);
+    app.msg_cursor = cursor;
     app.focus = crate::app::Focus::Main;
 }
 
@@ -1724,6 +1750,41 @@ mod tests {
             named.iter().any(|n| *n == "general"),
             "the channel with an id and a name lands even though its neighbours did not"
         );
+    }
+
+    // A respawned sidecar is told which channel was open and answers with its page again. That
+    // page is not a channel change: the person keeps their place in it and keeps what they were
+    // typing. Opening a different channel is still a fresh place to type.
+    #[test]
+    fn a_respawn_reopen_keeps_the_reader_and_the_composer() {
+        let mut app = crate::fixture::app();
+        let page = r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"},{"ts":"3.0","text":"three"},{"ts":"4.0","text":"four"},{"ts":"5.0","text":"five"}]}}"#;
+        apply_line(&mut app, &line(page));
+        app.msg_cursor = 1;
+        app.draft = "half typed".to_string();
+        assert_eq!(app.messages[app.msg_cursor].text, "two");
+        // the respawn: same channel, same page
+        apply_line(&mut app, &line(page));
+        assert_eq!(
+            app.messages[app.msg_cursor].text, "two",
+            "the reader stays on the row they were reading"
+        );
+        assert_eq!(
+            app.draft, "half typed",
+            "and the composer keeps what was in it - it was never kept to the map, because the person never left the channel"
+        );
+        // a real channel change still takes the newest row and the kept draft
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1.0","text":"elsewhere"},{"ts":"2.0","text":"newest elsewhere"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.messages[app.msg_cursor].text, "newest elsewhere",
+            "opening another channel lands at its newest row"
+        );
+        assert_eq!(app.draft, "", "and the composer is empty, as it was for C2");
     }
 
     // An older page goes above the list and the message being read keeps the cursor; the
