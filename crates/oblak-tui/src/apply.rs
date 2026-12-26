@@ -839,7 +839,19 @@ fn apply_members(app: &mut App, data: &serde_json::Value) {
             }
         }
     }
-    app.members = ids;
+    // The first page replaces the list; a page asked for with a cursor is added to it.
+    if app.members_paging {
+        app.members.extend(ids);
+    } else {
+        app.members = ids;
+    }
+    app.members_paging = false;
+    // An empty or missing cursor is the end of the list, which is a real answer.
+    app.members_next = data
+        .get("next_cursor")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
     app.members_open = true;
     // The list can come back shorter than the cursor: a kick is followed by a fresh page,
     // and a cursor past the end would draw nothing lit and kick nothing.
@@ -2199,6 +2211,43 @@ mod tests {
         app.complete_query = "des".to_string();
         assert_eq!(app.mention_hits(), vec![1], "people first, then the group");
         assert_eq!(app.completion_name(0), Some("design".to_string()));
+    }
+
+    // A page asked for with a cursor is added to the list instead of replacing it, and the cursor
+    // it brings decides whether there is another page: a list that stops at 200 and says nothing is
+    // worse than a short one (review-log 340).
+    #[test]
+    fn a_second_page_is_added_to_the_member_list() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","members":["U1","U2"],"next_cursor":"abc"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.members_next.as_deref(),
+            Some("abc"),
+            "the cursor is kept"
+        );
+        // The page the client asked for with that cursor is added, not swapped in.
+        app.members_paging = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","members":["U3"],"next_cursor":""}}"#,
+            ),
+        );
+        assert_eq!(
+            app.members,
+            vec!["U1".to_string(), "U2".to_string(), "U3".to_string()],
+            "the second page is added"
+        );
+        assert_eq!(
+            app.members_next, None,
+            "an empty cursor is the end of the list"
+        );
+        assert!(!app.members_paging, "the flag is used up by the reply");
     }
 
     // A page of member ids fills the list and opens it: the reply carries ids, and a row

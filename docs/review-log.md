@@ -4624,6 +4624,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     press will do and that esc cancels. The member-list `x` has nothing to sit in yet: channel info
     shows a member count, not a list of members.
 
+340. **The member list pages, so a long channel does not look like a short one.**
+    The list stopped at the sidecar's first page of 200 and said nothing about the rest, which is
+    worse than a short list because nothing tells the person there is more. The sidecar already
+    took a `cursor` and answered `next_cursor` (`sidecar/ipc.go` 472, `api.go` 1325); the client
+    sent neither.
+    Now a reply keeps the cursor it was given (`app.members_next`), `j` on the last row asks for the
+    next page (`Action::MoreMembers`), and the reply is added to the list instead of replacing it
+    (`app.members_paging`, set when the request goes out, because the first page and a paged one are
+    the same command on the wire). An empty or missing cursor is the end of the list, which is a
+    real answer and draws nothing extra.
+    Two tests, each seen failing first: `a_second_page_is_added_to_the_member_list` (with the append
+    replaced by a swap it reads `["U3"]`) and `the_last_row_of_the_member_list_asks_for_the_next_page`
+    (with the branch removed it returns `None`). The second one's revert anchor was not unique on the
+    first try - the `}` of the match arm matched 176 times - and the tree kept the bug while the test
+    said red; restored with the whole arm as the anchor and the suite green.
+    Not done: the row that says another page exists. A person sees `members · 200` and no hint that
+    `j` at the end fetches the rest; the footer still says `m closes the list · esc closes`. That is
+    the next thing this list wants, and until it is there the paging is reachable but not announced.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
