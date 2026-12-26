@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+243. a reconnect mid-session, and the requests it makes, in one place under test. the loop asked for four
+things through four flags - connect, sidebar, the channel that was open, the workspaces - inline in the frame
+loop, so the sequence a respawn runs could only be read by eye. `connect_requests` and a `Connected` struct
+return them in order now, and `a_connection_asks_in_order_and_a_respawn_asks_again` walks both cases: a first
+connect asks `connect` and nothing else until the session is live, then `sidebar` and `workspaces` once, not on
+every frame; a respawn asks `connect` again and then `sidebar`, `conversation_open` for the channel that was
+open, `workspaces`.
+
+the two rules the test pins are the ones that break quietly. asking before the session is live answers
+`no_such_workspace`, because nothing is connected yet; and a reconnect that forgets the sidebar is a client
+that looks connected and is not. the fixture's team id had to be set in the test, which is itself the point:
+with no stored workspace there is nothing to connect to.
+
+proved by disabling the sidebar request: the sequence loses it and the test fails on the order. suite 151
+(20 bin, 2 protocol, 11 store, 147 tui).
+
 242. leaving a channel on the wire, in order. the arm sent `leave` and then `sidebar` inline; `leave_commands`
 returns the two now, and `leaving_a_channel_is_a_leave_then_a_sidebar` sends them through the pipe harness and
 reads them back off the wire: two commands, `leave` first with the channel and the team, `sidebar` second with
