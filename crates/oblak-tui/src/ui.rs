@@ -251,7 +251,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     ])
     .areas(area);
 
-    draw_header(f, header, app);
+    draw_header(f, header, app, narrow);
     if app.settings_open {
         draw_settings(f, list, app);
         draw_composer(f, composer, app, narrow);
@@ -1473,7 +1473,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
         let right = format!(" {} · {} found ", app.search_kind, app.search_total);
         let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
@@ -1534,7 +1534,10 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     };
     // The topic sits between the name and the counts, in dim, cut to half the pane so a long
     // topic cannot push the counts off the line: 10.3 asks for exactly this row.
-    let topic = if app.head_topic.is_empty() {
+    // Below 40 columns of window the topic is the first thing the header gives up (ui-spec
+    // 5.2 rule 5): the name and the counts are what the row is for, and a topic cut to
+    // `ship it fr…` tells nobody anything.
+    let topic = if app.head_topic.is_empty() || narrow {
         String::new()
     } else {
         format!("  {} ", app.head_topic.replace('\n', " "))
@@ -3612,6 +3615,29 @@ mod tests {
                 last
             );
         }
+    }
+
+    // Below 40 columns of window the header drops the topic: the name and the counts are what
+    // the row is for, and a topic cut to `ship it fr…` tells nobody anything (ui-spec 5.2
+    // rule 5).
+    #[test]
+    fn a_narrow_header_drops_the_topic() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.head_topic = "ship it friday".to_string();
+        let narrow = frame_text_at(&app, 39, 12);
+        let head = narrow.lines().next().unwrap_or_default().to_string();
+        assert!(head.contains("#"), "the name is there: {:?}", head);
+        assert!(
+            !head.contains("ship it"),
+            "and the topic is not: {:?}",
+            head
+        );
+        let wide = frame_text_at(&app, 80, 20);
+        assert!(
+            wide.lines().next().unwrap_or_default().contains("ship it"),
+            "the topic is back at 80 columns"
+        );
     }
 
     // Below 40 columns the composer is one line with a `\u{21b5}` marker and no key help: the
