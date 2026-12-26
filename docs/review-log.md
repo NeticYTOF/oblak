@@ -4688,6 +4688,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     switcher, the workspaces picker, the message actions, the attach picker and the channel browser.
     Suite 202 tui, and the rest of the crates unchanged.
 
+344. **The channel browser and the file picker size their boxes.**
+    Both were pane-sized whatever they held: an empty channel browser was twelve rows of border with
+    three filled, and a directory with two files the same. Same two steps as 342 and 343 - build
+    against `box_inner(box_rect(pane, None))`, draw with `overlay_sized` - and each keeps its own
+    scroll window, which was `body.height` and is now the box's own height.
+    `the_browser_and_the_file_picker_size_their_boxes` pins an empty browser at four rows between
+    the borders and three files at five, seen failing with the browser's height fixed at eleven.
+    The picker has no footer row, which is why three entries are five rows and not six: my first
+    version of the test expected six and the code was right.
+    Seven panes left on the 80% height: diagnostics, channel info, settings, help, the quick
+    switcher, the workspaces picker and the message actions.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
