@@ -1704,7 +1704,10 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     // it: paging back drops the newest rows, and the row being read is kept when the cap allows
     // it. A reader below the cap - the bottom of a channel they have paged far back in - lands on
     // the last kept row, which is what a hard cap means.
-    let at = match held.as_ref().and_then(|ts| all.iter().position(|m| &m.ts == ts)) {
+    let at = match held
+        .as_ref()
+        .and_then(|ts| all.iter().position(|m| &m.ts == ts))
+    {
         Some(at) => at,
         // Nothing was under the cursor (an empty pane), so the newest row is where the reader
         // lands, which is what this did before the cap moved into the store.

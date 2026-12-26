@@ -424,13 +424,30 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// ground colour rather than left as it was, so what is under the box reads as background. Answers
 /// the area the contents go in.
 ///
-/// This is the first pane through the new rule (review-log 336). The rest follow in the order a
-/// person uses them, and until each one is converted its pane is still the interim full-pane view.
+/// Every converted pane but search uses this one (review-log 336-338); `overlay_soft` is the same box
+/// over a dimmed screen, for the pane whose answer is read against what is behind it.
 fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
     f.render_widget(
         Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
         area,
     );
+    overlay_box(f, area, title)
+}
+
+/// The same box with the area outside dimmed instead of blanked, which is what 7.1 asks for. A
+/// search answer is read while looking at the message it came from, so erasing the conversation
+/// would erase the thing the search is for (review-log 338).
+fn overlay_soft(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
+    f.render_widget(
+        Block::default().style(Style::default().add_modifier(Modifier::DIM)),
+        area,
+    );
+    overlay_box(f, area, title)
+}
+
+/// The box itself: clear, `raised`, `line` border, a title, and one column of padding on each side.
+/// Answers the area the contents go in.
+fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
     let widest = (area.width as u32 * 8 / 10) as u16;
     let tallest = (area.height as u32 * 8 / 10) as u16;
     let w = widest.clamp(20.min(area.width), area.width);
@@ -1749,60 +1766,32 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
         .set((area.height as usize).saturating_sub(2).max(1));
     // Where the read marker falls, so the first unread message has a line above it.
     let divider = app.divider_at();
+    draw_conversation(f, area, app, divider);
+    // 7.2: a search comes over the conversation rather than replacing it, so the message a
+    // person was reading stays on the screen behind the answer.
+    if app.search_open {
+        draw_search(f, area, app);
+    }
+}
+
+/// A search answer, in the 7.1 box over the conversation. The rows keep the message row shape so
+/// the eye reads them the same way, and each says which channel it came from: a result out of
+/// context is not a result. Widths come from the box, not from the pane.
+fn draw_search(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay_soft(f, area, Some("search"));
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
-
-    // A search answer takes the pane while it is open. It is drawn with the same row
-    // shape as a message so the eye reads it the same way, and each row says which
-    // channel it came from, because a result out of context is not a result.
-    if app.search_open {
-        // A files answer is a list of files: name and size, and the same focus edge, so the
-        // pane reads the same way while the header says which kind it is.
-        if app.search_kind == "files" {
-            if app.file_hits.is_empty() {
-                lines.push(Line::from(""));
-                lines.push(Line::from(Span::styled(
-                    "  nothing matched. esc closes this.",
-                    Style::default().fg(palette::faint()),
-                )));
-            }
-            for (i, hit) in app.file_hits.iter().enumerate() {
-                let selected = i == app.search_cursor;
-                let bg = if selected {
-                    palette::raised()
-                } else {
-                    palette::panel()
-                };
-                let edge = if selected {
-                    Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
-                } else {
-                    Span::raw(" ")
-                };
-                let size = file_size(hit.bytes);
-                let size = if size.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {} ", size)
-                };
-                let name_w = (area.width as usize).saturating_sub(crate::text::width(&size) + 3);
-                lines.push(Line::from(vec![
-                    edge,
-                    Span::styled(
-                        format!(" {} ", fit(&hit.name, name_w)),
-                        Style::default().fg(palette::text()).bg(bg),
-                    ),
-                    Span::styled(size, Style::default().fg(palette::faint()).bg(bg)),
-                ]));
-            }
-        }
-        if app.search_hits.is_empty() && app.search_kind != "files" {
+    // A files answer is a list of files: name and size, and the same focus edge, so the
+    // pane reads the same way while the header says which kind it is.
+    if app.search_kind == "files" {
+        if app.file_hits.is_empty() {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 "  nothing matched. esc closes this.",
                 Style::default().fg(palette::faint()),
             )));
         }
-        for (i, hit) in app.search_hits.iter().enumerate() {
+        for (i, hit) in app.file_hits.iter().enumerate() {
             let selected = i == app.search_cursor;
             let bg = if selected {
                 palette::raised()
@@ -1814,52 +1803,94 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Span::raw(" ")
             };
-            let who = match hit.user_id.as_deref() {
-                Some(id) if !id.is_empty() => app.name_of(id),
-                _ => "?".to_string(),
+            let size = file_size(hit.bytes);
+            let size = if size.is_empty() {
+                String::new()
+            } else {
+                format!(" {} ", size)
             };
-            let author = format!(" {} ", fit(&who, 12));
-            let stamp = time_of(&hit.ts, app.timestamp_mode());
-            // The channel is context and the text is the answer: the name gets what is left
-            // once the author, the time and a share of the row for the text are paid for, and
-            // is cut with an ellipsis rather than eating the result. A long channel name used
-            // to take the whole row, leaving a result with no result in it.
-            let stamp_w = crate::text::width(&stamp);
-            let author_w = crate::text::width(&author);
-            let text_share = (area.width as usize) / 3;
-            let name_room = (area.width as usize)
-                .saturating_sub(author_w + stamp_w + 3 + text_share)
-                .max(6);
-            let where_ = format!(" #{} ", fit(&hit.channel_name, name_room.saturating_sub(2)));
-            let text_w = (area.width as usize).saturating_sub(
-                crate::text::width(&author)
-                    + crate::text::width(&where_)
-                    + crate::text::width(&stamp)
-                    + 3,
-            );
+            let name_w = (area.width as usize).saturating_sub(crate::text::width(&size) + 3);
             lines.push(Line::from(vec![
                 edge,
-                Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
-                Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
                 Span::styled(
-                    pad(&fit(&hit.text, text_w), text_w),
+                    format!(" {} ", fit(&hit.name, name_w)),
                     Style::default().fg(palette::text()).bg(bg),
                 ),
-                Span::styled(
-                    format!(" {} ", stamp),
-                    Style::default().fg(palette::dim()).bg(bg),
-                ),
+                Span::styled(size, Style::default().fg(palette::faint()).bg(bg)),
             ]));
-            if lines.len() >= height {
-                break;
-            }
         }
-        f.render_widget(
-            Paragraph::new(lines).style(Style::default().bg(palette::panel())),
-            area,
-        );
-        return;
     }
+    if app.search_hits.is_empty() && app.search_kind != "files" {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "  nothing matched. esc closes this.",
+            Style::default().fg(palette::faint()),
+        )));
+    }
+    for (i, hit) in app.search_hits.iter().enumerate() {
+        let selected = i == app.search_cursor;
+        let bg = if selected {
+            palette::raised()
+        } else {
+            palette::panel()
+        };
+        let edge = if selected {
+            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
+        } else {
+            Span::raw(" ")
+        };
+        let who = match hit.user_id.as_deref() {
+            Some(id) if !id.is_empty() => app.name_of(id),
+            _ => "?".to_string(),
+        };
+        let author = format!(" {} ", fit(&who, 12));
+        let stamp = time_of(&hit.ts, app.timestamp_mode());
+        // The channel is context and the text is the answer: the name gets what is left
+        // once the author, the time and a share of the row for the text are paid for, and
+        // is cut with an ellipsis rather than eating the result. A long channel name used
+        // to take the whole row, leaving a result with no result in it.
+        let stamp_w = crate::text::width(&stamp);
+        let author_w = crate::text::width(&author);
+        let text_share = (area.width as usize) / 3;
+        let name_room = (area.width as usize)
+            .saturating_sub(author_w + stamp_w + 3 + text_share)
+            .max(6);
+        let where_ = format!(" #{} ", fit(&hit.channel_name, name_room.saturating_sub(2)));
+        let text_w = (area.width as usize).saturating_sub(
+            crate::text::width(&author)
+                + crate::text::width(&where_)
+                + crate::text::width(&stamp)
+                + 3,
+        );
+        lines.push(Line::from(vec![
+            edge,
+            Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
+            Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
+            Span::styled(
+                pad(&fit(&hit.text, text_w), text_w),
+                Style::default().fg(palette::text()).bg(bg),
+            ),
+            Span::styled(
+                format!(" {} ", stamp),
+                Style::default().fg(palette::dim()).bg(bg),
+            ),
+        ]));
+        if lines.len() >= height {
+            break;
+        }
+    }
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        area,
+    );
+}
+
+/// The conversation itself: the message list, its rows, and the divider above the first unread
+/// message. Search used to live at the top of this function and take the pane; it is an overlay
+/// now, so the list is drawn whatever else is open.
+fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize>) {
+    let height = area.height as usize;
+    let mut lines: Vec<Line> = Vec::new();
 
     if app.messages.is_empty() {
         lines.push(Line::from(""));
@@ -2914,6 +2945,13 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    /// The frame's cells, for the tests that ask about a style rather than about a word.
+    fn frame_buffer_at(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let mut term = Terminal::new(TestBackend::new(width, height)).expect("backend");
+        term.draw(|f| draw(f, app)).expect("draw");
+        term.backend().buffer().clone()
     }
 
     // The thread header is one line and it is cut with an ellipsis. The pane clips anything wider,
@@ -4022,7 +4060,10 @@ mod tests {
             ts: "1766700000.000100".to_string(),
             text: "the deploy is green".to_string(),
         }];
-        let frame = frame_text_at(&app, 40, 20);
+        // The answer is a box inside the message pane, so the window has to be wide enough for
+        // the row to have room left: at 60 columns the box is 45 wide, and the channel, the time
+        // and a share of the text all fit in it (review-log 338).
+        let frame = frame_text_at(&app, 60, 20);
         let row = frame
             .lines()
             .find(|l| l.contains("the dep"))
@@ -4038,6 +4079,60 @@ mod tests {
             row.contains("\u{2026}"),
             "and the name is cut, not dropped: {:?}",
             row
+        );
+    }
+
+    // 7.2: a search comes over the conversation rather than replacing it, so the message a person
+    // was reading is still on the screen behind the answer (review-log 338).
+    #[test]
+    fn a_search_leaves_the_message_behind_it() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_total = 1;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".to_string(),
+            channel_name: "pxl".to_string(),
+            user_id: Some("U2".to_string()),
+            ts: "1766700000.000100".to_string(),
+            text: "rollback policy".to_string(),
+        }];
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("rollback policy"),
+            "the answer is drawn:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("morning all"),
+            "and the conversation is still behind it:\n{}",
+            frame
+        );
+    }
+
+    // 7.1 says the area outside an overlay is dimmed rather than blanked. For a search that is the
+    // point of the overlay: the message being read is still there, faint (review-log 338).
+    #[test]
+    fn a_search_dims_the_screen_behind_it() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        let buf = frame_buffer_at(&app, 80, 20);
+        // At 80 columns the sidebar is the narrow one, 18, so the message list is the 59-column
+        // pane from column 21, rows 1 to 15. The box takes 47 of those columns from column 27, so
+        // column 21 is in the pane and outside the box on every row of it.
+        let dimmed = (1..16u16)
+            .filter(|y| {
+                buf[(21, *y)]
+                    .modifier
+                    .contains(ratatui::style::Modifier::DIM)
+            })
+            .count();
+        assert_eq!(dimmed, 15, "every row of the pane behind the box is dimmed");
+        // The box is cleared and drawn over, so its own cells are not dimmed.
+        assert!(
+            !buf[(50, 10)]
+                .modifier
+                .contains(ratatui::style::Modifier::DIM),
+            "the answer inside the box is not dimmed"
         );
     }
 
