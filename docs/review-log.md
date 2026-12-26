@@ -3738,6 +3738,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     the suite stayed green because nothing asserted the key. `i_and_e_are_...` is that test,
     for both keys, and it is the one whose esc case found the defect above.
 
+283. **`archive_channel` is wired: `X` archives the channel under the cursor.**
+    Third off the parity list. Two presses like `x` leaving, because archiving takes the
+    channel away from everyone in it: the first arms it and the status line says
+    `archive #general? X again to confirm, esc cancels`, the second sends `archive_channel`
+    and then `sidebar`, and esc disarms. A DM says `a DM is hidden, not archived` instead of
+    pretending there is something to archive.
+    Photographed at 80x20 from `fake_rich.jsonl` with `--keys "ctrl+b,X"`: the status line
+    reads `archive #general? X again to confirm, esc…` with the sidebar holding the keys.
+    One thing for whoever photographs a capital next: the `--keys` token `shift+x` arrives as
+    a lowercase `x` and ran the leave path - the token is `X` on its own. I found that by
+    reading the frame, not the code.
+    Tests: `x_twice_archives_the_channel_under_the_cursor` (arms, names what the second press
+    does, hands back the action, and esc disarms) and `archiving_a_channel_is_an_archive_then_a_sidebar`
+    (the two commands, in order). The keymap test was made to fail - the action left the
+    channel armed - and the revert gives green. The first cut of that test also failed for a
+    real reason worth keeping: the fixture starts with the composer focused, where a capital
+    is a letter in a message, so it sets `focus = Sidebar` before pressing.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

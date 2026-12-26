@@ -47,6 +47,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("x", "leave this channel, with a confirm"),
     ("T", "set the topic of this channel"),
     ("E", "rename this channel"),
+    ("X", "archive this channel"),
     ("M", "mark every unread channel read (press twice)"),
     ("A", "activity: what is unread, across channels"),
     (
@@ -339,6 +340,8 @@ pub struct App {
     /// The channel a `x` has armed to leave. Leaving is the one thing in the sidebar that a
     /// second keypress cannot undo, so it takes two.
     pub leave_armed: Option<String>,
+    /// The channel whose archive is waiting for a second `X`.
+    pub archive_armed: Option<String>,
     /// Set when a reply makes the sidebar stale, so the loop asks for it again.
     pub sidebar_wanted: bool,
     /// The channel browser: every channel in the workspace, paged, with whether the
@@ -1043,6 +1046,7 @@ impl App {
             activity_loaded: false,
             mark_armed: false,
             leave_armed: None,
+            archive_armed: None,
             sidebar_wanted: false,
             browse: Vec::new(),
             browse_open: false,
