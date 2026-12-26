@@ -23,6 +23,16 @@ rest are not gaps.
 | `prefs_set` / `notify_settings_set` | same arm as `set_pref` |
 | `search_files` | same arm as `search`: `kind: files` calls `searchFiles` (`ipc.go:338`), which is the second kind the search line's `tab` selects |
 
+## the overlay box
+
+- **7.1's centred box.** The section asks for a centred box with a `line` border, `raised`
+  background, one column of padding, never more than 80% of the window. Every overlay
+  draws as a full-pane view with a header row instead: settings, help, the quick switcher,
+  the file picker, the emoji grids, the search results, activity, pins, bookmarks, the
+  drafts pane and the channel browser. Building the box is a change to every one of those
+  draws, so it waits on a decision: keep the full-pane views and amend 7.1, or build the
+  box and change thirteen screens (280).
+
 ## covered another way
 
 `own_profile` was on this page as "one line somewhere - who this session is signed in

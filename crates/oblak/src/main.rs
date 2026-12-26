@@ -1643,6 +1643,39 @@ mod tests {
         );
     }
 
+    // The coverage page is titled "The screens, 10.1 to 10.16", so a screen the spec numbers
+    // and the page does not is the drift the page exists to stop. Keys are not in this: 8.x is
+    // `key-audit.md`'s job, and its own test holds it.
+    #[test]
+    fn every_numbered_screen_has_a_coverage_row() {
+        let spec = include_str!("../../../docs/ui-spec.md");
+        let page = include_str!("../../../docs/ui-coverage.md");
+        let mut missing: Vec<String> = Vec::new();
+        for line in spec.lines() {
+            let Some(rest) = line.strip_prefix("### 10.") else {
+                continue;
+            };
+            let number: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if number.is_empty() {
+                continue;
+            }
+            let id = format!("10.{}", number);
+            if !page.contains(&format!("| {} |", id)) {
+                missing.push(id);
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "numbered screens with no coverage row: {:?}",
+            missing
+        );
+    }
+
     // The third of the coverage page's greps: every `case "..."` in the sidecar is either a
     // command the client sends or a row on the parity page. A command in neither is a door
     // nobody has said is closed.

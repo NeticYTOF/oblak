@@ -3655,6 +3655,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     the `1920x1080` dimensions need `original_w`/`original_h` on `wireFile`, which is a
     sidecar change before it is a draw.
 
+280. **The spec asked for overlays as centred boxes; every overlay is a full pane.**
+    Reading 7.1 while adding a coverage guard turned up two things. The small one is a
+    stale sentence: 7.2 said "the emoji picker exists on a message (`r`); `:` in the
+    composer does not", and the composer picker exists and was photographed in 269 - the
+    sentence is corrected. The large one is that 7.1 asks for a centred box with a `line`
+    border, `raised` background, one column of padding and never more than 80% of the
+    window, and every overlay draws as a full-pane view with a header row: settings,
+    help, the quick switcher, the file picker, both emoji grids, the search results,
+    activity, pins, bookmarks, drafts and the channel browser. That is thirteen screens,
+    so it is not a line to change here; 7.1 now says plainly that the box is not built and
+    `ui-parity-gaps.md` carries it as an open decision - keep the full-pane views and
+    amend 7.1, or build the box and change thirteen draws.
+    The guard that started this: `every_numbered_screen_has_a_coverage_row` checks that
+    every `### 10.N` in the spec has a row on the coverage page, which is the page's own
+    title. It passed on its first run - there is no gap there - and it is a guard rather
+    than a fix, which is worth saying rather than dressing up.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
