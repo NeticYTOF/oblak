@@ -134,7 +134,6 @@ fn run(
 ) -> std::io::Result<()> {
     let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
-    let mut last_failed: u64 = 0;
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
@@ -164,18 +163,15 @@ fn run(
                 let _ = c.send(cmd, args);
             }
         }
-        // A write into a closed pipe is an error the 57 call sites throw away. The count is
-        // read here, once a frame, so the person hears about it from one place instead of
-        // every caller growing a branch - and a closed pipe with a live process is exactly
-        // the case the process check cannot see.
+        // A write into a closed pipe is an error the 57 call sites throw away. The failure is
+        // taken here, once a frame, so the person hears about it from one place instead of
+        // every caller growing a branch - and a closed pipe with a live process is exactly the
+        // case the process check cannot see. Taking it rather than comparing a count is what
+        // makes a respawn safe: a fresh connection starts at zero, and a comparison with the
+        // old count would stay quiet through its first failure.
         if let Some(c) = side.ipc() {
-            let failed = c.failed_sends();
-            if failed > last_failed {
-                last_failed = failed;
-                app.status = match c.last_failed_command() {
-                    Some(cmd) => format!("could not send `{}`: the sidecar's pipe is closed", cmd),
-                    None => "a command could not be sent: the sidecar's pipe is closed".into(),
-                };
+            if let Some(cmd) = c.take_failure() {
+                app.status = format!("could not send `{}`: the sidecar's pipe is closed", cmd);
             }
         }
         if sidecar_dead {

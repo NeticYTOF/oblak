@@ -148,6 +148,14 @@ impl Ipc {
         self.last_failed_cmd.as_deref()
     }
 
+    /// Take the last failure, if there is one. Taking it is what makes the loop's job a single
+    /// `if let` with no count to compare - and a count is exactly what goes wrong across a
+    /// respawn, where a fresh connection starts again at zero and a comparison with the old
+    /// count would stay quiet.
+    pub fn take_failure(&mut self) -> Option<String> {
+        self.last_failed_cmd.take()
+    }
+
     #[allow(dead_code)]
     pub fn stop(&mut self) {
         if let Some(mut child) = self.child.take() {
@@ -240,9 +248,14 @@ mod failed_send_tests {
         );
         assert_eq!(c.failed_sends(), 1);
         assert_eq!(
-            c.last_failed_command(),
+            c.take_failure().as_deref(),
             Some("sidebar"),
             "the sentence the loop puts up names the command"
+        );
+        assert_eq!(
+            c.take_failure(),
+            None,
+            "and taking it clears it, so it is said once"
         );
         assert!(c.send("history", serde_json::json!({})).is_err());
         assert_eq!(
