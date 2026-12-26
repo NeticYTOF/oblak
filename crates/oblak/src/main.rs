@@ -1527,6 +1527,20 @@ mod tests {
         );
     }
 
+    // The sidecar greets before it answers, so `--ask` must skip the greeting. This is the
+    // rule the first version got wrong for about a minute (review-log 302): it printed the
+    // first line, which on a real sidecar is a `hello` event.
+    #[test]
+    fn a_greeting_is_not_the_answer() {
+        let hello =
+            ipc::parse_line(r#"{"kind":"event","seq":1,"event":"hello","data":{"protocol":1}}"#)
+                .expect("the greeting parses");
+        let reply = ipc::parse_line(r#"{"kind":"reply","id":1,"ok":true,"data":{"prefs":[]}}"#)
+            .expect("the reply parses");
+        assert!(!is_the_answer(&hello), "a greeting is not an answer");
+        assert!(is_the_answer(&reply), "a reply is");
+    }
+
     // `--ask` is a tool for a live session, and a tool that hangs when there is no sidecar is
     // worse than no tool: with nothing at the path it says so and returns.
     #[test]
@@ -2650,6 +2664,13 @@ fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Whether a line off the wire is the answer to the command `--ask` sent. A sidecar opens
+/// with its own `hello` event, so the first line is usually not an answer at all: printing
+/// it would answer a question nobody asked.
+fn is_the_answer(line: &oblak_protocol::Line) -> bool {
+    matches!(line, oblak_protocol::Line::Reply(_))
+}
+
 /// One command to a real sidecar, one reply printed, then out. This is a tool for a person
 /// with a live session, not a feature of the client: it takes the arguments as JSON so the
 /// caller says exactly what is sent, and it prints the reply as JSON so nothing is lost in
@@ -2683,7 +2704,7 @@ fn ask_once(cmd: &str, payload: serde_json::Value, path: &str) -> std::io::Resul
                 // The answer is the first *reply*. A sidecar opens with its own greeting -
                 // a `hello` event - and printing that instead would answer a question
                 // nobody asked, which is exactly what this tool exists to avoid.
-                if matches!(line, oblak_protocol::Line::Reply(_)) {
+                if is_the_answer(&line) {
                     if let Ok(text) = serde_json::to_string(&line) {
                         println!("{}", text);
                     }
