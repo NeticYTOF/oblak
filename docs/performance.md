@@ -4,6 +4,14 @@
 does, on this machine, with the command that produced it. Nothing here is a target copied
 down; every row is a reading.
 
+## what the numbers cost to build
+
+`Cargo.toml` sets `[profile.release]` to `lto = "thin"`, `codegen-units = 1`, `panic = "abort"` and
+`strip = true`. That is right for the binary that ships - the measurements above are all from it -
+and it is also why a release build takes minutes and pegs every core while it links. The suite and
+the frame dumps use the dev profile, which has none of that; when the machine is shared, `cargo test`
+and `cargo build` are the cheap ones and `cargo build --release` is the one to schedule.
+
 ## what was measured
 
 The release binary, `target\release\oblak.exe`, 1,505,792 bytes (1.44 MiB), built
