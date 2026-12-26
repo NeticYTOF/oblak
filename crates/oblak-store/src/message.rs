@@ -14,6 +14,12 @@ pub struct FileRef {
     pub size: u64,
     #[serde(default)]
     pub mimetype: String,
+    /// A picture's pixel size, when the sidecar knows it: 10.7's card prints `1920x1080` beside
+    /// the weight, and zero means it did not say rather than a zero-sized picture.
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

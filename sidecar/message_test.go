@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -19,7 +20,8 @@ func TestToWireMessageCarriesWhatARowDraws(t *testing.T) {
 	msg.Reactions = []slackReaction{{Name: "tada", Count: 2, Users: []string{"U1", "U3"}}}
 	msg.Files = []slackFile{
 		{ID: "F1", Name: "log.txt", Mimetype: "text/plain", Size: 12, Thumb: "https://t/360"},
-		{ID: "F2", Name: "tiny.png", Mimetype: "image/png", Size: 900, Thumb64: "https://t/64"},
+		{ID: "F2", Name: "tiny.png", Mimetype: "image/png", Size: 900, Thumb64: "https://t/64",
+			Width: 1920, Height: 1080},
 	}
 
 	w := toWireMessage(msg, "")
@@ -41,6 +43,33 @@ func TestToWireMessageCarriesWhatARowDraws(t *testing.T) {
 	}
 	if w.ReplyCount != 3 || w.LatestReply != "10.9" || len(w.ReplyUsers) != 2 {
 		t.Errorf("thread fields = %+v", w)
+	}
+	// A picture carries the pixel size 10.7's card prints, and a text file carries none
+	// rather than a zero the card would have to know to skip.
+	if w.Files[1].Width != 1920 || w.Files[1].Height != 1080 {
+		t.Errorf("picture size = %dx%d", w.Files[1].Width, w.Files[1].Height)
+	}
+	if w.Files[0].Width != 0 || w.Files[0].Height != 0 {
+		t.Errorf("a text file has no picture size: %+v", w.Files[0])
+	}
+}
+
+// Slack sends a picture's pixel size as numbers or as strings; either is a size, and a file
+// that has none costs only itself.
+func TestSlackFileReadsThePixelSize(t *testing.T) {
+	var f slackFile
+	if err := json.Unmarshal([]byte(`{"id":"F1","name":"a.png","original_w":1920,"original_h":"1080"}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	if f.Width != 1920 || f.Height != 1080 {
+		t.Errorf("size = %dx%d", f.Width, f.Height)
+	}
+	var none slackFile
+	if err := json.Unmarshal([]byte(`{"id":"F2","original_w":"wide"}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if none.Width != 0 || none.Height != 0 {
+		t.Errorf("a nonsense size was taken: %+v", none)
 	}
 }
 

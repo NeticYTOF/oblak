@@ -111,6 +111,8 @@ WireFile          a chip, not the bytes: what a message's files list carries
   name     string
   mimetype string
   size     int       bytes, as Slack reports them
+  width?      the picture's pixel width, when the sidecar knows it
+  height?     the picture's pixel height, when the sidecar knows it
   thumb    string?   URL, fetched only when the row is visible
   url      string?   the private URL, which `save_file` turns into a path
 

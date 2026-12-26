@@ -4989,6 +4989,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     `ui-coverage.md` 10.13 carries the photograph. Suite unchanged: 51 bin, 2 protocol, 15 store,
     3 store-scale, 212 tui.
 
+363. **10.7's card gets its pixel size, from Slack's own field to the row.**
+    The row said the card could not carry `1920x1080` because `wireFile` had no width or height.
+    The sidecar's `slackFile` reads `original_w` and `original_h` with `rawInt64`, so a size sent as
+    a string is still a size and a nonsense one costs itself; `wireFile` carries `width`/`height`
+    with `omitempty`; `FileRef` keeps them as `u32` with a serde default, so an old line without
+    them still decodes; and the card prints `  1920x1080` between the weight and `o saves it`, or
+    nothing at all when the sidecar did not say - `0x0` is not a size.
+    Photographed at 100x30 from `fixtures/own-message.jsonl` with `--keys "esc,space"`:
+    `▤ screen.png  403 KB  1920x1080  o saves it`.
+    `docs/protocol.md`'s `WireFile` block gained both fields, which the sidecar's own
+    `TestTheWireTypeBlocksMatchTheStructs` demanded the moment the struct changed - that test is
+    the reason the page and the struct cannot drift apart, and it went red before I had touched the
+    doc, which is the whole point of it.
+    Plant: `if false && file.width > 0 ...` in the card turns
+    `the_file_card_shows_the_pixel_size_when_there_is_one` red; reverted, green. Suite: 51 bin,
+    2 protocol, 15 store, 3 store-scale, 213 tui, and the sidecar's own tests green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
