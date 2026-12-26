@@ -4110,6 +4110,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     The two rulings are recorded as decisions in the brief, not as status: 7.3 press-twice,
     and 10.12's action list as the target.
 
+305. **One more contradiction, found by checking my own fix: which key deletes a message.**
+    Writing 7.3 as press-twice, I put `x` twice for deleting a message. The build does not use
+    `x`: `d` or `⌫`, twice, and the status line says `press d again to delete this message`
+    (`keymap.rs`). The spec was already split on it - 8.2 said `⌫ delete own message
+    (confirm)` and 8.4 said `d delete your own message (twice, which is the confirm)`, the
+    same key described two ways and one of them not saying how many presses. 7.3 now names
+    `d` or `⌫` twice, 8.2 says `⌫ delete (twice)`, and 8.4 spells out that the second press
+    is the confirm.
+    Worth recording because the first version of the fix was a guess dressed as a rule: I knew
+    the confirm was press-twice and wrote a key I had not checked. The check is one grep for
+    the action, and it should have come before the sentence.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
