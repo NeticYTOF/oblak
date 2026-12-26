@@ -4746,6 +4746,19 @@ pay for the same missing users forever. Reverted, and the test stands.
       with the pane conversions rather than here.
     Suite 206 tui; the rest unchanged.
 
+348. **The workspace picker is in a 7.1 box.**
+    It was the last pane drawn as a full view rather than in the box, and it is the first thing a
+    person sees on launch - the first run screen sends them to `login`, and the picker is what they
+    come back to. Same two steps as the rest: rows built against `box_inner(box_rect(pane, None))`,
+    box drawn with `overlay_sized` and titled `workspaces`, sized to the rows.
+    `the_workspace_picker_is_in_a_box_sized_to_its_rows` pins the title and the height of the empty
+    case - a five-row box for `none stored. run oblak-sidecar.exe login` and its footer - seen
+    failing with the title removed. The revert anchor was the bare `None` variant of the call and it
+    matched five times, so the tree kept the plant while the test was red for a second time tonight;
+    restored with the head render below it as the anchor. That is the same mistake as 340 and it is
+    the last time I will make it: an `overlay_sized` call is never a unique anchor on its own.
+    Every pane in the app is in a box now except help, whose page size is its box height (347).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
