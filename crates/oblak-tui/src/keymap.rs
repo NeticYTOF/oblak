@@ -68,6 +68,8 @@ pub enum Action {
     Archive(String),
     /// Create a channel with this name, from the prompt.
     CreateChannel(String),
+    /// The channel info pane's member list was asked for: send `members`.
+    Members,
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -553,11 +555,27 @@ fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
-/// The channel info pane: a report, so esc or `I` closes it and nothing inside moves.
+/// The channel info pane: a report, so esc or `I` closes it and nothing inside moves
+/// except the member list, which `m` opens and closes.
 fn info_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('I') => {
             app.info_open = false;
+            app.members_open = false;
+            Action::None
+        }
+        // `m` is the member list: the ids the sidecar pages, drawn with the names the
+        // people reply gave them. Opening it asks; closing it keeps the answer, so a
+        // second `m` does not spend another request.
+        KeyCode::Char('m') => {
+            if app.members_open {
+                app.members_open = false;
+                return Action::None;
+            }
+            app.members_open = true;
+            if app.members.is_empty() {
+                return Action::Members;
+            }
             Action::None
         }
         _ => Action::None,
@@ -2039,6 +2057,24 @@ mod tests {
         handle(&mut app, ctrl_n);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.path_prompt && !app.create_prompt, "esc closes it");
+    }
+
+    // `m` inside the channel info pane opens the member list and asks once: a second press
+    // closes it without spending another request, and esc closes the pane and the list.
+    #[test]
+    fn m_in_the_info_pane_opens_the_member_list() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        assert_eq!(handle(&mut app, key(KeyCode::Char('m'))), Action::Members);
+        assert!(app.members_open, "the list opens");
+        // The answer arrives, then a second press closes it without asking again.
+        app.members = vec!["U1".to_string()];
+        assert_eq!(handle(&mut app, key(KeyCode::Char('m'))), Action::None);
+        assert!(!app.members_open, "the second press closes it");
+        assert_eq!(handle(&mut app, key(KeyCode::Char('m'))), Action::None);
+        assert!(app.members_open, "and a third reopens it with what it has");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.info_open && !app.members_open, "esc closes both");
     }
 
     // `X` archives the channel under the cursor and it takes two presses, like `x` leaving:

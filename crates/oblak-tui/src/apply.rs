@@ -734,6 +734,24 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
     app.diag = rows;
 }
 
+/// A page of channel member ids. The sidecar sends ids and no names, because the sidebar
+/// has already given the client the names it draws; an id that arrived as something other
+/// than a string is dropped rather than drawn as a blank row.
+fn apply_members(app: &mut App, data: &serde_json::Value) {
+    let mut ids: Vec<String> = Vec::new();
+    if let Some(list) = data.get("members").and_then(|v| v.as_array()) {
+        for v in list {
+            if let Some(id) = v.as_str() {
+                if !id.is_empty() {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+    }
+    app.members = ids;
+    app.members_open = true;
+}
+
 /// The channel's own details, as label/value rows in a fixed order so the pane reads the
 /// same every time. Same rule as the diagnostics pane: a field that is missing or of
 /// another type costs its own row, never the pane. An empty topic is a real answer - the
@@ -892,6 +910,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_search(app, payload);
             } else if let Some(list) = data.get("workspaces").and_then(|v| v.as_array()) {
                 apply_workspaces(app, list);
+            } else if data.get("members").is_some_and(|v| v.is_array())
+                && data.get("channel_id").is_some()
+                && data.get("next_cursor").is_some()
+            {
+                apply_members(app, data);
             } else if data.get("purpose").is_some()
                 && data.get("members").is_some()
                 && data.get("name").is_some()
@@ -1643,6 +1666,29 @@ mod tests {
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
         assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
+
+    // A page of member ids fills the list and opens it: the reply carries ids, and a row
+    // that arrived as something other than a string is dropped rather than drawn blank.
+    #[test]
+    fn members_reply_fills_the_list() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","members":["U1","U2",""],"next_cursor":""}}"#,
+            ),
+        );
+        assert_eq!(app.members, vec!["U1".to_string(), "U2".to_string()]);
+        assert!(app.members_open, "the answer opens the list");
+        // A page with a number in it costs that entry, not the page.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","members":["U3",7,"U4"],"next_cursor":"abc"}}"#,
+            ),
+        );
+        assert_eq!(app.members, vec!["U3".to_string(), "U4".to_string()]);
     }
 
     // `channel_info` answers with a channel row of its own, and the pane lists it in a

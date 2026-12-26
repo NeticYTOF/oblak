@@ -494,6 +494,10 @@ pub struct App {
     /// The one-line prompt is a channel name, not a path: `E` opens it seeded with the
     /// name the channel has now.
     pub name_prompt: bool,
+    /// The member list inside the channel info pane: `m` asks for it, and the ids the
+    /// `members` reply brings are drawn with the names the people reply gave them.
+    pub members_open: bool,
+    pub members: Vec<String>,
     /// The one-line prompt is a new channel's name, not a path: ctrl+n opens it empty.
     pub create_prompt: bool,
     /// The settings that outlive the process, and where they are written. The path is
@@ -1013,6 +1017,8 @@ impl App {
             info_open: false,
             info: Vec::new(),
             name_prompt: false,
+            members_open: false,
+            members: Vec::new(),
             create_prompt: false,
             ui: oblak_store::UiState::new(),
             ui_path: None,
