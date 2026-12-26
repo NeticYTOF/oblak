@@ -2793,6 +2793,15 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     } else {
         left
     };
+    // A toast takes the right end of the status line for its three seconds, on `raised`: 7.4's
+    // one line, bottom right, over the status line, never more than one. The unread count gives
+    // way to it whole rather than both being cut.
+    let toast = app.toast_live().map(|t| format!(" {} ", t));
+    let right = if toast.is_some() {
+        String::new()
+    } else {
+        right
+    };
     let left_w = crate::text::width(&left);
     let right_w = crate::text::width(&right);
     let centre_w = (area.width as usize).saturating_sub(left_w + right_w);
@@ -2808,6 +2817,20 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(line).style(Style::default().bg(palette::ground())),
         area,
     );
+    if let Some(text) = toast {
+        let w = crate::text::width(&text).min(area.width as usize) as u16;
+        let rect = Rect {
+            x: area.x + area.width - w,
+            y: area.y,
+            width: w,
+            height: 1,
+        };
+        f.render_widget(
+            Paragraph::new(fit(&text, w as usize))
+                .style(Style::default().bg(palette::raised()).fg(palette::text())),
+            rect,
+        );
+    }
 }
 
 #[cfg(test)]

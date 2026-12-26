@@ -428,6 +428,11 @@ pub struct App {
     /// the top of the screen.
     pub me: Option<String>,
     pub typing_at: Option<std::time::Instant>,
+    /// The one line the client says in a toast, and when it was raised. 7.4: bottom right, over
+    /// the status line, three seconds, never more than one. A result with no other home goes here
+    /// - `copied link`, `saved to <path>` - and an error stays in the status line.
+    pub toast: Option<String>,
+    pub toast_at: Option<std::time::Instant>,
     /// The query being typed, and whether the search line has the keyboard.
     /// The path prompt for ctrl+o, and the upload it started: name and percent, so
     /// the composer can say what is happening while it happens.
@@ -1123,6 +1128,8 @@ impl App {
             deleting: None,
             me: None,
             typing_at: None,
+            toast: None,
+            toast_at: None,
             path_prompt: false,
             save_to_prompt: false,
             path_input: String::new(),
@@ -1314,6 +1321,28 @@ impl App {
     /// first message newer than the read marker, or None when there is nothing new or
     /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
     /// compare is the one that is right.
+    /// How long a toast stays up (ui-spec 7.4).
+    pub const TOAST_SECONDS: u64 = 3;
+
+    /// Raise the toast. A second one replaces the first, because 7.4 says never more than one at
+    /// a time and the newest is the one the person just caused.
+    pub fn raise_toast(&mut self, text: impl Into<String>) {
+        self.toast = Some(text.into());
+        self.toast_at = Some(std::time::Instant::now());
+    }
+
+    /// The toast while it is inside its three seconds, and None once it is not. The clock is read
+    /// here because nothing else in the client threads a `now`.
+    pub fn toast_live(&self) -> Option<&str> {
+        let text = self.toast.as_deref()?;
+        let at = self.toast_at?;
+        if at.elapsed().as_secs() < Self::TOAST_SECONDS {
+            Some(text)
+        } else {
+            None
+        }
+    }
+
     /// The channel on screen's id, or empty when nothing is open. An empty id is a real key in the
     /// store, which is what lets a test fill rows before a channel is open (review-log 352).
     pub fn open_channel_id(&self) -> String {

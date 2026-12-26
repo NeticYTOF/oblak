@@ -170,6 +170,7 @@ fn run(
             // A saved file is handed to the desktop's own opener, which is what a
             // terminal client can do: it cannot draw the picture itself.
             if let Some(path) = app.last_saved.take() {
+                app.raise_toast(format!("saved to {}", path));
                 let _ = open::with_desktop(&path);
             }
             // Connect once a stored workspace is known, then ask for the sidebar once
@@ -281,7 +282,7 @@ fn run(
         // the keys stay non-blocking.
         if let Some(text) = app.pending_copy.take() {
             match copy(&text) {
-                Ok(()) => app.status = format!("copied {}", text),
+                Ok(()) => app.raise_toast(format!("copied {}", text)),
                 Err(e) => app.status = format!("no clipboard: {}", e),
             }
         }
@@ -527,7 +528,7 @@ fn run(
                         }
                     }
                     Action::Copy(text) => match copy(&text) {
-                        Ok(()) => app.status = "copied".into(),
+                        Ok(()) => app.raise_toast("copied"),
                         Err(e) => app.status = format!("no clipboard: {}", e),
                     },
                     Action::Permalink(ts) => {
