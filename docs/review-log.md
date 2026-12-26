@@ -4264,6 +4264,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     history truncation disabled (3,001 rows), and the earlier `was_open` work unaffected. Suite 43
     bin / 2 protocol / 11 store / 3 store-scale / 192 tui.
 
+316. **The doc audit, run again, and the stale paragraph it found.**
+    `scripts/check-docnames.ps1` pulls every `test_`/`Test` name out of `docs/*.md` and greps the
+    tree for each. 97 names, three with no match: `test_page_cap`, `test_queue_overflow`,
+    `test_sidecar_cache_cap` - all three written under other names, which `docs/ui-spec.md` has
+    said since review-log 297 and `docs/memory.md` had not: its closing paragraph still listed
+    `test_no_prefetch`, `test_cache_cap`, `test_no_timers` and `test_image_budget` as unwritten a
+    day after all four were written. That paragraph is corrected with the real names, and the
+    audit script is in `scripts/` so the next audit is one command and not an afternoon.
+    Not a test: it is a script, because the names live in prose and the alias list is prose too.
+    A guard would have to know the aliases, and a guard that knows the aliases cannot catch the
+    next drift. The honest form is the script plus this paragraph saying who runs it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
