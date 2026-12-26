@@ -1040,10 +1040,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
                     let name = app.name_of(who);
+                    // The spec draws an ellipsis after it (`alice is typing…`), because the
+                    // sentence trails off while they type.
                     app.typing = Some(if who.is_empty() || name == who {
-                        "someone is typing".to_string()
+                        "someone is typing…".to_string()
                     } else {
-                        format!("{} is typing", name)
+                        format!("{} is typing…", name)
                     });
                     app.typing_at = Some(std::time::Instant::now());
                 }
@@ -1552,7 +1554,7 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("someone is typing"));
+        assert_eq!(app.typing.as_deref(), Some("someone is typing…"));
         assert!(app.typing_at.is_some());
         app.typing = None;
         apply_line(
@@ -1579,7 +1581,7 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("alice is typing"));
+        assert_eq!(app.typing.as_deref(), Some("alice is typing…"));
         apply_line(
             &mut app,
             &line(&format!(
@@ -1587,7 +1589,7 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("someone is typing"));
+        assert_eq!(app.typing.as_deref(), Some("someone is typing…"));
     }
 
     // A failed upload says why and takes the progress line away: an upload that failed must not look like

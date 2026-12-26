@@ -3348,6 +3348,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     `original_h`, which `wireFile` does not carry, so the dimensions need a sidecar
     change first.
 
+262. **The typing hint did not trail off, and one person's typing stood for everyone's.**
+    Photographed 10.13 with a `typing_start` event: the composer hint said `someone is
+    typing` and the spec's table draws `alice is typing…` - the ellipsis is there
+    because the sentence trails off while they type. The hint carries it now, in both
+    shapes, and the two existing assertions that pinned the old text pin the new.
+    Checked that it can fail: with the ellipsis taken off again,
+    `a_typing_start_says_who_is_typing` fails on the text, and it is back and the suite
+    green (26 bin, 2 protocol, 11 store, 152 tui).
+    Two things the photograph also showed, recorded rather than half-built:
+    `app.typing` is one `Option<String>`, so a second person typing replaces the first
+    and the spec's `alice, bob and 2 others are typing…` cannot be drawn; and no
+    `typing_stop` event is handled anywhere - the hint goes away after six seconds of
+    silence instead, so someone who stops typing leaves it up for six seconds. Both are
+    in `ui-parity-gaps.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
