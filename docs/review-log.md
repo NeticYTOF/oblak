@@ -999,6 +999,20 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+254. the rest of the coverage table, checked row by row against the tree. five rows carry a claim about
+something being missing; each was tested with `findstr` on `crates/oblak/src/main.rs` before it was believed.
+one more was stale: 10.15 said "no status row: `set_status` never sent", while `set_status` is sent at
+`main.rs:781` and the settings pane draws a status row that opens the prompt. the other four hold - nothing
+spawns `login` (10.1), the `emoji` command is never sent and only appears as an argument name on react and
+unreact (10.6), `prefs` and `set_pref` are never sent so the notification rows are inert (10.14), and the toasts
+are a status line with no stack (7.4).
+
+that is the fourth stale row today and the last of the ones this table flags; the rows that say "read" are
+readings rather than claims, and turning them into facts is a different job - a photograph each, at the sizes
+the sweep uses.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 253. the correction to 252's correction. 252 said two of the three coverage rows were still stale; they were not.
 both edits had landed, and `tail -8` had cut their result lines off the top of the output, so a truncated view
 became a claim in the log, and then a second claim correcting the first. the file now reads `older pages on
