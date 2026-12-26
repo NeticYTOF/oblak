@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+252. three rows of the coverage table said a thing was missing that had been wired for hours. 10.3 said
+"no older pages" while `history_step` has asked for the page above since 245; 10.10 said "no way to open one:
+`open_dm` is never sent" while the person card's enter has sent it; 10.12 said "no pin, no follow, no leave"
+while pin and unpin, `follow_thread` and the leave confirm are all in the loop. each was checked with
+`findstr` against `crates/oblak/src/main.rs` before the row changed - not against another doc.
+
+that is the fourth page today whose prose had outlived the code, and the reason is the same every time: the
+page is a record written once, and nothing fails when the tree moves on. the two pages that do stay true are
+the two with tests behind them (the key audit, the parity page). the rest of this table is next.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 251. the handover note said the sidecar has no way to sign out. it has one: `oblak-sidecar.exe logout <team id>`
 forgets a workspace and refuses without an id, `status` lists what is stored under which team id with no
 secret in it, and `selftest` proves the session encryption round-trips on the machine. all three are in
