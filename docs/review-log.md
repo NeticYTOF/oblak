@@ -4905,6 +4905,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     one (1908ac8) said the frame test was owed - it is in now, and this entry is the correction.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 209 tui.
 
+357. **The workspace's own emoji, which the client had never asked for.**
+    The sidecar has answered `emoji` all along (`runtime.go:2537`, with its own cache and a stale
+    path); the client never sent it, so 10.6's `:name:` rows could not exist. `App` carries
+    `custom_emoji`, `emoji_asked` and `emoji_wanted`; `emoji_rows()` answers the built-in table and
+    then this workspace's own, each marked `⌗ :name:`; the loop sends `emoji` once, the first time
+    the picker opens, and keeps the table for the session. Both pickers read `emoji_rows()` now -
+    the grid, the cursor's last index, and the shortcode enter writes - so a custom pick reacts and
+    inserts like a built-in one.
+    A workspace that answers with no table has none and no error, which is 10.6's state.
+    Photographed at 100x30 from `fixtures/custom-emoji.jsonl` with `--keys ":"`: three `⌗` cells
+    after the built-in grid. Honest limit: the cell draws the glyph only, so a custom emoji is
+    recognisable by its `⌗` and by the shortcode in the head under the cursor, not by a name beside
+    it - the same shape the built-ins have had since 269.
+    Plant: `emoji_rows()` dropping its custom rows turns
+    `an_emoji_reply_adds_the_workspaces_own_to_the_picker` red; reverted, green. Suite: 51 bin,
+    2 protocol, 15 store, 3 store-scale, 211 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

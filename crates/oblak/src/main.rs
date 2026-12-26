@@ -294,6 +294,15 @@ fn run(
         }
         // A reply that changed read state makes the sidebar stale; one ask brings it
         // back in line with Slack.
+        // The picker asks for the workspace's own emoji the first time it opens, and the table is
+        // kept for the session (ui-spec 10.6).
+        if app.emoji_wanted {
+            app.emoji_wanted = false;
+            app.emoji_asked = true;
+            if let Some(c) = side.ipc() {
+                let _ = c.send("emoji", serde_json::json!({ "team_id": app.team_id }));
+            }
+        }
         if app.sidebar_wanted {
             app.sidebar_wanted = false;
             if let Some(c) = side.ipc() {

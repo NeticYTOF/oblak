@@ -1555,12 +1555,13 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // `actions` over a react picker, which was a leftover title (review-log 345).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
-    let title = match crate::app::EMOJI.get(app.react_cursor) {
+    let rows = app.emoji_rows();
+    let title = match rows.get(app.react_cursor) {
         Some((name, _)) => format!(" react · :{}:", name),
         None => " react".to_string(),
     };
     let mut lines: Vec<Line> = Vec::new();
-    for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
+    for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
         for (col, (_, glyph)) in chunk.iter().enumerate() {
             let i = row * crate::app::EMOJI_COLS + col;
@@ -1570,7 +1571,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(glyph),
+                emoji_cell(glyph.as_str()),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -1607,12 +1608,13 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // (review-log 343).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
-    let title = match crate::app::EMOJI.get(app.react_cursor) {
+    let rows = app.emoji_rows();
+    let title = match rows.get(app.react_cursor) {
         Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
         None => " emoji".to_string(),
     };
     let mut lines: Vec<Line> = Vec::new();
-    for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
+    for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
         for (col, (_, glyph)) in chunk.iter().enumerate() {
             let i = row * crate::app::EMOJI_COLS + col;
@@ -1622,7 +1624,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(glyph),
+                emoji_cell(glyph.as_str()),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -4347,7 +4349,7 @@ mod tests {
         }
         let mut app = crate::fixture::app();
         app.reacting = true;
-        let grid = crate::app::EMOJI.len().div_ceil(crate::app::EMOJI_COLS);
+        let grid = app.emoji_rows().len().div_ceil(crate::app::EMOJI_COLS);
         let frame = frame_text(&app);
         assert_eq!(
             box_rows(&frame),
@@ -4422,7 +4424,7 @@ mod tests {
         );
         app.person_open = false;
         app.emoji_picking = true;
-        let grid = crate::app::EMOJI.len().div_ceil(crate::app::EMOJI_COLS);
+        let grid = app.emoji_rows().len().div_ceil(crate::app::EMOJI_COLS);
         // head, the grid, the footer, two of border, and the ceiling at 80x20 is twelve rows.
         let want = (grid + 4).min(12) - 1;
         assert_eq!(
