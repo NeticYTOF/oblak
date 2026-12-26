@@ -1216,6 +1216,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             oblak_store::cap_rows(rows, oblak_store::HARD_CAP, at, false);
                         app.messages = rows;
                         app.msg_cursor = app.messages.len().saturating_sub(1);
+                        // The same row into the store, which owns the cap for both.
+                        if let Some(last) = app.messages.last().cloned() {
+                            app.store.channel_mut(&last.channel_id).insert(last);
+                        }
                     }
                 }
             }
@@ -1661,9 +1665,15 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             .unwrap_or_else(|| messages.len().saturating_sub(1)),
         None => messages.len().saturating_sub(1),
     };
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .unwrap_or_default();
     app.messages = messages;
     app.msg_cursor = cursor;
     app.focus = crate::app::Focus::Main;
+    // The store holds the same rows; step 3 of the wiring reads it and deletes `messages`.
+    app.mirror_into_store(&channel_id);
 }
 
 fn apply_history(app: &mut App, payload: HistoryPayload) {
@@ -1726,8 +1736,13 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         None => all.len().saturating_sub(1),
     };
     let (capped, at) = oblak_store::cap_rows(all, oblak_store::HARD_CAP, at, true);
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .unwrap_or_default();
     app.messages = capped;
     app.msg_cursor = at;
+    app.mirror_into_store(&channel_id);
     app.reached_start = payload.reached_start;
     app.history_cursor = payload
         .next_cursor
@@ -1743,6 +1758,49 @@ mod tests {
 
     // A reply is a page of things the sidecar wrote, and the sidecar is a separate process
     // with its own bugs. One message that cannot be read must cost that message, not the page
+    // The store holds the rows the pane draws, through all three write paths: an open, a page of
+    // older history, and a live message. Step 3 of the store wiring makes the store the source and
+    // deletes `messages`; until then this is the invariant that keeps them from drifting
+    // (review-log 349).
+    #[test]
+    fn the_store_holds_what_the_pane_draws() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1.0","text":"before"},{"ts":"2.0","text":"carried"}]}}"#,
+            ),
+        );
+        let texts = |app: &crate::app::App| -> Vec<String> {
+            app.store
+                .channel("C2")
+                .map(|w| w.iter().map(|m| m.text.clone()).collect())
+                .unwrap_or_default()
+        };
+        assert_eq!(
+            texts(&app),
+            vec!["before".to_string(), "carried".to_string()],
+            "the page that landed is in the store"
+        );
+        assert_eq!(texts(&app).len(), app.messages.len(), "and the two agree");
+        // A page of older history, then a live message, and the store still agrees.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"3.0","text":"later"}],"next_cursor":"","reached_start":true}}"#,
+            ),
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C2","ts":"4.0","user_id":"U1","text":"newest"}}"#,
+            ),
+        );
+        let store = texts(&app);
+        let pane: Vec<String> = app.messages.iter().map(|m| m.text.clone()).collect();
+        assert_eq!(store, pane, "the store and the pane hold the same rows");
+    }
+
     // of fifty it arrived with - and a name carrying emoji and RTL text is a name, not a bug.
     #[test]
     fn one_hostile_message_costs_a_line_not_a_page() {

@@ -500,6 +500,10 @@ pub struct App {
     pub name_prompt: bool,
     /// The member list inside the channel info pane: `m` asks for it, and the ids the
     /// `members` reply brings are drawn with the names the people reply gave them.
+    /// The store the rows live in. Step 3 of the store wiring makes it what the pane reads; until
+    /// then the three write paths fill it and `the_store_holds_what_the_pane_draws` checks that the
+    /// two agree, so a divergence fails a test instead of hiding (review-log 349).
+    pub store: oblak_store::Store,
     pub members_open: bool,
     pub members: Vec<String>,
     /// The cursor for the next page of members when the sidecar said there is one, and whether the
@@ -1035,6 +1039,7 @@ impl App {
             info_open: false,
             info: Vec::new(),
             name_prompt: false,
+            store: oblak_store::Store::new(200),
             members_open: false,
             members: Vec::new(),
             members_next: None,
@@ -1309,6 +1314,21 @@ impl App {
     /// first message newer than the read marker, or None when there is nothing new or
     /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
     /// compare is the one that is right.
+    /// Refill the store's window for a channel from the rows the pane is about to draw. Step 3 of
+    /// the store wiring makes the store the source and deletes `messages`; until then this keeps
+    /// the two in step, and a test checks they agree rather than trusting it (review-log 349).
+    pub fn mirror_into_store(&mut self, channel_id: &str) {
+        if channel_id.is_empty() {
+            return;
+        }
+        self.store.forget(channel_id);
+        let rows = self.messages.clone();
+        let window = self.store.channel_mut(channel_id);
+        for m in rows {
+            window.insert(m);
+        }
+    }
+
     pub fn divider_at(&self) -> Option<usize> {
         let row = self.open_channel.and_then(|i| self.rows.get(i))?;
         let marker: f64 = row.last_read.trim().parse().ok()?;
