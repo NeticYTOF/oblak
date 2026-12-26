@@ -4643,6 +4643,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     `j` at the end fetches the rest; the footer still says `m closes the list · esc closes`. That is
     the next thing this list wants, and until it is there the paging is reachable but not announced.
 
+341. **The member list says when a page is behind it.**
+    Paging without a row that says so is the same silence as stopping at 200, so the list now ends
+    with `more members · j loads them` in `accent` whenever the sidecar gave a cursor. The line is
+    paid for before the rows take the room - `room` subtracts two when a cursor is held instead of
+    one - because a hint that is the first thing cut is not a hint.
+    The count is deliberately absent: the sidecar says whether there is another page, not how many
+    members there are in total, and `and 200 more` would be a number nothing measured.
+    `a_page_behind_the_member_list_says_so` pins both halves: the row names `j`, and the last page
+    draws nothing. Seen failing with the block removed. My first revert put the block back above the
+    `and N more` row and orphaned its comment; the order is fixed and the suite green
+    (48 bin, 2 protocol, 13 store, 3 store-scale, 201 tui).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
