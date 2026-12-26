@@ -80,6 +80,10 @@ struct WireFile {
     size: u64,
     #[serde(default)]
     mimetype: String,
+    #[serde(default, deserialize_with = "lenient_u64")]
+    width: u64,
+    #[serde(default, deserialize_with = "lenient_u64")]
+    height: u64,
 }
 
 /// A small count that arrives as a string or a float is still a count. Found by the hostile
@@ -1488,6 +1492,8 @@ fn files_of(list: Vec<WireFile>) -> Vec<oblak_store::FileRef> {
             name: f.name,
             size: f.size,
             mimetype: f.mimetype,
+            width: f.width as u32,
+            height: f.height as u32,
         })
         .collect()
 }
@@ -2791,6 +2797,7 @@ mod tests {
                 name: "notes.txt".to_string(),
                 size: 2048,
                 mimetype: "text/plain".to_string(),
+                ..Default::default()
             }
         );
         apply_line(

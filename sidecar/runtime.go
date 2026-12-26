@@ -180,6 +180,8 @@ type wireFile struct {
 	Name     string `json:"name"`
 	Mimetype string `json:"mimetype"`
 	Size     int64  `json:"size"`
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
 	Thumb    string `json:"thumb,omitempty"`
 	URL      string `json:"url,omitempty"`
 }
@@ -791,6 +793,7 @@ func toWireMessage(msg slackMessage, permalinkBase string) wireMessage {
 			}
 			w.Files = append(w.Files, wireFile{
 				ID: f.ID, Name: f.Name, Mimetype: f.Mimetype, Size: f.Size,
+				Width: f.Width, Height: f.Height,
 				Thumb: thumb, URL: f.URL,
 			})
 		}

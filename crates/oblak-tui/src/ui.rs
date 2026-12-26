@@ -2208,10 +2208,17 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 // (`o` saves the first file), not a promise the row cannot keep.
                 for file in m.files.iter() {
                     let size = file_size(file.size);
-                    let card = if size.is_empty() {
-                        format!("   \u{25a4} {}", file.name)
+                    // 10.7's card prints the pixel size beside the weight when the sidecar knows
+                    // it, and says nothing at all when it does not - `0x0` is not a size.
+                    let dims = if file.width > 0 && file.height > 0 {
+                        format!("  {}x{}", file.width, file.height)
                     } else {
-                        format!("   \u{25a4} {}  {}  o saves it", file.name, size)
+                        String::new()
+                    };
+                    let card = if size.is_empty() {
+                        format!("   \u{25a4} {}{}", file.name, dims)
+                    } else {
+                        format!("   \u{25a4} {}  {}{}  o saves it", file.name, size, dims)
                     };
                     lines.push(Line::from(Span::styled(
                         fit(&card, area.width as usize),
@@ -4174,6 +4181,7 @@ mod tests {
                 name: "runbook.pdf".into(),
                 size: 412000,
                 mimetype: "application/pdf".into(),
+                ..Default::default()
             }],
             ..oblak_store::Message::text("C1", "1766700000.000100", "U1", "look at this")
         }]);
@@ -4680,6 +4688,7 @@ mod tests {
                     name: "screen.png".into(),
                     size: 20480,
                     mimetype: "image/png".into(),
+                    ..Default::default()
                 },
                 oblak_store::FileRef {
                     id: "F2".into(),
@@ -4943,5 +4952,47 @@ mod tests {
             last
         );
         assert!(last.contains("unread"), "and the count is back: {:?}", last);
+    }
+
+    // 10.7's card prints the picture's pixel size beside the weight when the sidecar knows it, and
+    // says nothing rather than `0x0` when it does not (review-log 363).
+    #[test]
+    fn the_file_card_shows_the_pixel_size_when_there_is_one() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766700001.000100", "alice", "shot");
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "screen.png".into(),
+            size: 412_000,
+            mimetype: "image/png".into(),
+            width: 1920,
+            height: 1080,
+        });
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700001.000100".to_string());
+        let frame = frame_text(&app);
+        let card = frame
+            .lines()
+            .find(|l| l.contains("\u{25a4}"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            card.contains("1920x1080"),
+            "the size is on the card: {:?}",
+            card
+        );
+        app.messages_mut()[0].files[0].width = 0;
+        app.messages_mut()[0].files[0].height = 0;
+        let frame = frame_text(&app);
+        let card = frame
+            .lines()
+            .find(|l| l.contains("\u{25a4}"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            !card.contains("0x0"),
+            "an unknown size says nothing: {:?}",
+            card
+        );
     }
 }

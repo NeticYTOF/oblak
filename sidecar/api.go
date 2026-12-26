@@ -521,10 +521,14 @@ type slackFile struct {
 	Title    string `json:"title"`
 	Mimetype string `json:"mimetype"`
 	Size     int64  `json:"size"`
-	Mode     string `json:"mode"`
-	Thumb    string `json:"thumb_360"`
-	Thumb64  string `json:"thumb_64"`
-	URL      string `json:"url_private"`
+	// A picture's pixel size, which is what 10.7's card prints beside the weight. Slack sends
+	// it as a number or as a string, and either is a size.
+	Width   int    `json:"original_w"`
+	Height  int    `json:"original_h"`
+	Mode    string `json:"mode"`
+	Thumb   string `json:"thumb_360"`
+	Thumb64 string `json:"thumb_64"`
+	URL     string `json:"url_private"`
 }
 
 // UnmarshalJSON decodes a file field by field, so a size sent as a string or a thumb
@@ -545,6 +549,12 @@ func (f *slackFile) UnmarshalJSON(b []byte) error {
 	f.URL = rawString(fields["url_private"])
 	if n, ok := rawInt64(fields["size"]); ok {
 		f.Size = n
+	}
+	if n, ok := rawInt64(fields["original_w"]); ok {
+		f.Width = int(n)
+	}
+	if n, ok := rawInt64(fields["original_h"]); ok {
+		f.Height = int(n)
 	}
 	return nil
 }
