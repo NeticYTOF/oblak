@@ -4407,6 +4407,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     Also recorded: `connect` refusing is the failure path his first session is most likely to hit
     (a stale team id from a stored session), and it is clean.
 
+326. **A session record that will not open is counted and said, not dropped in silence.**
+    `loadAllSessions` skipped a record it could not read - a file that fails to unprotect, or holds
+    something that is not a session - and answered an empty list. The person who signed in
+    yesterday sees no workspaces and no reason, which reads exactly like never having signed in.
+    `loadSessionsReport` returns the count alongside the records, the `session` reply carries it as
+    `unreadable`, and the client says `2 stored workspaces could not be read; run
+    oblak-sidecar.exe login again` instead of the plain "no workspace stored" sentence.
+    Two tests, both planted and seen red: `TestAnUnreadableRecordIsCounted` (one good record and
+    one garbage file, so a count of 1 with the good record still loaded) and
+    `an_unreadable_session_record_is_said_out_loud` (the wording, the singular, and that nothing
+    unreadable keeps the old sentence).
+    The write side was already right and is unchanged: `saveSession` writes a temp file and renames,
+    so a crash cannot leave half a record, and the path refuses a team id that could name a path.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

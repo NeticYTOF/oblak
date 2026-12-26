@@ -169,7 +169,7 @@ if a command answers with data before it is signed in, something is wrong.
 | command | answer |
 |---|---|
 | `hello` | `ok`, `{"protocol":1,"sidecar":"0.1.0"}` |
-| `session` | `ok`, `{"sessions":[]}` |
+| `session` | `ok`, `{"sessions":[],"unreadable":0}` - `unreadable` counts records on disk that would not open |
 | `workspaces` | `ok`, `{"workspaces":[]}` |
 | `diagnostics` | `ok`, `{"connected":false,"protocol":1,"socket":false,"state":"idle","team_id":""}` |
 
