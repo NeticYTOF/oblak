@@ -999,6 +999,18 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+245. paging up, which is the one request the loop makes on its own and the one that would loop forever if it
+went wrong. `history_step` asked for the page above the oldest message, once per channel; nothing tested it,
+because it takes a connection. the pipe harness gives it one, and `paging_up_asks_once_for_the_page_above`
+pins four things: the call is `history`, bounded by the oldest message held rather than unbounded (an
+unbounded call is answered from the sidecar's page cache with the page already on screen), for the channel
+that is open; a second frame asks for nothing; the start of a channel has no page above it; and with no
+connection nothing is asked at all.
+
+proved by dropping `history_asked = true`: the second frame asks again and the test fails on `asked once, not
+on every frame` - which is the shape of the bug, a request per frame for a page that never changes. suite 153
+(22 bin, 2 protocol, 11 store, 147 tui).
+
 244. the two clocks the composer runs on, which were the last loop-only behaviour with no test. the draft save
 waited two seconds and the typing send three, both written as inline arithmetic inside the frame loop, so
 neither could be tested without a terminal and neither had ever been seen failing. `draft_clock` and
