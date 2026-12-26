@@ -158,7 +158,7 @@ Single width only. The allowed set for chrome:
 ⊙ unread      • unread dot ⬤ mention dot  ⟳ syncing
 ✓ sent        ✓✓ read      ⚠ warning      ✕ failed
 │ quote       ─ divider    ▌ focus edge   ⋯ more
-↑ older       ↓ newer      ⏎ send         ⌫ delete
+↑ older       ↓ newer      ⏎ send         ⌫ delete (twice)
 ```
 
 Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
@@ -339,8 +339,9 @@ cancels; the second press does it. One key pressed deliberately beats a two-key 
 prompt, it is what the rest of the client already does, and it is what the build already
 has. Decided 26 dec.
 
-- Deleting a message (others see it gone): `x` twice, with the first line of the message
-  quoted in `dim` in the status line.
+- Deleting a message (others see it gone): `d` or `⌫` twice, with the first line of the
+  message quoted in `dim` in the status line. The build already says `press d again to
+  delete this message`, so this row and 8.4's are the same key and the same rule.
 - Leaving a channel: `x` twice on the sidebar row.
 - Archiving a channel: `X` twice, and only on a channel that is not a DM.
 - Removing someone from a channel: `x` twice in the member list.
@@ -414,7 +415,7 @@ T             set the channel's topic
 r             react (picker)
 R             reaction detail
 e             edit own message
-⌫             delete own message (confirm)
+⌫ / d         delete own message, twice - the second press is the confirm
 p             pin/unpin
 l             copy permalink
 o             open the first file/attachment
