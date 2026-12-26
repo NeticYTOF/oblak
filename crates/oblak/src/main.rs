@@ -1643,6 +1643,37 @@ mod tests {
         );
     }
 
+    // The coverage page says the three greps that produced it will catch drift. This is the
+    // first of them as a test: every `fn draw_` in `ui.rs` is a surface, and a surface with no
+    // row on the page is a screen nobody has said what it is for.
+    #[test]
+    fn every_surface_has_a_coverage_row() {
+        let page = include_str!("../../../docs/ui-coverage.md");
+        let ui = include_str!("../../oblak-tui/src/ui.rs");
+        let production = ui.split("mod tests").next().unwrap_or_default();
+        let mut missing: Vec<String> = Vec::new();
+        let mut at = 0usize;
+        while let Some(found) = production[at..].find("fn draw_") {
+            let start = at + found + "fn ".len();
+            let rest = &production[start..];
+            let end = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            let name = &rest[..end];
+            at = start + end;
+            if !page.contains(&format!("`{}`", name)) {
+                missing.push(name.to_string());
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "surfaces with no coverage row: {:?}",
+            missing
+        );
+    }
+
     // The key audit says a test walks the keymap's own source and fails when a bound key has
     // no row there. This is that test: a key cannot arrive unlisted, which is the whole point
     // of the page, and the claim in `key-audit.md` is only true while this runs.

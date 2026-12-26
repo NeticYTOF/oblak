@@ -3589,6 +3589,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     line number is still right - those drift with every edit above them, and the page says
     so itself.
 
+276. **The coverage page was missing seven of the screens it claims to cover.** The page's
+    own "How to keep this true" says three greps will catch drift; none of them was a
+    test. `every_surface_has_a_coverage_row` is the first of them: it reads every
+    `fn draw_` in `ui.rs`'s production half and fails when the page has no row naming it.
+    On its first run it named eight: `draw_bookmarks`, `draw_browse`, `draw_drafts`,
+    `draw_help`, `draw_main`, `draw_picker`, `draw_pins`, `draw_switch`. Seven are real
+    panes that had no row at all - the pins and bookmarks panes, the channel browser, the
+    drafts pane, the quick switcher, the help pane and the file picker - and `draw_main`
+    is the frame that holds the others, which has a row now that says so.
+    Each new row says what draws it, what it sends, and where it stands. Photographed
+    before writing them: pins and bookmarks with rows at 80x20 and 180x50 (from the
+    fixtures that already existed), the channel browser with three channels at 100x20 and
+    40x20, the quick switcher and the help pane at 100x20, the file picker at 80x20 and
+    180x50. The drafts pane is the one that cannot be photographed: no fixture answers
+    `drafts`, so its row says loading-only and it is handover item 6.
+    Checked that the test can fail: with the help row deleted it reports "surfaces with no
+    coverage row: [\"draw_help\"]", and the row is back and the suite green (28 bin, 2
+    protocol, 11 store, 170 tui).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
