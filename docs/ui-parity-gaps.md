@@ -48,7 +48,7 @@ Ordered by what a person would miss first.
 
 | command | what wiring it would take |
 | --- | --- |
-| `invite` / `kick` | a person picker on the member list, with a confirm for `kick`, which is destructive. |
+| `invite` | a person picker: the member list can remove someone (`x`, twice) but adding one needs a list of who is not in the channel yet, which is the directory reply and a search over it. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
 | `disconnect` | closes every connection (`closeAll`). The client never sends it: quitting closes the pipe, which does the same. A row here rather than a key, because a key that drops every connection is a worse `Ctrl+Q`. |

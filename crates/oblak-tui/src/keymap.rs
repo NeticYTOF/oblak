@@ -70,6 +70,8 @@ pub enum Action {
     CreateChannel(String),
     /// The channel info pane's member list was asked for: send `members`.
     Members,
+    /// Remove this person from the channel on screen, after the confirm in the member list.
+    Kick(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -562,6 +564,37 @@ fn info_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc | KeyCode::Char('I') => {
             app.info_open = false;
             app.members_open = false;
+            app.kick_armed = None;
+            Action::None
+        }
+        // Inside the list, j/k move the cursor and `x` removes the person under it. `x`
+        // takes two presses because a removal is the one thing here that the other person
+        // cannot undo; esc disarms it.
+        KeyCode::Char('j') | KeyCode::Down if app.members_open => {
+            if app.members_cursor + 1 < app.members.len() {
+                app.members_cursor += 1;
+            }
+            app.kick_armed = None;
+            Action::None
+        }
+        KeyCode::Char('k') | KeyCode::Up if app.members_open => {
+            app.members_cursor = app.members_cursor.saturating_sub(1);
+            app.kick_armed = None;
+            Action::None
+        }
+        KeyCode::Char('x') if app.members_open => {
+            let Some(user_id) = app.members.get(app.members_cursor).cloned() else {
+                return Action::None;
+            };
+            if app.kick_armed.as_deref() == Some(user_id.as_str()) {
+                app.kick_armed = None;
+                return Action::Kick(user_id);
+            }
+            app.kick_armed = Some(user_id.clone());
+            app.status = format!(
+                "remove {} from this channel? x again, esc cancels",
+                app.name_of(&user_id)
+            );
             Action::None
         }
         // `m` is the member list: the ids the sidecar pages, drawn with the names the
@@ -2057,6 +2090,41 @@ mod tests {
         handle(&mut app, ctrl_n);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.path_prompt && !app.create_prompt, "esc closes it");
+    }
+
+    // In the member list j/k move the cursor and `x` takes two presses to remove the person
+    // under it: a kick is the one thing here the other person cannot undo.
+    #[test]
+    fn x_twice_in_the_member_list_kicks_the_person_under_the_cursor() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.members_open = true;
+        app.members = vec!["U1".to_string(), "U2".to_string(), "U3".to_string()];
+        assert_eq!(handle(&mut app, key(KeyCode::Char('j'))), Action::None);
+        assert_eq!(app.members_cursor, 1, "j moves down the list");
+        assert_eq!(handle(&mut app, key(KeyCode::Char('j'))), Action::None);
+        assert_eq!(handle(&mut app, key(KeyCode::Char('j'))), Action::None);
+        assert_eq!(app.members_cursor, 2, "and stops at the last row");
+        assert_eq!(handle(&mut app, key(KeyCode::Char('k'))), Action::None);
+        assert_eq!(app.members_cursor, 1, "k moves back up");
+        // The first press arms and says whose removal it is; the second hands it back.
+        assert_eq!(handle(&mut app, key(KeyCode::Char('x'))), Action::None);
+        assert_eq!(app.kick_armed.as_deref(), Some("U2"));
+        assert!(
+            app.status.contains("x again"),
+            "the first press says what the second does: {}",
+            app.status
+        );
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('x'))),
+            Action::Kick("U2".to_string())
+        );
+        assert_eq!(app.kick_armed, None, "the confirm is used up");
+        // Moving the cursor disarms it: the confirm is about the row it was armed on.
+        handle(&mut app, key(KeyCode::Char('x')));
+        assert!(app.kick_armed.is_some());
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.kick_armed, None, "moving disarms the confirm");
     }
 
     // `m` inside the channel info pane opens the member list and asks once: a second press

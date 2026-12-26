@@ -500,13 +500,20 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::accent()).bg(palette::panel()),
         )));
         let room = (body.height as usize).saturating_sub(lines.len() + 1);
-        for id in app.members.iter().take(room) {
+        for (i, id) in app.members.iter().take(room).enumerate() {
+            let here = i == app.members_cursor;
+            let (fg, bg) = if here {
+                (palette::ground(), palette::accent())
+            } else {
+                (palette::text(), palette::panel())
+            };
             lines.push(Line::from(Span::styled(
                 format!(
-                    "  {}",
+                    "{}{}",
+                    if here { "▌ " } else { "  " },
                     fit(&app.name_of(id), (area.width as usize).saturating_sub(4))
                 ),
-                Style::default().fg(palette::text()).bg(palette::panel()),
+                Style::default().fg(fg).bg(bg),
             )));
         }
         if app.members.len() > room {
