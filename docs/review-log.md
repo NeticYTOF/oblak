@@ -4359,6 +4359,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     change to a payload. The checklist is the right place for a measurement that is meant to be
     re-run.
 
+322. **A frame allocates 82 KiB, not the 64 the rule claims - measured at last.**
+    Rule 7 in `docs/memory.md` has said "a frame allocates under 64 KiB" with nothing measuring it.
+    `crates/oblak-tui/src/alloc_probe.rs` is a counting allocator compiled into the test build only
+    (per thread, const-initialised thread-locals so it cannot count itself, and not linked into the
+    real binary, where an atomic per allocation is a cost nobody asked for at runtime).
+    Measured: 82,206 bytes at 200x60, 47,662 at 120x40, 34,220 at 80x20. It scales with the screen,
+    so the cost is per row rather than a fixed setup, and the per-row cost is the String each row
+    builds for its own text.
+    So the rule is now stated as measured and not met, and the test asserts a 96 KiB ceiling - a
+    guard against making it worse, not a pass. Writing rows into one reused buffer is the next step
+    and is named in the doc rather than implied.
+    This is the third claim this run that turned out to be a target rather than a fact (293's
+    paging, 312's test count, this one); the pattern is that a number written before its test reads
+    like a measurement, and the only fix is to measure it and say so.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

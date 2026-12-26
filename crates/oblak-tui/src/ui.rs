@@ -2809,6 +2809,28 @@ mod tests {
         );
     }
 
+    // docs/memory.md rule 7 says a frame allocates under 64 KiB. Measured on 26 dec, it does not:
+    // 82,206 bytes at 200x60, and it scales with the screen - 34,220 at 80x20, 47,662 at 120x40 -
+    // which says the cost is per row rather than a fixed setup, and the per-row cost is the String
+    // each row builds for its own text. The 64 KiB target is therefore **not met**, and this test
+    // guards against making it worse while the row builders are the named next step.
+    #[test]
+    fn a_frame_allocation_is_measured_and_does_not_grow() {
+        let app = crate::fixture::app();
+        let mut term = Terminal::new(TestBackend::new(200, 60)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let (_, bytes) = crate::alloc_probe::measure(|| {
+            term.draw(|f| draw(f, &app)).expect("draw");
+        });
+        println!("frame allocation 200x60: {} bytes", bytes);
+        assert!(
+            bytes < 96 * 1024,
+            "a frame allocated {} bytes; it was 82,206 when this was measured, and the documented \
+             budget is 64 KiB",
+            bytes
+        );
+    }
+
     fn frame_text(app: &App) -> String {
         frame_text_at(app, 80, 20)
     }

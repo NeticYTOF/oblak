@@ -3,6 +3,8 @@
 //! Nothing in this crate talks to Slack, reads a file or spawns a process. It
 //! draws what it is given, and it is given `App`.
 
+#[cfg(test)]
+mod alloc_probe;
 pub mod app;
 pub mod apply;
 pub mod fixture;
