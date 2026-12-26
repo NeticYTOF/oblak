@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+241. the send path's own command, in one place and under test. the arm built `{team_id, channel_id, text}` inline
+and added `thread_ts` when a thread was open, which meant the shape of the most important command in the
+client could only be read by eye. `send_args` returns it now, and `a_send_carries_the_channel_and_the_thread`
+pins all four cases: the team, the channel and the words; no `thread_ts` with no thread; `thread_ts` with one,
+because a reply goes into the thread and not the channel; and no channel at all is an answer (`open a channel
+first`) rather than a command with a blank channel in it. the handler still says `no sidecar` when there is
+none, which is a different failure and stays in the handler.
+
+proved by dropping the `thread_ts` line: the thread case fails and the other three hold. suite 149 (18 bin,
+2 protocol, 11 store, 147 tui).
+
 240. a session's worth of traffic on one pipe, on the harness from 239: three commands get ids 1, 2 and 3, the
 three replies come back in the order they were queued and each reaches the state, an empty queue reads as
 `Empty` rather than `Closed`, and a connection with no process behind it stops without panicking - which the
