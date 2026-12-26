@@ -999,6 +999,23 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+236. the whole session on one script. `crates/oblak/tests/fixtures/session.jsonl` is six replies in the order a
+person walks them - a sign-in refused, the session after it, the channel list, opening one, its history, the
+thread under the newest message, a search - and `a_whole_session_on_one_script` applies them one at a time,
+asserting after each act: the refusal on the status line, the team and its id, two channels, the history on
+screen, the thread open on the ts asked for with its participants, and the search's total and rows. the panes
+are proven together and in order, which no single-pane test does.
+
+proved by removing `participants` from the script's thread reply: the walk fails at act 5 and nothing else
+moves. the plant is in the script rather than the code, which is what a walk of this shape can show - it
+proves the assertions read the script, and the code they run is the same apply path every other test uses.
+suite 145 (15 bin, 2 protocol, 11 store, 147 tui).
+
+found by walking it, and not fixed here: a refused command's status line says `the sidecar refused that` and
+drops the sidecar's own sentence - in this script, `no session: run oblak-sidecar.exe login`, which is the one
+line that tells a person what to do. the code is the thing that decides how the message is shown, so the fix
+belongs in `apply.rs` with a look at every test that asserts that sentence; it is next.
+
 235. a handover note for the three things fixtures cannot settle: `docs/live-session-handover.md`. notification
 rows need Slack's own pref names, mention rows need the search modifier Slack uses for mentions, and sign out
 has no sidecar command at all - `login` answers `use_cli` and there is no `logout` arm. each is written with

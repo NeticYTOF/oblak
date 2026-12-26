@@ -1033,6 +1033,59 @@ mod tests {
 
     use super::*;
 
+    // The whole session on one script, in the order a person walks it: a sign-in that is refused,
+    // the session that follows, the channel list, opening one, its history, a thread on the last
+    // message, a search, and the answer to each. Every line is the sidecar's own shape, so this is
+    // the client walked the way a real session walks it - the panes are proven together, not one at
+    // a time.
+    #[test]
+    fn a_whole_session_on_one_script() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/session.jsonl");
+        let text = std::fs::read_to_string(path).expect("the script reads");
+        let mut app = oblak_tui::App::new("oblak");
+        let mut acts = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| ipc::parse_line(l).expect("a line of the script parses"));
+
+        // 1. sign-in refused: the status line carries the sidecar's own sentence.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 1"));
+        assert!(
+            app.status.contains("refused"),
+            "the refusal reaches the status line: {}",
+            app.status
+        );
+
+        // 2. the session that follows it.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 2"));
+        assert_eq!(app.team, "hackclub", "the team is named");
+        assert_eq!(app.team_id, "T1", "and its id, which every later call sends");
+
+        // 3. the channel list.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 3"));
+        assert_eq!(app.rows.len(), 2, "two channels in the sidebar");
+        assert!(app.rows.iter().any(|r| r.name == "general"), "general is one of them");
+
+        // 4. opening one: the pane fills, and the cursor is on it.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 4"));
+        assert!(app.open_channel.is_some(), "a channel is open");
+        assert_eq!(app.messages.len(), 2, "its history is on screen");
+
+        // 5. the thread under the newest message.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 5"));
+        assert!(app.thread_open, "the thread is open");
+        assert_eq!(app.thread_root.as_deref(), Some("110.0"), "on the message asked for");
+        assert_eq!(app.thread_messages.len(), 2, "the root and its reply");
+        assert_eq!(app.thread_participants.len(), 2, "and who is in it");
+
+        // 6. a search, which takes the pane and counts what it found.
+        oblak_tui::apply_line(&mut app, &acts.next().expect("act 6"));
+        assert!(app.search_open, "the answer opens the pane");
+        assert_eq!(app.search_total, 1, "the total the header draws");
+        assert_eq!(app.search_hits.len(), 1, "and the row it draws it from");
+        assert!(acts.next().is_none(), "the script ends where the walk does");
+    }
+
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
     // is the only ts the client has for a channel it is not holding messages for.
     #[test]
