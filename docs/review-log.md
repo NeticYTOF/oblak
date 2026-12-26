@@ -3544,6 +3544,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     false the same. Suite green (26 bin, 2 protocol, 11 store, 168 tui). Photographed the
     built exe at 39x12 (`Message #general  ↵`, no help) and 40x12 (help row back).
 
+273. **The header kept the topic in a window too narrow for it.** The last of 5.2's narrow
+    rules: below 40 columns the header drops the topic. It drew it at 39 columns, cut to
+    `ship it friday, rollb…`, which is a topic nobody can read and a channel name with less
+    room. The header takes the window's narrow flag now, like the composer, and drops the
+    topic below 40 columns; the name and the counts keep the row.
+    `a_narrow_header_drops_the_topic` pins it at 39 columns and checks it is back at 80.
+    Checked that it can fail: with `|| narrow` taken out of the condition the test fails on
+    the 39-column frame. Suite green (26 bin, 2 protocol, 11 store, 169 tui). Photographed
+    the built exe at 39x12 (`▎  #general` alone), 40x12 and 80x20 (topic back, cut to the
+    pane).
+    That closes 5.2: the sidebar hides below 80, the rail is one column below 60, the
+    timestamps ride on the first row of a run below 60, and the composer and header give up
+    their extras below 40 (271, 272, 273).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
