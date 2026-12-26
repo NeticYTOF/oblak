@@ -21,6 +21,7 @@ rest are not gaps.
 | `subscribe_thread` | same arm as `follow_thread`, which the client sends |
 | `prefs_get` / `notify_settings_get` | same arm as `prefs` |
 | `prefs_set` / `notify_settings_set` | same arm as `set_pref` |
+| `search_files` | same arm as `search`: `kind: files` calls `searchFiles` (`ipc.go:338`), which is the second kind the search line's `tab` selects |
 
 ## covered another way
 
@@ -39,7 +40,6 @@ Ordered by what a person would miss first.
 | `channel_info` | a pane or a line: topic, purpose, member count for the channel on screen. `members` is already sent, so the count half is there. |
 | `rename_channel` | the same prompt as `set_topic`, on the name, with the same `sidebar` refresh. |
 | `create_channel` | a prompt for the name, then the browser refreshes with the new channel in it. |
-| `search_files` | the search pane already has a kind (`messages`, `files`); this is the second kind, and `search` already takes `sort`. |
 | `invite` / `kick` | a person picker on the member list, with a confirm for `kick`, which is destructive. |
 | `archive_channel` | a confirm, like `leave`, and the sidebar again after it. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |

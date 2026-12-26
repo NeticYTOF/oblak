@@ -2097,22 +2097,31 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             ))),
             rule,
         );
+        // The kind the search runs under sits on the line, right-aligned: `tab` changes it
+        // before anything is sent, and the pane only names the kind after results land, so
+        // without this a person has to press enter to find out what they selected.
+        let kind = format!("{} ▾ ", app.search_kind);
+        let kind_w = crate::text::width(&kind);
+        let query = format!(
+            "{}▏",
+            fit_tail(
+                &app.search_query,
+                (input.width as usize).saturating_sub(4 + kind_w)
+            )
+        );
+        let gap = (input.width as usize).saturating_sub(3 + crate::text::width(&query) + kind_w);
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(" / ", Style::default().fg(palette::accent())),
-                Span::styled(
-                    format!(
-                        "{}▏",
-                        fit_tail(&app.search_query, (input.width as usize).saturating_sub(4))
-                    ),
-                    Style::default().fg(palette::text()),
-                ),
+                Span::styled(query, Style::default().fg(palette::text())),
+                Span::styled(" ".repeat(gap), Style::default()),
+                Span::styled(kind, Style::default().fg(palette::dim())),
             ])),
             input,
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                " ⏎ search · esc cancel",
+                " ⏎ search · tab messages or files · esc cancel",
                 Style::default().fg(palette::faint()),
             ))),
             help,
@@ -3462,6 +3471,29 @@ mod tests {
             heading
         );
         assert!(!heading.contains("aar…"), "and not cut: {:?}", heading);
+    }
+
+    // The search line says which kind the search will run under, because `tab` changes it
+    // before anything is sent and the pane names the kind only once results land.
+    #[test]
+    fn the_search_line_says_which_kind() {
+        let mut app = crate::fixture::app();
+        app.searching = true;
+        app.search_query = "deploy".to_string();
+        app.search_kind = "messages".to_string();
+        let frame = frame_text(&app);
+        assert!(
+            frame.lines().any(|l| l.contains("messages ▾")),
+            "the kind is on the line:\n{}",
+            frame
+        );
+        app.search_kind = "files".to_string();
+        let frame = frame_text(&app);
+        assert!(
+            frame.lines().any(|l| l.contains("files ▾")),
+            "and it changes with the kind:\n{}",
+            frame
+        );
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not
