@@ -3851,6 +3851,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     Not photographed: the picker needs `a` pressed after the member list arrives, which a
     canned fixture cannot do. The pane it lives in is photographed (286).
 
+289. **`usergroups` is wired: a group mention is typed by its handle and drawn as a group.**
+    Eighth off the parity list. The `directory` request now sends `usergroups` beside it,
+    because both feed the one `@` list; the groups are kept apart from the people in
+    `app.groups` and joined in only when a completion is drawn, so nothing that walks the
+    directory - the invite picker, the name lookups - starts offering a group as if it were a
+    person. The handle is what gets typed (`@design`) and the label says which kind it is:
+    `design (group · Design team)`. A group with no handle is dropped, because a mention of it
+    could not be typed.
+    Photographed at 80x20 from a new `fake_groups.jsonl` with `--keys "@"`: the completion
+    list above the composer reads `alice`, `bob`, `design (group · Design team)` with
+    `tab takes the name · esc drops it` under it.
+    Tests: `usergroups_join_the_mention_list_by_handle` (a handled group joins, two without
+    handles are dropped, the typed value is the handle, the drawn value names the group, and
+    `des` finds it with the people still first). Made to fail - the group pushed by its name
+    instead of its handle goes red - and the revert gives green.
+    One thing this changes beyond the list: `mention_hits` now returns positions in
+    `mention_list` rather than in `directory`, and both call sites - the count in the keymap
+    and the rows in the composer - were moved with it. That is the kind of change that could
+    quietly reorder a completion, so the test asserts the order: people first, then groups.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -2474,7 +2474,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             Some('@') => app
                 .mention_hits()
                 .iter()
-                .filter_map(|i| app.directory.get(*i).map(|(_, n)| n.clone()))
+                .filter_map(|i| app.mention_list().get(*i).map(|(_, drawn)| drawn.clone()))
                 .collect(),
             _ => app
                 .complete_hits()

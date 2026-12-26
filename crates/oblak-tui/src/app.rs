@@ -388,6 +388,10 @@ pub struct App {
     /// The workspace's people, for `@` mentions: the directory reply, kept for the
     /// session because a mention is typed far more often than a directory changes.
     pub directory: Vec<(String, String)>,
+    /// The workspace's user groups, from `usergroups`: id, handle, name. A group mention is
+    /// a different thing from a person, so it is kept apart and only joined into the
+    /// mention list, where the handle is what gets typed and the name is what is drawn.
+    pub groups: Vec<(String, String, String)>,
     /// A mention that arrived while the user was looking somewhere else: the channel's
     /// name, for the status line and one bell.
     pub mention_notice: Option<String>,
@@ -1093,6 +1097,7 @@ impl App {
             complete_query: String::new(),
             complete_cursor: 0,
             directory: Vec::new(),
+            groups: Vec::new(),
             mention_notice: None,
             names: Vec::new(),
             names_wanted: false,
@@ -1322,14 +1327,37 @@ impl App {
             .collect()
     }
 
-    /// What a mention completion is offering: the directory's names, by position in that
-    /// list, filtered by what has been typed after the `@`.
+    /// What a mention can put in the draft, and what it is drawn as: people first, by name,
+    /// then the user groups by handle. The handle is what gets typed - `@design` is how
+    /// Slack writes a group mention - and the label says which is which, so two rows that
+    /// read `design` are not the same offer.
+    pub fn mention_list(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .directory
+            .iter()
+            .map(|(_, name)| (name.clone(), name.clone()))
+            .collect();
+        for (_, handle, name) in &self.groups {
+            if handle.is_empty() {
+                continue;
+            }
+            out.push((handle.clone(), format!("{} (group · {})", handle, name)));
+        }
+        out
+    }
+
+    /// What a mention completion is offering: positions in `mention_list`, filtered by what
+    /// has been typed after the `@`.
     pub fn mention_hits(&self) -> Vec<usize> {
         let q = self.complete_query.to_lowercase();
-        self.directory
+        self.mention_list()
             .iter()
             .enumerate()
-            .filter(|(_, (_, name))| q.is_empty() || name.to_lowercase().contains(&q))
+            .filter(|(_, (typed, drawn))| {
+                q.is_empty()
+                    || typed.to_lowercase().contains(&q)
+                    || drawn.to_lowercase().contains(&q)
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -1344,7 +1372,7 @@ impl App {
             Some('@') => self
                 .mention_hits()
                 .get(cursor)
-                .and_then(|i| self.directory.get(*i).map(|(_, name)| name.clone())),
+                .and_then(|i| self.mention_list().get(*i).map(|(typed, _)| typed.clone())),
             _ => None,
         }
     }
