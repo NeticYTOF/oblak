@@ -4530,6 +4530,34 @@ pay for the same missing users forever. Reverted, and the test stands.
     building through the window next, and `App.messages` disappearing last. The last step is 138
     call sites and 68 cursor sites, most in tests - mechanical, and not to be done in a hurry.
 
+335. **The pane's row cap moved into the store, and every row entering the pane goes through it.**
+    Step 2 of the wiring in `docs/functional-gaps.md`. The cap was inline in `apply.rs` twice - once
+    for a page of history, once for a live message - with the direction chosen by hand at each site.
+    It is `oblak_store::cap_rows(rows, cap, cursor, older)` now: `older` keeps the top and drops the
+    newest, because the reader is going up; otherwise the bottom is kept and the oldest goes; either
+    way the cursor lands on a row that exists. `apply_open`, `apply_history` and `message_new` all
+    call it, so there is one rule for rows entering the pane instead of one per entry point.
+    Test: `cap_rows_keeps_the_end_the_reader_is_going_towards` - both directions, under the cap, and
+    a cursor past the cap. The pane's own tests (`paging_back_holds_the_hard_cap_and_keeps_the_reader`,
+    `a_live_message_at_the_cap_drops_the_oldest`) are unchanged and still pass, which is the point of
+    moving a rule rather than changing it.
+    Step 3 - `App.messages` disappearing in favour of `store.channel(open_id)` - is still the big one:
+    138 call sites for `app.messages` and 68 for `msg_cursor`, most in tests.
+
+336. **7.1 starts: an overlay box, and five panes through it.**
+    `fn overlay(f, area, title)` is the rule from 7.1 as code: centred, 80% clamp both ways, raised
+    background, `line` border, one column of inner padding, the outside painted to the ground colour
+    rather than left as it was. The quick switcher, settings, help, diagnostics and channel info draw
+    inside it now; the other eight overlays in 7.2 are still the interim full-pane views.
+    Seen, not assumed: a 100x30 frame of the switcher on `fixtures/boot.jsonl` with `ctrl+k` shows
+    the box with its border, the query line inside it, the rows, the footer, and the sidebar and
+    composer dimmed behind it.
+    One test needed changing and it was the test that was wrong: `a_long_name_in_the_jump_pane_is_cut`
+    asked whether the line ends with an ellipsis, and the line now ends with the box's right border.
+    It strips the border first and asks the same question, which is what it always meant.
+    Also in this commit, from before the build window: the pane's row cap moved to
+    `oblak_store::cap_rows` (review-log 335), which needed one type annotation to compile.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

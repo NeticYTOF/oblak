@@ -88,6 +88,39 @@ impl ChannelWindow {
     }
 }
 
+/// Cap a pane's rows the way a window does, and answer where the cursor landed.
+///
+/// The direction is the caller's: paging back drops the NEWEST rows, because the reader is going
+/// up, and a live message drops the OLDEST, because it is going down. The row under the cursor is
+/// kept whenever the cap allows it, which is the rule the pane had inline before this moved here
+/// (review-log 335).
+pub fn cap_rows(
+    rows: Vec<Message>,
+    cap: usize,
+    cursor: usize,
+    older: bool,
+) -> (Vec<Message>, usize) {
+    let cap = cap.clamp(1, HARD_CAP);
+    if rows.len() <= cap {
+        let last = rows.len().saturating_sub(1);
+        return (rows, cursor.min(last));
+    }
+    if older {
+        // Keep the top: the reader is going up, so the newest rows are the ones they are furthest
+        // from.
+        let mut rows = rows;
+        rows.truncate(cap);
+        let last = rows.len().saturating_sub(1);
+        (rows, cursor.min(last))
+    } else {
+        // Keep the bottom: a live message arrived, so the oldest rows are the far end.
+        let drop = rows.len() - cap;
+        let rows: Vec<Message> = rows.into_iter().skip(drop).collect();
+        let last = rows.len().saturating_sub(1);
+        (rows, cursor.saturating_sub(drop).min(last))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +131,30 @@ mod tests {
 
     // A page of older history pushes the newest rows out, because the reader is going up. Before
     // this, `insert_older` evicted the oldest - the page it had just been given.
+    // The pane's cap, tested where the rule lives: paging back keeps the top and drops the newest,
+    // a live message keeps the bottom and drops the oldest, and the cursor lands on a row that
+    // exists either way.
+    #[test]
+    fn cap_rows_keeps_the_end_the_reader_is_going_towards() {
+        let rows: Vec<Message> = (0..10)
+            .map(|i| msg(&format!("{}.000001", 1_700_000_000 + i)))
+            .collect();
+        let (older, at) = cap_rows(rows.clone(), 4, 1, true);
+        assert_eq!(older.len(), 4, "paging back keeps the cap");
+        assert_eq!(older[0].ts, "1700000000.000001", "the oldest row stays");
+        assert_eq!(older[3].ts, "1700000003.000001");
+        assert_eq!(at, 1, "and the cursor is where it was");
+        let (newer, at) = cap_rows(rows.clone(), 4, 9, false);
+        assert_eq!(newer.len(), 4, "a live message keeps the cap");
+        assert_eq!(newer[3].ts, "1700000009.000001", "the newest row stays");
+        assert_eq!(at, 3, "and the cursor follows its row down");
+        let (same, at) = cap_rows(rows.clone(), 40, 5, true);
+        assert_eq!(same.len(), 10, "under the cap nothing moves");
+        assert_eq!(at, 5);
+        let (_kept, at) = cap_rows(rows, 4, 9, true);
+        assert_eq!(at, 3, "a cursor past the cap lands on the last kept row");
+    }
+
     #[test]
     fn an_older_page_pushes_the_newest_rows_out() {
         let mut w = ChannelWindow::new(4);

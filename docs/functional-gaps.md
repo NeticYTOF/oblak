@@ -29,8 +29,9 @@ a structure nothing reads. The steps, smallest first:
 1. Done (review-log 334): `ChannelWindow::insert_older` evicted the oldest rows, which for a page of
    older history means dropping the page it was just handed. It evicts the newest now, and `place`
    is the shared insert that does not evict, so each caller chooses its own direction.
-2. Next: `apply_open`, `apply_history` and `message_new` build rows through a `ChannelWindow` and
-   hand `App.messages` the window's contents, so the caps live in one place instead of two.
+2. Done (review-log 335): `oblak_store::cap_rows` is the one rule, and `apply_open`, `apply_history`
+   and `message_new` all go through it - paging back keeps the top, a live message keeps the bottom,
+   and the cursor lands on a row that exists.
 3. Then: `App` holds the `Store`, the pane reads `store.channel(open_id)`, and `App.messages`
    disappears. 138 call sites for `app.messages` and 68 for `msg_cursor`, most of them in tests, so
    this is a mechanical pass and not a redesign - but it is the one that must not be done in a hurry.
