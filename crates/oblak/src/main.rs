@@ -2680,12 +2680,15 @@ fn ask_once(cmd: &str, payload: serde_json::Value, path: &str) -> std::io::Resul
         }
         match c.next() {
             crate::ipc::Drain::Line(line) => {
-                // The first reply is the answer: a command gets one, and anything else on
-                // the wire before it is the sidecar's own greeting.
-                if let Ok(text) = serde_json::to_string(&line) {
-                    println!("{}", text);
+                // The answer is the first *reply*. A sidecar opens with its own greeting -
+                // a `hello` event - and printing that instead would answer a question
+                // nobody asked, which is exactly what this tool exists to avoid.
+                if matches!(line, oblak_protocol::Line::Reply(_)) {
+                    if let Ok(text) = serde_json::to_string(&line) {
+                        println!("{}", text);
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
             crate::ipc::Drain::Closed => {
                 eprintln!("the sidecar closed the pipe before answering {}", cmd);

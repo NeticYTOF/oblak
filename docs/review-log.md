@@ -4073,6 +4073,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     refusal as the evidence that the arm does not exist - with a warning not to run the
     sidecar's own `logout`, which forgets the workspace for good.
 
+302. **`--ask` printed the greeting instead of the answer, for about a minute.**
+    The first version returned on the first line off the wire. A sidecar opens with its own
+    `hello` event, so `--ask prefs` would have printed the greeting and exited, and the person
+    running step 14 of the checklist would have written down a hello as if it were their
+    notification names. Found by asking what a real sidecar sends first rather than by a test:
+    the fake in the first end-to-end check answered with a reply and nothing before it, which
+    is the one thing the real one never does.
+    Now it skips everything that is not a reply and prints the first reply. Verified against a
+    fake sidecar that emits `hello` and then a reply: the output is the reply alone.
+    No test for the filter: it needs a process that greets, and the one end-to-end check here
+    is a hand-built `.cmd`. Worth a real test when the fake sidecar grows a script - noted, not
+    pretended.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
