@@ -3639,6 +3639,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     the suite green (29 bin, 2 protocol, 11 store, 170 tui). All three greps the page
     names are tests now (275, 276, 278).
 
+279. **An expanded message said nothing about the file it carries.** 10.7's card is a
+    line with the name and the size, and the collapsed row's `📎 name size` was the whole
+    of it: pressing space to read a message in full showed the text and no file at all.
+    The expanded body draws a card line per file now - `▤ runbook.pdf  403 KB  o saves
+    it` - in `dim`, fitted to the pane. The key it names is the one that works: `o`
+    saves the first file, and the card says so rather than promising a `⏎ open` that
+    opens the thread instead.
+    `an_expanded_message_shows_its_files` pins it: no `▤` on the collapsed row, and the
+    name, the size and the key on the expanded one. Checked that it can fail: with the
+    file loop taking none the test fails on the missing card. Suite green (29 bin, 2
+    protocol, 11 store, 171 tui). Photographed the built exe at 80x20 and 180x50:
+    `▤ deploy-runbook.pdf  403 KB  o saves it` under the expanded message.
+    Still not built, and still the same reason: the card box, the preview inside it and
+    the `1920x1080` dimensions need `original_w`/`original_h` on `wireFile`, which is a
+    sidecar change before it is a draw.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

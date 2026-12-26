@@ -53,9 +53,9 @@ Ordered by what a person would miss first.
 
 - **10.7 the attachment card.** The spec draws a card: `▤ screenshot.png  1920x1080 ·
   412 KB`, an image preview under it, and for anything else one line with name and
-  size. The row now carries the size (`📎  screen.png 20 KB`, 261) and the file is a
-  struct end to end, but the card itself is not drawn and the dimensions are not
-  available: Slack's `original_w` and `original_h` are not on `wireFile` (runtime.go:175),
+  size. The row carries the size (`📎  screen.png 20 KB`, 261) and an expanded message draws
+  the card line with the name, the size and the key that saves it (279), but the card
+  box, the preview inside it and the dimensions are not built: Slack's `original_w` and `original_h` are not on `wireFile` (runtime.go:175),
   so `1920x1080` needs a sidecar change before the card can be finished (260, 261).
 
 ## the two that need a session, not code
