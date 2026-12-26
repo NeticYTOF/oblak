@@ -1,0 +1,55 @@
+# what the spec asks for that the client does not do
+
+The drawing is going to be replaced against the spec, so what matters is what the client can
+do. This page is the audit of that: every promise in the spec that the build does not keep,
+with the evidence, and what closing it would take. It is a list of work, not a list of
+wishes: each row names the command or the file that would change.
+
+Checked 26 dec by grepping the tree and reading the coverage page, not by reading the spec's
+own claims about itself.
+
+## the gaps, worst first
+
+| gap | evidence | what it takes |
+| --- | --- | --- |
+| **Paging back through a channel** | `findstr /S "load more" crates\oblak-tui\src` finds nothing, and no code sends `history` with a cursor. The client draws the page it was given and stops: a channel older than one page cannot be read further back. Spec 9.2 rule 3 promises a list that "shows what it has and offers `load more`". | a `history` request with the channel's oldest ts, a key or a scroll-past-the-top trigger, and the store's 2,000-message cap enforced when the page lands. The store already has the cap; the request and the trigger do not exist. |
+| **Login** | `docs/ui-coverage.md` 10.1 marks it missing: nothing spawns `oblak-sidecar.exe login`, and `docs/roadmap.md` carries it. | a spawn of the sidecar with `login` and its output shown in the pane, or a documented decision that login is the person's terminal command and the client never runs it. |
+| **Notification settings** | `set_pref` and `prefs` are never sent (`findstr "set_pref" crates\oblak\src\main.rs` finds nothing); the settings list has no notification rows. | the real pref names, which only a live session can give: `prefs` answers with them and the rows are built from that answer. This is handover item 1. |
+| **Sign out** | `findstr "logout" sidecar\ipc.go` finds nothing: the sidecar has no arm for it. | a `logout` arm in the sidecar first (a Go change and a protocol row), then a key and a confirm. Handover item 3. |
+| **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
+| **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
+
+## the boundaries, checked
+
+Spec 9.2 and 9.3 make seven promises about how the client behaves. Four were checked
+mechanically today and hold:
+
+- **No polling loop.** `findstr /S "sleep("` over both crates finds two hits, both inside
+  `a_dead_sidecar_is_spawned_again` in `sidecar.rs`: a test's wait for a pipe to close and
+  its wait for a retry. No sleep in production code.
+- **No whole-channel collect in the message path.** `findstr "read_to_string"` over
+  `crates/oblak-tui/src` finds nothing.
+- **The store is the only source of truth for the screen.** Every draw reads `App`; nothing
+  in the draw path sends a command. The one exception is a draw-time ask that sets a flag
+  the loop turns into a request, which is the pattern the spec asks for.
+- **The sidecar's caches are fixed-size.** `test_sidecar_cache_cap` and
+  `test_queue_overflow` are still unwritten, so this one is a reading of the Go source, not
+  a test: the caps are named constants and the maps evict.
+
+Three are not checkable from here: render-only-visible-rows and decode-only-visible-images
+are true by construction in the list and image cache but have no test that fails when broken,
+and "never fetch to fill a list" is true only because nothing fetches at all - see the first
+gap above, which is the other side of the same coin.
+
+## what is not on this list, and why
+
+- **The look.** Every pane, spacing and glyph is the interim drawing and is expected to be
+  replaced. A gap that is only visual is not a gap in what the client can do.
+- **Unphotographed panes** (10.2 rail/sidebar/header, 10.4 thread pane, 10.12 message
+  actions, 7.3 confirmations). These are evidence gaps in `ui-coverage.md`, not missing
+  function: each is built and each has a test, and the coverage page says which are seen and
+  which are only read.
+- **Anything needing a live login.** Six items are in `docs/live-session-handover.md` with
+  what each needs and what to check the moment a session exists. They are not repeated here
+  except where they are also functional gaps, which is why login, notifications, sign-out and
+  mentions appear above.

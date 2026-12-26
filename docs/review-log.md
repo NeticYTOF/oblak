@@ -3928,6 +3928,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `docs/performance.md` now carries both tables with their commands, and 9.1 points at the
     frame reading alongside the memory ones.
 
+293. **The functional audit: five gaps, four boundaries checked, and one of them is real.**
+    New page, `docs/functional-gaps.md`, because the drawing is going to be replaced and what
+    matters after that is what the client can do. Worst first:
+    **paging back through a channel** - nothing sends `history` with a cursor and the words
+    "load more" appear nowhere in the tree, so a channel older than one page cannot be read
+    further back, while 9.2 rule 3 promises exactly that;
+    **login** (10.1, roadmap, nothing spawns the sidecar's login);
+    **notification settings** (no `prefs`/`set_pref` sent, and the pref names need a live
+    session);
+    **sign out** (the sidecar has no `logout` arm at all, so it is a Go change first);
+    **activity mentions** (needs Slack's search modifier, which nobody has written down).
+    `disconnect` is a row rather than a gap, and the page says so.
+    Boundaries checked by grep rather than by reading the spec's own claims: no `sleep(`
+    outside one test, no `read_to_string` in the tui crate, no command sent from the draw
+    path, and the sidecar's caps are named constants (a reading of the Go source, since
+    `test_sidecar_cache_cap` is still unwritten). Three are not checkable from here and the
+    page says which.
+    The first gap is the one to fix next: it is the only one that is a missing capability
+    rather than a missing credential.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
