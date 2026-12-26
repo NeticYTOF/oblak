@@ -1733,6 +1733,41 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 stamp
             };
+            // Below 60 columns the time rides on the row as a dim suffix instead of taking a
+            // column of its own (ui-spec 5.2 rule 4): the text is load-bearing, and a stamp
+            // that keeps 18 columns of a 30-column row squeezes the message to `…`.
+            // Below 60 columns the time rides on the first row of a run and the rest of the
+            // run keeps the room (ui-spec 5.2 rule 4): a stamp on every row of a 30-column
+            // window leaves the words four characters. A run is a message after another from
+            // the same person, which is also where the name is dropped in compact density.
+            let narrow = (area.width as usize) < 60;
+            let first_of_run = i == 0
+                || app
+                    .messages
+                    .get(i - 1)
+                    .map(|p| p.user_id != m.user_id)
+                    .unwrap_or(true);
+            let stamp = if narrow && !first_of_run {
+                String::new()
+            } else {
+                stamp
+            };
+            // At a narrow window the `(edited)` marker gives way before the words do: the
+            // text is what the row is for, and a marker that costs the message all of its
+            // room leaves a row that says `U2 (edited)` and nothing else.
+            let stamp = if narrow
+                && (area.width as usize)
+                    < crate::text::width(&author) + crate::text::width(&stamp) + 7
+            {
+                time_of(&m.ts, app.timestamp_mode())
+            } else {
+                stamp
+            };
+            let suffix = if narrow && !stamp.is_empty() {
+                format!(" {}", stamp)
+            } else {
+                String::new()
+            };
             // A deleted message keeps its place and says so; its words are not drawn. The
             // sidecar withholds them, and a row that still showed them would undo that
             // (ui-spec 8.3, review-log 94).
@@ -1748,8 +1783,16 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                     replies_summary(m.reply_count)
                 )
             };
-            let text_w = (area.width as usize)
-                .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
+            let text_w = (area.width as usize).saturating_sub(
+                crate::text::width(&author)
+                    + if narrow {
+                        0
+                    } else {
+                        crate::text::width(&stamp)
+                    }
+                    + crate::text::width(&suffix)
+                    + 3,
+            );
             lines.push(Line::from(vec![
                 edge,
                 Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
@@ -1764,7 +1807,11 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                         .bg(bg),
                 ),
                 Span::styled(
-                    format!(" {} ", stamp),
+                    if narrow {
+                        suffix
+                    } else {
+                        format!(" {} ", stamp)
+                    },
                     Style::default().fg(palette::dim()).bg(bg),
                 ),
             ]));
@@ -2339,6 +2386,19 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         format!(" · {} ", app.status)
     };
     let left_w = crate::text::width(&left);
+    // At a narrow window the count gives way whole: `0 un` is not a count, and the unread
+    // total is in the sidebar and in each channel header anyway.
+    let right = if (area.width as usize) >= left_w + crate::text::width(&right) + 1 {
+        right
+    } else {
+        String::new()
+    };
+    let left = if left_w > area.width as usize {
+        fit(&left, area.width as usize)
+    } else {
+        left
+    };
+    let left_w = crate::text::width(&left);
     let right_w = crate::text::width(&right);
     let centre_w = (area.width as usize).saturating_sub(left_w + right_w);
     let line = Line::from(vec![
@@ -2570,12 +2630,17 @@ mod tests {
     }
 
     fn frame_text(app: &App) -> String {
-        let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
+        frame_text_at(app, 80, 20)
+    }
+
+    /// The same frame at a chosen size, for the narrow-width rules in 5.2.
+    fn frame_text_at(app: &App, width: u16, height: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(width, height)).expect("backend");
         term.draw(|f| draw(f, app)).expect("draw");
         let buf = term.backend().buffer().clone();
         let mut out = String::new();
-        for y in 0..20 {
-            for x in 0..80 {
+        for y in 0..height {
+            for x in 0..width {
                 out.push_str(buf[(x, y)].symbol());
             }
             out.push('\n');
@@ -3474,6 +3539,68 @@ mod tests {
         let mut app = crate::fixture::app();
         app.team_id = "T1".to_string();
         assert!(!frame_text(&app).contains("no workspace stored"));
+    }
+
+    // Below 60 columns the time is a dim suffix on the row, not a column of its own: the
+    // text is load-bearing, and a stamp keeping 18 columns of a 30-column row squeezes the
+    // message to a single ellipsis (ui-spec 5.2 rule 4).
+    #[test]
+    fn a_narrow_row_keeps_its_text() {
+        let mut app = crate::fixture::app();
+        app.messages = vec![
+            oblak_store::Message::text("C1", "1766700000.000100", "U1", "alpha"),
+            oblak_store::Message::text("C1", "1766700060.000200", "U1", "beta"),
+        ];
+        let frame = frame_text_at(&app, 40, 12);
+        let alpha = frame
+            .lines()
+            .find(|l| l.contains("alpha"))
+            .unwrap_or_default()
+            .to_string();
+        let beta = frame
+            .lines()
+            .find(|l| l.contains("beta"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            alpha.contains("2025-12-26"),
+            "the first row of the run carries the time: {:?}",
+            alpha
+        );
+        assert!(
+            !beta.contains("2025-12-26"),
+            "and the second does not, so its words keep the room: {:?}",
+            beta
+        );
+    }
+
+    // A count cut to `0 un` is not a count: at a narrow width the right side gives way whole.
+    #[test]
+    fn the_status_line_drops_the_count_when_there_is_no_room() {
+        let mut app = crate::fixture::app();
+        for row in app.rows.iter_mut() {
+            row.unread = 0;
+        }
+        if let Some(row) = app.rows.first_mut() {
+            row.unread = 7;
+        }
+        // 25 columns is where ` ● live · hackclub` leaves room for exactly ` 7 unr` of
+        // ` 7 unread `: half a word at the edge, which is what the rule prevents.
+        let frame = frame_text_at(&app, 25, 10);
+        let last = frame
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or_default()
+            .to_string();
+        for prefix in ["u", "un", "unr", "unre", "unrea"] {
+            assert!(
+                !last.trim_end().ends_with(prefix),
+                "no half a word at the edge ({:?}): {:?}",
+                prefix,
+                last
+            );
+        }
     }
 
     // A deleted message says so in place, and its words are not drawn: the sidecar withholds

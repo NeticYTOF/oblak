@@ -3504,6 +3504,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     80x20, 100x30 and 180x50: every row measures exactly the pane width, so the wider
     stamp costs text and not the edge.
 
+271. **A narrow window squeezed the message and cut the count in half.** Photographing the
+    conversation at 40, 30 and 25 columns turned up two things `ui-spec.md` 5.2 already
+    said. Rule 4: below 60 columns the time moves onto the row instead of keeping a
+    column of its own - it kept the column, so at 30 columns an edited message drew as
+    `U2  2025-12-26 (edited)` with no words at all, and every other row lost most of
+    its text to the stamp. The time now rides on the first row of a run (a message after
+    another from the same person) and the rest of the run keeps the room, and the
+    `(edited)` marker gives way before the words do when even that is not enough. Rule 5
+    says nothing else is removed because everything left is load-bearing: the status
+    line was cutting ` 7 unread ` to ` 7 unr` at the pane edge, which is not a count, so
+    the right side now gives way whole when it does not fit and the left is fitted
+    instead.
+    `a_narrow_row_keeps_its_text` and `the_status_line_drops_the_count_when_there_is_no_room`
+    pin both, and both were wrong the first time - the first passed with the fix removed
+    because its text fitted either way, and the second passed because it read the empty
+    line after the last newline and then a width where nothing was clipped. Checked that
+    they can fail now: with `narrow` forced false the first fails, and with the drop
+    removed the second fails at 25 columns. Suite green (26 bin, 2 protocol, 11 store,
+    167 tui).
+    Photographed the built exe at 25x10, 30x12 and 40x20: `U2 edited m… 2025-12-26` at 30
+    columns instead of an empty row, and the status line ends on a whole word.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
