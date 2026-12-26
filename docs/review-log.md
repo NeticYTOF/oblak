@@ -3354,8 +3354,9 @@ pay for the same missing users forever. Reverted, and the test stands.
     because the sentence trails off while they type. The hint carries it now, in both
     shapes, and the two existing assertions that pinned the old text pin the new.
     Checked that it can fail: with the ellipsis taken off again,
-    `a_typing_start_says_who_is_typing` fails on the text, and it is back and the suite
-    green (26 bin, 2 protocol, 11 store, 152 tui).
+    `a_typing_notice_names_who_it_can` and
+    `a_typing_notice_shows_on_the_open_channel_only` both fail on the text, and it is
+    back and the suite green (26 bin, 2 protocol, 11 store, 152 tui).
     Two things the photograph also showed, recorded rather than half-built:
     `app.typing` is one `Option<String>`, so a second person typing replaces the first
     and the spec's `alice, bob and 2 others are typing…` cannot be drawn; and no
