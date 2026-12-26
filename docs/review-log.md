@@ -4086,6 +4086,12 @@ pay for the same missing users forever. Reverted, and the test stands.
     is a hand-built `.cmd`. Worth a real test when the fake sidecar grows a script - noted, not
     pretended.
 
+303. **302's debt paid: the greeting rule is a function with a test.**
+    `is_the_answer` is the one line `--ask` uses to tell a reply from anything else, and it
+    now has `a_greeting_is_not_the_answer`: a parsed `hello` event is not an answer, a parsed
+    reply is. Planted by making the function always false - the reply assertion fails - and
+    reverted. Small, but it is the difference between a rule and a habit.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
