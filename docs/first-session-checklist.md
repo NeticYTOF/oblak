@@ -188,7 +188,7 @@ The three commands that would touch a session, run the same way with a team id t
 | command | answer |
 |---|---|
 | `connect` `{"team_id":"T-NOT-A-TEAM"}` | `no_such_workspace` - a clean refusal, no crash, and `session` still answers afterwards |
-| `connect_all` `{}` | `ok`, `{"connected":[],"failed":{}}` |
+| `connect_all` `{}` | `ok`, `{"connected":[],"failed":{},"unreadable":0}` - `unreadable` counts records that would not open |
 | `disconnect` `{"team_id":"T-NOT-A-TEAM"}` | `no_such_workspace` - it refuses an id nobody is connected to (fixed 26 dec, review-log 327) |
 
 `disconnect` takes the team id and closes only that workspace; with no team id it closes every
