@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+251. the handover note said the sidecar has no way to sign out. it has one: `oblak-sidecar.exe logout <team id>`
+forgets a workspace and refuses without an id, `status` lists what is stored under which team id with no
+secret in it, and `selftest` proves the session encryption round-trips on the machine. all three are in
+`sidecar/main.go`'s usage block, which is the first place I should have read before writing that page. what is
+actually missing is the IPC command: `login` answers `use_cli` and there is no `logout` arm beside it, so the
+client has nothing to send.
+
+the note is corrected and now says what exists, what is missing, and that the CLI is the way to do it today.
+it also carries the confirm requirement, because logging out throws a session away and nothing in the client
+can undo it.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 250. `T` sets a channel's topic, the top gap on the parity page. one line prompt, seeded with the topic the
 header already draws (`app.head_topic`); Enter sends `set_topic` and then `sidebar` - the header is drawn from
 the sidebar, so a header that keeps the old topic is a lie about the channel - and an empty line clears it,

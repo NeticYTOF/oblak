@@ -55,19 +55,21 @@ itself shows.
 
 ## 3. sign out
 
-**what is missing**: a command to sign out. Nothing in the sidecar clears a
-session: `login` refuses with `use_cli` and there is no `logout` arm at all, so
-the client has nothing to send. This one is a decision before it is work: whether
-signing out deletes the stored session, forgets one workspace, or only forgets the
-token in memory.
+**what is missing**: a command the client can send. Signing out exists as a CLI:
+`oblak-sidecar.exe logout <team id>` forgets one workspace and refuses without an id
+(`exit 2`, telling you to run `status` first), and `oblak-sidecar.exe status` lists
+the stored workspaces with their team ids and never a secret. What does not exist is
+the IPC command: the client's `login` answers `use_cli`, and there is no `logout`
+arm beside it, so the client has nothing to send and no key to offer.
 
-**first thing to check**: where the session is stored and what `login` writes. A
-sign-out that leaves the file behind is not a sign-out.
+**first thing to check**: `status`, to see what is stored and under which team id,
+then whether logging out the running client's own workspace leaves it with a dead
+session and a sentence for it rather than a blank pane.
 
-**where it goes**: a `logout` arm in `sidecar/ipc.go` with a test in its own shape,
-a line in `docs/protocol.md`, and the key in `docs/ui-spec.md` 8.2 next to
-`ctrl+q`. Until then the client says there is no sign-out rather than offering one
-that does nothing.
+**where it goes**: a `logout` arm in `sidecar/ipc.go` calling `deleteSession`, a line
+in `docs/protocol.md`, the key in `docs/ui-spec.md` 8.2 next to `ctrl+q`, and a
+confirm - it throws a session away and nothing in the client can undo that. Until
+then the client says there is no sign-out rather than offering one that does nothing.
 
 ## the order
 
