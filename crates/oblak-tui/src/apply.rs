@@ -1039,15 +1039,50 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         .get("user_id")
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
-                    let name = app.name_of(who);
-                    // The spec draws an ellipsis after it (`alice is typing…`), because the
-                    // sentence trails off while they type.
-                    app.typing = Some(if who.is_empty() || name == who {
-                        "someone is typing…".to_string()
+                    // A notice with no id still counts as one person typing, under a key
+                    // that cannot collide with an id.
+                    let key = if who.is_empty() {
+                        "?".to_string()
                     } else {
-                        format!("{} is typing…", name)
-                    });
+                        who.to_string()
+                    };
+                    let name = app.name_of(who);
+                    let name = if who.is_empty() || name == who {
+                        String::new()
+                    } else {
+                        name
+                    };
+                    // Slack repeats the notice while they type, so a person already in the
+                    // list is refreshed rather than added twice.
+                    match app.typing.iter_mut().find(|(id, _)| *id == key) {
+                        Some(slot) => slot.1 = name,
+                        None => app.typing.push((key, name)),
+                    }
                     app.typing_at = Some(std::time::Instant::now());
+                }
+            }
+            // Someone stopped typing, or sent: their name comes off the hint and everyone
+            // else's stays. Without this the hint lives until the six-second silence
+            // expiry, which is a claim about them that is no longer true.
+            "typing_stop" => {
+                let open = app
+                    .open_channel
+                    .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                let channel = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .map(|c| c.to_string());
+                if channel.is_some() && channel == open {
+                    let who = data
+                        .get("user_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default();
+                    let key = if who.is_empty() {
+                        "?".to_string()
+                    } else {
+                        who.to_string()
+                    };
+                    app.typing.retain(|(id, _)| *id != key);
                 }
             }
             // A reaction on a row already on screen: added bumps its count, removed
@@ -1554,16 +1589,16 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("someone is typing…"));
+        assert_eq!(app.typing_hint().as_deref(), Some("someone is typing…"));
         assert!(app.typing_at.is_some());
-        app.typing = None;
+        app.typing.clear();
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":2,"event":"typing_start","data":{"channel_id":"C-elsewhere"}}"#,
             ),
         );
-        assert!(app.typing.is_none());
+        assert!(app.typing_hint().is_none());
     }
 
     // A typing notice names the person when the client knows the name, and says `someone` when it
@@ -1581,7 +1616,7 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("alice is typing…"));
+        assert_eq!(app.typing_hint().as_deref(), Some("alice is typing…"));
         apply_line(
             &mut app,
             &line(&format!(
@@ -1589,7 +1624,92 @@ mod tests {
                 open
             )),
         );
-        assert_eq!(app.typing.as_deref(), Some("someone is typing…"));
+        // A second person is added to the hint, not swapped in for the first: the bar is a
+        // claim about who is typing, and one of them is still typing.
+        assert_eq!(
+            app.typing_hint().as_deref(),
+            Some("alice and someone are typing…")
+        );
+    }
+
+    // A `typing_stop` takes one person off the hint and leaves everyone else on it, which
+    // is what the six-second silence expiry cannot do: it would clear them all.
+    #[test]
+    fn a_typing_stop_takes_one_person_off() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let open = app.rows[0].id.clone();
+        app.names.push(("U2".to_string(), "alice".to_string()));
+        app.names.push(("U3".to_string(), "bob".to_string()));
+        for (seq, user) in [(1, "U2"), (2, "U3")] {
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"event","seq":{},"event":"typing_start","data":{{"channel_id":"{}","user_id":"{}"}}}}"#,
+                    seq, open, user
+                )),
+            );
+        }
+        assert_eq!(
+            app.typing_hint().as_deref(),
+            Some("alice and bob are typing…")
+        );
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":3,"event":"typing_stop","data":{{"channel_id":"{}","user_id":"U2"}}}}"#,
+                open
+            )),
+        );
+        assert_eq!(app.typing_hint().as_deref(), Some("bob is typing…"));
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":4,"event":"typing_stop","data":{{"channel_id":"{}","user_id":"U3"}}}}"#,
+                open
+            )),
+        );
+        assert!(app.typing_hint().is_none(), "nobody is left typing");
+    }
+
+    // Three or more people read as `alice, bob and 2 others`, which is the shape the spec
+    // draws: the bar names two and counts the rest rather than growing past the width.
+    #[test]
+    fn three_or_more_people_are_counted() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let open = app.rows[0].id.clone();
+        for (i, name) in ["alice", "bob", "carol", "dave"].iter().enumerate() {
+            app.names.push((format!("U{}", 10 + i), name.to_string()));
+        }
+        for i in 0..4 {
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"event","seq":{},"event":"typing_start","data":{{"channel_id":"{}","user_id":"U{}"}}}}"#,
+                    i + 1,
+                    open,
+                    10 + i
+                )),
+            );
+        }
+        assert_eq!(
+            app.typing_hint().as_deref(),
+            Some("alice, bob and 2 others are typing…")
+        );
+        // Three is "1 other", singular: the count is read at a glance and a wrong plural
+        // reads as a wrong count.
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":9,"event":"typing_stop","data":{{"channel_id":"{}","user_id":"U13"}}}}"#,
+                open
+            )),
+        );
+        assert_eq!(
+            app.typing_hint().as_deref(),
+            Some("alice, bob and 1 other are typing…")
+        );
     }
 
     // A failed upload says why and takes the progress line away: an upload that failed must not look like

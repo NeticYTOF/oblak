@@ -244,7 +244,7 @@ fn run(
             .typing_at
             .map_or(false, |at| at.elapsed() >= Duration::from_secs(6))
         {
-            app.typing = None;
+            app.typing.clear();
             app.typing_at = None;
         }
         terminal.draw(|f| ui::draw(f, app))?;

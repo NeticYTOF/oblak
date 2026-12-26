@@ -2209,7 +2209,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         }
     }
 
-    let hint = app.typing.clone().unwrap_or_else(|| {
+    let hint = app.typing_hint().unwrap_or_else(|| {
         if app.composer_focus {
             "⏎ send · tab for the message list · ctrl+o attach".to_string()
         } else {

@@ -48,16 +48,6 @@ Ordered by what a person would miss first.
   available: Slack's `original_w` and `original_h` are not on `wireFile` (runtime.go:175),
   so `1920x1080` needs a sidecar change before the card can be finished (260, 261).
 
-- **10.13 typing, more than one person.** The spec draws `alice, bob and 2 others are
-  typing…`; `app.typing` holds one `Option<String>` of rendered text, so a second
-  person typing replaces the first and the count cannot be drawn. Needs the set of who is
-  typing (id and name) kept in the app, cleared by `typing_stop` per person, with the
-  text built at draw time (262).
-- **10.13 typing_stop is not handled.** The hint clears after six seconds of silence
-  (the loop's expiry). Nothing reads a `typing_stop` event, so a person who types one
-  letter and stops leaves the hint up for the full six seconds. Checked: `findstr` finds
-  no `typing_stop` in the client at all (262).
-
 ## the two that need a session, not code
 
 `prefs` and `set_pref` have no row above because the client does not send them and

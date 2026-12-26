@@ -3364,6 +3364,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     silence instead, so someone who stops typing leaves it up for six seconds. Both are
     in `ui-parity-gaps.md`.
 
+263. **The typing hint named one person, and could not be taken back.** 262 recorded
+    two things and this is both. `app.typing` was `Option<String>` of already-rendered
+    text, so a second person typing replaced the first, and nothing handled
+    `typing_stop`: the hint lived on the six-second silence expiry after someone sent.
+    The app keeps who is typing now - id and name, in the order they started, refreshed
+    in place when Slack repeats the notice - and `typing_hint` builds the sentence at
+    draw time: `alice is typing…`, `alice and bob are typing…`, `alice, bob and 2
+    others are typing…`. `typing_stop` removes one person by id and leaves the others,
+    and the expiry clears the list.
+    `a_typing_stop_takes_one_person_off` and `three_or_more_people_are_counted` pin it,
+    and `a_typing_notice_names_who_it_can` now expects `alice and someone are typing…`
+    where it used to expect the second notice to replace the first. Checked that each
+    can fail: with `typing_stop` reading `let _ = key;` the first reports "assertion
+    `left == right` failed", and with the count branch taking `n - 1` names the second
+    does too; both lines are back and the suite green (26 bin, 2 protocol, 11 store, 154
+    tui). A third plant on the plural found a real fault in my own new code: three
+    people drew `alice, bob and 1 others are typing…`, which is now `1 other`, and the
+    test says so.
+    Photographed the built exe at 80x20, 100x30 and 180x50 with three people typing:
+    `alice, bob and 1 other are typing…` on the composer line, fitting at 80 wide.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
