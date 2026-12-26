@@ -24,8 +24,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         return;
     }
 
-    let [body, status] =
-        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+    let [body, status] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
 
     let sidebar_w = sidebar_width(area.width);
     let [rail, side, main] = Layout::horizontal([
@@ -205,16 +204,13 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 " ".to_string()
             };
             let badge_w = crate::text::width(&badge);
-            let name_w = (area.width as usize)
-                .saturating_sub(3 + crate::text::width(&lead) + badge_w);
+            let name_w =
+                (area.width as usize).saturating_sub(3 + crate::text::width(&lead) + badge_w);
             lines.push(Line::from(vec![
                 edge,
                 Span::styled(lead, Style::default().fg(palette::faint()).bg(bg)),
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
-                Span::styled(
-                    badge,
-                    Style::default().fg(palette::mention()).bg(bg),
-                ),
+                Span::styled(badge, Style::default().fg(palette::mention()).bg(bg)),
             ]));
             flat += 1;
         }
@@ -311,12 +307,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     if app.thread_open {
         // The list keeps the left two thirds: a thread is read beside the channel it
         // came from, not instead of it.
-        let [left, right] =
-            Layout::horizontal([
-                Constraint::Percentage(app.thread_pct()),
-                Constraint::Percentage(100 - app.thread_pct()),
-            ])
-                .areas(list);
+        let [left, right] = Layout::horizontal([
+            Constraint::Percentage(app.thread_pct()),
+            Constraint::Percentage(100 - app.thread_pct()),
+        ])
+        .areas(list);
         draw_messages(f, left, app);
         draw_thread(f, right, app);
     } else {
@@ -329,8 +324,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
 /// switch moves the whole client, so the pane says what it is about to do rather than
 /// looking like a filter.
 fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" workspaces · {}", app.workspaces.len()),
@@ -349,7 +343,11 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
     for (i, ws) in app.workspaces.iter().enumerate() {
         let here = i == app.ws_cursor;
         let current = ws.team_id == app.team_id;
-        let bg = if here { palette::raised() } else { palette::panel() };
+        let bg = if here {
+            palette::raised()
+        } else {
+            palette::panel()
+        };
         let name = if ws.name.is_empty() {
             ws.domain.clone()
         } else {
@@ -363,7 +361,11 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(
                 format!("{:<24}", fit(&name, 24)),
                 Style::default()
-                    .fg(if here { palette::text() } else { palette::dim() })
+                    .fg(if here {
+                        palette::text()
+                    } else {
+                        palette::dim()
+                    })
                     .bg(bg),
             ),
             Span::styled(
@@ -390,8 +392,7 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// line. It is the screen a person is sent to when something is wrong, so it says
 /// "asking" rather than showing an empty box before the first answer arrives.
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " diagnostics",
@@ -414,10 +415,7 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
-                format!(
-                    "{} ",
-                    fit(value, (area.width as usize).saturating_sub(19))
-                ),
+                format!("{} ", fit(value, (area.width as usize).saturating_sub(19))),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -436,8 +434,7 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
 /// ends in the two arrows that change it; a row that only reads has no arrows, so the
 /// list never looks like it is hiding a control.
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " settings",
@@ -466,8 +463,16 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             cursor_line = lines.len();
         }
         let here = i == app.settings_cursor;
-        let fg = if here { palette::text() } else { palette::dim() };
-        let bg = if here { palette::raised() } else { palette::panel() };
+        let fg = if here {
+            palette::text()
+        } else {
+            palette::dim()
+        };
+        let bg = if here {
+            palette::raised()
+        } else {
+            palette::panel()
+        };
         let label = format!("   {:<26}", row.label);
         let tail = match row.kind {
             SettingKind::ReadOnly => String::new(),
@@ -484,7 +489,13 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             ),
             Span::styled(
                 format!("{} ", fit(&row.value, room)),
-                Style::default().fg(if here { palette::text() } else { palette::faint() }).bg(bg),
+                Style::default()
+                    .fg(if here {
+                        palette::text()
+                    } else {
+                        palette::faint()
+                    })
+                    .bg(bg),
             ),
             Span::styled(tail, Style::default().fg(palette::faint()).bg(bg)),
         ]));
@@ -528,8 +539,7 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let rows = (area.height as usize).saturating_sub(3).max(1);
     app.help_rows.set(rows);
     let pages = crate::app::KEYS.len().div_ceil(rows);
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" keys · page {} of {}", app.help_page + 1, pages.max(1)),
@@ -539,7 +549,11 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
-    for (key, what) in crate::app::KEYS.iter().skip(app.help_page * rows).take(rows) {
+    for (key, what) in crate::app::KEYS
+        .iter()
+        .skip(app.help_page * rows)
+        .take(rows)
+    {
         if key.is_empty() {
             lines.push(Line::from(Span::styled(
                 format!(" {}", what),
@@ -571,8 +585,7 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the
 /// pane so a popular message does not hide its own names.
 fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" reactions · {}", app.reactions_detail.len()),
@@ -622,8 +635,7 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
 /// The drafts list: one line per cloud draft with the channel it belongs to and the
 /// first of its words, which is how a person recognises their own half-written message.
 fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(
@@ -698,8 +710,7 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
 /// on the private ones, and a header that says how many more pages are behind.
 fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // A count is a claim about the world. Before the answer lands there is no number, and `0` over
     // a `loading` body reads as an empty browser that happens to still be loading.
     let count = if app.browse_asked {
@@ -779,8 +790,7 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
 /// The activity view: one row per channel Slack calls unread, its mention count, and a
 /// header that says when the counts may be behind.
 fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
     // number the pane has not been told.
     let count = if app.activity_asked {
@@ -791,7 +801,11 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let title = if app.activity_stale {
         format!(" activity · {} unread · counts may be behind", count)
     } else {
-        format!(" activity · {} unread · filter {}", count, app.activity_filter.name())
+        format!(
+            " activity · {} unread · filter {}",
+            count,
+            app.activity_filter.name()
+        )
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -824,9 +838,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     // rows, so a filtered list starts at its own top rather than at a raw index into a list
     // that is no longer on screen.
     let visible = app.activity_visible();
-    let first = app
-        .activity_cursor
-        .saturating_sub(height.saturating_sub(2));
+    let first = app.activity_cursor.saturating_sub(height.saturating_sub(2));
     for (i, row) in visible.iter().enumerate().skip(first) {
         let selected = i == app.activity_cursor;
         let bg = if selected {
@@ -928,8 +940,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// The person card: who wrote the selected message, one line per fact that the
 /// sidecar actually sent, so an empty field is a line that is not drawn.
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let person = app.person.clone().unwrap_or_default();
     // A separator promises a value. Before the answer lands there is no id, so the header says
     // `person` on its own rather than `person ·` with nothing behind it.
@@ -1000,8 +1011,7 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
 /// The quick switcher: what has been typed, then the rows that match it with the
 /// cursor on one, so the jump is visible before it is taken.
 fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(
@@ -1050,7 +1060,11 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(
                 // The name is fitted to the pane rather than left to be clipped: a row that runs
                 // off the edge loses the end of the name with no sign that it did.
-                format!(" {}{} ", kind, fit(&row.name, (body.width as usize).saturating_sub(5))),
+                format!(
+                    " {}{} ",
+                    kind,
+                    fit(&row.name, (body.width as usize).saturating_sub(5))
+                ),
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
@@ -1070,8 +1084,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
 
 /// The bookmarks list: title and where it goes, the cursor one marked.
 fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" bookmarks · {}", app.bookmarks.len()),
@@ -1093,9 +1106,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     let width = (area.width as usize).saturating_sub(6);
-    let first = app
-        .bookmark_cursor
-        .saturating_sub(height.saturating_sub(2));
+    let first = app.bookmark_cursor.saturating_sub(height.saturating_sub(2));
     for (i, b) in app.bookmarks.iter().enumerate().skip(first) {
         let selected = i == app.bookmark_cursor;
         let bg = if selected {
@@ -1137,8 +1148,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
 /// The pins list: one line per pinned message with who wrote it, the cursor one
 /// marked, and a hint line that says what the keys do.
 fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" pinned · {}", app.pins.len()),
@@ -1205,8 +1215,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
 /// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
 /// the one under the cursor spelled out so a pick is never a guess at a glyph.
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" react · :{}:", name),
         None => " react".to_string(),
@@ -1252,8 +1261,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
 /// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
 /// never a guess at a glyph. Enter writes it into the draft.
 fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
         None => " emoji".to_string(),
@@ -1298,8 +1306,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
 
 /// The file picker: the directory it is in, then its entries with the cursor on one.
 fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(
@@ -1322,7 +1329,11 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
     for (i, name) in app.pick_entries.iter().enumerate().skip(first) {
         let selected = i == app.pick_cursor;
-        let bg = if selected { palette::raised() } else { palette::panel() };
+        let bg = if selected {
+            palette::raised()
+        } else {
+            palette::panel()
+        };
         let edge = if selected {
             Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
         } else {
@@ -1348,8 +1359,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
 /// whole page including the root, so this draws what it was given in ts order.
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let count = app.thread_messages.len().saturating_sub(1);
     let who = if app.thread_participants.is_empty() {
         String::new()
@@ -1361,7 +1371,16 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             // One line, cut to the pane with an ellipsis. The pane clips anything wider, and a
             // header that stops on a separator looks like the rest of it is missing rather than cut.
             fit(
-                &format!(" thread · {} replies{}{}", count, who, if app.thread_following { " · following" } else { " · not following" }),
+                &format!(
+                    " thread · {} replies{}{}",
+                    count,
+                    who,
+                    if app.thread_following {
+                        " · following"
+                    } else {
+                        " · not following"
+                    }
+                ),
                 head.width as usize,
             ),
             Style::default().fg(palette::text()).bg(palette::ground()),
@@ -1392,10 +1411,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         let m = &app.thread_messages[idx];
         let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
         let author = format!(" {} ", fit(&who, 10));
-        let text_w = (body.width as usize)
-            .saturating_sub(crate::text::width(&author) + 2);
+        let text_w = (body.width as usize).saturating_sub(crate::text::width(&author) + 2);
         lines.push(Line::from(vec![
-            Span::styled(author, Style::default().fg(palette::text()).bg(palette::panel())),
+            Span::styled(
+                author,
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            ),
             Span::styled(
                 pad(
                     &fit(
@@ -1432,7 +1453,10 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
                 pad(&fit(&left, left_w), left_w),
                 Style::default().fg(palette::text()).bg(palette::ground()),
             ),
-            Span::styled(right, Style::default().fg(palette::dim()).bg(palette::ground())),
+            Span::styled(
+                right,
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            ),
         ]);
         f.render_widget(
             Paragraph::new(line).style(Style::default().bg(palette::ground())),
@@ -1488,7 +1512,10 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     let left_w = crate::text::width(&left).min(room);
     let topic = fit(&topic, room.saturating_sub(left_w).saturating_sub(1));
     let line = Line::from(vec![
-        Span::styled(pad(&fit(&left, left_w), left_w), Style::default().fg(palette::text())),
+        Span::styled(
+            pad(&fit(&left, left_w), left_w),
+            Style::default().fg(palette::text()),
+        ),
         Span::styled(topic, Style::default().fg(palette::dim())),
         Span::styled(right, Style::default().fg(palette::mention())),
     ]);
@@ -1500,7 +1527,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     // A page key moves by what is on the screen: the list records its own height each frame.
-    app.msg_page.set((area.height as usize).saturating_sub(2).max(1));
+    app.msg_page
+        .set((area.height as usize).saturating_sub(2).max(1));
     // Where the read marker falls, so the first unread message has a line above it.
     let divider = app.divider_at();
     let height = area.height as usize;
@@ -1519,7 +1547,11 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
         }
         for (i, hit) in app.search_hits.iter().enumerate() {
             let selected = i == app.search_cursor;
-            let bg = if selected { palette::raised() } else { palette::panel() };
+            let bg = if selected {
+                palette::raised()
+            } else {
+                palette::panel()
+            };
             let edge = if selected {
                 Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
             } else {
@@ -1575,12 +1607,19 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             // and only when that message is actually on screen.
             if Some(i) == divider {
                 lines.push(Line::from(Span::styled(
-                    format!(" new {}", "─".repeat((area.width as usize).saturating_sub(5))),
+                    format!(
+                        " new {}",
+                        "─".repeat((area.width as usize).saturating_sub(5))
+                    ),
                     Style::default().fg(palette::accent()),
                 )));
             }
             let selected = i == app.msg_cursor;
-            let bg = if selected { palette::raised() } else { palette::panel() };
+            let bg = if selected {
+                palette::raised()
+            } else {
+                palette::panel()
+            };
             let edge = if selected {
                 Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
             } else {
@@ -1590,9 +1629,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             // topic. It has no author column and no timestamp, because nobody said it.
             if m.is_system {
                 let text = fit(&m.text, (area.width as usize).saturating_sub(4));
-                let left = (area.width as usize)
-                    .saturating_sub(crate::text::width(&text))
-                    / 2;
+                let left = (area.width as usize).saturating_sub(crate::text::width(&text)) / 2;
                 lines.push(Line::from(Span::styled(
                     format!("{}{}", " ".repeat(left), text),
                     Style::default().fg(palette::dim()).bg(bg),
@@ -1677,10 +1714,11 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                 // background, which is why it is drawn with `▀`.
                 if app.previews_on() {
                     if let Some((file_id, _)) = app.image_file(m) {
-                        if let Some(p) =
-                            app.previews
-                                .peek(&file_id, crate::app::PREVIEW_COLS, crate::app::PREVIEW_ROWS)
-                        {
+                        if let Some(p) = app.previews.peek(
+                            &file_id,
+                            crate::app::PREVIEW_COLS,
+                            crate::app::PREVIEW_ROWS,
+                        ) {
                             for cells in &p.lines {
                                 let mut spans: Vec<Span> = vec![Span::raw("   ")];
                                 for cell in cells {
@@ -1717,8 +1755,7 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut line = String::new();
     for word in text.split_whitespace() {
         let extra = if line.is_empty() { 0 } else { 1 };
-        if !line.is_empty()
-            && crate::text::width(&line) + extra + crate::text::width(word) > width
+        if !line.is_empty() && crate::text::width(&line) + extra + crate::text::width(word) > width
         {
             out.push(std::mem::take(&mut line));
         }
@@ -1929,7 +1966,11 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                if app.reacting { " react to this message" } else { " attach a file" },
+                if app.reacting {
+                    " react to this message"
+                } else {
+                    " attach a file"
+                },
                 Style::default().fg(palette::text()),
             ))),
             input,
@@ -2108,9 +2149,11 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             let picked = n == app.complete_cursor;
             rows.push(Line::from(Span::styled(
                 format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, name),
-                Style::default()
-                    .fg(palette::text())
-                    .bg(if picked { palette::raised() } else { palette::panel() }),
+                Style::default().fg(palette::text()).bg(if picked {
+                    palette::raised()
+                } else {
+                    palette::panel()
+                }),
             )));
         }
         if rows.is_empty() {
@@ -2166,7 +2209,11 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
         SessionState::Connecting => (glyph::SYNCING, palette::warn(), "connecting".to_string()),
         SessionState::Reconnecting => (glyph::WARN, palette::warn(), "reconnecting".to_string()),
-        SessionState::Expired => (glyph::WARN, palette::danger(), "session expired".to_string()),
+        SessionState::Expired => (
+            glyph::WARN,
+            palette::danger(),
+            "session expired".to_string(),
+        ),
         SessionState::Dead => (glyph::FAILED, palette::danger(), "disconnected".to_string()),
     };
     let left = format!(" {} {} · {} ", mark, word, app.team);
@@ -2189,7 +2236,10 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         ),
         Span::styled(right, Style::default().fg(palette::dim())),
     ]);
-    f.render_widget(Paragraph::new(line).style(Style::default().bg(palette::ground())), area);
+    f.render_widget(
+        Paragraph::new(line).style(Style::default().bg(palette::ground())),
+        area,
+    );
 }
 
 #[cfg(test)]
@@ -2231,8 +2281,16 @@ mod tests {
     fn a_time_is_the_readers_own_clock() {
         let secs = 1_766_000_000; // a fixed instant, not "now"
         assert_eq!(stamp_at(secs, 0), "19:33", "UTC");
-        assert_eq!(stamp_at(secs, 330), "01:03", "Kolkata, and the day has rolled over");
-        assert_eq!(stamp_at(secs, -300), "14:33", "New York is five hours behind");
+        assert_eq!(
+            stamp_at(secs, 330),
+            "01:03",
+            "Kolkata, and the day has rolled over"
+        );
+        assert_eq!(
+            stamp_at(secs, -300),
+            "14:33",
+            "New York is five hours behind"
+        );
         // A timestamp with Slack's fractional part is read as its whole seconds, and the
         // clock time is the system's local one. Checked against a formatter that shares no
         // arithmetic with `stamp_at`, so a UTC fallback cannot pass by agreeing with itself:
@@ -2247,150 +2305,158 @@ mod tests {
 
     /// Every row of a frame drawn off-screen, as text.
     // A DM with nothing in it says what it is, in Slack's own words (10.10), and a channel with
-// nothing in it keeps the plain line. This is the frame, not the string: what matters is that
-// the words reach the screen.
-#[test]
-fn an_empty_dm_is_the_start_of_a_conversation() {
-    let mut app = crate::fixture::app();
-    app.open_channel = Some(0);
-    app.search_open = false;
-    app.rows[0].kind = crate::app::RowKind::Dm;
-    app.rows[0].name = "alice".to_string();
-    app.messages.clear();
-    let frame = frame_text(&app);
-    assert!(
-        frame.contains("this is the start of your conversation with alice"),
-        "the DM's first line was not drawn:\n{}",
-        frame
-    );
-    app.rows[0].kind = crate::app::RowKind::Channel;
-    let frame = frame_text(&app);
-    assert!(
-        frame.contains("nothing here yet"),
-        "a plain channel kept its line:\n{}",
-        frame
-    );
-}
+    // nothing in it keeps the plain line. This is the frame, not the string: what matters is that
+    // the words reach the screen.
+    #[test]
+    fn an_empty_dm_is_the_start_of_a_conversation() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.search_open = false;
+        app.rows[0].kind = crate::app::RowKind::Dm;
+        app.rows[0].name = "alice".to_string();
+        app.messages.clear();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("this is the start of your conversation with alice"),
+            "the DM's first line was not drawn:\n{}",
+            frame
+        );
+        app.rows[0].kind = crate::app::RowKind::Channel;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("nothing here yet"),
+            "a plain channel kept its line:\n{}",
+            frame
+        );
+    }
 
-// An unread row that is opened shows the messages since its read cursor under it, and the page
-// that answers belongs to the row rather than to the channel on the right.
-#[test]
-fn an_expanded_unread_row_shows_its_messages() {
-    let mut app = crate::fixture::app();
-    app.activity = vec![crate::app::ActivityRow {
-        kind: crate::app::ActivityKind::Unread,
-        channel_id: "C2".to_string(),
-        channel_name: String::new(),
-        mentions: 3,
-        muted: false,
-        last_read: String::new(),
-        root_ts: String::new(),
-        last_ts: String::new(),
-    }];
-    app.activity_open = true;
-    app.activity_expanded = Some("C2".to_string());
-    let open_before = app.messages.len();
-    let l: oblak_protocol::Line = serde_json::from_str(
-        r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"9.0","user_id":"U1","text":"after the cursor"}],"reached_start":false}}"#,
-    )
-    .expect("line");
-    crate::apply::apply_line(&mut app, &l);
-    assert_eq!(app.activity_messages.len(), 1, "the page filled the row");
-    assert_eq!(
-        app.messages.len(),
-        open_before,
-        "the channel on the right was left alone"
-    );
-    let frame = frame_text(&app);
-    assert!(
-        frame.contains("after the cursor"),
-        "the expanded row's messages reached the screen:\n{}",
-        frame
-    );
-}
-
-// The filter decides what is drawn: a thread row is a thread row under `all` and `threads`,
-// and it is not on the screen at all under `unreads`.
-#[test]
-fn the_activity_filter_decides_what_is_drawn() {
-    let mut app = crate::fixture::app();
-    app.activity_open = true;
-    app.activity = vec![
-        crate::app::ActivityRow {
+    // An unread row that is opened shows the messages since its read cursor under it, and the page
+    // that answers belongs to the row rather than to the channel on the right.
+    #[test]
+    fn an_expanded_unread_row_shows_its_messages() {
+        let mut app = crate::fixture::app();
+        app.activity = vec![crate::app::ActivityRow {
             kind: crate::app::ActivityKind::Unread,
             channel_id: "C2".to_string(),
             channel_name: String::new(),
-            mentions: 2,
+            mentions: 3,
             muted: false,
             last_read: String::new(),
             root_ts: String::new(),
             last_ts: String::new(),
-        },
-        crate::app::ActivityRow {
-            kind: crate::app::ActivityKind::Thread,
-            channel_id: "C3".to_string(),
-            channel_name: "pxl".to_string(),
-            mentions: 0,
-            muted: false,
-            last_read: String::new(),
-            root_ts: "100.0".to_string(),
-            last_ts: "120.0".to_string(),
-        },
-    ];
-    let frame = frame_text(&app);
-    assert!(frame.contains("thread in #pxl"), "all shows the thread:\n{}", frame);
-    app.activity_filter = crate::app::ActivityFilter::Threads;
-    let frame = frame_text(&app);
-    assert!(frame.contains("thread in #pxl"), "threads shows the thread");
-    app.activity_filter = crate::app::ActivityFilter::Unreads;
-    let frame = frame_text(&app);
-    assert!(
-        !frame.contains("thread in #pxl"),
-        "unreads hides the thread:\n{}",
-        frame
-    );
-}
-
-// The hint counts what is out of sight, at both ends, and says nothing when everything fits.
-#[test]
-fn the_settings_hint_counts_what_is_out_of_sight() {
-    assert_eq!(
-        settings_hint(0, 20, 13),
-        " j/k moves · enter changes · esc closes"
-    );
-    let both = settings_hint(3, 10, 20);
-    assert!(both.contains("3 above"), "{}", both);
-    assert!(both.contains("7 below"), "{}", both);
-    let below = settings_hint(0, 10, 14);
-    assert!(!below.contains("above"), "{}", below);
-    assert!(below.contains("4 below"), "{}", below);
-}
-
-// A pane that is open and unanswered says `loading`, and a pane that has been answered and is
-// empty says what is empty. The difference is the whole point: "no pins" before the answer is
-// a lie the person cannot tell from the truth.
-#[test]
-fn an_unanswered_list_says_loading() {
-    let mut app = crate::fixture::app();
-    app.pins_open = true;
-    app.pins_loaded = false;
-    app.pins.clear();
-    let frame = frame_text(&app);
-    assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
-    let l: oblak_protocol::Line = serde_json::from_str(
-        r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","pins":[]}}"#,
+        }];
+        app.activity_open = true;
+        app.activity_expanded = Some("C2".to_string());
+        let open_before = app.messages.len();
+        let l: oblak_protocol::Line = serde_json::from_str(
+        r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"9.0","user_id":"U1","text":"after the cursor"}],"reached_start":false}}"#,
     )
     .expect("line");
-    crate::apply::apply_line(&mut app, &l);
-    let frame = frame_text(&app);
-    assert!(
-        frame.contains("nothing pinned here"),
-        "an answered empty list says so:\n{}",
-        frame
-    );
-}
+        crate::apply::apply_line(&mut app, &l);
+        assert_eq!(app.activity_messages.len(), 1, "the page filled the row");
+        assert_eq!(
+            app.messages.len(),
+            open_before,
+            "the channel on the right was left alone"
+        );
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("after the cursor"),
+            "the expanded row's messages reached the screen:\n{}",
+            frame
+        );
+    }
 
-fn frame_text(app: &App) -> String {
+    // The filter decides what is drawn: a thread row is a thread row under `all` and `threads`,
+    // and it is not on the screen at all under `unreads`.
+    #[test]
+    fn the_activity_filter_decides_what_is_drawn() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity = vec![
+            crate::app::ActivityRow {
+                kind: crate::app::ActivityKind::Unread,
+                channel_id: "C2".to_string(),
+                channel_name: String::new(),
+                mentions: 2,
+                muted: false,
+                last_read: String::new(),
+                root_ts: String::new(),
+                last_ts: String::new(),
+            },
+            crate::app::ActivityRow {
+                kind: crate::app::ActivityKind::Thread,
+                channel_id: "C3".to_string(),
+                channel_name: "pxl".to_string(),
+                mentions: 0,
+                muted: false,
+                last_read: String::new(),
+                root_ts: "100.0".to_string(),
+                last_ts: "120.0".to_string(),
+            },
+        ];
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("thread in #pxl"),
+            "all shows the thread:\n{}",
+            frame
+        );
+        app.activity_filter = crate::app::ActivityFilter::Threads;
+        let frame = frame_text(&app);
+        assert!(frame.contains("thread in #pxl"), "threads shows the thread");
+        app.activity_filter = crate::app::ActivityFilter::Unreads;
+        let frame = frame_text(&app);
+        assert!(
+            !frame.contains("thread in #pxl"),
+            "unreads hides the thread:\n{}",
+            frame
+        );
+    }
+
+    // The hint counts what is out of sight, at both ends, and says nothing when everything fits.
+    #[test]
+    fn the_settings_hint_counts_what_is_out_of_sight() {
+        assert_eq!(
+            settings_hint(0, 20, 13),
+            " j/k moves · enter changes · esc closes"
+        );
+        let both = settings_hint(3, 10, 20);
+        assert!(both.contains("3 above"), "{}", both);
+        assert!(both.contains("7 below"), "{}", both);
+        let below = settings_hint(0, 10, 14);
+        assert!(!below.contains("above"), "{}", below);
+        assert!(below.contains("4 below"), "{}", below);
+    }
+
+    // A pane that is open and unanswered says `loading`, and a pane that has been answered and is
+    // empty says what is empty. The difference is the whole point: "no pins" before the answer is
+    // a lie the person cannot tell from the truth.
+    #[test]
+    fn an_unanswered_list_says_loading() {
+        let mut app = crate::fixture::app();
+        app.pins_open = true;
+        app.pins_loaded = false;
+        app.pins.clear();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("loading"),
+            "the pane says it is waiting:\n{}",
+            frame
+        );
+        let l: oblak_protocol::Line = serde_json::from_str(
+            r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","pins":[]}}"#,
+        )
+        .expect("line");
+        crate::apply::apply_line(&mut app, &l);
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("nothing pinned here"),
+            "an answered empty list says so:\n{}",
+            frame
+        );
+    }
+
+    fn frame_text(app: &App) -> String {
         let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
         term.draw(|f| draw(f, app)).expect("draw");
         let buf = term.backend().buffer().clone();
@@ -2422,8 +2488,17 @@ fn frame_text(app: &App) -> String {
             }
             out.push('\n');
         }
-        let header = out.lines().find(|l| l.contains("thread ")).unwrap_or_default().trim().to_string();
-        assert!(header.ends_with('\u{2026}'), "the header is cut with an ellipsis: {:?}", header);
+        let header = out
+            .lines()
+            .find(|l| l.contains("thread "))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        assert!(
+            header.ends_with('\u{2026}'),
+            "the header is cut with an ellipsis: {:?}",
+            header
+        );
     }
 
     // The drafts header does not count before its answer lands, for the same reason the
@@ -2440,7 +2515,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("drafts"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains('?'), "the header says the count is not known yet: {:?}", head);
+        assert!(
+            head.contains('?'),
+            "the header says the count is not known yet: {:?}",
+            head
+        );
         assert!(!head.contains('0'), "and does not say zero: {:?}", head);
     }
 
@@ -2453,13 +2532,29 @@ fn frame_text(app: &App) -> String {
         app.drafts_pane_wanted = true;
         app.cloud_drafts.clear();
         let frame = frame_text(&app);
-        assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
-        assert!(!frame.contains("no drafts"), "and does not call it empty:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the pane says it is waiting:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("no drafts"),
+            "and does not call it empty:\n{}",
+            frame
+        );
         app.drafts_pane_wanted = false;
         app.drafts_open = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("no drafts"), "an answered empty pane says so:\n{}", frame);
-        assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
+        assert!(
+            frame.contains("no drafts"),
+            "an answered empty pane says so:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("loading"),
+            "and stops saying it is waiting:\n{}",
+            frame
+        );
     }
 
     // The activity view says `loading` until its answer lands, so `nothing unread` is only ever
@@ -2471,11 +2566,23 @@ fn frame_text(app: &App) -> String {
         app.activity_loaded = false;
         app.activity.clear();
         let frame = frame_text(&app);
-        assert!(frame.contains("loading"), "the view says it is waiting:\n{}", frame);
-        assert!(!frame.contains("nothing unread"), "and does not call it empty:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the view says it is waiting:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("nothing unread"),
+            "and does not call it empty:\n{}",
+            frame
+        );
         app.activity_loaded = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("nothing unread"), "an answered empty view says so:\n{}", frame);
+        assert!(
+            frame.contains("nothing unread"),
+            "an answered empty view says so:\n{}",
+            frame
+        );
     }
 
     // The browser's header does not count before its answer lands: `channels · 0` over a
@@ -2492,9 +2599,17 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("channels"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains('?'), "the header says the count is not known yet: {:?}", head);
+        assert!(
+            head.contains('?'),
+            "the header says the count is not known yet: {:?}",
+            head
+        );
         assert!(!head.contains('0'), "and does not say zero: {:?}", head);
-        assert!(frame.contains("loading"), "the body still says it is waiting:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the body still says it is waiting:\n{}",
+            frame
+        );
     }
 
     // The activity header does not count before its answer lands, for the reason 230-232 give.
@@ -2510,8 +2625,16 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("unread"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains("? unread"), "the count is not known yet: {:?}", head);
-        assert!(!head.contains("0 unread"), "and it does not say zero: {:?}", head);
+        assert!(
+            head.contains("? unread"),
+            "the count is not known yet: {:?}",
+            head
+        );
+        assert!(
+            !head.contains("0 unread"),
+            "and it does not say zero: {:?}",
+            head
+        );
     }
 
     // The channel browser says `loading` until its answer lands: an empty browser before the reply
@@ -2523,12 +2646,28 @@ fn frame_text(app: &App) -> String {
         app.browse_asked = false;
         app.browse.clear();
         let frame = frame_text(&app);
-        assert!(frame.contains("loading"), "the browser says it is waiting:\n{}", frame);
-        assert!(!frame.contains("nothing came back"), "and does not call it empty:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the browser says it is waiting:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("nothing came back"),
+            "and does not call it empty:\n{}",
+            frame
+        );
         app.browse_asked = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("nothing came back"), "an answered empty browser says so:\n{}", frame);
-        assert!(!frame.contains("loading"), "and stops saying it is waiting:\n{}", frame);
+        assert!(
+            frame.contains("nothing came back"),
+            "an answered empty browser says so:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("loading"),
+            "and stops saying it is waiting:\n{}",
+            frame
+        );
     }
 
     // `R` opens the reaction detail on the press and says `loading` until the answer lands: an
@@ -2540,11 +2679,23 @@ fn frame_text(app: &App) -> String {
         app.reactions_asked = false;
         app.reactions_detail.clear();
         let frame = frame_text(&app);
-        assert!(frame.contains("loading"), "the pane says it is waiting:\n{}", frame);
-        assert!(!frame.contains("no reactions"), "and does not call it empty:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the pane says it is waiting:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("no reactions"),
+            "and does not call it empty:\n{}",
+            frame
+        );
         app.reactions_asked = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("no reactions on this message"), "an answered empty pane says so:\n{}", frame);
+        assert!(
+            frame.contains("no reactions on this message"),
+            "an answered empty pane says so:\n{}",
+            frame
+        );
     }
 
     // A long name in the jump pane is cut with an ellipsis rather than clipped, and a long query
@@ -2554,7 +2705,10 @@ fn frame_text(app: &App) -> String {
         let mut app = crate::fixture::app();
         app.switching = true;
         if let Some(row) = app.rows.first_mut() {
-            row.name = format!("a-channel-with-a-name-long-enough-to-run-past-the-edge-{}", "x".repeat(90));
+            row.name = format!(
+                "a-channel-with-a-name-long-enough-to-run-past-the-edge-{}",
+                "x".repeat(90)
+            );
         }
         // An empty query matches every row, which is the frame where the name is drawn.
         let frame = frame_text(&app);
@@ -2563,7 +2717,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("a-channel-with"))
             .unwrap_or_default()
             .to_string();
-        assert!(row.trim_end().ends_with('\u{2026}'), "the name is cut with an ellipsis: {:?}", row);
+        assert!(
+            row.trim_end().ends_with('\u{2026}'),
+            "the name is cut with an ellipsis: {:?}",
+            row
+        );
         app.switch_query = format!("{}END", "z".repeat(140));
         let frame = frame_text(&app);
         let head = frame
@@ -2571,8 +2729,16 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("jump to:"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains("END"), "the query's end is on the header: {:?}", head);
-        assert!(head.contains('\u{2026}'), "and its start is cut: {:?}", head);
+        assert!(
+            head.contains("END"),
+            "the query's end is on the header: {:?}",
+            head
+        );
+        assert!(
+            head.contains('\u{2026}'),
+            "and its start is cut: {:?}",
+            head
+        );
     }
 
     // The jump pane's header is its input, so it carries the cursor: without one a person cannot
@@ -2583,7 +2749,11 @@ fn frame_text(app: &App) -> String {
         app.switching = true;
         app.switch_query.clear();
         let frame = frame_text(&app);
-        assert!(frame.contains("jump to: \u{258f}"), "the pane shows a cursor:\n{}", frame);
+        assert!(
+            frame.contains("jump to: \u{258f}"),
+            "the pane shows a cursor:\n{}",
+            frame
+        );
     }
 
     // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
@@ -2605,7 +2775,11 @@ fn frame_text(app: &App) -> String {
             .unwrap_or_default()
             .trim()
             .to_string();
-        assert!(row.ends_with('\u{2026}'), "the pin row is cut with an ellipsis: {:?}", row);
+        assert!(
+            row.ends_with('\u{2026}'),
+            "the pin row is cut with an ellipsis: {:?}",
+            row
+        );
     }
 
     // `show presence in sidebar` is a setting the sidebar honours: off hides the mark on a DM row,
@@ -2664,8 +2838,16 @@ fn frame_text(app: &App) -> String {
             }
             out.push('\n');
         }
-        assert!(out.contains("oblak-sidecar.exe login"), "the command is on the screen:\n{}", out);
-        assert!(out.contains("password"), "and the sentence reaches its end:\n{}", out);
+        assert!(
+            out.contains("oblak-sidecar.exe login"),
+            "the command is on the screen:\n{}",
+            out
+        );
+        assert!(
+            out.contains("password"),
+            "and the sentence reaches its end:\n{}",
+            out
+        );
     }
 
     // A message longer than the setting stops at the setting and says how much is left, instead of
@@ -2678,8 +2860,16 @@ fn frame_text(app: &App) -> String {
         app.expanded = Some(ts);
         app.ui.set_i64("collapse long messages", 6);
         let frame = frame_text(&app);
-        assert!(frame.contains("more lines"), "the row says there is more:\n{}", frame);
-        assert!(frame.contains("space closes"), "and what closes it:\n{}", frame);
+        assert!(
+            frame.contains("more lines"),
+            "the row says there is more:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("space closes"),
+            "and what closes it:\n{}",
+            frame
+        );
     }
 
     // The header shows the member count the open reply carried, and claims nothing when it did not
@@ -2689,10 +2879,18 @@ fn frame_text(app: &App) -> String {
         let mut app = crate::fixture::app();
         app.head_members = 48;
         let frame = frame_text(&app);
-        assert!(frame.contains("48 members"), "the count is in the header:\n{}", frame);
+        assert!(
+            frame.contains("48 members"),
+            "the count is in the header:\n{}",
+            frame
+        );
         app.head_members = -1;
         let frame = frame_text(&app);
-        assert!(!frame.contains("members"), "and nothing is claimed when it is unknown:\n{}", frame);
+        assert!(
+            !frame.contains("members"),
+            "and nothing is claimed when it is unknown:\n{}",
+            frame
+        );
     }
 
     // The header carries the channel's topic, in dim, between the name and the counts - 10.3's
@@ -2703,12 +2901,28 @@ fn frame_text(app: &App) -> String {
         app.head_topic = "deploys and noise".to_string();
         app.head_members = 48;
         let frame = frame_text(&app);
-        assert!(frame.contains("deploys and noise"), "the topic is in the header:\n{}", frame);
-        assert!(frame.contains("#general"), "and the channel name keeps its room:\n{}", frame);
-        assert!(frame.contains("48 members"), "and the counts are still there:\n{}", frame);
+        assert!(
+            frame.contains("deploys and noise"),
+            "the topic is in the header:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("#general"),
+            "and the channel name keeps its room:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("48 members"),
+            "and the counts are still there:\n{}",
+            frame
+        );
         app.head_topic = "a topic so long that it would push the member count off the line if it were left whole".to_string();
         let frame = frame_text(&app);
-        assert!(frame.contains("48 members"), "a long topic is cut, not the counts:\n{}", frame);
+        assert!(
+            frame.contains("48 members"),
+            "a long topic is cut, not the counts:\n{}",
+            frame
+        );
     }
 
     // A message with replies says how many on its row; one without says nothing.
@@ -2717,10 +2931,18 @@ fn frame_text(app: &App) -> String {
         let mut app = crate::fixture::app();
         app.messages[0].reply_count = 4;
         let frame = frame_text(&app);
-        assert!(frame.contains("4 replies"), "the row carries the count:\n{}", frame);
+        assert!(
+            frame.contains("4 replies"),
+            "the row carries the count:\n{}",
+            frame
+        );
         app.messages[0].reply_count = 0;
         let frame = frame_text(&app);
-        assert!(!frame.contains("replies"), "and nothing when there are none:\n{}", frame);
+        assert!(
+            !frame.contains("replies"),
+            "and nothing when there are none:\n{}",
+            frame
+        );
     }
 
     // A system message is one centred dim line with no author and no timestamp: nobody said it.
@@ -2742,7 +2964,11 @@ fn frame_text(app: &App) -> String {
             "the name appears once: no author column in front of it: {:?}",
             row
         );
-        assert!(!row.contains("1970-01-01"), "and it has no timestamp: {:?}", row);
+        assert!(
+            !row.contains("1970-01-01"),
+            "and it has no timestamp: {:?}",
+            row
+        );
     }
 
     // A thread's root stays at the top while the replies under it scroll: a thread whose root has
@@ -2763,8 +2989,16 @@ fn frame_text(app: &App) -> String {
             .collect();
         app.thread_messages[0].text = "ROOT".to_string();
         let frame = frame_text(&app);
-        assert!(frame.contains("ROOT"), "the root is on the screen:\n{}", frame);
-        assert!(frame.contains("R39"), "and the newest reply is too:\n{}", frame);
+        assert!(
+            frame.contains("ROOT"),
+            "the root is on the screen:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("R39"),
+            "and the newest reply is too:\n{}",
+            frame
+        );
     }
 
     // The composer says `Edit #channel` while a message is being edited and `Message #channel` when it
@@ -2775,21 +3009,38 @@ fn frame_text(app: &App) -> String {
         app.editing = Some("100.0".to_string());
         app.draft = "half a change".to_string();
         let frame = frame_text(&app);
-        assert!(frame.contains("Edit #"), "the composer says it is editing:\n{}", frame);
+        assert!(
+            frame.contains("Edit #"),
+            "the composer says it is editing:\n{}",
+            frame
+        );
         app.editing = None;
         let frame = frame_text(&app);
-        assert!(!frame.contains("Edit #"), "and says Message when it is not:\n{}", frame);
+        assert!(
+            !frame.contains("Edit #"),
+            "and says Message when it is not:\n{}",
+            frame
+        );
     }
 
     // The upload line keeps its percent on the screen: a long file name is cut, the number is not.
     #[test]
     fn the_upload_line_keeps_its_percent() {
         let mut app = crate::fixture::app();
-        app.upload_name = Some("a-very-long-file-name-that-would-push-the-percent-off-the-line.png".to_string());
+        app.upload_name =
+            Some("a-very-long-file-name-that-would-push-the-percent-off-the-line.png".to_string());
         app.upload_percent = 40;
         let frame = frame_text(&app);
-        assert!(frame.contains("40%"), "the percent is on the screen:\n{}", frame);
-        assert!(frame.contains("uploading"), "and the line says what it is doing:\n{}", frame);
+        assert!(
+            frame.contains("40%"),
+            "the percent is on the screen:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("uploading"),
+            "and the line says what it is doing:\n{}",
+            frame
+        );
     }
 
     // The person card's header does not promise a value it has not got: while the card is
@@ -2806,7 +3057,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("person"))
             .unwrap_or_default()
             .to_string();
-        assert!(!head.contains('\u{00b7}'), "no separator without a value: {:?}", head);
+        assert!(
+            !head.contains('\u{00b7}'),
+            "no separator without a value: {:?}",
+            head
+        );
         // Answered, it carries the id behind the separator.
         app.person_asked = true;
         app.person = Some(crate::app::Person {
@@ -2820,7 +3075,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("person"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains("person \u{00b7} U1"), "the id is on the header: {:?}", head);
+        assert!(
+            head.contains("person \u{00b7} U1"),
+            "the id is on the header: {:?}",
+            head
+        );
     }
 
     // A long fact on the person card is cut with an ellipsis, not by the pane.
@@ -2832,12 +3091,21 @@ fn frame_text(app: &App) -> String {
         app.person = Some(crate::app::Person {
             id: "U1".into(),
             display_name: "ada".into(),
-            email: "ada.lovelace@a-very-long-domain-name-that-would-be-clipped-by-the-pane.example".into(),
+            email: "ada.lovelace@a-very-long-domain-name-that-would-be-clipped-by-the-pane.example"
+                .into(),
             ..Default::default()
         });
         let frame = frame_text(&app);
-        let row = frame.lines().find(|l| l.contains("email")).unwrap_or_default().to_string();
-        assert!(row.trim_end().ends_with('\u{2026}'), "the fact is cut with an ellipsis: {:?}", row);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("email"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.trim_end().ends_with('\u{2026}'),
+            "the fact is cut with an ellipsis: {:?}",
+            row
+        );
     }
 
     // A query being typed shows its end too: in the header, in the answer's own header, and on
@@ -2854,8 +3122,16 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("search:"))
             .unwrap_or_default()
             .to_string();
-        assert!(head.contains("path"), "the end of the query is shown: {:?}", head);
-        assert!(head.contains('\u{2026}'), "and the start is cut: {:?}", head);
+        assert!(
+            head.contains("path"),
+            "the end of the query is shown: {:?}",
+            head
+        );
+        assert!(
+            head.contains('\u{2026}'),
+            "and the start is cut: {:?}",
+            head
+        );
         // The line being typed on is its own state, so it needs its own frame.
         app.search_open = false;
         app.searching = true;
@@ -2865,8 +3141,16 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.trim_start().starts_with("/ "))
             .unwrap_or_default()
             .to_string();
-        assert!(typed.contains("path"), "the typed query shows its end: {:?}", typed);
-        assert!(typed.contains('\u{2026}'), "and its start is cut: {:?}", typed);
+        assert!(
+            typed.contains("path"),
+            "the typed query shows its end: {:?}",
+            typed
+        );
+        assert!(
+            typed.contains('\u{2026}'),
+            "and its start is cut: {:?}",
+            typed
+        );
     }
 
     // The one-line prompt says what it is asking for: a topic prompt that says `path:` would be a
@@ -2883,7 +3167,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("topic:"))
             .unwrap_or_default()
             .to_string();
-        assert!(row.contains("ship on friday"), "the topic is on the line: {:?}", row);
+        assert!(
+            row.contains("ship on friday"),
+            "the topic is on the line: {:?}",
+            row
+        );
         assert!(!frame.contains("path:"), "and it is not a path prompt");
     }
 
@@ -2900,7 +3188,11 @@ fn frame_text(app: &App) -> String {
             .find(|l| l.contains("path:"))
             .unwrap_or_default()
             .to_string();
-        assert!(row.contains("file.txt"), "the end of the path is shown: {:?}", row);
+        assert!(
+            row.contains("file.txt"),
+            "the end of the path is shown: {:?}",
+            row
+        );
         assert!(row.contains('\u{2026}'), "and the start is cut: {:?}", row);
     }
 
@@ -2925,7 +3217,11 @@ fn frame_text(app: &App) -> String {
                 Some(l) => l,
                 None => continue,
             };
-            let label = if label == "Space" { "space".to_string() } else { label.to_string() };
+            let label = if label == "Space" {
+                "space".to_string()
+            } else {
+                label.to_string()
+            };
             let lower = label.to_lowercase();
             let named = tokens.iter().any(|t| {
                 *t == label
@@ -2937,7 +3233,11 @@ fn frame_text(app: &App) -> String {
                 missing.push(label);
             }
         }
-        assert!(missing.is_empty(), "keys in the audit but not in the help pane: {:?}", missing);
+        assert!(
+            missing.is_empty(),
+            "keys in the audit but not in the help pane: {:?}",
+            missing
+        );
     }
 
     // The keymap uses the pane it has: a page is what fits, so a tall screen pages less often.
@@ -2967,7 +3267,11 @@ fn frame_text(app: &App) -> String {
         let mut app = crate::fixture::app();
         app.picking = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("backspace up"), "the picker still says its keys:\n{}", frame);
+        assert!(
+            frame.contains("backspace up"),
+            "the picker still says its keys:\n{}",
+            frame
+        );
     }
 
     // The composer's emoji picker draws its grid and says what enter does, so the key is never a
@@ -2977,7 +3281,11 @@ fn frame_text(app: &App) -> String {
         let mut app = crate::fixture::app();
         app.emoji_picking = true;
         let frame = frame_text(&app);
-        assert!(frame.contains("emoji"), "the picker says what it is:\n{}", frame);
+        assert!(
+            frame.contains("emoji"),
+            "the picker says what it is:\n{}",
+            frame
+        );
         assert!(frame.contains("insert"), "and what enter does:\n{}", frame);
     }
 
@@ -2990,8 +3298,16 @@ fn frame_text(app: &App) -> String {
         app.person_asked = false;
         app.person = None;
         let frame = frame_text(&app);
-        assert!(frame.contains("loading"), "the card says it is waiting:\n{}", frame);
-        assert!(!frame.contains("real name"), "and claims no facts:\n{}", frame);
+        assert!(
+            frame.contains("loading"),
+            "the card says it is waiting:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("real name"),
+            "and claims no facts:\n{}",
+            frame
+        );
         app.person = Some(crate::app::Person {
             id: "U1".into(),
             display_name: "ada".into(),
@@ -3001,9 +3317,12 @@ fn frame_text(app: &App) -> String {
         app.person_asked = true;
         let frame = frame_text(&app);
         assert!(frame.contains("ada"), "the answer is drawn:\n{}", frame);
-        assert!(!frame.contains("loading"), "and the waiting line is gone:\n{}", frame);
+        assert!(
+            !frame.contains("loading"),
+            "and the waiting line is gone:\n{}",
+            frame
+        );
     }
-
 
     // The first run says what to do instead of drawing an empty sidebar: no workspace is
     // stored, and the command that fixes it is the sidecar's own.

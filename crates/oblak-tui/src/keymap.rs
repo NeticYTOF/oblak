@@ -71,7 +71,6 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         return emoji_keys(app, key);
     }
 
-
     // Global keys first.
     match (key.code, ctrl) {
         (KeyCode::Char('q'), true) => {
@@ -101,7 +100,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         (KeyCode::Char('D'), false) if !prompting(app) && !typing_now(app) => {
             if app.drafts_open {
                 app.drafts_open = false;
-            app.drafts_pane_wanted = false;
+                app.drafts_pane_wanted = false;
                 return Action::None;
             }
             app.drafts_pane_wanted = true;
@@ -543,7 +542,10 @@ fn settings_keys(app: &mut App, key: KeyEvent) -> Action {
             app.settings_cursor = app.settings_cursor.saturating_sub(1);
             Action::None
         }
-        KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') | KeyCode::Left
+        KeyCode::Enter
+        | KeyCode::Right
+        | KeyCode::Char('l')
+        | KeyCode::Left
         | KeyCode::Char('h') => settings_change(app),
         _ => Action::None,
     }
@@ -559,7 +561,11 @@ fn settings_change(app: &mut App) -> Action {
     };
     match row.kind {
         SettingKind::Presence => {
-            let next = if app.own_presence == "away" { "active" } else { "away" };
+            let next = if app.own_presence == "away" {
+                "active"
+            } else {
+                "away"
+            };
             app.own_presence = next.to_string();
             Action::SetPresence(next.to_string())
         }
@@ -851,7 +857,10 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
         // which is what 10.11 says a reply row does; an unread row expands into the messages
         // since its read cursor, because that is what "unread" means.
         KeyCode::Enter => {
-            let row = app.activity_visible().get(app.activity_cursor).map(|r| (*r).clone());
+            let row = app
+                .activity_visible()
+                .get(app.activity_cursor)
+                .map(|r| (*r).clone());
             match row {
                 Some(row) if row.kind == crate::app::ActivityKind::Thread => {
                     app.activity_open = false;
@@ -1021,7 +1030,7 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
                 Some(i) => {
                     app.msg_cursor = i;
                     app.focus = Focus::Main;
-        app.composer_focus = false;
+                    app.composer_focus = false;
                     Action::None
                 }
                 None => {
@@ -1109,9 +1118,7 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
-                (Some(ts), Some(name)) if remove => {
-                    Action::Unreact(ts, name.to_string())
-                }
+                (Some(ts), Some(name)) if remove => Action::Unreact(ts, name.to_string()),
                 (Some(ts), Some(name)) => Action::React(ts, name.to_string()),
                 _ => Action::None,
             }
@@ -1329,7 +1336,10 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
         // `x` leaves the channel under the cursor, and it takes two presses: leaving is the one
         // thing in this pane that pressing something else cannot undo. A DM is not a channel you
         // leave - hiding it is a different thing, and this is not it.
-        KeyCode::Char('x') => match app.current_row().map(|r| (r.id.clone(), r.name.clone(), r.kind)) {
+        KeyCode::Char('x') => match app
+            .current_row()
+            .map(|r| (r.id.clone(), r.name.clone(), r.kind))
+        {
             Some((id, name, kind)) => {
                 if kind == crate::app::RowKind::Dm || kind == crate::app::RowKind::GroupDm {
                     app.status = "a DM is hidden, not left".into();
@@ -1349,7 +1359,7 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc | KeyCode::Tab => {
             app.leave_armed = None;
             app.focus = Focus::Main;
-        app.composer_focus = false;
+            app.composer_focus = false;
             app.composer_focus = true;
             Action::None
         }
@@ -1485,7 +1495,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `o` on a message with a file saves it and hands it to the opener; a
         // message with no file says so rather than doing nothing.
         KeyCode::Char('o') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages.get(app.msg_cursor).and_then(|m| m.files.first().cloned()) {
+            match app
+                .messages
+                .get(app.msg_cursor)
+                .and_then(|m| m.files.first().cloned())
+            {
                 Some((id, name)) => Action::SaveFile(id, name),
                 None => {
                     app.status = "no file on this message".into();
@@ -1679,7 +1693,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `d` deletes the message under the cursor, but only on a second press: one
         // key that erases a message for everyone should never be a slip. Backspace is
         // the same key in the spec's terms, so it does the same thing.
-        KeyCode::Char('d') | KeyCode::Backspace if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Char('d') | KeyCode::Backspace
+            if !key.modifiers.contains(KeyModifiers::CONTROL) =>
+        {
             let mine = app.messages.get(app.msg_cursor).map(|m| app.mine(m));
             let ts = match mine {
                 Some(true) => app.messages.get(app.msg_cursor).map(|m| m.ts.clone()),
@@ -1766,12 +1782,14 @@ mod tests {
         app.messages[0].user_id = Some("U1".to_string());
         app.messages[0].text = "mine".to_string();
         let ts = app.messages[0].ts.clone();
-        handle(&mut app, KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+        );
         assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
         assert_eq!(app.draft, "mine");
         assert!(app.composer_focus, "the composer takes the keys");
     }
-
 
     // The history page size is a setting, not a constant: the row changes it, and what the client
     // asks Slack for follows.
@@ -1795,7 +1813,6 @@ mod tests {
         assert_eq!(app.history_page(), 100, "one press takes the next size");
     }
 
-
     // `g g` and `G` are the ends of the list, and Ctrl+D moves by the screen the list last drew:
     // 8.4 named all three from the start.
     #[test]
@@ -1813,7 +1830,10 @@ mod tests {
         app.composer_focus = false;
         app.msg_cursor = 15;
         app.msg_page = std::cell::Cell::new(8);
-        handle(&mut app, KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL),
+        );
         assert_eq!(app.msg_cursor, 23, "Ctrl+D moves down one screen");
         app.msg_cursor = 3;
         handle(&mut app, key(KeyCode::Char('G')));
@@ -1823,21 +1843,25 @@ mod tests {
         assert_eq!(app.msg_cursor, 0, "g g is the first");
     }
 
-
     // `:` opens the emoji picker in the composer, and enter writes the shortcode into the draft
     // rather than sending a reaction: 8.5 has promised the key since the spec was written.
     #[test]
     fn colon_opens_the_emoji_picker_and_enter_writes_the_shortcode() {
         let mut app = fixture::app();
         app.composer_focus = true;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char(':'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char(':'))),
+            Action::None
+        ));
         assert!(app.emoji_picking, "the picker is open");
         let name = crate::app::EMOJI[0].0;
-        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::Typing));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Typing
+        ));
         assert!(!app.emoji_picking, "and closes once it has inserted");
         assert_eq!(app.draft, format!(":{}: ", name));
     }
-
 
     // `T` opens the topic prompt with the channel's topic in it, and Enter hands the words back as
     // the action that sends them. Esc closes it without changing anything.
@@ -1850,14 +1874,20 @@ mod tests {
             app.path_prompt && app.topic_prompt,
             "the prompt opens, and it is the topic one"
         );
-        assert_eq!(app.path_input, "ship on friday", "seeded with what the topic is now");
+        assert_eq!(
+            app.path_input, "ship on friday",
+            "seeded with what the topic is now"
+        );
 
         app.path_input = "ship on monday".to_string();
         match handle(&mut app, key(KeyCode::Enter)) {
             Action::SetTopic(t) => assert_eq!(t, "ship on monday", "the words go to the topic"),
             other => panic!("the topic, not {:?}", other),
         }
-        assert!(!app.path_prompt && !app.topic_prompt, "and the prompt closes");
+        assert!(
+            !app.path_prompt && !app.topic_prompt,
+            "and the prompt closes"
+        );
 
         handle(&mut app, key(KeyCode::Char('T')));
         handle(&mut app, key(KeyCode::Esc));
@@ -1880,14 +1910,21 @@ mod tests {
                 Some(c) if rest.chars().nth(1) == Some('\'') => c,
                 _ => continue,
             };
-            let label = if c == ' ' { "Space".to_string() } else { c.to_string() };
+            let label = if c == ' ' {
+                "Space".to_string()
+            } else {
+                c.to_string()
+            };
             if !audit.contains(&format!("| `{}` |", label)) && !missing.contains(&c) {
                 missing.push(c);
             }
         }
-        assert!(missing.is_empty(), "keys bound but not in docs/key-audit.md: {:?}", missing);
+        assert!(
+            missing.is_empty(),
+            "keys bound but not in docs/key-audit.md: {:?}",
+            missing
+        );
     }
-
 
     use super::*;
     use crate::fixture;
@@ -2007,7 +2044,10 @@ mod tests {
         crate::apply::apply_line(&mut app, &line);
         assert_eq!(app.mention_notice.as_deref(), Some("general"));
         assert_eq!(app.status, "mentioned in #general");
-        assert!(app.messages.is_empty(), "the row still belongs to its own channel");
+        assert!(
+            app.messages.is_empty(),
+            "the row still belongs to its own channel"
+        );
         // A mention in the channel on screen is a row, not a notice.
         app.mention_notice = None;
         let here: oblak_protocol::Line = serde_json::from_str(&format!(
@@ -2121,7 +2161,11 @@ mod tests {
         app.focus = Focus::Sidebar;
         let a = handle(&mut app, comma);
         assert!(app.settings_open);
-        assert_eq!(a, Action::Settings, "opening asks Slack for the account facts");
+        assert_eq!(
+            a,
+            Action::Settings,
+            "opening asks Slack for the account facts"
+        );
         // From the composer, where a printable key is a word, ctrl+, is still settings.
         app.settings_open = false;
         app.focus = Focus::Main;
@@ -2205,7 +2249,11 @@ mod tests {
     #[test]
     fn thread_pane_width_cycles_and_is_kept() {
         let mut app = fixture::app();
-        assert_eq!(app.thread_pct(), 62, "the default is the width the spec draws");
+        assert_eq!(
+            app.thread_pct(),
+            62,
+            "the default is the width the spec draws"
+        );
         app.settings_open = true;
         let row = app
             .settings()
@@ -2304,7 +2352,10 @@ mod tests {
         handle(&mut app, key(KeyCode::Enter));
         assert!(!app.previews_on());
         assert_eq!(app.ui.get_bool("image previews"), Some(false));
-        assert!(app.previews.is_empty(), "the cache is emptied, not just ignored");
+        assert!(
+            app.previews.is_empty(),
+            "the cache is emptied, not just ignored"
+        );
         handle(&mut app, key(KeyCode::Enter));
         assert!(app.previews_on());
         // The budget row cycles 16, 32, 64, 128 MiB and applies each at once.
@@ -2334,8 +2385,15 @@ mod tests {
     fn the_save_folder_row_is_a_path_you_can_change() {
         let mut app = fixture::app();
         let default = app.save_dir();
-        assert!(default.ends_with("oblak"), "a folder of its own, got {}", default);
-        if std::env::var("USERPROFILE").map(|p| !p.trim().is_empty()).unwrap_or(false) {
+        assert!(
+            default.ends_with("oblak"),
+            "a folder of its own, got {}",
+            default
+        );
+        if std::env::var("USERPROFILE")
+            .map(|p| !p.trim().is_empty())
+            .unwrap_or(false)
+        {
             assert!(
                 default.to_lowercase().contains("downloads"),
                 "under Downloads when the system says where that is, got {}",
@@ -2409,7 +2467,11 @@ mod tests {
         assert_eq!(crate::palette::theme_name(), "slack light");
         assert_eq!(app.ui.get("theme"), Some("slack light"));
         assert_ne!(crate::palette::ground(), crate::palette::DARK.ground);
-        assert_eq!(app.settings()[row].value, "slack light", "the row says what it did");
+        assert_eq!(
+            app.settings()[row].value,
+            "slack light",
+            "the row says what it did"
+        );
         handle(&mut app, key(KeyCode::Enter));
         assert_eq!(crate::palette::theme_name(), "slack dark");
         // Leave the palette as the rest of the tests expect it.
@@ -2466,7 +2528,11 @@ mod tests {
         .unwrap();
         crate::apply::apply_line(&mut app, &line);
         assert!(app.reactions_open);
-        assert_eq!(app.reactions_detail.len(), 2, "the row with no emoji is dropped");
+        assert_eq!(
+            app.reactions_detail.len(),
+            2,
+            "the row with no emoji is dropped"
+        );
         assert_eq!(app.reactions_detail[0].0, "tada");
         assert_eq!(app.reactions_detail[0].1, vec!["alice", "bob"]);
         assert!(app.reactions_detail[1].1.is_empty());
@@ -2494,10 +2560,9 @@ mod tests {
             app.pending_copy.as_deref(),
             Some("https://hackclub.slack.com/archives/C1/p100")
         );
-        let empty: oblak_protocol::Line = serde_json::from_str(
-            r#"{"kind":"reply","id":17,"ok":true,"data":{"permalink":""}}"#,
-        )
-        .unwrap();
+        let empty: oblak_protocol::Line =
+            serde_json::from_str(r#"{"kind":"reply","id":17,"ok":true,"data":{"permalink":""}}"#)
+                .unwrap();
         crate::apply::apply_line(&mut app, &empty);
         assert_eq!(app.status, "no link came back");
     }
@@ -2514,10 +2579,16 @@ mod tests {
             other => panic!("expected a copy, got {:?}", other),
         }
         app.messages[0].text = "   ".to_string();
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('y'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('y'))),
+            Action::None
+        ));
         assert_eq!(app.status, "nothing to copy on this message");
         app.messages.clear();
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('y'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('y'))),
+            Action::None
+        ));
         assert_eq!(app.status, "no message selected");
     }
 
@@ -2527,7 +2598,10 @@ mod tests {
     fn d_lists_the_cloud_drafts() {
         let mut app = fixture::app();
         app.focus = Focus::Sidebar;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('D'))), Action::Drafts));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('D'))),
+            Action::Drafts
+        ));
         assert!(app.drafts_pane_wanted);
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":15,"ok":true,"data":{"drafts":[{"id":"D1","channel_id":"C1","text":"half written"},{"id":"D2","channel_id":"C2","text":"elsewhere"}],"available":true}}"#,
@@ -2536,7 +2610,10 @@ mod tests {
         crate::apply::apply_line(&mut app, &line);
         assert!(app.drafts_open);
         assert!(!app.drafts_pane_wanted);
-        assert!(app.draft.is_empty(), "a listed draft is not put in the composer");
+        assert!(
+            app.draft.is_empty(),
+            "a listed draft is not put in the composer"
+        );
         handle(&mut app, key(KeyCode::Char('j')));
         assert_eq!(app.draft_cursor, 1);
         match handle(&mut app, key(KeyCode::Enter)) {
@@ -2604,7 +2681,10 @@ mod tests {
         handle(&mut app, key(KeyCode::Tab));
         assert!(!app.composer_focus);
         handle(&mut app, key(KeyCode::Char('t')));
-        assert!(app.thread_open, "t opens the thread once the list has the keys");
+        assert!(
+            app.thread_open,
+            "t opens the thread once the list has the keys"
+        );
         // Esc comes back to the composer and leaves the words alone.
         app.thread_open = false;
         handle(&mut app, key(KeyCode::Esc));
@@ -2638,8 +2718,14 @@ mod tests {
             Action::Browse(cursor) => assert!(cursor.is_empty()),
             other => panic!("expected a browse, got {:?}", other),
         }
-        assert!(app.browse_open, "the browser is open before the answer lands");
-        assert!(!app.browse_asked, "and it does not claim the workspace has no channels");
+        assert!(
+            app.browse_open,
+            "the browser is open before the answer lands"
+        );
+        assert!(
+            !app.browse_asked,
+            "and it does not claim the workspace has no channels"
+        );
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":14,"ok":true,"data":{"channels":[{"id":"C1","name":"general","member":true},{"id":"C9","name":"random","member":false},{"id":"C8","name":"old","member":true,"archived":true},{"id":"","name":"nameless","member":true}],"next_cursor":"p2"}}"#,
         )
@@ -2676,13 +2762,19 @@ mod tests {
     fn m_needs_a_second_press_to_mark_everything_read() {
         let mut app = fixture::app();
         app.focus = Focus::Sidebar;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('M'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('M'))),
+            Action::None
+        ));
         assert!(app.mark_armed);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.mark_armed);
         assert_eq!(app.status, "mark all read cancelled");
         handle(&mut app, key(KeyCode::Char('M')));
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('M'))), Action::MarkAllRead));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('M'))),
+            Action::MarkAllRead
+        ));
         assert!(!app.mark_armed);
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":13,"ok":true,"data":{"marked":["C1","C2"],"skipped":["C9"],"failed":[{"channel_id":"C3","error":"no messages to mark"}]}}"#,
@@ -2700,14 +2792,20 @@ mod tests {
         let mut app = fixture::app();
         app.focus = Focus::Main;
         app.composer_focus = false;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('A'))), Action::Activity));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('A'))),
+            Action::Activity
+        ));
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":12,"ok":true,"data":{"channels":[{"channel_id":"C2","mentions":"2","muted":false},{"channel_id":"C3","mentions":0,"muted":true},{"channel_id":"","mentions":4}],"unread_channels":3,"mentions":2,"threads":[],"stale":true}}"#,
         )
         .unwrap();
         crate::apply::apply_line(&mut app, &line);
         assert!(app.activity_open);
-        assert!(app.activity_stale, "the reply said the counts may be behind");
+        assert!(
+            app.activity_stale,
+            "the reply said the counts may be behind"
+        );
         assert_eq!(app.activity.len(), 2, "the row with no channel is dropped");
         assert_eq!(app.activity[0].mentions, 2);
         assert!(app.activity[1].muted);
@@ -2739,7 +2837,10 @@ mod tests {
         app.composer_focus = false;
         app.draft = "a message".to_string();
         app.composer_focus = true;
-        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::Send(_)));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send(_)
+        ));
         assert!(app.draft.is_empty());
         assert!(app.draft_dirty);
         assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
@@ -2751,7 +2852,10 @@ mod tests {
     fn the_composer_decides_what_goes_back_to_slack() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
-        assert!(app.draft_to_save().is_none(), "nothing typed, nothing to save");
+        assert!(
+            app.draft_to_save().is_none(),
+            "nothing typed, nothing to save"
+        );
         app.draft = "half a thought".to_string();
         app.draft_dirty = true;
         assert_eq!(
@@ -2764,9 +2868,15 @@ mod tests {
         app.draft.clear();
         assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
         app.draft = "typing again".to_string();
-        assert!(app.draft_to_delete().is_none(), "no delete while there is text");
+        assert!(
+            app.draft_to_delete().is_none(),
+            "no delete while there is text"
+        );
         app.draft_dirty = false;
-        assert!(app.draft_to_save().is_none(), "nothing changed, nothing to write");
+        assert!(
+            app.draft_to_save().is_none(),
+            "nothing changed, nothing to write"
+        );
     }
 
     // Slack's own cloud draft comes back into an empty composer, and never over words
@@ -2782,8 +2892,14 @@ mod tests {
         crate::apply::apply_line(&mut app, &line);
         assert_eq!(app.draft, "half written on the laptop");
         assert_eq!(app.status, "cloud draft restored");
-        assert_eq!(app.cloud_draft("C1").map(|(_, t)| t), Some("half written on the laptop".to_string()));
-        assert_eq!(app.cloud_draft("C2").map(|(id, _)| id), Some("D2".to_string()));
+        assert_eq!(
+            app.cloud_draft("C1").map(|(_, t)| t),
+            Some("half written on the laptop".to_string())
+        );
+        assert_eq!(
+            app.cloud_draft("C2").map(|(id, _)| id),
+            Some("D2".to_string())
+        );
         app.draft = "typed here".to_string();
         crate::apply::apply_line(&mut app, &line);
         assert_eq!(app.draft, "typed here", "a draft never overwrites typing");
@@ -2832,7 +2948,8 @@ mod tests {
         assert!(app.names_wanted);
         app.messages.clear();
         for (ts, id) in [("100.0", "U1"), ("101.0", "U2"), ("102.0", "U1")] {
-            app.messages.push(oblak_store::Message::text("C1", ts, id, "hi"));
+            app.messages
+                .push(oblak_store::Message::text("C1", ts, id, "hi"));
         }
         assert_eq!(app.unnamed(), vec!["U1".to_string(), "U2".to_string()]);
         let line: oblak_protocol::Line = serde_json::from_str(
@@ -2841,7 +2958,11 @@ mod tests {
         .unwrap();
         crate::apply::apply_line(&mut app, &line);
         assert_eq!(app.name_of("U1"), "alice");
-        assert_eq!(app.name_of("U2"), "Bob Ray", "a name sent as a number falls back");
+        assert_eq!(
+            app.name_of("U2"),
+            "Bob Ray",
+            "a name sent as a number falls back"
+        );
         assert_eq!(app.name_of("U9"), "U9", "an unknown id draws as itself");
         assert!(app.unnamed().is_empty());
     }
@@ -2860,7 +2981,10 @@ mod tests {
             other => panic!("expected a person, got {:?}", other),
         }
         assert!(app.person_open, "the card is open before the answer lands");
-        assert!(!app.person_asked, "and it does not claim to know who it is yet");
+        assert!(
+            !app.person_asked,
+            "and it does not claim to know who it is yet"
+        );
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U1","name":"alice","display_name":"alice","real_name":"Alice Chen","title":"designer","email":"alice@example.test","is_bot":false,"deleted":false,"timezone":"IST","status_emoji":":palm_tree:","status_text":"out friday","avatar":"https://example.test/a.png"}}"#,
         )
@@ -2875,7 +2999,10 @@ mod tests {
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.person_open);
         app.messages[0].user_id = None;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('i'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('i'))),
+            Action::None
+        ));
         assert_eq!(app.status, "no author on this message");
     }
 
@@ -2887,7 +3014,11 @@ mod tests {
         app.open_channel = Some(0);
         app.rows[0].last_read = "105.0".to_string();
         app.messages.clear();
-        for (ts, text) in [("100.0", "old"), ("105.0", "read to here"), ("110.0", "new")] {
+        for (ts, text) in [
+            ("100.0", "old"),
+            ("105.0", "read to here"),
+            ("110.0", "new"),
+        ] {
             let mut m = oblak_store::Message::text("C1", ts, "bob", text);
             m.channel_id = "C1".to_string();
             app.messages.push(m);
@@ -2898,7 +3029,11 @@ mod tests {
         app.rows[0].last_read = String::new();
         assert_eq!(app.divider_at(), None, "no marker, no divider");
         app.rows[0].last_read = "not a ts".to_string();
-        assert_eq!(app.divider_at(), None, "a marker that is not a ts is no marker");
+        assert_eq!(
+            app.divider_at(),
+            None,
+            "a marker that is not a ts is no marker"
+        );
     }
 
     // ctrl+k narrows to what has been typed and enter opens the row under the cursor;
@@ -2924,7 +3059,10 @@ mod tests {
         for c in "zzz".chars() {
             handle(&mut app, key(KeyCode::Char(c)));
         }
-        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::None
+        ));
         assert_eq!(app.status, "nothing matches");
     }
 
@@ -2977,7 +3115,10 @@ mod tests {
         }
         handle(&mut app, key(KeyCode::Char('j')));
         assert_eq!(app.bookmark_cursor, 1);
-        assert!(matches!(handle(&mut app, key(KeyCode::Enter)), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::None
+        ));
         assert_eq!(app.status, "that bookmark has no link");
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.bookmarks_open);
@@ -3018,9 +3159,15 @@ mod tests {
         app.composer_focus = false;
         app.open_channel = Some(0);
         assert!(!app.pins_open);
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('P'))), Action::Pins));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('P'))),
+            Action::Pins
+        ));
         assert!(app.pins_open, "the pane is on screen before the reply");
-        assert!(!app.pins_loaded, "and it does not claim to know what is in it");
+        assert!(
+            !app.pins_loaded,
+            "and it does not claim to know what is in it"
+        );
     }
 
     // `x` in the sidebar leaves a channel and it takes two presses: the first arms and says so,
@@ -3036,9 +3183,15 @@ mod tests {
             .expect("a channel row");
         app.cursor = at;
         let id = app.rows[app.order[at]].id.clone();
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('x'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('x'))),
+            Action::None
+        ));
         assert_eq!(app.leave_armed.as_deref(), Some(id.as_str()));
-        assert!(app.status.contains("again to confirm"), "the confirm says what to press");
+        assert!(
+            app.status.contains("again to confirm"),
+            "the confirm says what to press"
+        );
         match handle(&mut app, key(KeyCode::Char('x'))) {
             Action::Leave(got) => assert_eq!(got, id),
             other => panic!("expected a leave, got {:?}", other),
@@ -3104,7 +3257,10 @@ mod tests {
             .expect("a status row");
         assert!(matches!(settings_change(&mut app), Action::None));
         assert!(app.path_prompt && app.status_prompt, "the prompt opens");
-        assert_eq!(app.path_input, "shipping", "the current status is in the prompt");
+        assert_eq!(
+            app.path_input, "shipping",
+            "the current status is in the prompt"
+        );
         assert!(!app.settings_open, "the list closes behind the prompt");
         app.path_input = "on holiday".to_string();
         match handle(&mut app, key(KeyCode::Enter)) {
@@ -3136,7 +3292,10 @@ mod tests {
         }
         app.thread_open = false;
         assert!(
-            !matches!(handle(&mut app, key(KeyCode::Char('f'))), Action::FollowThread(_, _)),
+            !matches!(
+                handle(&mut app, key(KeyCode::Char('f'))),
+                Action::FollowThread(_, _)
+            ),
             "outside a thread f is not a command"
         );
     }
@@ -3159,7 +3318,10 @@ mod tests {
         });
         app.person_open = true;
         app.draft.clear();
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('@'))), Action::Typing));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('@'))),
+            Action::Typing
+        ));
         assert_eq!(app.draft, "<@U9> ");
         assert!(!app.person_open);
         assert!(app.composer_focus, "the composer takes the next keystroke");
@@ -3188,7 +3350,10 @@ mod tests {
         app.open_channel = Some(0);
         app.focus = Focus::Main;
         app.composer_focus = false;
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('P'))), Action::Pins));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('P'))),
+            Action::Pins
+        ));
         let ts = app.messages[0].ts.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
             r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","pins":[{{"created":1,"created_by":"U1","ts":"{}","text":"pinned text","user_id":"U1"}},{{"created":2,"created_by":"U2","ts":7,"text":"bad row"}}]}}}}"#,
@@ -3197,7 +3362,11 @@ mod tests {
         .unwrap();
         crate::apply::apply_line(&mut app, &line);
         assert!(app.pins_open);
-        assert_eq!(app.pins.len(), 1, "the row with a number for a ts is dropped");
+        assert_eq!(
+            app.pins.len(),
+            1,
+            "the row with a number for a ts is dropped"
+        );
         assert_eq!(app.pins[0].text, "pinned text");
         app.msg_cursor = app.messages.len() - 1;
         handle(&mut app, key(KeyCode::Enter));
@@ -3279,7 +3448,10 @@ mod tests {
         app.composer_focus = false;
         app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
         let ts = app.messages[0].ts.clone();
-        assert!(matches!(handle(&mut app, key(KeyCode::Char('d'))), Action::None));
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('d'))),
+            Action::None
+        ));
         assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
         handle(&mut app, key(KeyCode::Esc));
         assert!(app.deleting.is_none());
@@ -3298,7 +3470,10 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         let ts = app.messages[0].ts.clone();
-        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE),
+        );
         assert!(app.reacting);
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
             Action::React(t, name) => {
@@ -3316,9 +3491,15 @@ mod tests {
         let mut app = fixture::app();
         app.msg_cursor = 0;
         let ts = app.messages[0].ts.clone();
-        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE),
+        );
         handle(&mut app, KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
-        match handle(&mut app, KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)) {
+        match handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        ) {
             Action::Unreact(t, name) => {
                 assert_eq!(t, ts);
                 assert_eq!(name, "heart");
@@ -3332,7 +3513,10 @@ mod tests {
     #[test]
     fn the_react_picker_moves_by_a_row() {
         let mut app = fixture::app();
-        handle(&mut app, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE),
+        );
         handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert_eq!(app.react_cursor, crate::app::EMOJI_COLS);
         handle(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
@@ -3368,7 +3552,11 @@ mod tests {
         let entries = crate::app::pick_entries(&root.to_string_lossy());
         assert_eq!(
             entries,
-            vec!["zdir/".to_string(), "afile".to_string(), "mfile".to_string()]
+            vec![
+                "zdir/".to_string(),
+                "afile".to_string(),
+                "mfile".to_string()
+            ]
         );
     }
 
@@ -3404,11 +3592,17 @@ mod tests {
         assert_eq!(handle(&mut app, open), Action::None);
         assert!(app.path_prompt);
         for c in "C:/tmp/a.png".chars() {
-            handle(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+            handle(
+                &mut app,
+                KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            );
         }
         assert_eq!(app.draft, "");
         let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
-        assert_eq!(handle(&mut app, enter), Action::Upload("C:/tmp/a.png".into()));
+        assert_eq!(
+            handle(&mut app, enter),
+            Action::Upload("C:/tmp/a.png".into())
+        );
         assert!(!app.path_prompt);
     }
 
@@ -3511,7 +3705,10 @@ mod tests {
         assert_eq!(handle(&mut app, open), Action::None);
         assert!(app.searching);
         for c in "deploy".chars() {
-            handle(&mut app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+            handle(
+                &mut app,
+                KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            );
         }
         assert_eq!(app.draft, "");
         let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);

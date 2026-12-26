@@ -64,7 +64,8 @@ impl Ipc {
             .spawn()?;
         let stdin = child.stdin.take().expect("piped");
         let stdout = child.stdout.take().expect("piped");
-        let (tx, rx): (SyncSender<Line>, Receiver<Line>) = std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        let (tx, rx): (SyncSender<Line>, Receiver<Line>) =
+            std::sync::mpsc::sync_channel(QUEUE_DEPTH);
 
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -105,7 +106,11 @@ impl Ipc {
     pub fn send(&mut self, cmd: &str, args: serde_json::Value) -> std::io::Result<u64> {
         let id = self.next_id;
         self.next_id += 1;
-        let line = Line::Cmd(oblak_protocol::Command { id, cmd: cmd.to_string(), args });
+        let line = Line::Cmd(oblak_protocol::Command {
+            id,
+            cmd: cmd.to_string(),
+            args,
+        });
         let mut text = serde_json::to_string(&line).map_err(std::io::Error::other)?;
         text.push('\n');
         self.stdin.write_all(text.as_bytes())?;
@@ -132,15 +137,13 @@ impl Ipc {
         SyncSender<Line>,
         std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
     ) {
-        let (tx, rx): (SyncSender<Line>, Receiver<Line>) = std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        let (tx, rx): (SyncSender<Line>, Receiver<Line>) =
+            std::sync::mpsc::sync_channel(QUEUE_DEPTH);
         let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         struct Tee(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
         impl Write for Tee {
             fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-                self.0
-                    .lock()
-                    .expect("the buffer")
-                    .extend_from_slice(buf);
+                self.0.lock().expect("the buffer").extend_from_slice(buf);
                 Ok(buf.len())
             }
             fn flush(&mut self) -> std::io::Result<()> {
@@ -199,7 +202,10 @@ mod tests {
 
     #[test]
     fn test_frame_limit() {
-        let big = format!(r#"{{"kind":"event","seq":1,"event":"x","data":"{}"}}"#, "a".repeat(MAX_LINE_BYTES));
+        let big = format!(
+            r#"{{"kind":"event","seq":1,"event":"x","data":"{}"}}"#,
+            "a".repeat(MAX_LINE_BYTES)
+        );
         match parse_line(&big) {
             Err(IpcError::FrameTooLarge(_)) => {}
             _ => panic!("expected a frame limit error"),

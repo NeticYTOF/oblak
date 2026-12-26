@@ -269,7 +269,8 @@ fn apply_reactions_detail(app: &mut App, data: &serde_json::Value) {
 /// The channel browser's page: {channels[], next_cursor}. A second page is appended
 /// to what is on screen; the first one replaces it.
 fn apply_browse(app: &mut App, data: &serde_json::Value) {
-    let flag = |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_bool()).unwrap_or(false);
+    let flag =
+        |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_bool()).unwrap_or(false);
     let rows: Vec<crate::app::BrowseRow> = data
         .get("channels")
         .and_then(|v| v.as_array())
@@ -385,38 +386,41 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-    app.activity
-        .extend(threads.iter().filter_map(|r| {
-            let id = r.get("channel_id").and_then(|v| v.as_str())?;
-            let root = r.get("root_ts").and_then(|v| v.as_str()).unwrap_or_default();
-            if id.is_empty() || root.is_empty() {
-                return None;
-            }
-            Some(crate::app::ActivityRow {
-                kind: crate::app::ActivityKind::Thread,
-                channel_id: id.to_string(),
-                channel_name: r
-                    .get("channel_name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                mentions: 0,
-                muted: false,
-                last_read: String::new(),
-                root_ts: root.to_string(),
-                last_ts: r
-                    .get("last_ts")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-            })
-        }));
-    app.activity_stale = data
-        .get("stale")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    app.activity.extend(threads.iter().filter_map(|r| {
+        let id = r.get("channel_id").and_then(|v| v.as_str())?;
+        let root = r
+            .get("root_ts")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if id.is_empty() || root.is_empty() {
+            return None;
+        }
+        Some(crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Thread,
+            channel_id: id.to_string(),
+            channel_name: r
+                .get("channel_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            mentions: 0,
+            muted: false,
+            last_read: String::new(),
+            root_ts: root.to_string(),
+            last_ts: r
+                .get("last_ts")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+        })
+    }));
+    app.activity_stale = data.get("stale").and_then(|v| v.as_bool()).unwrap_or(false);
     app.activity_open = true;
     app.activity_loaded = true;
+    app.activity_asked = true;
+    // The answer is the proof that the question was asked: a header that says the count is not
+    // known while the rows are on screen is the pane contradicting itself, and it is what a
+    // replay of this reply looks like when only the request path sets the flag.
     app.activity_cursor = 0;
     if app.activity.is_empty() {
         app.status = "nothing unread".into();
@@ -439,7 +443,10 @@ fn yes() -> bool {
 
 fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::Value) {
     if !payload.available {
-        let code = data.get("error").and_then(|v| v.as_str()).unwrap_or("unknown");
+        let code = data
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
         app.status = format!("cloud drafts unavailable ({})", code);
         return;
     }
@@ -707,9 +714,11 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
         return;
     };
     let state = map.get(&app.self_id).and_then(|v| {
-        v.as_str()
-            .map(|s| s.to_string())
-            .or_else(|| v.get("presence").and_then(|p| p.as_str()).map(|s| s.to_string()))
+        v.as_str().map(|s| s.to_string()).or_else(|| {
+            v.get("presence")
+                .and_then(|p| p.as_str())
+                .map(|s| s.to_string())
+        })
     });
     if let Some(state) = state {
         app.own_presence = state;
@@ -718,7 +727,9 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
-        Line::Reply(Reply { ok: false, error, .. }) => {
+        Line::Reply(Reply {
+            ok: false, error, ..
+        }) => {
             // A failure is the one thing a person must never have to guess at. The sidecar
             // carries Slack's own code and words through, so the status line shows what Slack
             // said; an expired session also moves the client to the state where it can ask
@@ -745,7 +756,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }
             return;
         }
-        Line::Reply(Reply { id, ok: true, data: Some(data), .. }) => {
+        Line::Reply(Reply {
+            id,
+            ok: true,
+            data: Some(data),
+            ..
+        }) => {
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
             // with no path is a file Slack has no thumbnail for, which is not an error and
@@ -826,9 +842,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SessionsPayload>(data.clone()).ok())
             {
                 apply_sessions(app, payload);
-            } else if let Some(payload) = data.get("sections").and_then(|_| {
-                serde_json::from_value::<SidebarPayload>(data.clone()).ok()
-            }) {
+            } else if let Some(payload) = data
+                .get("sections")
+                .and_then(|_| serde_json::from_value::<SidebarPayload>(data.clone()).ok())
+            {
                 apply_sidebar(app, payload);
             } else if let Some(payload) = data
                 .get("channel")
@@ -998,17 +1015,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .map(|c| c.to_string());
                 if channel.is_some() && channel == open {
                     // The notice carries the person's id, so the bar can name them. A name we do not
-            // have reads as "someone": a raw id in the bar is worse than not knowing who it is.
-            let who = data
-                .get("user_id")
-                .and_then(|v| v.as_str())
-                .unwrap_or_default();
-            let name = app.name_of(who);
-            app.typing = Some(if who.is_empty() || name == who {
-                "someone is typing".to_string()
-            } else {
-                format!("{} is typing", name)
-            });
+                    // have reads as "someone": a raw id in the bar is worse than not knowing who it is.
+                    let who = data
+                        .get("user_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default();
+                    let name = app.name_of(who);
+                    app.typing = Some(if who.is_empty() || name == who {
+                        "someone is typing".to_string()
+                    } else {
+                        format!("{} is typing", name)
+                    });
                     app.typing_at = Some(std::time::Instant::now());
                 }
             }
@@ -1021,7 +1038,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
-                let emoji = data.get("emoji").and_then(|v| v.as_str()).unwrap_or_default();
+                let emoji = data
+                    .get("emoji")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
                 for list in [&mut app.messages, &mut app.thread_messages] {
                     for m in list.iter_mut() {
@@ -1172,13 +1192,14 @@ fn apply_search(app: &mut App, payload: SearchPayload) {
         app.search_cursor = 0;
     }
     app.search_page = payload.page.max(1);
-    app.search_hits.extend(payload.results.into_iter().map(|r| crate::app::SearchHit {
-        channel_id: r.channel_id,
-        channel_name: r.channel_name,
-        user_id: r.user_id,
-        ts: r.ts,
-        text: r.text,
-    }));
+    app.search_hits
+        .extend(payload.results.into_iter().map(|r| crate::app::SearchHit {
+            channel_id: r.channel_id,
+            channel_name: r.channel_name,
+            user_id: r.user_id,
+            ts: r.ts,
+            text: r.text,
+        }));
     app.search_open = true;
     app.searching = false;
 }
@@ -1324,7 +1345,9 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"newer"},{"ts":"6.0","text":"newest"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"newer"},{"ts":"6.0","text":"newest"}]}}"#,
+            ),
         );
         let open = app
             .open_channel
@@ -1334,7 +1357,9 @@ mod tests {
         app.msg_cursor = 0;
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#,
+            ),
         );
         let texts: Vec<&str> = app.messages.iter().map(|m| m.text.as_str()).collect();
         assert_eq!(texts, vec!["older", "newer", "newest"]);
@@ -1343,12 +1368,16 @@ mod tests {
         assert_eq!(app.history_cursor, None);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"older"}],"next_cursor":"","reached_start":true}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 3);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":4,"ok":true,"data":{"channel_id":"C9","messages":[{"ts":"1.0","text":"elsewhere"}],"reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":4,"ok":true,"data":{"channel_id":"C9","messages":[{"ts":"1.0","text":"elsewhere"}],"reached_start":true}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 3);
     }
@@ -1360,12 +1389,16 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"ratelimited","message":"slow down","retry_after":30}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"ratelimited","message":"slow down","retry_after":30}}"#,
+            ),
         );
         assert_eq!(app.status, "slow down (retry in 30s)");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"session_expired","message":"session expired"}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"session_expired","message":"session expired"}}"#,
+            ),
         );
         assert_eq!(app.status, "session expired");
         assert_eq!(app.state, oblak_protocol::SessionState::Expired);
@@ -1375,7 +1408,9 @@ mod tests {
         // And a code with no message is shown as the code, which is still better than silence.
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":4,"ok":false,"error":{"code":"no_such_workspace","message":""}}"#),
+            &line(
+                r#"{"kind":"reply","id":4,"ok":false,"error":{"code":"no_such_workspace","message":""}}"#,
+            ),
         );
         assert_eq!(app.status, "no_such_workspace");
     }
@@ -1387,7 +1422,9 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"workspaces":[{"team_id":"T1","team_name":"hackclub","team_domain":"hackclub","user_name":"aarav","state":"live"},{"team_name":"broken"},{"team_id":"T2","team_name":"other","state":"idle"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"workspaces":[{"team_id":"T1","team_name":"hackclub","team_domain":"hackclub","user_name":"aarav","state":"live"},{"team_name":"broken"},{"team_id":"T2","team_name":"other","state":"idle"}]}}"#,
+            ),
         );
         assert_eq!(app.workspaces.len(), 2, "the row with no id is gone");
         assert_eq!(app.workspaces[0].name, "hackclub");
@@ -1403,7 +1440,9 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"team_id":"T1","state":"connected","socket":true,"connected":true,"pages":3,"page_messages":120,"threads":2,"cache":{"channels":4,"users":9},"last_error":"none"}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"team_id":"T1","state":"connected","socket":true,"connected":true,"pages":3,"page_messages":120,"threads":2,"cache":{"channels":4,"users":9},"last_error":"none"}}"#,
+            ),
         );
         assert_eq!(app.diag.len(), 10, "every field it knows, and nothing else");
         assert_eq!(app.diag[0], ("sidecar".to_string(), "0.1.0".to_string()));
@@ -1413,7 +1452,9 @@ mod tests {
         // the rest of the report still lands.
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"pages":"three","connected":false}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"pages":"three","connected":false}}"#,
+            ),
         );
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
@@ -1427,14 +1468,18 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"enabled":false,"snooze":true,"snooze_remaining":2519,"next_end":1766000000}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"enabled":false,"snooze":true,"snooze_remaining":2519,"next_end":1766000000}}"#,
+            ),
         );
         assert!(app.dnd_on);
         assert_eq!(app.dnd_minutes_left, 42, "2519s is 42 minutes up");
         // The same reply with the snooze over reads as off, not as zero minutes left.
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"enabled":false,"snooze":false,"snooze_remaining":0}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"enabled":false,"snooze":false,"snooze_remaining":0}}"#,
+            ),
         );
         assert!(!app.dnd_on);
         assert_eq!(app.dnd_minutes_left, 0);
@@ -1448,12 +1493,16 @@ mod tests {
         app.self_id = "U1".to_string();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"presence":{"U1":"away","U2":"active"}}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"presence":{"U1":"away","U2":"active"}}}"#,
+            ),
         );
         assert_eq!(app.own_presence, "away");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"presence":{"U1":{"presence":"active"}}}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"presence":{"U1":{"presence":"active"}}}}"#,
+            ),
         );
         assert_eq!(app.own_presence, "active");
         // Someone else's presence never lands on our row.
@@ -1483,7 +1532,9 @@ mod tests {
         app.typing = None;
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":2,"event":"typing_start","data":{"channel_id":"C-elsewhere"}}"#),
+            &line(
+                r#"{"kind":"event","seq":2,"event":"typing_start","data":{"channel_id":"C-elsewhere"}}"#,
+            ),
         );
         assert!(app.typing.is_none());
     }
@@ -1521,17 +1572,25 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":1,"event":"upload_progress","data":{"name":"big.png","percent":40}}"#),
+            &line(
+                r#"{"kind":"event","seq":1,"event":"upload_progress","data":{"name":"big.png","percent":40}}"#,
+            ),
         );
         assert_eq!(app.upload_name.as_deref(), Some("big.png"));
         assert_eq!(app.upload_percent, 40);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":2,"event":"upload_failed","data":{"error":"too large"}}"#),
+            &line(
+                r#"{"kind":"event","seq":2,"event":"upload_failed","data":{"error":"too large"}}"#,
+            ),
         );
         assert!(app.upload_name.is_none(), "the line is gone");
         assert_eq!(app.upload_percent, 0);
-        assert!(app.status.contains("too large"), "and the reason is said: {}", app.status);
+        assert!(
+            app.status.contains("too large"),
+            "and the reason is said: {}",
+            app.status
+        );
     }
 
     fn line(text: &str) -> Line {
@@ -1543,7 +1602,9 @@ mod tests {
         let mut app = App::new("x");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C1","C2"]},{"name":"DMs","channel_ids":["D1"]}],"channels":[{"id":"C1","name":"general","kind":"channel","unread":3,"mention":1},{"id":"C2","name":"pxl"},{"id":"D1","name":"alice","kind":"dm","presence":"active"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C1","C2"]},{"name":"DMs","channel_ids":["D1"]}],"channels":[{"id":"C1","name":"general","kind":"channel","unread":3,"mention":1},{"id":"C2","name":"pxl"},{"id":"D1","name":"alice","kind":"dm","presence":"active"}]}}"#,
+            ),
         );
         assert_eq!(app.rows.len(), 3);
         assert_eq!(app.sections.len(), 2);
@@ -1562,17 +1623,23 @@ mod tests {
         let mut app = App::new("x");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"S","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general"},{"id":"C2","name":"pxl"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"S","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general"},{"id":"C2","name":"pxl"}]}}"#,
+            ),
         );
         app.open_channel = Some(0);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","text":"from pxl"}}"#),
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","text":"from pxl"}}"#,
+            ),
         );
         assert!(app.messages.is_empty());
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C1","ts":"6.0","text":"from general"}}"#),
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C1","ts":"6.0","text":"from general"}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 1);
         assert_eq!(app.messages[0].text, "from general");
@@ -1598,16 +1665,22 @@ mod tests {
         });
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","text":"before"}}"#),
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","text":"before"}}"#,
+            ),
         );
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":2,"event":"message_changed","data":{"channel_id":"C1","ts":"5.0","text":"after"}}"#),
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_changed","data":{"channel_id":"C1","ts":"5.0","text":"after"}}"#,
+            ),
         );
         assert_eq!(app.messages[0].text, "after");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":3,"event":"message_deleted","data":{"channel_id":"C1","ts":"5.0"}}"#),
+            &line(
+                r#"{"kind":"event","seq":3,"event":"message_deleted","data":{"channel_id":"C1","ts":"5.0"}}"#,
+            ),
         );
         assert!(app.messages[0].is_deleted);
         assert_eq!(app.messages.len(), 1);
@@ -1620,7 +1693,9 @@ mod tests {
         let mut app = App::new("x");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":9,"ok":true,"data":{"query":"deploy","page":1,"total":7,"results":[{"channel_id":"C1","channel_name":"general","user_id":"bob","ts":"2.0","text":"green"},{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"failed"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":9,"ok":true,"data":{"query":"deploy","page":1,"total":7,"results":[{"channel_id":"C1","channel_name":"general","user_id":"bob","ts":"2.0","text":"green"},{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"failed"}]}}"#,
+            ),
         );
         assert!(app.search_open);
         assert_eq!(app.search_total, 7);
@@ -1649,13 +1724,20 @@ mod tests {
         app.open_channel = Some(0);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"here","files":[{"id":"F1","name":"notes.txt","mimetype":"text/plain","size":2048},{"name":"no-id"}]}],"reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"here","files":[{"id":"F1","name":"notes.txt","mimetype":"text/plain","size":2048},{"name":"no-id"}]}],"reached_start":true}}"#,
+            ),
         );
         assert_eq!(app.messages[0].files.len(), 1);
-        assert_eq!(app.messages[0].files[0], ("F1".to_string(), "notes.txt".to_string()));
+        assert_eq!(
+            app.messages[0].files[0],
+            ("F1".to_string(), "notes.txt".to_string())
+        );
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"path":"C:/Temp/oblak/notes.txt","bytes":2048}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"path":"C:/Temp/oblak/notes.txt","bytes":2048}}"#,
+            ),
         );
         assert_eq!(app.last_saved.as_deref(), Some("C:/Temp/oblak/notes.txt"));
         assert!(app.status.contains("saved to"));
@@ -1681,22 +1763,30 @@ mod tests {
         app.open_channel = Some(0);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":2,"users":["U1","U2"]}]}],"reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":2,"users":["U1","U2"]}]}],"reached_start":true}}"#,
+            ),
         );
         assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#),
+            &line(
+                r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
+            ),
         );
         assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 3)]);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#),
+            &line(
+                r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#,
+            ),
         );
         assert_eq!(app.messages[0].reactions, vec![("tada".to_string(), 2)]);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#),
+            &line(
+                r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#,
+            ),
         );
         assert_eq!(app.messages[0].reactions.len(), 2);
     }
@@ -1708,7 +1798,9 @@ mod tests {
         let mut app = App::new("x");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","root_ts":"100.0","replies":[{"ts":"112.0","user_id":"carol","text":"third"},{"ts":"100.0","user_id":"alice","text":"root"},{"ts":"111.0","user_id":"bob","text":"second"}],"participants":["alice","bob","carol"],"next_cursor":""}}"#),
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","root_ts":"100.0","replies":[{"ts":"112.0","user_id":"carol","text":"third"},{"ts":"100.0","user_id":"alice","text":"root"},{"ts":"111.0","user_id":"bob","text":"second"}],"participants":["alice","bob","carol"],"next_cursor":""}}"#,
+            ),
         );
         assert!(app.thread_open);
         assert_eq!(app.thread_root.as_deref(), Some("100.0"));
@@ -1726,12 +1818,16 @@ mod tests {
         let mut app = App::new("x");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"query":"deploy","page":1,"total":3,"results":[{"channel_id":"C1","channel_name":"general","ts":"2.0","text":"one"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"query":"deploy","page":1,"total":3,"results":[{"channel_id":"C1","channel_name":"general","ts":"2.0","text":"one"}]}}"#,
+            ),
         );
         assert_eq!(app.search_hits.len(), 1);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"query":"deploy","page":2,"total":3,"results":[{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"two"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"query":"deploy","page":2,"total":3,"results":[{"channel_id":"C2","channel_name":"pxl","ts":"1.0","text":"two"}]}}"#,
+            ),
         );
         assert_eq!(app.search_hits.len(), 2);
         assert_eq!(app.search_page, 2);
@@ -1742,7 +1838,9 @@ mod tests {
         let mut app = App::new("oblak");
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","text":"second"},{"ts":"1.0","text":"first"}],"next_cursor":"","reached_start":true}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","text":"second"},{"ts":"1.0","text":"first"}],"next_cursor":"","reached_start":true}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 2);
         assert_eq!(app.messages[0].text, "first");
@@ -1760,11 +1858,15 @@ mod tests {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","user_id":"U1","text":"second"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"2.0","user_id":"U1","text":"second"}]}}"#,
+            ),
         );
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","user_id":"U1","text":"third"},{"ts":"1.0","user_id":"U1","text":"first"}]}}"#),
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","user_id":"U1","text":"third"},{"ts":"1.0","user_id":"U1","text":"first"}]}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 3);
         assert_eq!(app.messages[0].text, "first");
@@ -1792,10 +1894,28 @@ mod tests {
         app.open_channel = Some(0);
         apply_line(
             &mut app,
-            &line(r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","user_id":"U2","text":"live"}}"#),
+            &line(
+                r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"5.0","user_id":"U2","text":"live"}}"#,
+            ),
         );
         assert_eq!(app.messages.len(), 1);
         assert_eq!(app.messages[0].text, "live");
+    }
+
+    // An activity answer is proof that the question was asked: the header counts what arrived
+    // instead of saying the count is not known while the rows are on screen.
+    #[test]
+    fn an_activity_answer_stops_the_header_saying_it_does_not_know() {
+        let mut app = crate::fixture::app();
+        app.activity_asked = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channels":[{"id":"C2","mentions":2,"muted":false}],"unread_channels":1,"mentions":2,"threads":[],"stale":false}}"#,
+            ),
+        );
+        assert!(app.activity_asked, "the answer counts as having asked");
+        assert!(app.activity_loaded, "and the pane knows it has an answer");
     }
 
     #[test]

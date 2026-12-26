@@ -248,7 +248,10 @@ mod tests {
         cache.put("B", 4, 2, preview(4, 2));
         assert!(cache.get("A", 4, 2).is_some(), "A is used now");
         cache.put("C", 4, 2, preview(4, 2));
-        assert!(cache.get("A", 4, 2).is_some(), "A survived because it was used");
+        assert!(
+            cache.get("A", 4, 2).is_some(),
+            "A survived because it was used"
+        );
         assert!(cache.get("B", 4, 2).is_none(), "B went");
         assert!(cache.get("C", 4, 2).is_some());
     }
@@ -268,7 +271,12 @@ mod tests {
         // test is about is the invariant, not which of the two survived: nothing is held
         // that the budget does not cover.
         cache.set_budget(bytes_of(&preview(8, 4)));
-        assert!(cache.bytes() <= cache.budget(), "bytes {} over {}", cache.bytes(), cache.budget());
+        assert!(
+            cache.bytes() <= cache.budget(),
+            "bytes {} over {}",
+            cache.bytes(),
+            cache.budget()
+        );
         assert!(
             cache.get("F1", 16, 8).is_none(),
             "the entry bigger than the whole budget is not held"

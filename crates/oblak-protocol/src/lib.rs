@@ -63,7 +63,12 @@ pub struct Event {
 
 impl Reply {
     pub fn ok(id: u64, data: serde_json::Value) -> Self {
-        Self { id, ok: true, data: Some(data), error: None }
+        Self {
+            id,
+            ok: true,
+            data: Some(data),
+            error: None,
+        }
     }
 
     pub fn err(id: u64, code: &str, message: &str) -> Self {

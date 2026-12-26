@@ -56,7 +56,10 @@ fn main() -> std::io::Result<()> {
     }
 
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
-        let size = args.get(spec + 1).cloned().unwrap_or_else(|| "100x30".into());
+        let size = args
+            .get(spec + 1)
+            .cloned()
+            .unwrap_or_else(|| "100x30".into());
         return dump_frame(&size, &app);
     }
     // The connection has to outlive this block: it used to be dropped here, so the
@@ -273,16 +276,16 @@ fn run(
                             app.stash_draft(&from);
                         }
                         match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "conversation_open",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": id,
-                                }),
-                            );
-                        }
-                        None => app.status = "no sidecar".into(),
+                            Some(c) => {
+                                let _ = c.send(
+                                    "conversation_open",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "channel_id": id,
+                                    }),
+                                );
+                            }
+                            None => app.status = "no sidecar".into(),
                         }
                     }
                     Action::Search(query) => match side.ipc() {
@@ -493,10 +496,8 @@ fn run(
                     },
                     Action::Activity => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send(
-                                "activity",
-                                serde_json::json!({ "team_id": app.team_id }),
-                            );
+                            let _ =
+                                c.send("activity", serde_json::json!({ "team_id": app.team_id }));
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -665,10 +666,7 @@ fn run(
                                     }),
                                 )
                             } else {
-                                c.send(
-                                    "unsnooze",
-                                    serde_json::json!({ "team_id": app.team_id }),
-                                )
+                                c.send("unsnooze", serde_json::json!({ "team_id": app.team_id }))
                             };
                         }
                         None => app.status = "no sidecar".into(),
@@ -690,33 +688,24 @@ fn run(
                         app.save_ui();
                         match side.ipc() {
                             Some(c) => {
-                                let _ = c.send(
-                                    "connect",
-                                    serde_json::json!({ "team_id": app.team_id }),
-                                );
-                                let _ = c.send(
-                                    "sidebar",
-                                    serde_json::json!({ "team_id": app.team_id }),
-                                );
+                                let _ = c
+                                    .send("connect", serde_json::json!({ "team_id": app.team_id }));
+                                let _ = c
+                                    .send("sidebar", serde_json::json!({ "team_id": app.team_id }));
                             }
                             None => app.status = "no sidecar".into(),
                         }
                     }
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send(
-                                "diagnostics",
-                                serde_json::json!({ "team_id": app.team_id }),
-                            );
+                            let _ = c
+                                .send("diagnostics", serde_json::json!({ "team_id": app.team_id }));
                         }
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Settings => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send(
-                                "dnd",
-                                serde_json::json!({ "team_id": app.team_id }),
-                            );
+                            let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
                             if !app.self_id.is_empty() {
                                 let _ = c.send(
                                     "presence",
@@ -809,8 +798,11 @@ fn run(
                                         "on": on,
                                     }),
                                 );
-                                app.status =
-                                    if on { "following".into() } else { "not following".into() };
+                                app.status = if on {
+                                    "following".into()
+                                } else {
+                                    "not following".into()
+                                };
                             }
                             (None, _) => app.status = "open a channel first".into(),
                             (_, None) => app.status = "no sidecar".into(),
@@ -849,7 +841,11 @@ fn run(
                                         "ts": ts,
                                     }),
                                 );
-                                app.status = if on { "pinned".into() } else { "unpinned".into() };
+                                app.status = if on {
+                                    "pinned".into()
+                                } else {
+                                    "unpinned".into()
+                                };
                             }
                             (None, _) => app.status = "open a channel first".into(),
                             (_, None) => app.status = "no sidecar".into(),
@@ -1082,7 +1078,10 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
 /// row marked from the sidebar has nothing to send: saying so is better than sending a ts
 /// that belongs to another channel, and better than a badge that stays lit with no reason
 /// given.
-fn mark_read_args(app: &oblak_tui::App, channel_id: &str) -> Result<serde_json::Value, &'static str> {
+fn mark_read_args(
+    app: &oblak_tui::App,
+    channel_id: &str,
+) -> Result<serde_json::Value, &'static str> {
     let open = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
@@ -1121,9 +1120,11 @@ mod tests {
         let k = key_event("alt+up").expect("a token");
         assert_eq!(k.code, KeyCode::Up);
         assert!(k.modifiers.contains(KeyModifiers::ALT));
-        assert!(key_event("hyper+x").is_none(), "an unknown modifier is not a key");
+        assert!(
+            key_event("hyper+x").is_none(),
+            "an unknown modifier is not a key"
+        );
     }
-
 
     use super::*;
 
@@ -1133,7 +1134,10 @@ mod tests {
     #[test]
     fn the_pipe_carries_a_sessions_worth_of_traffic() {
         let (mut c, reply_tx, written) = ipc::Ipc::without_a_process();
-        assert!(matches!(c.next(), ipc::Drain::Empty), "nothing yet is empty, not closed");
+        assert!(
+            matches!(c.next(), ipc::Drain::Empty),
+            "nothing yet is empty, not closed"
+        );
         for cmd in ["session", "channels", "history"] {
             let _ = c.send(cmd, serde_json::json!({})).expect("sent");
         }
@@ -1164,7 +1168,10 @@ mod tests {
             }
             assert_eq!(app.team, want, "the replies arrive in order");
         }
-        assert!(matches!(c.next(), ipc::Drain::Empty), "and then it is empty again");
+        assert!(
+            matches!(c.next(), ipc::Drain::Empty),
+            "and then it is empty again"
+        );
 
         // No process behind it: stopping is not a panic.
         c.stop();
@@ -1185,7 +1192,8 @@ mod tests {
         let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
         assert!(out.ends_with('\n'), "a command is one line: {:?}", out);
         assert_eq!(out.matches('\n').count(), 1, "and not two: {:?}", out);
-        match ipc::parse_line(out.trim_end()).expect("the client writes a line the sidecar parses") {
+        match ipc::parse_line(out.trim_end()).expect("the client writes a line the sidecar parses")
+        {
             oblak_protocol::Line::Cmd(cmd) => {
                 assert_eq!(cmd.id, 1, "the id on the wire");
                 assert_eq!(cmd.cmd, "session", "the command on the wire");
@@ -1209,7 +1217,10 @@ mod tests {
         // A closed queue is not silence: the loop can tell it from empty, which is the whole
         // reason `Drain` exists.
         drop(reply_tx);
-        assert!(matches!(c.next(), ipc::Drain::Closed), "a closed queue says so");
+        assert!(
+            matches!(c.next(), ipc::Drain::Closed),
+            "a closed queue says so"
+        );
     }
 
     // The whole session on one script, in the order a person walks it: a sign-in that is refused,
@@ -1238,12 +1249,18 @@ mod tests {
         // 2. the session that follows it.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 2"));
         assert_eq!(app.team, "hackclub", "the team is named");
-        assert_eq!(app.team_id, "T1", "and its id, which every later call sends");
+        assert_eq!(
+            app.team_id, "T1",
+            "and its id, which every later call sends"
+        );
 
         // 3. the channel list.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 3"));
         assert_eq!(app.rows.len(), 2, "two channels in the sidebar");
-        assert!(app.rows.iter().any(|r| r.name == "general"), "general is one of them");
+        assert!(
+            app.rows.iter().any(|r| r.name == "general"),
+            "general is one of them"
+        );
 
         // 4. opening one: the pane fills, and the cursor is on it.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 4"));
@@ -1253,7 +1270,11 @@ mod tests {
         // 5. the thread under the newest message.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 5"));
         assert!(app.thread_open, "the thread is open");
-        assert_eq!(app.thread_root.as_deref(), Some("110.0"), "on the message asked for");
+        assert_eq!(
+            app.thread_root.as_deref(),
+            Some("110.0"),
+            "on the message asked for"
+        );
         assert_eq!(app.thread_messages.len(), 2, "the root and its reply");
         assert_eq!(app.thread_participants.len(), 2, "and who is in it");
 
@@ -1285,7 +1306,10 @@ mod tests {
         assert_eq!(sent.len(), 2, "a topic is two commands");
         assert_eq!(sent[0].0, "set_topic", "the topic goes first");
         assert_eq!(sent[0].1["topic"], serde_json::json!("ship on friday"));
-        assert_eq!(sent[1].0, "sidebar", "then the sidebar, which the header is drawn from");
+        assert_eq!(
+            sent[1].0, "sidebar",
+            "then the sidebar, which the header is drawn from"
+        );
 
         let mut app = oblak_tui::fixture::app();
         app.open_channel = None;
@@ -1314,10 +1338,25 @@ mod tests {
             .collect();
         assert_eq!(sent.len(), 2, "a leave is two commands");
         assert_eq!(sent[0].0, "leave", "the leave goes first");
-        assert_eq!(sent[0].1["channel_id"], serde_json::json!("C1"), "for the channel asked for");
-        assert_eq!(sent[0].1["team_id"], serde_json::json!(app.team_id), "in this team");
-        assert_eq!(sent[1].0, "sidebar", "and the sidebar is asked for after it");
-        assert_eq!(sent[1].1["team_id"], serde_json::json!(app.team_id), "for the same team");
+        assert_eq!(
+            sent[0].1["channel_id"],
+            serde_json::json!("C1"),
+            "for the channel asked for"
+        );
+        assert_eq!(
+            sent[0].1["team_id"],
+            serde_json::json!(app.team_id),
+            "in this team"
+        );
+        assert_eq!(
+            sent[1].0, "sidebar",
+            "and the sidebar is asked for after it"
+        );
+        assert_eq!(
+            sent[1].1["team_id"],
+            serde_json::json!(app.team_id),
+            "for the same team"
+        );
     }
 
     // What a message send puts on the wire: the team, the channel and the words, plus the thread
@@ -1328,10 +1367,25 @@ mod tests {
         let at = app.open_channel.expect("the fixture opens a channel");
         let want = app.rows[at].id.clone();
         let args = send_args(&app, "hello there").expect("a channel is open");
-        assert_eq!(args["team_id"], serde_json::json!(app.team_id), "the team goes with it");
-        assert_eq!(args["channel_id"], serde_json::json!(want), "and the channel");
-        assert_eq!(args["text"], serde_json::json!("hello there"), "and the words");
-        assert!(args.get("thread_ts").is_none(), "no thread open, no thread_ts");
+        assert_eq!(
+            args["team_id"],
+            serde_json::json!(app.team_id),
+            "the team goes with it"
+        );
+        assert_eq!(
+            args["channel_id"],
+            serde_json::json!(want),
+            "and the channel"
+        );
+        assert_eq!(
+            args["text"],
+            serde_json::json!("hello there"),
+            "and the words"
+        );
+        assert!(
+            args.get("thread_ts").is_none(),
+            "no thread open, no thread_ts"
+        );
 
         app.thread_open = true;
         app.thread_root = Some("110.0".to_string());
@@ -1374,12 +1428,21 @@ mod tests {
 
         // Two seconds after the first keystroke: due.
         let (_, due) = draft_clock(true, since, t0 + Duration::from_secs(2));
-        assert!(due, "two seconds after the last keystroke, the draft is written");
+        assert!(
+            due,
+            "two seconds after the last keystroke, the draft is written"
+        );
 
         // Typing: the first frame is due, then not for three seconds.
         assert!(typing_due(None, t0), "the first keystroke is sent");
-        assert!(!typing_due(Some(t0), t0 + Duration::from_secs(2)), "two seconds later, no");
-        assert!(typing_due(Some(t0), t0 + Duration::from_secs(3)), "three seconds later, yes");
+        assert!(
+            !typing_due(Some(t0), t0 + Duration::from_secs(2)),
+            "two seconds later, no"
+        );
+        assert!(
+            typing_due(Some(t0), t0 + Duration::from_secs(3)),
+            "three seconds later, yes"
+        );
     }
 
     // A connection asks for four things, in order, and a respawn asks again from the top with the
@@ -1508,7 +1571,11 @@ mod tests {
         // And with no connection nothing is asked at all.
         app.reached_start = false;
         history_step(&mut app, None);
-        assert_eq!(written.lock().expect("the buffer").len(), sent, "no sidecar, no request");
+        assert_eq!(
+            written.lock().expect("the buffer").len(),
+            sent,
+            "no sidecar, no request"
+        );
     }
 
     // Every action the keymap can produce is named in the loop that handles them. A key that emits
@@ -1593,7 +1660,11 @@ mod tests {
             if !trimmed.starts_with("| `") {
                 continue;
             }
-            let mut rest = trimmed.trim_start_matches('|').split('|').next().unwrap_or("");
+            let mut rest = trimmed
+                .trim_start_matches('|')
+                .split('|')
+                .next()
+                .unwrap_or("");
             while let Some(at) = rest.find('`') {
                 rest = &rest[at + 1..];
                 let Some(end) = rest.find('`') else { break };
@@ -1609,7 +1680,11 @@ mod tests {
                 }
             }
         }
-        assert!(wrong.is_empty(), "the parity page disagrees with the tree: {:?}", wrong);
+        assert!(
+            wrong.is_empty(),
+            "the parity page disagrees with the tree: {:?}",
+            wrong
+        );
     }
 
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
@@ -1626,7 +1701,10 @@ mod tests {
         let args = mark_read_args(&app, &id).expect("a row with a latest ts");
         assert_eq!(args["ts"], serde_json::Value::String("9.9".to_string()));
         app.rows[other].latest = String::new();
-        assert!(mark_read_args(&app, &id).is_err(), "no latest, nothing to send");
+        assert!(
+            mark_read_args(&app, &id).is_err(),
+            "no latest, nothing to send"
+        );
     }
 
     // A respawned sidecar is told which channel was open, so the pane is not empty until the
@@ -1639,7 +1717,10 @@ mod tests {
         let args = reopen_args(&app).expect("an open channel is reopened");
         assert_eq!(args["channel_id"], serde_json::Value::String(want));
         app.open_channel = None;
-        assert!(reopen_args(&app).is_none(), "nothing open, nothing to reopen");
+        assert!(
+            reopen_args(&app).is_none(),
+            "nothing open, nothing to reopen"
+        );
     }
 
     // The rule is the same whatever the fixture holds: a channel that is not open has no ts
@@ -1790,8 +1871,7 @@ fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
         .and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?)))
         .unwrap_or((100, 30));
     let backend = ratatui::backend::TestBackend::new(w, h);
-    let mut terminal =
-        ratatui::Terminal::new(backend).map_err(std::io::Error::other)?;
+    let mut terminal = ratatui::Terminal::new(backend).map_err(std::io::Error::other)?;
     terminal
         .draw(|f| ui::draw(f, app))
         .map_err(std::io::Error::other)?;
@@ -1823,4 +1903,3 @@ fn sidecar_path(args: &[String]) -> String {
     }
     "oblak-sidecar.exe".to_string()
 }
-

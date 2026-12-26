@@ -85,7 +85,8 @@ mod tests {
     #[test]
     fn forgetting_a_channel_releases_it() {
         let mut s = Store::new(10);
-        s.channel_mut("C1").insert(Message::text("C1", "1.0", "U1", "hi"));
+        s.channel_mut("C1")
+            .insert(Message::text("C1", "1.0", "U1", "hi"));
         assert_eq!(s.held_channels(), 1);
         s.forget("C1");
         assert_eq!(s.held_channels(), 0);
