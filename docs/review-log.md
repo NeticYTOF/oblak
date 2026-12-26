@@ -3773,6 +3773,16 @@ pay for the same missing users forever. Reverted, and the test stands.
     parity page's row is gone because the command is sent, not because every kind of channel
     can be made.
 
+285. **Two coverage rows stopped saying "read": settings photographed, people seen asking.**
+    Not a feature; the page was claiming less than had been looked at. 10.15 was `read`, and
+    the settings pane photographs cleanly at 80x20 from `fake_rich.jsonl` with
+    `--keys "ctrl+comma"`: groups `account`, `appearance`, `reading`, 11 rows, the two arrows
+    only on the changeable rows, footer `j/k moves · enter changes · esc closes · 9 below`.
+    10.9 stays unphotographed and now says why: `tab,i` draws `person` / `loading` /
+    `esc closes` because `--fake` carries no `person` reply, which is the same wall 10.11
+    and 10.17 are behind. So one row got better and one got an honest reason, and neither
+    was called done for being built.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
