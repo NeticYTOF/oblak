@@ -4492,6 +4492,16 @@ pay for the same missing users forever. Reverted, and the test stands.
     bug from 326 onwards: the store skips a record it cannot read, and every reader of the store now
     says what it skipped. `loadAllSessions` itself remains for callers that only need the records.
 
+332. **The paging gap on the functional-gaps page was a day stale.**
+    The page's first row said paging back happens "with nothing on screen saying so" and asked for
+    `loading older messages` and `beginning of the channel`. Both landed in review-log 295 and are
+    tested by `paging_back_says_so`; the row stayed because the fix and the page were written in the
+    same night and only the code moved. Moved to "decided, not missing" with the review-log number,
+    so the list of real gaps is one shorter than it read.
+    Found by asking what stands between this and daily use and checking each row against the tree
+    rather than trusting the page - which is the same method as the doc audit in 316, applied to a
+    different page.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
