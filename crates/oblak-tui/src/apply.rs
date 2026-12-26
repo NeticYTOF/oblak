@@ -231,6 +231,11 @@ struct SessionRecord {
 struct SessionsPayload {
     #[serde(default)]
     sessions: Vec<SessionRecord>,
+    /// Records on disk that would not open. Without this the list is just empty, and a person
+    /// cannot tell "never signed in" from "signed in, and the record will not open" - the sidecar
+    /// counts them (review-log 326) and this is where the count is said out loud.
+    #[serde(default, deserialize_with = "lenient_u32")]
+    unreadable: u32,
 }
 
 /// conversation_open answers the header and the first page together, which is what a
@@ -1529,6 +1534,17 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
             app.state = oblak_protocol::SessionState::Dead;
         }
     }
+    // A record that will not open is the more useful sentence, so it wins over both of the above.
+    if payload.unreadable > 0 {
+        app.status = if payload.unreadable == 1 {
+            "a stored workspace could not be read; run oblak-sidecar.exe login again".to_string()
+        } else {
+            format!(
+                "{} stored workspaces could not be read; run oblak-sidecar.exe login again",
+                payload.unreadable
+            )
+        };
+    }
 }
 
 fn apply_open(app: &mut App, payload: OpenPayload) {
@@ -1853,6 +1869,39 @@ mod tests {
         assert_eq!(
             app.messages[app.msg_cursor].ts, "999999.0",
             "and the live message is the one under the cursor"
+        );
+    }
+
+    // A stored workspace that will not open is said, not hidden behind an empty list: the person
+    // who signed in yesterday and sees nothing today needs to know which of the two happened.
+    #[test]
+    fn an_unreadable_session_record_is_said_out_loud() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sessions":[],"unreadable":2}}"#),
+        );
+        assert_eq!(
+            app.status,
+            "2 stored workspaces could not be read; run oblak-sidecar.exe login again"
+        );
+        let mut one = crate::fixture::app();
+        apply_line(
+            &mut one,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"sessions":[],"unreadable":1}}"#),
+        );
+        assert_eq!(
+            one.status,
+            "a stored workspace could not be read; run oblak-sidecar.exe login again"
+        );
+        let mut none = crate::fixture::app();
+        apply_line(
+            &mut none,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"sessions":[],"unreadable":0}}"#),
+        );
+        assert_eq!(
+            none.status, "no workspace stored: run oblak-sidecar.exe login",
+            "with nothing unreadable the old sentence is still the right one"
         );
     }
 

@@ -193,7 +193,8 @@ func (s *server) handle(cmd command) {
 		_ = s.c.emit("hello", map[string]interface{}{"protocol": protocolVersion, "sidecar": version})
 
 	case "session":
-		_ = s.c.reply(cmd.ID, map[string]interface{}{"sessions": loadAllSessions()})
+		records, unreadable := loadSessionsReport()
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"sessions": records, "unreadable": unreadable})
 
 	case "connect":
 		teamID := str("team_id")

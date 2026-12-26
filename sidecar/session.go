@@ -80,14 +80,23 @@ func sessionPath(teamID string) (string, error) {
 // loadAllSessions reads every stored session record. A record that cannot be
 // read is skipped, not fatal: one bad file must not hide the others.
 func loadAllSessions() []session {
+	all, _ := loadSessionsReport()
+	return all
+}
+
+// loadSessionsReport is loadAllSessions with the count of records it could not read. Without the
+// count a corrupt or unreadable record is invisible: `session` answers an empty list and the
+// person has no way to tell "never signed in" from "signed in, and the record will not open".
+func loadSessionsReport() ([]session, int) {
 	dir, err := sessionDir()
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
+	skipped := 0
 	out := make([]session, 0, len(entries))
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
@@ -95,19 +104,22 @@ func loadAllSessions() []session {
 		}
 		sealed, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
+			skipped++
 			continue
 		}
 		b, err := unprotect(sealed)
 		if err != nil {
+			skipped++
 			continue
 		}
 		var s session
 		if err := json.Unmarshal(b, &s); err != nil {
+			skipped++
 			continue
 		}
 		out = append(out, s)
 	}
-	return out
+	return out, skipped
 }
 
 // saveSession writes one record, encrypted, replacing any earlier record for
