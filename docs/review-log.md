@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+246. every action the keymap can emit is named in the loop that handles them, as a test rather than a reading of
+the match. `every_action_the_keymap_emits_is_handled` walks `keymap.rs` for `Action::` and fails when the name
+is not in `main.rs`; `Action::None` is the one exclusion, because it is the action that says nothing happened.
+it passes with 39 actions, which is the honest state - I went looking for a key that emits an action nothing
+handles and found the handler there.
+
+the plant is a comment (`// planted for the guard: Action::GhostKey`) because the check reads source text: the
+test fails with `actions nothing handles: ["GhostKey"]` and the tree still compiles. suite 154 (23 bin,
+2 protocol, 11 store, 147 tui).
+
+worth recording with it: three times today i reported a defect before checking the thing i was reading against
+the tree - a dropped error message (237, my script's shape), a missing `follow_thread` send (the arm is there
+at main.rs:785), and a read-mark debounce that does not exist. each was caught within minutes by grepping the
+source, and each cost a report. the rule is the same one the docs work taught: grep the tree first, then say it.
+
 245. paging up, which is the one request the loop makes on its own and the one that would loop forever if it
 went wrong. `history_step` asked for the page above the oldest message, once per channel; nothing tested it,
 because it takes a connection. the pipe harness gives it one, and `paging_up_asks_once_for_the_page_above`

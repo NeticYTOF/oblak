@@ -1446,6 +1446,33 @@ mod tests {
         assert_eq!(written.lock().expect("the buffer").len(), sent, "no sidecar, no request");
     }
 
+    // Every action the keymap can produce is named in the loop that handles them. A key that emits
+    // an action nothing handles is a key that does nothing, which is the thing the polish pass was
+    // for, and this finds it without anyone reading the whole match.
+    #[test]
+    fn every_action_the_keymap_emits_is_handled() {
+        let keymap = include_str!("../../oblak-tui/src/keymap.rs");
+        let main = include_str!("main.rs");
+        let mut missing: Vec<String> = Vec::new();
+        let mut rest = keymap;
+        while let Some(at) = rest.find("Action::") {
+            rest = &rest[at + "Action::".len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            // `None` is the action that says nothing happened, so nothing handles it on purpose.
+            if name.is_empty() || name == "None" {
+                continue;
+            }
+            if !main.contains(&format!("Action::{}", name)) && !missing.contains(&name) {
+                missing.push(name);
+            }
+        }
+        missing.sort();
+        assert!(missing.is_empty(), "actions nothing handles: {:?}", missing);
+    }
+
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
     // is the only ts the client has for a channel it is not holding messages for.
     #[test]
