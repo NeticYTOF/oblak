@@ -493,7 +493,48 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // The member list is the pane's one pageable thing: ids from `members`, names from the
     // people reply. A list longer than the space left is cut at the space, not scrolled,
     // and the count above it says how many there are so the cut is visible.
-    if app.members_open {
+    if app.invite_open {
+        // The picker takes the list's place while it is open: two lists in one pane at
+        // twenty rows is one list and a lie about which one the keys go to.
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::styled(
+                " invite: ",
+                Style::default().fg(palette::dim()).bg(palette::panel()),
+            ),
+            Span::styled(
+                format!(
+                    "{}▏",
+                    fit_tail(&app.invite_query, (area.width as usize).saturating_sub(12))
+                ),
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            ),
+        ]));
+        let list = app.invite_list();
+        let room = (body.height as usize).saturating_sub(lines.len() + 1);
+        if list.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "  nobody matches",
+                Style::default().fg(palette::faint()).bg(palette::panel()),
+            )));
+        }
+        for (i, (_, name)) in list.iter().take(room).enumerate() {
+            let here = i == app.invite_cursor;
+            let (fg, bg) = if here {
+                (palette::ground(), palette::accent())
+            } else {
+                (palette::text(), palette::panel())
+            };
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{}{}",
+                    if here { "▌ " } else { "  " },
+                    fit(name, (area.width as usize).saturating_sub(4))
+                ),
+                Style::default().fg(fg).bg(bg),
+            )));
+        }
+    } else if app.members_open {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             format!(" members · {}", app.members.len()),
@@ -524,7 +565,9 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     lines.push(Line::from(Span::styled(
-        if app.members_open {
+        if app.invite_open {
+            " ⏎ invite · esc closes the picker"
+        } else if app.members_open {
             " m closes the list · esc closes"
         } else {
             " m members · esc closes"

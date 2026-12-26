@@ -3828,6 +3828,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     answers after a key. `invite` stays on the parity page: adding a person needs a list of
     who is not in the channel yet, which is a different picker.
 
+288. **`invite` is wired: `a` in the member list opens a picker over the people, enter invites.**
+    Seventh off the parity list, and the last of the member-list group. The picker offers the
+    workspace's people minus everyone already in the channel, narrows on a typed query by
+    substring of the name or the id - not a prefix, because a picker that only matches the
+    start makes a person type a name they can already see - and `enter` sends `invite` with
+    `users: [id]` then `members`, so the list says who is in the channel straight away. A
+    query that matches nobody says `nobody matches` and enter does nothing, rather than
+    inviting whoever happens to be first. The picker takes the keys while it is open, so a
+    letter there is a search and not a command.
+    Tests: `a_opens_the_invite_picker_and_enter_invites` (opens, leaves out the people
+    already in, matches inside a name, enter hands back the action, an empty result invites
+    nobody, esc closes) and `inviting_is_an_invite_then_the_member_list_again` (the two
+    commands, in order, and `open a channel first` with none open).
+    The plant took two tries and the first one was worthless: it gated the exclusion on
+    `members.len() > 99`, which is never true in the test, so the suite stayed green and I
+    would have written "planted, seen red" over nothing. The second plant - the exclusion
+    filter replaced with one that passes everything - goes red on the count assertion, and
+    the revert goes green. Third time this session that a plant found a test-shaped hole
+    rather than a bug; the lesson is that a plant has to change the answer the test reads,
+    not just touch the code near it.
+    Not photographed: the picker needs `a` pressed after the member list arrives, which a
+    canned fixture cannot do. The pane it lives in is photographed (286).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

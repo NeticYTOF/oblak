@@ -502,6 +502,11 @@ pub struct App {
     /// for a second `x`.
     pub members_cursor: usize,
     pub kick_armed: Option<String>,
+    /// The invite picker inside the member list: a query over the workspace's people,
+    /// with everyone already in the channel left out.
+    pub invite_open: bool,
+    pub invite_query: String,
+    pub invite_cursor: usize,
     /// The one-line prompt is a new channel's name, not a path: ctrl+n opens it empty.
     pub create_prompt: bool,
     /// The settings that outlive the process, and where they are written. The path is
@@ -1025,6 +1030,9 @@ impl App {
             members: Vec::new(),
             members_cursor: 0,
             kick_armed: None,
+            invite_open: false,
+            invite_query: String::new(),
+            invite_cursor: 0,
             create_prompt: false,
             ui: oblak_store::UiState::new(),
             ui_path: None,
@@ -1234,6 +1242,25 @@ impl App {
             .iter()
             .find(|(_, ch, text)| ch == channel_id && !text.is_empty())
             .map(|(id, _, text)| (id.clone(), text.clone()))
+    }
+
+    /// Who can be invited to the channel on screen: the workspace's people, minus the ones
+    /// already in it, minus anyone the query does not match. Matching is a substring of the
+    /// name, case-insensitive, because a picker that only matches prefixes makes a person
+    /// type a name they can already see.
+    pub fn invite_list(&self) -> Vec<(String, String)> {
+        let q = self.invite_query.trim().to_lowercase();
+        self.directory
+            .iter()
+            .filter(|(id, _)| !self.members.iter().any(|m| m == id))
+            .filter(|(id, name)| {
+                if q.is_empty() {
+                    return true;
+                }
+                name.to_lowercase().contains(&q) || id.to_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect()
     }
 
     /// The name to draw for an author: the display name when the people reply brought

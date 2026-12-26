@@ -738,6 +738,18 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Invite(user_id) => match invite_commands(&app, &user_id) {
+                        Ok(cmds) => match side.ipc() {
+                            Some(c) => {
+                                for (cmd, args) in cmds {
+                                    let _ = c.send(cmd, args);
+                                }
+                                app.status = "invited".into();
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
                     Action::Kick(user_id) => match kick_commands(&app, &user_id) {
                         Ok(cmds) => match side.ipc() {
                             Some(c) => {
@@ -1036,6 +1048,36 @@ fn leave_commands(
         ),
         ("sidebar", serde_json::json!({ "team_id": app.team_id })),
     ]
+}
+
+/// Inviting someone is two commands: the invite, then the member list again, for the same
+/// reason a kick is followed by one - the list is what says who is in the channel.
+fn invite_commands(
+    app: &oblak_tui::App,
+    user_id: &str,
+) -> Result<[(&'static str, serde_json::Value); 2], &'static str> {
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .ok_or("open a channel first")?;
+    Ok([
+        (
+            "invite",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "users": [user_id],
+            }),
+        ),
+        (
+            "members",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "limit": 200,
+            }),
+        ),
+    ])
 }
 
 /// Removing someone from a channel is two commands: the kick, then the member list again,
@@ -1487,6 +1529,35 @@ mod tests {
         app.open_channel = None;
         assert_eq!(
             topic_commands(&app, "nowhere").unwrap_err(),
+            "open a channel first"
+        );
+    }
+
+    // An invite is the invite then the member list again, so the list says who is in the
+    // channel straight away.
+    #[test]
+    fn inviting_is_an_invite_then_the_member_list_again() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in invite_commands(&app, "U3").expect("a channel is open") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "an invite is two commands");
+        assert_eq!(sent[0].0, "invite", "the invite goes first");
+        assert_eq!(sent[0].1["users"], serde_json::json!(["U3"]));
+        assert_eq!(sent[1].0, "members", "then the list, so it is true again");
+        let mut app = oblak_tui::fixture::app();
+        app.open_channel = None;
+        assert_eq!(
+            invite_commands(&app, "U3").unwrap_err(),
             "open a channel first"
         );
     }
