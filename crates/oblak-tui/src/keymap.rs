@@ -66,6 +66,8 @@ pub enum Action {
     Rename(String),
     /// Archive a channel, after the confirm in the sidebar.
     Archive(String),
+    /// Create a channel with this name, from the prompt.
+    CreateChannel(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -96,6 +98,14 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         // findable without opening each channel.
         // Ctrl+Shift+D is diagnostics: what the sidecar knows about itself, which is what
         // a person needs when the thing in front of them is not working.
+        // Ctrl+N is a new channel, which is Slack's own binding for it: one line for the
+        // name, then the sidebar again so the channel is there to open.
+        (KeyCode::Char('n'), true) if !prompting(app) => {
+            app.path_prompt = true;
+            app.create_prompt = true;
+            app.path_input.clear();
+            return Action::None;
+        }
         (KeyCode::Char('D'), true) if !text_prompt(app) => {
             if app.diag_open {
                 app.diag_open = false;
@@ -1225,6 +1235,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             app.status_prompt = false;
             app.topic_prompt = false;
             app.name_prompt = false;
+            app.create_prompt = false;
             app.path_input.clear();
             Action::None
         }
@@ -1242,6 +1253,14 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.topic_prompt = false;
                 // An empty topic is a cleared one, which is a thing Slack understands.
                 return Action::SetTopic(path);
+            }
+            if app.create_prompt {
+                app.create_prompt = false;
+                if path.is_empty() {
+                    app.status = "a channel needs a name".into();
+                    return Action::None;
+                }
+                return Action::CreateChannel(path);
             }
             if app.name_prompt {
                 app.name_prompt = false;
@@ -1991,6 +2010,35 @@ mod tests {
         ));
         assert!(!app.emoji_picking, "and closes once it has inserted");
         assert_eq!(app.draft, format!(":{}: ", name));
+    }
+
+    // Ctrl+N opens an empty prompt for a new channel's name, and enter hands the name back
+    // as the action that makes it. An empty line is refused here, not sent to Slack.
+    #[test]
+    fn ctrl_n_opens_an_empty_prompt_for_a_new_channel() {
+        let mut app = crate::fixture::app();
+        let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        assert_eq!(handle(&mut app, ctrl_n), Action::None);
+        assert!(app.path_prompt && app.create_prompt, "the prompt opens");
+        assert_eq!(app.path_input, "", "empty, not seeded with anything");
+        app.path_input = "launch-2027".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::CreateChannel("launch-2027".to_string())
+        );
+        assert!(!app.path_prompt && !app.create_prompt, "and it closes");
+
+        let mut app = crate::fixture::app();
+        handle(&mut app, ctrl_n);
+        app.path_input = "   ".to_string();
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.status, "a channel needs a name");
+
+        // Esc closes it and nothing is made.
+        let mut app = crate::fixture::app();
+        handle(&mut app, ctrl_n);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.path_prompt && !app.create_prompt, "esc closes it");
     }
 
     // `X` archives the channel under the cursor and it takes two presses, like `x` leaving:

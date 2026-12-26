@@ -23,6 +23,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `I` | 733 open, 733 close | channel info: topic, purpose, members, pins, bookmarks | 10.17 | a surface the spec did not have; added 26 dec |
 | `E` | 1560 open, 1266 enter | rename the channel on screen, seeded with its name | 10.2 | one press, not two: a rename loses nobody's messages |
 | `X` | 1410 arm, 1410 confirm | archive the channel under the cursor | 10.2 | two presses, like `x` leaving: archiving takes it from everyone in it |
+| `ctrl+n` | 96 open, 1266 enter | create a channel: one line for the name | 10.2 | Slack's own binding for it |
 | `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |
 | `a` | 1567 | attach a file by typed path, for one the picker cannot reach | 8.7 | named in 8.7 |
 | `b` | 72 | `Ctrl+B` only: focus/toggle the sidebar | 8.2 | keep |

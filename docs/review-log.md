@@ -3756,6 +3756,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     real reason worth keeping: the fixture starts with the composer focused, where a capital
     is a letter in a message, so it sets `focus = Sidebar` before pressing.
 
+284. **`create_channel` is wired: ctrl+n opens an empty prompt for a new channel.**
+    Fourth off the parity list, and Slack's own binding for it. The prompt opens empty rather
+    than seeded - there is no name yet - and `enter` sends `create_channel` with
+    `private: false` and then `sidebar`, because a channel missing from the sidebar looks
+    like one that was never made. An empty line says `a channel needs a name` and sends
+    nothing.
+    Photographed at 80x20 from `fake_rich.jsonl` with `--keys "ctrl+n"`: ` new channel: ▏`
+    on the composer line and ` ⏎ create · esc cancel` under it, the message list untouched.
+    Tests: `ctrl_n_opens_an_empty_prompt_for_a_new_channel` (empty, sent, empty line refused,
+    esc closes) and `creating_a_channel_is_a_create_then_a_sidebar` (the two commands, in
+    order, public unless someone says otherwise). The second was made to fail - `private`
+    flipped to true gives FAILED - and the revert gives green.
+    A limit worth saying out loud: the prompt has no private-channel option, so a private
+    channel is not creatable from the client yet even though the sidecar takes the flag. The
+    parity page's row is gone because the command is sent, not because every kind of channel
+    can be made.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
