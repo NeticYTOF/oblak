@@ -14,9 +14,9 @@ struct SidebarChannel {
     name: String,
     #[serde(default)]
     kind: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_u32")]
     unread: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_u32")]
     mention: u32,
     #[serde(default)]
     muted: bool,
@@ -62,7 +62,7 @@ struct SidebarPayload {
 #[derive(Deserialize)]
 struct WireReaction {
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_u32")]
     count: u32,
 }
 
@@ -82,6 +82,19 @@ struct WireFile {
     mimetype: String,
 }
 
+/// A small count that arrives as a string or a float is still a count. Found by the hostile
+/// test above: `reply_count: "lots"` cost a whole message, name and all.
+fn lenient_u32<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(match v {
+        serde_json::Value::Number(n) => n.as_u64().unwrap_or(0).min(u32::MAX as u64) as u32,
+        serde_json::Value::String(s) => {
+            s.trim().parse::<u64>().unwrap_or(0).min(u32::MAX as u64) as u32
+        }
+        _ => 0,
+    })
+}
+
 /// A count Slack may send as a number, a float or a numeric string, which is the sidecar's
 /// `rawInt64` read the other way. A size that cannot be read costs the size and not the file.
 fn lenient_u64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
@@ -95,6 +108,28 @@ fn lenient_u64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> 
     })
 }
 
+/// Read a list one item at a time, and read it off a generic value first so that a null, a
+/// string or an object where a list belongs costs the list and nothing else.
+///
+/// This exists because `Vec<T>` decodes as a whole: one item that cannot be read fails the
+/// whole vector, and every payload here is applied through `.ok()`, so a single hostile
+/// message would silently cost a page of fifty. Dropping only the item that cannot be read is
+/// the difference between one missing line and a channel that looks empty.
+fn per_item<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let raw = serde_json::Value::deserialize(d)?;
+    Ok(match raw {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<T>(v).ok())
+            .collect(),
+        _ => Vec::new(),
+    })
+}
+
 #[derive(Deserialize)]
 struct WireMessage {
     ts: String,
@@ -104,7 +139,7 @@ struct WireMessage {
     text: String,
     #[serde(default)]
     thread_ts: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_u32")]
     reply_count: u32,
     #[serde(default)]
     is_deleted: bool,
@@ -112,9 +147,9 @@ struct WireMessage {
     is_system: bool,
     #[serde(default)]
     edited_ts: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "per_item")]
     reactions: Vec<WireReaction>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "per_item")]
     files: Vec<WireFile>,
 }
 
@@ -176,7 +211,7 @@ struct ThreadPayload {
     channel_id: String,
     #[serde(default)]
     root_ts: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "per_item")]
     replies: Vec<WireMessage>,
     #[serde(default)]
     participants: Vec<String>,
@@ -231,14 +266,14 @@ fn count_of(v: &Option<serde_json::Value>) -> i64 {
 #[derive(Deserialize)]
 struct OpenPayload {
     channel: Option<OpenChannel>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "per_item")]
     messages: Vec<WireMessage>,
 }
 
 #[derive(Deserialize)]
 struct HistoryPayload {
     channel_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "per_item")]
     messages: Vec<WireMessage>,
     /// Where the next older page starts, and whether this one was the start of the
     /// channel. Both are read off a generic value: the sidecar sends "" for "no more",
@@ -1610,6 +1645,86 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    // A reply is a page of things the sidecar wrote, and the sidecar is a separate process
+    // with its own bugs. One message that cannot be read must cost that message, not the page
+    // of fifty it arrived with - and a name carrying emoji and RTL text is a name, not a bug.
+    #[test]
+    fn one_hostile_message_costs_a_line_not_a_page() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"before"},{"ts":"2.0","text":"carried"}]}}"#,
+            ),
+        );
+        assert_eq!(app.messages.len(), 2, "the fixture's page lands first");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"3.0","text":"good one"},{"text":"no ts at all"},{"ts":"4.0","text":12345},"a bare string where a message belongs",{"ts":"5.0","text":"\u0645\u0631\u062d\u0628\u0627 \ud83d\ude80 \u05e9\u05dc\u05d5\u05dd","user_id":null,"reply_count":"lots"},{"ts":"6.0","text":"with a bad reaction","reactions":[{"count":2},{"name":"tada","count":1}]},{"ts":"7.0","text":"last good one"}],"next_cursor":"","reached_start":true}}"#,
+            ),
+        );
+        let texts: Vec<&str> = app.messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "before",
+                "carried",
+                "good one",
+                "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{1f680} \u{5e9}\u{5dc}\u{5d5}\u{5dd}",
+                "with a bad reaction",
+                "last good one",
+            ],
+            "the four readable messages land, the three unreadable ones cost themselves"
+        );
+        let with_reaction = app
+            .messages
+            .iter()
+            .find(|m| m.text == "with a bad reaction")
+            .expect("the message with the bad reaction is still a message");
+        assert_eq!(
+            with_reaction.reactions.len(),
+            1,
+            "and its one readable reaction survived the one that was not"
+        );
+    }
+
+    // A list that arrives as null, a string or an object costs the list; and none of it takes
+    // away what is already on screen.
+    #[test]
+    fn a_hostile_shape_costs_the_field_not_the_screen() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"before"}]}}"#,
+            ),
+        );
+        let before = app.messages.len();
+        for data in [
+            r#"{"channel_id":"C1","messages":null,"reached_start":true}"#,
+            r#"{"channel_id":"C1","messages":"a string","reached_start":true}"#,
+            r#"{"channel_id":"C1","messages":{"ts":"9.0"},"reached_start":true}"#,
+            r#"{"channel_id":"C1","messages":[null,true,[]],"reached_start":true}"#,
+            r#"{"channel_id":"C1","messages":[{"ts":"9.0","reactions":"nope","files":null}]}"#,
+        ] {
+            let raw = format!(r#"{{"kind":"reply","id":2,"ok":true,"data":{}}}"#, data);
+            apply_line(&mut app, &line(&raw));
+            assert!(
+                app.messages.len() >= before,
+                "a hostile page never takes away what is already on screen: {}",
+                data
+            );
+        }
+        let sidebar = r#"{"kind":"reply","id":3,"ok":true,"data":{"sections":null,"channels":[{"id":"C1","name":"general"},null,{"name":"no id"}],"me":{"user_name":7}}}"#;
+        apply_line(&mut app, &line(sidebar));
+        let named: Vec<&str> = app.rows.iter().map(|r| r.name.as_str()).collect();
+        assert!(
+            named.iter().any(|n| *n == "general"),
+            "the channel with an id and a name lands even though its neighbours did not"
+        );
+    }
 
     // An older page goes above the list and the message being read keeps the cursor; the
     // same page twice does not double the list; and a page for a channel nobody has open is
