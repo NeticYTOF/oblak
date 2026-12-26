@@ -68,6 +68,8 @@ pub enum Action {
     Archive(String),
     /// Create a channel with this name, from the prompt.
     CreateChannel(String),
+    /// Connect every workspace the sidecar holds sessions for, from the picker.
+    ConnectAll,
     /// The channel info pane's member list was asked for: send `members`.
     Members,
     /// Remove this person from the channel on screen, after the confirm in the member list.
@@ -524,6 +526,13 @@ fn ws_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Up | KeyCode::Char('k') => {
             app.ws_cursor = app.ws_cursor.saturating_sub(1);
             Action::None
+        }
+        // `a` connects every workspace at once: the picker switches one at a time, and a
+        // person with four workspaces signed in should not have to open each one to make it
+        // live. The sidecar answers with what it connected and what it could not.
+        KeyCode::Char('a') => {
+            app.ws_open = false;
+            Action::ConnectAll
         }
         KeyCode::Enter => {
             let Some(ws) = app.workspaces.get(app.ws_cursor) else {
@@ -2151,6 +2160,19 @@ mod tests {
         handle(&mut app, ctrl_n);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.path_prompt && !app.create_prompt, "esc closes it");
+    }
+
+    // `a` in the workspace picker connects every workspace at once and closes the picker:
+    // switching is one at a time, connecting everything is one key.
+    #[test]
+    fn a_in_the_workspace_picker_connects_every_workspace() {
+        let mut app = crate::fixture::app();
+        app.ws_open = true;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('a'))),
+            Action::ConnectAll
+        );
+        assert!(!app.ws_open, "the picker closes behind the answer");
     }
 
     // `a` in the member list opens a picker over the workspace's people with the ones

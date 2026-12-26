@@ -407,7 +407,7 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         ]));
     }
     lines.push(Line::from(Span::styled(
-        " enter switches · esc closes",
+        " enter switches · a connects all · esc closes",
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -3595,6 +3595,34 @@ mod tests {
             missing.is_empty(),
             "keys in the audit but not in the help pane: {:?}",
             missing
+        );
+    }
+
+    // The workspace picker's footer names the key that connects everything: a key nobody is
+    // told about is a key that does not exist.
+    #[test]
+    fn the_workspace_picker_says_a_connects_all() {
+        let mut app = crate::fixture::app();
+        app.ws_open = true;
+        app.workspaces = vec![
+            crate::app::Workspace {
+                team_id: "T1".into(),
+                name: "hackclub".into(),
+                state: "live".into(),
+                ..Default::default()
+            },
+            crate::app::Workspace {
+                team_id: "T2".into(),
+                name: "other".into(),
+                state: "offline".into(),
+                ..Default::default()
+            },
+        ];
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("a connects all"),
+            "the picker says how to connect everything:\n{}",
+            frame
         );
     }
 
