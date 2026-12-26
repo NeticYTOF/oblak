@@ -189,11 +189,12 @@ The three commands that would touch a session, run the same way with a team id t
 |---|---|
 | `connect` `{"team_id":"T-NOT-A-TEAM"}` | `no_such_workspace` - a clean refusal, no crash, and `session` still answers afterwards |
 | `connect_all` `{}` | `ok`, `{"connected":[],"failed":{}}` |
-| `disconnect` `{"team_id":"T-NOT-A-TEAM"}` | `ok`, `{"accepted":true}` |
+| `disconnect` `{"team_id":"T-NOT-A-TEAM"}` | `no_such_workspace` - it refuses an id nobody is connected to (fixed 26 dec, review-log 327) |
 
-That last one is worth knowing before a session: `disconnect` accepts a team id it has never seen.
-It cannot lose a session it does not have, but it means **never run `disconnect` with a guessed or
-pasted-wrong team id** - the reply will not warn you.
+`disconnect` takes the team id and closes only that workspace; with no team id it closes every
+workspace, which is what the command meant before it took an id. It used to ignore the id and close
+everything, and to answer `accepted` for an id nobody was connected to - both fixed on 26 dec
+(review-log 327), and both were the kind of cheerful answer that hides a wrong argument.
 
 ## what this checklist deliberately does not do
 

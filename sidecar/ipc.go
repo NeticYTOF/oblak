@@ -768,7 +768,17 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "disconnect":
-		s.m.closeAll()
+		// The team id is optional. Given one, only that workspace is closed, and an id nobody is
+		// connected to is refused rather than cheerfully accepted; given none, every workspace is
+		// closed, which is what the command meant before it took an id at all.
+		if team := str("team_id"); team != "" {
+			if err := s.m.closeOne(team); err != nil {
+				s.failErr(cmd.ID, team, err)
+				return
+			}
+		} else {
+			s.m.closeAll()
+		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
 	case "login":
