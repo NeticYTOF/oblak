@@ -2251,11 +2251,19 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             (None, true) => (
                 format!(
                     " {}: {}▏",
-                    if app.topic_prompt { "topic" } else { "path" },
+                    if app.topic_prompt {
+                        "topic"
+                    } else if app.name_prompt {
+                        "name"
+                    } else {
+                        "path"
+                    },
                     fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
                 ),
                 if app.topic_prompt {
                     " ⏎ set · esc cancel"
+                } else if app.name_prompt {
+                    " ⏎ rename · esc cancel"
                 } else {
                     " ⏎ attach · esc cancel"
                 },

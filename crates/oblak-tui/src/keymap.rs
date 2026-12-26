@@ -62,6 +62,8 @@ pub enum Action {
     /// The channel info pane was opened: the channel on screen's own details, which is
     /// what `channel_info` answers. Read-only, so nothing here changes anything on Slack.
     ChannelInfo,
+    /// Rename the channel on screen to this name, from the prompt.
+    Rename(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -1220,6 +1222,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             app.save_to_prompt = false;
             app.status_prompt = false;
             app.topic_prompt = false;
+            app.name_prompt = false;
             app.path_input.clear();
             Action::None
         }
@@ -1237,6 +1240,16 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.topic_prompt = false;
                 // An empty topic is a cleared one, which is a thing Slack understands.
                 return Action::SetTopic(path);
+            }
+            if app.name_prompt {
+                app.name_prompt = false;
+                // Slack will not take an empty name, so an empty line is not sent: it says
+                // so instead of asking and having the sidecar refuse.
+                if path.is_empty() {
+                    app.status = "a channel needs a name".into();
+                    return Action::None;
+                }
+                return Action::Rename(path);
             }
             if app.save_to_prompt {
                 app.save_to_prompt = false;
@@ -1553,6 +1566,24 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.path_prompt = true;
                 app.topic_prompt = true;
                 app.path_input = app.head_topic.clone();
+                Action::None
+            }
+            None => {
+                app.status = "open a channel first".into();
+                Action::None
+            }
+        },
+        // `E` renames the channel on screen. The header and the sidebar both draw the name,
+        // so it is the same prompt shape as `T`, seeded with the name it has now. It is one
+        // press rather than two: a rename is not something a person loses messages to.
+        KeyCode::Char('E') => match app
+            .open_channel
+            .and_then(|i| app.rows.get(i).map(|r| r.name.clone()))
+        {
+            Some(name) => {
+                app.path_prompt = true;
+                app.name_prompt = true;
+                app.path_input = name;
                 Action::None
             }
             None => {
@@ -1934,6 +1965,51 @@ mod tests {
         ));
         assert!(!app.emoji_picking, "and closes once it has inserted");
         assert_eq!(app.draft, format!(":{}: ", name));
+    }
+
+    // `I` is the channel info pane and `E` renames the channel: both open, both close on a
+    // second press or on esc, and both say why when there is no channel to talk about.
+    #[test]
+    fn i_and_e_are_the_channel_info_and_rename_keys() {
+        let mut app = crate::fixture::app();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('I'))),
+            Action::ChannelInfo
+        );
+        assert!(app.info_open, "the info pane opens");
+        app.info.push(("channel".into(), "general".into()));
+        assert_eq!(handle(&mut app, key(KeyCode::Char('I'))), Action::None);
+        assert!(!app.info_open, "the second press closes it");
+        assert!(app.info.is_empty() || !app.info_open);
+
+        let mut app = crate::fixture::app();
+        let name = app
+            .open_channel
+            .and_then(|i| app.rows.get(i).map(|r| r.name.clone()))
+            .expect("the fixture has a channel open");
+        assert_eq!(handle(&mut app, key(KeyCode::Char('E'))), Action::None);
+        assert!(app.path_prompt && app.name_prompt, "the name prompt opens");
+        assert_eq!(app.path_input, name, "seeded with the name it has now");
+        app.path_input = "general-renamed".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Rename("general-renamed".to_string())
+        );
+        assert!(
+            !app.path_prompt && !app.name_prompt,
+            "and the prompt closes"
+        );
+
+        // An empty name is refused here, not sent to Slack to be refused there.
+        handle(&mut app, key(KeyCode::Char('E')));
+        app.path_input = "  ".to_string();
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.status, "a channel needs a name");
+
+        // Esc closes it and changes nothing.
+        handle(&mut app, key(KeyCode::Char('E')));
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.path_prompt && !app.name_prompt, "esc closes it");
     }
 
     // `T` opens the topic prompt with the channel's topic in it, and Enter hands the words back as

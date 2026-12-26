@@ -3714,6 +3714,30 @@ pay for the same missing users forever. Reverted, and the test stands.
     answer a request after a key, which is the same wall items 4-6 of the handover note are
     behind. The coverage row says all of that rather than claiming a frame.
 
+282. **`rename_channel` is wired: `E` renames the channel on screen.**
+    Second off the parity list, and the same shape as `T`: one prompt, seeded with the name
+    the channel has now so a small edit is small, `enter` sends `rename_channel` and then
+    `sidebar`, because the header and the sidebar both draw the name and a row that keeps
+    the old one is a lie about which channel is on screen. An empty name is refused in the
+    client with `a channel needs a name` rather than sent to Slack to be refused there. One
+    press, not two: unlike `x` leaving, a rename loses nobody's messages.
+    Photographed at 80x20 from `fake_rich.jsonl` with `--keys "tab,E"`: ` name: general▏`
+    on the composer line and ` ⏎ rename · esc cancel` under it, the message list untouched
+    behind it.
+    Tests: `renaming_a_channel_is_a_rename_then_a_sidebar` (the two commands, in order, with
+    the name the prompt held, and `open a channel first` with none open) and
+    `i_and_e_are_the_channel_info_and_rename_keys` (seeded, sent, empty refused, esc closes).
+    The first was made to fail - the name argument changed to a literal gives
+    `renaming_a_channel_is_a_rename_then_a_sidebar` FAILED - and the revert gives green.
+    One real defect fell out of writing the esc case: `path_keys` cleared `topic_prompt`,
+    `status_prompt` and `save_to_prompt` on esc but not the new `name_prompt`, so the prompt
+    closed and the flag stayed set, and the next `enter` in that pane would have renamed a
+    channel with whatever the composer held. Fixed there and the test asserts it.
+    Also straight about 281: the keymap test I reported for `I` did not exist. The edit that
+    was meant to add it anchored on a line that did not match and I read past the result;
+    the suite stayed green because nothing asserted the key. `i_and_e_are_...` is that test,
+    for both keys, and it is the one whose esc case found the defect above.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

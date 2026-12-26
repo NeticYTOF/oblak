@@ -46,6 +46,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("n / N", "next / previous row with something unread"),
     ("x", "leave this channel, with a confirm"),
     ("T", "set the topic of this channel"),
+    ("E", "rename this channel"),
     ("M", "mark every unread channel read (press twice)"),
     ("A", "activity: what is unread, across channels"),
     (
@@ -486,6 +487,9 @@ pub struct App {
     /// `channel_info` answered with. Empty before the first answer, drawn as "asking".
     pub info_open: bool,
     pub info: Vec<(String, String)>,
+    /// The one-line prompt is a channel name, not a path: `E` opens it seeded with the
+    /// name the channel has now.
+    pub name_prompt: bool,
     /// The settings that outlive the process, and where they are written. The path is
     /// empty in tests and in `--fake`, where there is nothing to keep.
     pub ui: oblak_store::UiState,
@@ -1002,6 +1006,7 @@ impl App {
             diag: Vec::new(),
             info_open: false,
             info: Vec::new(),
+            name_prompt: false,
             ui: oblak_store::UiState::new(),
             ui_path: None,
             previews: crate::imgcache::ImageCache::default(),
