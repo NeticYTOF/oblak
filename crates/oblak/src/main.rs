@@ -1514,6 +1514,71 @@ mod tests {
         );
     }
 
+    // 9.2 rule 3: never fetch to fill a list. `history_step` is called every frame the cursor
+    // sits on the oldest message, and it must ask once - not once per frame - and not again
+    // until the answer has landed and the person has walked to the top of the new page.
+    #[test]
+    fn test_no_prefetch() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/session.jsonl");
+        let text = std::fs::read_to_string(path).expect("the script reads");
+        let mut app = oblak_tui::App::new("oblak");
+        let mut acts = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| ipc::parse_line(l).expect("a line of the script parses"));
+        for _ in 0..5 {
+            oblak_tui::apply_line(&mut app, &acts.next().expect("an act"));
+        }
+        app.msg_cursor = 0;
+        app.reached_start = false;
+        app.history_asked = false;
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let count = |written: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>| {
+            String::from_utf8(written.lock().expect("the buffer").clone())
+                .expect("utf8")
+                .matches("\"history\"")
+                .count()
+        };
+        // Ten frames with the cursor on the oldest message: one request, not ten.
+        for _ in 0..10 {
+            history_step(&mut app, Some(&mut c));
+        }
+        assert_eq!(count(&written), 1, "one page was asked for, once");
+        // A person who has not moved: still one.
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(
+            count(&written),
+            1,
+            "and asking again while it is in flight is a no"
+        );
+        // The answer lands, the cursor walks off the top and back: that is a new ask.
+        oblak_tui::apply_line(
+            &mut app,
+            &ipc::parse_line(r#"{"kind":"reply","id":9,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"0.5","text":"older"}],"next_cursor":"abc","reached_start":false}}"#)
+                .expect("a reply parses"),
+        );
+        assert!(!app.history_asked, "the answer clears the in-flight flag");
+        assert!(app.reached_start == false, "there is more to come");
+        app.msg_cursor = 0;
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(count(&written), 2, "a second page is a second request");
+        // And once the beginning is reached, nothing more is asked for, ever.
+        oblak_tui::apply_line(
+            &mut app,
+            &ipc::parse_line(r#"{"kind":"reply","id":10,"ok":true,"data":{"channel_id":"C1","messages":[{"ts":"0.1","text":"first"}],"next_cursor":"","reached_start":true}}"#)
+                .expect("a reply parses"),
+        );
+        app.msg_cursor = 0;
+        for _ in 0..5 {
+            history_step(&mut app, Some(&mut c));
+        }
+        assert_eq!(
+            count(&written),
+            2,
+            "the beginning is the end of the fetching"
+        );
+    }
+
     // 9.2 rule 4: the only timers are the four the spec allows, and a `sleep(100ms)` redraw
     // loop is a bug. Every `sleep(` in the three crates is a finding unless it sits after the
     // test module's own marker, which is where a test's wait for a pipe or a retry belongs.

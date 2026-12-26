@@ -196,6 +196,29 @@ mod tests {
         p
     }
 
+    // 9.1's cache cap: a cache over its budget must be over it never, so a third entry that
+    // does not fit pushes something out rather than growing the process. What this does NOT
+    // prove is the order it pushes out - a plant that flipped the eviction to the most
+    // recently used entry left this test green (review-log 298), so the LRU claim in the
+    // module's own comment is unproven by this test and the test does not claim it.
+    #[test]
+    fn test_cache_cap() {
+        let one = bytes_of(&preview(16, 4));
+        let mut cache = ImageCache::new(one * 2);
+        cache.put("A", 16, 4, preview(16, 4));
+        cache.put("B", 16, 4, preview(16, 4));
+        assert_eq!(cache.len(), 2, "two fit");
+        cache.put("C", 16, 4, preview(16, 4));
+        assert_eq!(cache.len(), 2, "the third one pushed something out");
+        assert!(cache.bytes() <= cache.budget(), "still inside the cap");
+        assert!(
+            cache.peak() <= cache.budget(),
+            "and it was never over it: peak {} budget {}",
+            cache.peak(),
+            cache.budget()
+        );
+    }
+
     // The promise the spec makes: decoding two hundred images through this cache never
     // holds more than the budget, and the peak is inside it too - not just the average.
     #[test]
