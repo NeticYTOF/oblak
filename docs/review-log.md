@@ -3325,6 +3325,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     `ui-parity-gaps.md` and the coverage row so the next session starts from the type
     and not from the draw.
 
+261. **A file row could not say how big the file was.** The one thing 260 said the
+    card needed first: the store's `Message.files` was `Vec<(String, String)>`, so the
+    `size` and `mimetype` the sidecar sends (runtime.go:175) were dropped in the decode
+    and no draw could show them. The file is a struct now - `FileRef { id, name, size,
+    mimetype }` in the store - and it is built in `files_of`, one place, from the wire
+    value. `WireFile` keeps the size through `lenient_u64`, which reads a number, a
+    float or a numeric string the way the sidecar's `rawInt64` reads it, because a size
+    sent as `"2048"` used to fail that field and take the whole message's file list with
+    it. `files_summary` draws the size in the units a person reads: `20 KB`, `1.4 MB`,
+    `512 B`, and nothing at all for a zero, which means the sidecar did not say rather
+    than an empty file.
+    `a_file_row_carries_its_size` draws a row with a 20480-byte file and one with no
+    size, and checks the row says `20 KB` and never `0 B`. Checked that it can fail:
+    with `file_size` returning empty, it reports "the size is on the row: " H  ▾
+    Priority         U1 look  📎  screen.png  📎  unsized.txt        2025-12-18 "", and
+    the line is back and the suite green (26 bin, 2 protocol, 11 store, 152 tui).
+    Photographed the built exe at 80x20, 100x30 and 180x50: `alice today  📎  screen.png
+    20 KB` with the timestamp still on the row at 80 wide.
+    Still not built, and now the only thing left of 10.7's card: the box itself, the
+    `▤` glyph, the preview inside it, and the dimensions - Slack sends `original_w` and
+    `original_h`, which `wireFile` does not carry, so the dimensions need a sidecar
+    change first.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
