@@ -4713,6 +4713,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     Five panes left on the 80% height: diagnostics, channel info, settings, help, and the workspaces
     picker.
 
+346. **The diagnostics pane and the channel info pane size their boxes.**
+    Both are label/value lists with a head and a footer, and both were twelve rows of border whatever
+    they held. Two facts are a six-row box now, and the member list inside channel info keeps its
+    own scroll window, which was `body.height` and is the box's own height - the hint row from 341
+    still gets its room because `room` is computed from the same number.
+    `the_diagnostics_and_channel_info_size_their_boxes` pins two facts at five rows between the
+    borders and three at six, seen failing with diagnostics fixed at eleven.
+    Three panes left on the 80% height: settings, help and the workspaces picker. All three are long
+    lists where the ceiling will usually bite, so converting them is consistency rather than a
+    visible change - which is exactly the reason to do it, because a pane that ignores the rule is
+    the one that drifts back.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

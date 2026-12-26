@@ -531,16 +531,9 @@ fn overlay_sized(f: &mut Frame, pane: Rect, title: Option<&str>, rows: u16) -> R
 }
 
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("diagnostics"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " diagnostics",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The rows come first and the box is drawn to them (review-log 346).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let mut lines: Vec<Line> = Vec::new();
     if app.diag.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -564,6 +557,17 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
         " esc closes",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the facts; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("diagnostics"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " diagnostics",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -574,16 +578,9 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
 /// Read-only, so its footer says only how to leave. A purpose longer than the line is cut
 /// rather than wrapped, which is honest for a glance and wrong for reading it whole.
 fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("channel"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " channel info",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The rows come first and the box is drawn to them (review-log 346).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let mut lines: Vec<Line> = Vec::new();
     if app.info.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -624,7 +621,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
         let list = app.invite_list();
-        let room = (body.height as usize).saturating_sub(lines.len() + 1);
+        let room = (area.height as usize).saturating_sub(lines.len() + 1);
         if list.is_empty() {
             lines.push(Line::from(Span::styled(
                 "  nobody matches",
@@ -656,7 +653,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         // The line that says a page is behind this one has to be paid for before the rows take
         // the room, or it is the first thing cut (review-log 341).
         let hint = if app.members_next.is_some() { 2 } else { 1 };
-        let room = (body.height as usize).saturating_sub(lines.len() + hint);
+        let room = (area.height as usize).saturating_sub(lines.len() + hint);
         for (i, id) in app.members.iter().take(room).enumerate() {
             let here = i == app.members_cursor;
             let (fg, bg) = if here {
@@ -699,6 +696,17 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         },
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the facts; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("channel"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " channel info",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4213,6 +4221,45 @@ mod tests {
             frame.contains("morning all"),
             "and the conversation is still behind it:\n{}",
             frame
+        );
+    }
+
+    // The diagnostics pane and the channel info pane are as tall as their facts (review-log 346).
+    #[test]
+    fn the_diagnostics_and_channel_info_size_their_boxes() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.diag_open = true;
+        app.diag = vec![
+            ("version".to_string(), "0.1".to_string()),
+            ("protocol".to_string(), "1".to_string()),
+        ];
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            5,
+            "two facts, a head, a footer, two of border"
+        );
+        app.diag_open = false;
+        app.info_open = true;
+        app.info = vec![
+            ("name".to_string(), "general".to_string()),
+            ("kind".to_string(), "channel".to_string()),
+            ("members".to_string(), "42".to_string()),
+        ];
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            6,
+            "three facts are one row more"
         );
     }
 
