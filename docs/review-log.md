@@ -999,6 +999,22 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+238. the transport walked against a real process. `crates/oblak/src/bin/fake_sidecar.rs` speaks the same line
+protocol the real sidecar does - it answers `session`, `channels` and `history`, and refuses anything else with
+`unknown_cmd` - and `a_command_goes_out_and_its_reply_comes_back` spawns it, sends a command, takes the reply
+off the reader thread, applies it and asserts the session landed, then sends a command it cannot know and
+asserts the refusal reaches the status line with the fake's own sentence in it. `Ipc::spawn`, `send`, `next` and
+the framing all run as they run in life, which the script replay (236) cannot do because it has no process.
+
+two things this test taught about itself. the fake is found by walking up from the test binary until
+`fake_sidecar.exe` is there, because `current_exe` landed in a build-script directory when it was counted from;
+and the test reads the fake that is *built*, so a plant in `fake_sidecar.rs` passes until `cargo build --bins`
+runs - the stale-binary trap of learning 9, now with two binaries. `cargo test` on its own builds every target,
+so the gate is honest; `cargo test --bin oblak` on its own is not.
+
+proved by answering the unknown command without the command's name in the message, with the bins rebuilt: the
+status line loses `nonsense` and the assertion fails. suite 146 (16 bin, 2 protocol, 11 store, 147 tui).
+
 237. the session script's refusal was in the wrong shape, and the walk is what caught it. `apply.rs` reads a
 failure as `{"ok":false,"error":{"code","message"}}` and prefers the message, then the code, then its own
 sentence; the script had written `code` and `message` at the top level, which is a shape the sidecar never

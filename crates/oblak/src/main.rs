@@ -1033,6 +1033,65 @@ mod tests {
 
     use super::*;
 
+    // The transport, end to end: a real process on the other end of the pipe. A command goes out,
+    // its reply comes back through the reader thread, and a command the sidecar does not know is
+    // refused with the code the real one uses. The fake is `src/bin/fake_sidecar.rs`; cargo builds
+    // it before the tests run, so it sits next to the test binary's directory.
+    #[test]
+    fn a_command_goes_out_and_its_reply_comes_back() {
+        // Where the test binary lives is cargo's business (`target/debug/deps` in one build,
+        // a build-script directory in another), so the fake is found by walking up until it is
+        // there rather than by counting directories.
+        let mut dir = std::env::current_exe().expect("the test binary");
+        let fake = loop {
+            dir = dir.parent().expect("a parent directory").to_path_buf();
+            let candidate = dir.join("fake_sidecar.exe");
+            if candidate.exists() {
+                break candidate;
+            }
+        };
+        assert!(fake.exists(), "the fake sidecar is built: {}", fake.display());
+        let mut c = ipc::Ipc::spawn(&fake.to_string_lossy()).expect("the fake starts");
+
+        let id = c.send("session", serde_json::json!({})).expect("sent");
+        let mut app = oblak_tui::App::new("oblak");
+        let mut answered = false;
+        for _ in 0..50 {
+            match c.next() {
+                ipc::Drain::Line(line) => {
+                    oblak_tui::apply_line(&mut app, &line);
+                    if matches!(&line, oblak_protocol::Line::Reply(r) if r.id == id) {
+                        answered = true;
+                        break;
+                    }
+                }
+                ipc::Drain::Empty => std::thread::sleep(std::time::Duration::from_millis(20)),
+                ipc::Drain::Closed => break,
+            }
+        }
+        assert!(answered, "the reply for command {} came back", id);
+        assert_eq!(app.team, "hackclub", "and it is the session the fake sent");
+
+        // A command the fake does not know is refused, and the refusal reaches the status line
+        // with the fake's own sentence in it.
+        c.send("nonsense", serde_json::json!({})).expect("sent");
+        for _ in 0..50 {
+            match c.next() {
+                ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
+                ipc::Drain::Empty => std::thread::sleep(std::time::Duration::from_millis(20)),
+                ipc::Drain::Closed => break,
+            }
+            if app.status.contains("no such command") {
+                break;
+            }
+        }
+        assert!(
+            app.status.contains("no such command: nonsense"),
+            "the refusal reaches the status line: {}",
+            app.status
+        );
+    }
+
     // The whole session on one script, in the order a person walks it: a sign-in that is refused,
     // the session that follows, the channel list, opening one, its history, a thread on the last
     // message, a search, and the answer to each. Every line is the sidecar's own shape, so this is
