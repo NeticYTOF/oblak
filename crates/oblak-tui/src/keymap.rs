@@ -1755,6 +1755,10 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             // Shift+Enter is reported as Enter with SHIFT by most terminals; the
             // fallback newline key is Ctrl+J.
             let _ = shift;
+            // A printable letter with the list focused starts a message, and the composer
+            // takes the keys from here: before this the letter went into the draft while the
+            // list kept them, so `h` typed and the next `i` opened a person card over it.
+            app.composer_focus = true;
             app.draft.push(c);
             app.draft_dirty = true;
             // The loop turns this into one typing frame every few seconds; the key
@@ -1950,6 +1954,27 @@ mod tests {
             action
         );
         assert!(!app.person_asked, "and the old card is not the answer");
+    }
+
+    // A printable letter with the message list focused starts a message, and the composer
+    // takes the keys with it. The letter used to land in the draft while the list kept the
+    // keys, so `h` typed and `i` opened a person card on top of it - a draft nobody was
+    // looking at, with a list key firing over it.
+    #[test]
+    fn a_letter_in_the_list_starts_a_message() {
+        let mut app = fixture::app();
+        app.composer_focus = false;
+        let action = handle(&mut app, key(KeyCode::Char('h')));
+        assert!(matches!(action, Action::Typing), "it types: {:?}", action);
+        assert_eq!(app.draft, "h");
+        assert!(app.composer_focus, "and the composer has the keys again");
+        let second = handle(&mut app, key(KeyCode::Char('i')));
+        assert!(
+            matches!(second, Action::Typing),
+            "the next letter is text: {:?}",
+            second
+        );
+        assert_eq!(app.draft, "hi", "not a person card over a draft");
     }
 
     #[test]

@@ -3403,6 +3403,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     store, 156 tui). Photographed the built exe at 80x20 (`aarav`) and 180x50
     (`hackclub · aarav`).
 
+265. **A letter typed with the message list focused went into the draft while the list
+    kept the keys.** Photographing 10.5 turned it up: with the list focused, `h` landed in
+    the draft and returned `Action::Typing`, and the next `i` opened a person card over
+    it - so a person browsing could collect stray letters in a message nobody was
+    looking at, and the list would still swallow the next letter as a command. The
+    message-list keymap's catch-all `KeyCode::Char(c)` arm was the only path: it wrote
+    the letter and never moved focus, which contradicts `ui-spec.md` 8.1's priority
+    order - composer keys only when the composer has focus, pane keys otherwise. The arm
+    moves focus to the composer now, so the letter starts a message and the next letter
+    is text.
+    `a_letter_in_the_list_starts_a_message` pins it: `h` types and takes the focus, `i`
+    is then text too. Checked that it can fail, and this is where the plant bit back:
+    with `app.composer_focus = true;` removed the test fails as it should, but the
+    revert anchor was not unique - it put the line into `completion_keys` instead of the
+    message-list arm, so the suite stayed red and the first exe frame after it still
+    showed the person card. Both were read, the stray line removed, the line put in the
+    right arm, and the suite is green again (26 bin, 2 protocol, 11 store, 157 tui).
+    Photographed the built exe at 80x20 and 180x50 with `esc,h,i`: the composer reads
+    `Message #general  hi` and no card opens. The composer's `Message #channel` label
+    beside the draft is by design, not a placeholder left on: the label is the target.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
