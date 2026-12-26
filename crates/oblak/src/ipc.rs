@@ -53,6 +53,9 @@ pub struct Ipc {
     stdin: Box<dyn Write + Send>,
     pub rx: Receiver<Line>,
     next_id: u64,
+    /// The name of the last command whose send failed, so the status line can say which one
+    /// rather than "a command".
+    last_failed_cmd: Option<String>,
     /// How many sends have failed. A write into a closed pipe returns an error that the 57
     /// call sites in the loop throw away; counting them here is what lets the loop say so
     /// once, from one place, instead of every caller growing a branch.
@@ -99,6 +102,7 @@ impl Ipc {
             stdin: Box::new(stdin),
             rx,
             next_id: 1,
+            last_failed_cmd: None,
             failed: 0,
         })
     }
@@ -127,6 +131,7 @@ impl Ipc {
             Ok(()) => Ok(id),
             Err(e) => {
                 self.failed += 1;
+                self.last_failed_cmd = Some(cmd.to_string());
                 Err(e)
             }
         }
@@ -136,6 +141,11 @@ impl Ipc {
     /// says so; nothing else has to care.
     pub fn failed_sends(&self) -> u64 {
         self.failed
+    }
+
+    /// The command whose send failed last, for the sentence the loop puts on the status line.
+    pub fn last_failed_command(&self) -> Option<&str> {
+        self.last_failed_cmd.as_deref()
     }
 
     #[allow(dead_code)]
@@ -176,6 +186,7 @@ impl Ipc {
                 stdin: Box::new(Tee(written.clone())),
                 rx,
                 next_id: 1,
+                last_failed_cmd: None,
                 failed: 0,
             },
             tx,
@@ -206,6 +217,7 @@ impl Ipc {
             stdin: Box::new(Closed),
             rx,
             next_id: 1,
+            last_failed_cmd: None,
             failed: 0,
         }
     }
@@ -227,6 +239,11 @@ mod failed_send_tests {
             "the send fails"
         );
         assert_eq!(c.failed_sends(), 1);
+        assert_eq!(
+            c.last_failed_command(),
+            Some("sidebar"),
+            "the sentence the loop puts up names the command"
+        );
         assert!(c.send("history", serde_json::json!({})).is_err());
         assert_eq!(
             c.failed_sends(),

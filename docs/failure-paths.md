@@ -20,9 +20,10 @@ sends (`failed_sends()`), and the loop reads the count once a frame and says
 `a command could not be sent: the sidecar's pipe is closed` when it moves. One place, one
 sentence, and the call sites stay as they are. A dead process is still noticed by
 `side.died()` first, which is the more useful sentence when the process is really gone.
-**What is still not covered:** the command that failed is not named, so a person knows
-something did not go out but not which thing. Naming it would mean the call sites passing a
-label, which is the wide change this fix avoided.
+**And the sentence names the command** (`review-log 309`): `Ipc` keeps the name of the last
+send that failed, so the line reads ``could not send `history`: the sidecar's pipe is closed``
+rather than "a command". The name was already in `send`'s signature - the call sites did not
+have to pass anything.
 
 ## 2. A command that never answers
 
