@@ -93,7 +93,15 @@ pub struct Ipc {
 
 impl Ipc {
     pub fn spawn(path: &str) -> std::io::Result<Self> {
-        let mut child = Command::new(path)
+        Self::spawn_with(path, &[])
+    }
+
+    /// The same, with arguments. A test needs a process that exits or prints a known line, and
+    /// `cmd /c` is the only one every Windows box has; the real sidecar is spawned with no args.
+    pub fn spawn_with(path: &str, args: &[&str]) -> std::io::Result<Self> {
+        let mut child = Command::new(path);
+        let mut child = child
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -277,6 +285,63 @@ impl Ipc {
             dropped: Arc::new(AtomicU64::new(0)),
             skipped: Arc::new(AtomicU64::new(0)),
         }
+    }
+}
+
+#[cfg(test)]
+mod real_process_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Read until the pipe says it is closed, or give up after two seconds. A test that hangs is
+    /// worse than a test that fails. This waits on the channel directly rather than polling
+    /// `next`, because a poll loop needs a sleep and `test_no_timers` counts every sleep outside
+    /// the four the client is allowed.
+    fn drain_until_closed(c: &mut Ipc) -> Vec<Line> {
+        let mut got = Vec::new();
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(2) {
+            match c.rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(line) => got.push(line),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return got,
+            }
+        }
+        panic!(
+            "the pipe never said it was closed: {} lines in two seconds",
+            got.len()
+        );
+    }
+
+    // The one thing a fake transport cannot show: a real process that exits closes the pipe, and
+    // the loop is told so rather than left waiting on a channel that will never speak again.
+    #[test]
+    fn a_process_that_exits_is_seen_as_closed() {
+        let mut c = Ipc::spawn_with("cmd", &["/c", "exit 3"]).expect("spawn");
+        assert!(drain_until_closed(&mut c).is_empty());
+    }
+
+    // And the lines a process wrote before it died are still delivered, with the unreadable one
+    // between them costing only itself - the reader thread and `reader_step` together, on a real
+    // pipe, which is the pair a fake cannot exercise.
+    #[test]
+    fn lines_before_an_exit_arrive_and_a_bad_one_between_them_is_skipped() {
+        // The three lines go through a file and `type`, because a JSON line nested inside a
+        // `cmd /c` argument does not survive cmd re-parsing it. `type` writes the file to stdout
+        // line for line, which is exactly the shape a pipe has.
+        let script = std::env::temp_dir().join("oblak-ipc-lines.txt");
+        std::fs::write(
+            &script,
+            "{\"kind\":\"reply\",\"id\":1,\"ok\":true}\r\nnot json\r\n{\"kind\":\"reply\",\"id\":2,\"ok\":true}\r\n",
+        )
+        .expect("write the lines");
+        let mut c = Ipc::spawn_with("cmd", &["/c", "type", script.to_str().expect("a path")])
+            .expect("spawn");
+        let got = drain_until_closed(&mut c);
+        let skipped = c.take_skipped();
+        let _ = std::fs::remove_file(&script);
+        assert_eq!(got.len(), 2, "two readable lines out of three");
+        assert_eq!(skipped, 1, "the unreadable one was counted, not fatal");
     }
 }
 

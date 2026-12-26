@@ -4310,6 +4310,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     Not covered: the reader thread's use of `reader_step` needs a process; the decision itself is
     what the test pins.
 
+319. **A real process, not a fake: the pipe closes when the process exits, and lines before it are delivered.**
+    Every test of the transport so far used a fake one. `Ipc::spawn_with` now takes arguments, so a
+    test can spawn `cmd` and check the two things a fake cannot show:
+    `a_process_that_exits_is_seen_as_closed` (`cmd /c exit 3`, the pipe says Closed and the loop is
+    not left waiting) and `lines_before_an_exit_arrive_and_a_bad_one_between_them_is_skipped`
+    (three lines through `type` - two readable, one not - arrive in order, the unreadable one is
+    counted as skipped rather than fatal, then Closed). Planted by making a closed channel look
+    like silence: "the pipe never said it was closed" fails after the two-second bound.
+    Two mistakes of mine, recorded because both cost time: the first version of the second test
+    drained the channel twice and asserted on the second, empty read, which looked exactly like a
+    broken pipe and was a broken test; and its poll loop used `thread::sleep`, which
+    `test_no_timers` correctly failed the whole suite over - it now waits on the channel with
+    `recv_timeout`, which is also better than polling.
+    Limit: `cmd` re-parses an argument, so a JSON line cannot be passed through `cmd /c` directly;
+    the lines go through a file and `type`. The test is Windows-shaped, which is where this client
+    runs.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
