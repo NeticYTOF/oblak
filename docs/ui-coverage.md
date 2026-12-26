@@ -13,16 +13,16 @@ reading during the compiler pause: none of it has been run since.
 | 10.1 | workspace picker | `ws_open` | `draw_workspaces` | `workspaces`, `switch` | read; `0c9204a` |
 | 10.1 | login | - | - | - | **missing**: nothing spawns `oblak-sidecar.exe login` yet, roadmap |
 | 10.2 | rail, sidebar, header | rows, `sidebar_wanted` | `draw_rail`, `draw_sidebar`, `draw_header` | `sidebar`, `channels`, `presence` | read |
-| 10.3 | conversation | messages, `open_channel` | `draw_messages` | `conversation_open` | read; **no older pages** (review-log 171) |
+| 10.3 | conversation | messages, `open_channel` | `draw_messages` | `conversation_open` | read; older pages on `history` with a `before` bound (245) |
 | 10.4 | thread pane | `thread_open`, `thread_root` | `draw_thread` | `thread` | read |
 | 10.5 | composer | draft, `completing`, `editing` | `draw_composer` | `send`, `typing`, `upload`, `edit`, `save_draft` | read |
 | 10.6 | emoji picker | `picking` | `draw_picker` | - | read; **no custom emoji**: the `emoji` command is never sent, so only the built-in table exists |
 | 10.7 | files, attachments, images | message files, `expanded`, `last_saved` | inside `draw_messages` | `save_file`, `save_thumb` | read; previews `989bdf8`, save-to setting 154 |
 | 10.8 | search | `searching`, `search_open`, hits, `search_page` | inside `draw_header`/`draw_messages`/`draw_composer` | `search` | read; paging present (`SearchPage`) |
 | 10.9 | people, profiles, presence | `person`, `person_open` | `draw_person` | `person`, `directory`, `people` | read |
-| 10.10 | DMs and group DMs | `RowKind::Dm`, `GroupDm` | `draw_sidebar` | - | rows draw; **no way to open one**: `open_dm` is never sent |
+| 10.10 | DMs and group DMs | `RowKind::Dm`, `GroupDm` | `draw_sidebar` | - | rows draw; enter on a person card sends `open_dm` |
 | 10.11 | activity | `activity_open`, `activity_stale` | `draw_activity` | `activity` | read |
-| 10.12 | message actions | `editing`, `deleting`, `reacting`, `reactions_open` | `draw_react`, `draw_reactions` | `edit`, `delete`, `react`, `unreact`, `permalink` | read; **no pin, no follow, no leave** (below) |
+| 10.12 | message actions | `editing`, `deleting`, `reacting`, `reactions_open` | `draw_react`, `draw_reactions` | `edit`, `delete`, `react`, `unreact`, `permalink` | read; pin and unpin (`shift+p`, 209), follow (`f`), leave with a confirm (`x`, 242) |
 | 10.13 | presence and typing | `dnd_on`, `typing`, `typing_at` | header, composer | `set_presence`, `dnd`, `typing` | read |
 | 10.14 | notifications | settings rows | `draw_settings` | - | **rows are inert**: `prefs` and `set_pref` are never sent |
 | 10.15 | settings | `ui` (11 rows) | `draw_settings` | - | read; rows persist in `ui_state` (145-155). no status row: `set_status` never sent |
