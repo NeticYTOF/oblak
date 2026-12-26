@@ -1323,6 +1323,10 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
         }),
     );
     app.history_asked = true;
+    // 9.2 rule 3 asks the list to offer `load more` rather than fetching silently. The fetch
+    // is automatic - the cursor reaching the top is the offer - but it says so, because a
+    // pause with nothing on screen reads as a client that has stopped working.
+    app.status = "loading older messages".into();
 }
 
 /// The arguments for `mark_read`, or why there are none.

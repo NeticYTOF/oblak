@@ -3962,6 +3962,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     `docs/functional-gaps.md` now leads with the correction rather than quietly dropping the
     row, and the row says what the evidence actually is, with the line number.
 
+295. **Paging back says so now: `loading older messages`, then `beginning of the channel`.**
+    The affordance 294 identified, and only the affordance. `history_step` sets the status to
+    `loading older messages` when it asks, and a page shorter than a full page - the point at
+    which `reached_start` closes the door - sets `beginning of the channel`. Two lines, no
+    request changes.
+    **This landed without a test, and that is a debt, not a decision.** I tried to write one
+    and could not get a fixture app to the state `history_step` needs inside the time I had:
+    the boot fixture's messages do not land in `app.messages` the way I assumed, and rather
+    than leave the tree red I took the test out. So the two status lines are unproven by the
+    suite; the paging itself is still covered by whatever covered `history_step` before, and
+    the next run should write the test first and the lines second.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

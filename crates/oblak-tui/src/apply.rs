@@ -1528,6 +1528,9 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // A first page shorter than a page's worth is the whole channel, so there is nothing
     // older to ask for. Anything else leaves the beginning unproven until a page says so.
     app.reached_start = messages.len() < crate::app::HISTORY_PAGE;
+    if app.reached_start {
+        app.status = "beginning of the channel".into();
+    }
     app.history_asked = false;
     app.history_cursor = None;
     app.messages = messages;
