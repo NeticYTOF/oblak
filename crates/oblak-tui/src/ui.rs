@@ -125,10 +125,27 @@ fn initial(s: &str) -> String {
 
 fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
+    // The team, and beside it who this workspace is signed in as: the one place a person
+    // looks when the wrong account is open. Without a name it is the team alone, and no
+    // separator promises a value that is not there.
+    // The team and the account both, when the sidebar is wide enough for the pair. When it
+    // is not, the account alone: a name cut to `aar…` is worse than no team, because the
+    // name is what the line is for, and the status line still carries the team.
+    let heading = match &app.me {
+        Some(me) if !me.is_empty() => {
+            let both = format!("{} · {}", app.team, me);
+            if both.chars().count() + 3 <= area.width as usize {
+                both
+            } else {
+                me.clone()
+            }
+        }
+        _ => app.team.clone(),
+    };
     lines.push(Line::from(vec![
         Span::styled("  ", Style::default()),
         Span::styled(
-            fit(&app.team, area.width as usize - 3),
+            fit(&heading, area.width as usize - 3),
             Style::default().fg(palette::text()),
         ),
     ]));
@@ -3411,6 +3428,40 @@ mod tests {
             "no size says nothing: {:?}",
             unsized_row
         );
+    }
+
+    // The sidebar heading is the team and, beside it, who this workspace is signed in as.
+    // Without a name it is the team alone: a separator with nothing behind it promises a
+    // value the screen does not have.
+    #[test]
+    fn the_sidebar_names_the_account() {
+        let mut app = crate::fixture::app();
+        app.team = "hackclub".to_string();
+        app.me = None;
+        let frame = frame_text(&app);
+        let heading = frame.lines().next().unwrap_or_default().to_string();
+        assert!(
+            heading.contains("hackclub"),
+            "the team is there: {:?}",
+            heading
+        );
+        assert!(
+            !heading.contains("·"),
+            "and no separator with nothing behind it: {:?}",
+            heading
+        );
+        app.me = Some("aarav".to_string());
+        let frame = frame_text(&app);
+        // The heading is the frame's first row, and the row itself is what is checked: a
+        // message in the fixture mentions `@aarav`, so searching the whole frame passes with
+        // the heading untouched.
+        let heading = frame.lines().next().unwrap_or_default().to_string();
+        assert!(
+            heading.contains("aarav"),
+            "the account is named: {:?}",
+            heading
+        );
+        assert!(!heading.contains("aar…"), "and not cut: {:?}", heading);
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not

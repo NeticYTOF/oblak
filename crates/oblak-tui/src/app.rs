@@ -403,6 +403,10 @@ pub struct App {
     /// The ts of the message waiting for a second `d` to delete it.
     pub deleting: Option<String>,
     /// When the last typing notice arrived, so the loop can drop it after silence.
+    /// Who this workspace is signed in as, from the sidebar's `me`. The sidebar says it
+    /// beside the team name, because a person checking the wrong account is looking at
+    /// the top of the screen.
+    pub me: Option<String>,
     pub typing_at: Option<std::time::Instant>,
     /// The query being typed, and whether the search line has the keyboard.
     /// The path prompt for ctrl+o, and the upload it started: name and percent, so
@@ -1045,6 +1049,7 @@ impl App {
             pin_cursor: 0,
             editing: None,
             deleting: None,
+            me: None,
             typing_at: None,
             path_prompt: false,
             save_to_prompt: false,

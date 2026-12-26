@@ -12,7 +12,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.1 | first run, no workspace | (derived: `team_id` empty) | `draw_first_run` | - | photographed at 80x20 and 180x50 from `fixtures/first-run.jsonl`: the sentence wraps at 80 and fits at 180, no clipping |
 | 10.1 | workspace picker | `ws_open` | `draw_workspaces` | `workspaces`, `switch` | read; `0c9204a` |
 | 10.1 | login | - | - | - | **missing**: nothing spawns `oblak-sidecar.exe login` yet, roadmap |
-| 10.2 | rail, sidebar, header | rows, `sidebar_wanted` | `draw_rail`, `draw_sidebar`, `draw_header` | `sidebar`, `channels`, `presence` | read |
+| 10.2 | rail, sidebar, header | rows, `sidebar_wanted`, `me` | `draw_rail`, `draw_sidebar`, `draw_header` | `sidebar`, `channels`, `presence` | read; the sidebar heading names the account from the sidebar's `me` - `hackclub · aarav`, or `aarav` alone when the sidebar is narrow (264), photographed at 80x20 and 180x50 |
 | 10.3 | conversation | messages, `open_channel` | `draw_messages` | `conversation_open` | read; older pages on `history` with a `before` bound (245) |
 | 10.4 | thread pane | `thread_open`, `thread_root` | `draw_thread` | `thread` | read |
 | 10.5 | composer | draft, `completing`, `editing` | `draw_composer` | `send`, `typing`, `upload`, `edit`, `save_draft` | read |

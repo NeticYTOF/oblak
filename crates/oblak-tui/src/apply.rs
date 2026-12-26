@@ -39,12 +39,24 @@ struct SidebarSection {
     collapsed: bool,
 }
 
+/// Who this workspace is signed in as, which the sidebar carries on every answer
+/// (`me`). The client never sent `own_profile` for it because this was already here.
+#[derive(Deserialize)]
+struct SidebarMe {
+    #[serde(default)]
+    user_name: String,
+    #[serde(default)]
+    team_name: String,
+}
+
 #[derive(Deserialize)]
 struct SidebarPayload {
     #[serde(default)]
     sections: Vec<SidebarSection>,
     #[serde(default)]
     channels: Vec<SidebarChannel>,
+    #[serde(default)]
+    me: Option<SidebarMe>,
 }
 
 #[derive(Deserialize)]
@@ -1130,6 +1142,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
 }
 
 fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
+    if let Some(me) = payload.me.as_ref() {
+        if !me.user_name.is_empty() {
+            app.me = Some(me.user_name.clone());
+        }
+        if app.team.is_empty() && !me.team_name.is_empty() {
+            app.team = me.team_name.clone();
+        }
+    }
     let mut rows: Vec<Row> = Vec::with_capacity(payload.channels.len());
     let mut index_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (i, c) in payload.channels.iter().enumerate() {
@@ -1573,6 +1593,23 @@ mod tests {
             &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"presence":{"U2":"away"}}}"#),
         );
         assert_eq!(app.own_presence, "active");
+    }
+
+    // The sidebar says who this workspace is signed in as, and the client kept none of it:
+    // `own_profile` was on the parity page as unbuilt while the answer was already on every
+    // sidebar reply. The wrong account is what a person checks for, so the name is kept.
+    #[test]
+    fn the_sidebar_says_who_you_are() {
+        let mut app = crate::fixture::app();
+        app.team.clear();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"me":{"user_id":"U1","user_name":"aarav","team_id":"T1","team_name":"hackclub"},"sections":[],"channels":[]}}"#,
+            ),
+        );
+        assert_eq!(app.me.as_deref(), Some("aarav"));
+        assert_eq!(app.team, "hackclub", "and the team it names");
     }
 
     // A typing notice shows on the channel that is open and nowhere else: a DM
