@@ -4235,6 +4235,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     real channel change. Planted by pinning `was_open` to false: "the reader stays on the row they
     were reading" fails. 190 tui tests.
 
+314. **The store at ten thousand messages: fast enough, and one number it does not bound.**
+    `crates/oblak-store/tests/scale.rs` writes 10,000 messages across 200 channels, reads a full
+    window a thousand times, and appends 10,000 live messages into an already-full window.
+    Measured in a debug build: 50 ms for the writes, 1.3 us per full-window read (the read the
+    paint path makes every frame), 22 us per append into a full 200-row window. Nothing in the
+    store is O(n) per frame and nothing clones on read. Bounds are generous on purpose; they
+    catch a change of shape, not a slow machine.
+    The finding is not time. The store bounds rows per channel and nothing across channels: 200
+    channels visited keeps 200 windows, 10,000 rows, until something calls `forget`, and nothing
+    in the client does. docs/memory.md now says so with the numbers and marks a channel cap
+    **open** - the number is the owner's, because each channel kept is one that does not re-ask
+    Slack when reopened. `the_store_holds_every_channel_it_has_seen` records today's behaviour and
+    is the test that will fail the day a cap lands.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
