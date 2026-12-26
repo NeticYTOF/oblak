@@ -293,6 +293,10 @@ Rules:
 
 - An overlay is a centred box, `raised` background, `line` border, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
+  **Not built:** every overlay today draws as a full-pane view with a header row
+  instead - the settings list, the help, the pickers, the search results, the activity
+  and the browser all take the whole pane. That is a decision, not a drift: the box is
+  what this section asks for and `docs/ui-parity-gaps.md` carries it as open.
 - Only one overlay at a time. Opening another replaces it.
 - `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
   inside.
@@ -320,8 +324,8 @@ Rules:
 Built, checked by looking for each pane's state in `app.rs` (review-log 163): everything in
 that table except two. There is no message-actions list (`\` / `Ctrl+Enter`), and there are
 no `y/n` confirmations - the destructive keys are pressed twice instead, which is the
-confirm, and the status line says what the second press will do. The emoji picker exists on
-a message (`r`); `:` in the composer does not.
+confirm, and the status line says what the second press will do. The emoji picker exists in
+both places: `:` in the composer and `r` on a message (review-log 269).
 
 ### 7.3 Confirmations
 
