@@ -3487,6 +3487,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     a glyph, so a text dump cannot show it; that is how the settings rows mark the cursor
     too, and it is why neither photograph proves the cursor is drawn.
 
+270. **The client held `is_deleted` and `edited_ts` and drew neither.** A rich fixture on
+    10.3 showed a message the sidecar marks deleted still drawn with its words, and an
+    edited message drawn as if nobody had changed it. Both fields were already in the
+    store and `ui.rs` never read them (`findstr` found no `is_deleted` and no `edited` in
+    the whole file). `ui-spec.md` 8.3 says the opposite: `(edited)` in `dim` after the
+    time, and a deleted message becomes `this message was deleted` in `faint` and keeps
+    its place. A deleted row draws that now, drops its words, and drops the reactions and
+    files with them - the sidecar withholds the text (94) and a row that showed it would
+    undo that. An edited row says `(edited)` after its time, and the stamp cell widens
+    with it instead of pushing the text off the row.
+    `a_deleted_message_says_so_and_not_its_words` and `an_edited_message_says_edited` pin
+    both. Checked that each can fail: with `deleted` forced false the first fails on the
+    row, and with the stamp branch removed the second fails; both lines are back and the
+    suite green (26 bin, 2 protocol, 11 store, 165 tui). Photographed the built exe at
+    80x20, 100x30 and 180x50: every row measures exactly the pane width, so the wider
+    stamp costs text and not the edge.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
