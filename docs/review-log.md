@@ -3441,6 +3441,38 @@ pay for the same missing users forever. Reverted, and the test stands.
     `search_files` came off the parity page's "not wired" table into the aliases: it is
     the same arm as `search` with `kind: files`, which is what the client sends.
 
+267. **The files kind of search drew nothing.** `search{kind: files}` answers
+    `{query, total, files}` (`runtime.go:2775`) with no `results` at all, and the client's
+    search apply only read `results`, so a files answer was dropped: the header said
+    `files · N found` over an empty pane, and 266's flip made that reachable from the
+    keyboard. A file hit has its own list now - `FileHit {id, name, bytes}` and
+    `app.file_hits` - because a file has no channel, author or ts and a `SearchHit` full
+    of blanks would be a row pretending to be a message. The pane draws `name  size` with
+    the same focus edge, and enter saves the file (`SaveFile`), which is what 10.7 says a
+    file row does; a message hit still opens its channel.
+    `a_files_search_fills_the_file_list`, `a_files_answer_draws_the_files` and
+    `enter_on_a_file_hit_saves_it` pin the three parts. Checked that each can fail: with
+    the routing branch disabled the first fails, with the files block disabled in the draw
+    the second fails, and with the keymap branch disabled the third fails; all three lines
+    are back and the suite green (26 bin, 2 protocol, 11 store, 162 tui).
+    Limit: the files pane cannot be photographed from a fixture. `ctrl+f` clears
+    `search_open` and the answer that a fixture applies at startup, and no fake sidecar
+    answers the search that follows, so the frame shows the line (`/ runbook▏ files ▾`)
+    and nothing under it. It is on the handover note as item 5.
+
+268. **The suite went red on a theme assertion that had nothing to do with the code.** A
+    full run failed `the_theme_row_changes_the_screen_and_is_kept` and the same test
+    passed on its own and in four runs after. The theme is one process-global
+    (`palette::THEME`), read on every colour ask, and three tests write it
+    (`palette.rs`'s own, `the_theme_reaches_the_pixels`, and this one): two of them
+    running at once flip the colours under each other, so `ground()` is whichever theme
+    the other thread set last. They take turns now through `palette::test_lock::take()`,
+    a test-only mutex that production never touches, and a poisoned lock is taken back
+    rather than panicking the next test.
+    Honest limit: a rare race is not proven fixed by four green runs. What is established
+    is that three tests write a global and now serialise; if it goes red again the next
+    step is the real fix - the theme belongs to the App, not to the process.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

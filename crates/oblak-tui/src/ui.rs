@@ -1555,7 +1555,46 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     // shape as a message so the eye reads it the same way, and each row says which
     // channel it came from, because a result out of context is not a result.
     if app.search_open {
-        if app.search_hits.is_empty() {
+        // A files answer is a list of files: name and size, and the same focus edge, so the
+        // pane reads the same way while the header says which kind it is.
+        if app.search_kind == "files" {
+            if app.file_hits.is_empty() {
+                lines.push(Line::from(""));
+                lines.push(Line::from(Span::styled(
+                    "  nothing matched. esc closes this.",
+                    Style::default().fg(palette::faint()),
+                )));
+            }
+            for (i, hit) in app.file_hits.iter().enumerate() {
+                let selected = i == app.search_cursor;
+                let bg = if selected {
+                    palette::raised()
+                } else {
+                    palette::panel()
+                };
+                let edge = if selected {
+                    Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
+                } else {
+                    Span::raw(" ")
+                };
+                let size = file_size(hit.bytes);
+                let size = if size.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {} ", size)
+                };
+                let name_w = (area.width as usize).saturating_sub(crate::text::width(&size) + 3);
+                lines.push(Line::from(vec![
+                    edge,
+                    Span::styled(
+                        format!(" {} ", fit(&hit.name, name_w)),
+                        Style::default().fg(palette::text()).bg(bg),
+                    ),
+                    Span::styled(size, Style::default().fg(palette::faint()).bg(bg)),
+                ]));
+            }
+        }
+        if app.search_hits.is_empty() && app.search_kind != "files" {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 "  nothing matched. esc closes this.",
@@ -3496,6 +3535,37 @@ mod tests {
         );
     }
 
+    // The files kind draws file rows: the name and the size, which is what a file row
+    // promises, and not a message row with blanks where the author and the channel go.
+    #[test]
+    fn a_files_answer_draws_the_files() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_kind = "files".to_string();
+        app.search_total = 1;
+        app.file_hits = vec![crate::app::FileHit {
+            id: "F1".into(),
+            name: "runbook.pdf".into(),
+            bytes: 412000,
+        }];
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("runbook.pdf"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.contains("402 KB") || row.contains("403 KB"),
+            "the size is on the row: {:?}",
+            row
+        );
+        assert!(
+            !frame.contains("nothing matched"),
+            "and it is not called empty:\n{}",
+            frame
+        );
+    }
+
     // A picture in the cache is drawn under the message being read, as blocks, and not
     // when previews are off: the setting reaches the pixels, not only the cache.
     #[test]
@@ -3585,6 +3655,7 @@ mod tests {
     // that changed nothing on screen would still pass a test of its own state.
     #[test]
     fn the_theme_reaches_the_pixels() {
+        let _turn = crate::palette::test_lock::take();
         let app = crate::fixture::app();
         crate::palette::set_theme("slack dark");
         assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);

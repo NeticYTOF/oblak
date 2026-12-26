@@ -1385,6 +1385,36 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
     // While a search answer is up, the pane has the keys: Enter opens the channel the
     // selected row came from, which is what a result is for.
     if app.search_open {
+        // A files answer is a list of files: the same keys move through it, and enter saves
+        // the file, which is what a file row promises. A message hit opens its channel; a
+        // file hit has no channel to open.
+        if app.search_kind == "files" {
+            match key.code {
+                KeyCode::Up | KeyCode::Char('k') => {
+                    app.search_cursor = app.search_cursor.saturating_sub(1);
+                    return Action::None;
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    if app.search_cursor + 1 < app.file_hits.len() {
+                        app.search_cursor += 1;
+                    } else if (app.file_hits.len() as u64) < app.search_total {
+                        return Action::SearchPage(app.search_page + 1);
+                    }
+                    return Action::None;
+                }
+                KeyCode::Enter => {
+                    if let Some(hit) = app.file_hits.get(app.search_cursor) {
+                        let (id, name) = (hit.id.clone(), hit.name.clone());
+                        app.search_open = false;
+                        if !id.is_empty() {
+                            return Action::SaveFile(id, name);
+                        }
+                    }
+                    return Action::None;
+                }
+                _ => {}
+            }
+        }
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
                 app.search_cursor = app.search_cursor.saturating_sub(1);
@@ -2004,6 +2034,29 @@ mod tests {
         assert_eq!(app.search_kind, "messages", "and the kind still flips");
     }
 
+    // Enter on a file hit saves the file: a file row has no channel to open, and saving is
+    // what 10.7 says a file row does.
+    #[test]
+    fn enter_on_a_file_hit_saves_it() {
+        let mut app = fixture::app();
+        app.composer_focus = false;
+        app.search_open = true;
+        app.search_kind = "files".to_string();
+        app.search_total = 1;
+        app.file_hits = vec![crate::app::FileHit {
+            id: "F1".into(),
+            name: "runbook.pdf".into(),
+            bytes: 412000,
+        }];
+        let action = handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(
+            action,
+            Action::SaveFile("F1".into(), "runbook.pdf".into()),
+            "the file is saved, not a channel opened"
+        );
+        assert!(!app.search_open, "and the pane gets out of the way");
+    }
+
     #[test]
     fn typing_goes_into_the_draft() {
         let mut app = fixture::app();
@@ -2529,6 +2582,7 @@ mod tests {
     // that is kept, and it cycles back round to the one it started on.
     #[test]
     fn the_theme_row_changes_the_screen_and_is_kept() {
+        let _turn = crate::palette::test_lock::take();
         let mut app = fixture::app();
         crate::palette::set_theme("slack dark");
         app.settings_open = true;

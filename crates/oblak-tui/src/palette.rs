@@ -68,6 +68,22 @@ pub fn set_theme(name: &str) {
     THEME.store(i as u8, Ordering::Relaxed);
 }
 
+/// Tests that change the theme take turns. The theme is one global read on every colour
+/// ask, so two tests running at once flip the colours under each other: the suite went red
+/// on a theme assertion for a reason that had nothing to do with the code (267). Nothing
+/// in production takes this lock.
+#[cfg(test)]
+pub mod test_lock {
+    use std::sync::{Mutex, MutexGuard, OnceLock};
+
+    pub fn take() -> MutexGuard<'static, ()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
 /// The theme in force, by name.
 pub fn theme_name() -> &'static str {
     THEMES[(THEME.load(Ordering::Relaxed) as usize).min(THEMES.len() - 1)]
@@ -125,6 +141,7 @@ mod tests {
     // nothing: a hand-edited settings file must not leave the screen colourless.
     #[test]
     fn a_theme_changes_the_colours_and_an_unknown_one_is_dark() {
+        let _turn = test_lock::take();
         set_theme("slack light");
         assert_eq!(theme_name(), "slack light");
         assert_eq!(ground(), LIGHT.ground);
