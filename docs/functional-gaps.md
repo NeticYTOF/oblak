@@ -32,9 +32,13 @@ a structure nothing reads. The steps, smallest first:
 2. Done (review-log 335): `oblak_store::cap_rows` is the one rule, and `apply_open`, `apply_history`
    and `message_new` all go through it - paging back keeps the top, a live message keeps the bottom,
    and the cursor lands on a row that exists.
-3. Then: `App` holds the `Store`, the pane reads `store.channel(open_id)`, and `App.messages`
-   disappears. 138 call sites for `app.messages` and 68 for `msg_cursor`, most of them in tests, so
-   this is a mechanical pass and not a redesign - but it is the one that must not be done in a hurry.
+3. In progress. Done (review-log 349): `App` holds the `Store`, and `apply_open`, `apply_history` and
+   `message_new` fill it, with `the_store_holds_what_the_pane_draws` asserting the store's window and
+   the pane's rows are the same after each of the three. Left: the pane reads
+   `store.channel(open_id)`, `App.messages` disappears, and 138 call sites for `app.messages` and 68
+   for `msg_cursor` move with it - most of them in tests that assign `app.messages = vec![...]`
+   directly, so this is a mechanical pass and not a redesign, but it is the one that must not be done
+   in a hurry.
 
 ## decided, not missing
 

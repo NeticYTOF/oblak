@@ -4759,6 +4759,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     the last time I will make it: an `overlay_sized` call is never a unique anchor on its own.
     Every pane in the app is in a box now except help, whose page size is its box height (347).
 
+349. **The store is filled, and a test says it holds what the pane draws.**
+    First half of step 3 of the store wiring. `App` holds a `Store` (200 rows a channel), and the
+    three write paths fill it: `apply_open` and `apply_history` refill the window from the rows they
+    just capped, and `message_new` inserts the new row. The store is not yet what the pane reads -
+    `App.messages` is still the source - so this is a checked mirror, not the switch.
+    Checked is the point: `the_store_holds_what_the_pane_draws` walks an open, a page of older
+    history and a live message and asserts the store's window equals the pane's rows after each.
+    Seen failing with the history mirror removed, where it reads `["before", "carried", "newest"]`
+    against `["before", "carried", "later", "newest"]` - the divergence a silent mirror would hide
+    until the day the read side switched over.
+    The rest of step 3 is the mechanical pass the gap page describes: `App.messages` disappears, the
+    pane reads `store.channel(open_id)`, and 138 call sites and 68 for `msg_cursor` move with it -
+    most of them in tests that assign `app.messages = vec![...]` directly, which is why it wants its
+    own build rather than the tail of this one.
+    Suite 208 tui, the rest unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
