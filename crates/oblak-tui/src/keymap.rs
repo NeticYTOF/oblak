@@ -4378,4 +4378,22 @@ mod tests {
         handle(&mut app, key(KeyCode::Char(':')));
         assert!(!app.emoji_wanted, "and the second open does not ask again");
     }
+
+    // 8.1: esc always means back one level, and from the composer that level is the message list.
+    // That is what makes the sidebar reachable at all - and the next letter being text is 265's
+    // rule, not a lost shortcut (review-log 359).
+    #[test]
+    fn esc_in_the_composer_hands_the_keyboard_to_the_list() {
+        let mut app = crate::fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.composer_focus, "the composer lets go");
+        let action = handle(&mut app, key(KeyCode::Char('x')));
+        assert!(
+            matches!(action, Action::Typing),
+            "a letter with the list focused is text, not a shortcut"
+        );
+        assert!(app.draft.ends_with('x'));
+    }
 }

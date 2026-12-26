@@ -4937,6 +4937,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     `ui-coverage.md` 7.3 says built-and-tested rather than `read` now, with the test lines named.
     Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 211 tui.
 
+359. **Correction to 358: esc does blur the composer, and the sidebar is ctrl+b.**
+    358 said a `--fake` dump could not reach a confirm because `esc` did not hand the keyboard to
+    the message list. That was wrong, and the frame proves it: after `esc` the composer's hint
+    changes from `send · tab for the message list` to `thread · t thread · r react · i person`, so
+    the list has the keyboard. The second half of the mistake was the key: the sidebar is `ctrl+b`
+    (8.2), and `tab` is not a focus key at all. `ctrl+b,x` on a channel row draws
+    `leave #pxl? x again to confirm, esc cancels`, which is 7.3's confirm, photographed at 100x30.
+    So there was no bug and no unreachable shortcut: `esc` blurs, `ctrl+b` moves to the sidebar, and
+    a letter with the list focused is text because 265 says so. What 358 got right is that I had not
+    read the composer branch before writing; what it got wrong is the conclusion I drew from a frame
+    I had not looked at closely enough.
+    `esc_in_the_composer_hands_the_keyboard_to_the_list` holds the blur and the next letter being
+    text. `ui-coverage.md` 7.3 carries the photograph now.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 212 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
