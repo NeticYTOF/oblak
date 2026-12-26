@@ -134,6 +134,7 @@ fn run(
 ) -> std::io::Result<()> {
     let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
+    let mut last_failed: u64 = 0;
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
@@ -161,6 +162,17 @@ fn run(
             // because nothing is connected yet.
             for (cmd, args) in connect_requests(app, &mut done) {
                 let _ = c.send(cmd, args);
+            }
+        }
+        // A write into a closed pipe is an error the 57 call sites throw away. The count is
+        // read here, once a frame, so the person hears about it from one place instead of
+        // every caller growing a branch - and a closed pipe with a live process is exactly
+        // the case the process check cannot see.
+        if let Some(c) = side.ipc() {
+            let failed = c.failed_sends();
+            if failed > last_failed {
+                last_failed = failed;
+                app.status = "a command could not be sent: the sidecar's pipe is closed".into();
             }
         }
         if sidecar_dead {
