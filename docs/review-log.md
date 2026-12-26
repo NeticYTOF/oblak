@@ -4174,6 +4174,16 @@ pay for the same missing users forever. Reverted, and the test stands.
     both times the cheap version was better. Worth remembering before the next "that would
     mean touching every call site".
 
+310. **The failed-send notice is taken, not compared - which is what makes a respawn safe.**
+    Caught by rereading my own 309: the loop compared the failure count with a local, and a
+    respawned connection starts that count at zero, so the first failure on a new pipe (count
+    1) would have been smaller than the old pipe's last count and stayed silent - the exact
+    case the whole fix exists for. `take_failure()` replaces the comparison: one failure is
+    taken and said once, and a new connection has nothing to take. The count stays for the
+    test's sake, and the test asserts that taking clears it.
+    Planted by making `take_failure` clone instead of take - "and taking it clears it, so it is
+    said once" fails - and reverted. Suite green at 43 bin / 2 protocol / 11 store / 187 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
