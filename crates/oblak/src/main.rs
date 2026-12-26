@@ -55,6 +55,19 @@ fn main() -> std::io::Result<()> {
         }
     }
 
+    // One command against a real sidecar, printed as it came back. A live session is the
+    // only place some questions can be answered - the names `prefs` returns, which search
+    // modifier means "mentions of me" - and without this the client has no way to ask them.
+    if let Some(spec) = args.iter().position(|a| a == "--ask") {
+        let Some(cmd) = args.get(spec + 1).cloned() else {
+            eprintln!("--ask needs a command name, for example: --ask prefs --args {{\"team_id\":\"T1\"}}");
+            return Ok(());
+        };
+        let payload = arg_value(&args, "--args")
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({}));
+        return ask_once(&cmd, payload, &sidecar_path(&args));
+    }
     // The frame loop timed from inside, which is the only way to check 9.1's "key to paint
     // <= 16 ms": a stopwatch around the process measures process start, not a paint.
     if let Some(spec) = args.iter().position(|a| a == "--frame-time") {
@@ -1514,6 +1527,23 @@ mod tests {
         );
     }
 
+    // `--ask` is a tool for a live session, and a tool that hangs when there is no sidecar is
+    // worse than no tool: with nothing at the path it says so and returns.
+    #[test]
+    fn ask_without_a_sidecar_says_so_and_returns() {
+        let start = std::time::Instant::now();
+        ask_once(
+            "prefs",
+            serde_json::json!({}),
+            "no-such-sidecar-anywhere.exe",
+        )
+        .expect("no panic");
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(30),
+            "it returns rather than spinning out the whole deadline"
+        );
+    }
+
     // 9.2 rule 3: never fetch to fill a list. `history_step` is called every frame the cursor
     // sits on the oldest message, and it must ask once - not once per frame - and not again
     // until the answer has landed and the person has walked to the top of the new page.
@@ -2617,6 +2647,54 @@ fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
         }
         println!("{}", line.trim_end());
     }
+    Ok(())
+}
+
+/// One command to a real sidecar, one reply printed, then out. This is a tool for a person
+/// with a live session, not a feature of the client: it takes the arguments as JSON so the
+/// caller says exactly what is sent, and it prints the reply as JSON so nothing is lost in
+/// translation.
+///
+/// The wait is a spin with `yield_now` rather than a sleep on purpose: `test_no_timers`
+/// forbids a `sleep(` anywhere in these crates outside a test module, and a debug flag is not
+/// a good enough reason to weaken a rule about the frame loop.
+fn ask_once(cmd: &str, payload: serde_json::Value, path: &str) -> std::io::Result<()> {
+    let mut side = sidecar::Sidecar::new(path.to_string());
+    if let Err(e) = side.start() {
+        eprintln!("no sidecar at {}: {}", path, e);
+        return Ok(());
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    let mut sent = false;
+    while std::time::Instant::now() < deadline {
+        let Some(c) = side.ipc() else {
+            std::thread::yield_now();
+            continue;
+        };
+        if !sent {
+            if c.send(cmd, payload.clone()).is_err() {
+                eprintln!("the sidecar would not take {}", cmd);
+                return Ok(());
+            }
+            sent = true;
+        }
+        match c.next() {
+            crate::ipc::Drain::Line(line) => {
+                // The first reply is the answer: a command gets one, and anything else on
+                // the wire before it is the sidecar's own greeting.
+                if let Ok(text) = serde_json::to_string(&line) {
+                    println!("{}", text);
+                }
+                return Ok(());
+            }
+            crate::ipc::Drain::Closed => {
+                eprintln!("the sidecar closed the pipe before answering {}", cmd);
+                return Ok(());
+            }
+            _ => std::thread::yield_now(),
+        }
+    }
+    eprintln!("no reply to {} within 25s", cmd);
     Ok(())
 }
 

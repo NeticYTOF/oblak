@@ -4058,6 +4058,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     `--ask "<command>"` flag that sends one command and prints the reply - and says the rest of
     the checklist does not need it.
 
+301. **`--ask` exists: one command, one reply, printed - so a session can answer what the client cannot ask.**
+    `oblak.exe --ask <command> --args '<json>'` starts the real sidecar, sends that one
+    command with exactly those arguments, prints the reply as JSON and exits. It is a tool for
+    a person with a live session, not a feature: the arguments are explicit because the caller
+    knows the team id, and the reply is JSON so nothing is lost on the way out. Missing
+    sidecar, closed pipe and no-reply-in-25s each say so and return rather than hang.
+    The wait is a spin with `yield_now`, not a sleep, on purpose: `test_no_timers` forbids a
+    `sleep(` outside a test module and a debug flag is not a good enough reason to weaken a
+    rule about the frame loop. Tested end to end against a fake sidecar process: `--ask prefs`
+    printed the canned reply.
+    The checklist gains the two steps that were missing because of it: step 14 pulls the real
+    `prefs` names and proves a `set_pref` reads back, step 15 asks for `logout` and records the
+    refusal as the evidence that the arm does not exist - with a warning not to run the
+    sidecar's own `logout`, which forgets the workspace for good.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
