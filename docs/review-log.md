@@ -1010,9 +1010,10 @@ not reach, and I did not find where before the run ended. the fixture is deleted
 a fixture that does not produce the state it claims is worse than none, and the row says what was actually seen.
 
 so 10.11 is the first row today whose answer is "cannot be photographed from a replay yet", which is a finding
-about the harness and not about the pane. next: find what sets `activity_asked` on a replay - one `findstr` for
-its assignments, which I ran, gave only `apply.rs:773` and `app.rs:965`, so the branch that calls `apply_activity`
-is not being taken and the routing is the thing to read.
+about the harness and not about the pane. I do not know why: `findstr` names `apply.rs:773` as the only place
+`activity_asked` is set, and reading around that line did not show me the statement, which means my line numbers
+and my slices disagree somewhere - a reading problem, not a conclusion. the row says what was seen and nothing
+about the cause, and the next step is to read `apply_activity` and its call site whole rather than in slices.
 
 no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
 
