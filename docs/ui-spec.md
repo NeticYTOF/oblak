@@ -397,10 +397,13 @@ than one column per workspace, so the picker is the way to switch until those la
 ↑ ↓ / k j     move
 → ←           expand section / collapse, or into a section
 Enter         open channel
-Alt+↑ Alt+↓   next/previous unread channel
+n / N         next/previous row with something unread
 m             mark read
-x             leave channel (confirm)
-Shift+Esc     mark all read in this section (confirm)
+x             leave channel (twice, which is the confirm)
+X             archive channel (twice)
+M             mark every unread channel read (twice)
+ctrl+n        create a channel: one line for the name
+Shift+Esc     mark all read in this section (twice)
 ```
 
 ### 8.4 Message list
@@ -1154,6 +1157,9 @@ dms | all | nothing`, keywords, quiet hours.
 - **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
   with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
   in the product, not in a conversation.
+- **The settings list** takes `j`/`k` to move, `h`/`l` (or the arrows) to change the value
+  under the cursor, `enter` to open a row that has more behind it, `esc` to close. A row that
+  only reads has no arrows, so the list never looks like it is hiding a control.
 
 ### 10.17 Channel info (added 26 dec)
 
