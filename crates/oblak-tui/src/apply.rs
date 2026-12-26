@@ -257,6 +257,28 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// The workspace's user groups: id, handle and name, kept for the mention list. A group
+/// with no handle is dropped, because a mention of it could not be typed.
+fn apply_usergroups(app: &mut App, data: &serde_json::Value) {
+    app.groups = data
+        .get("usergroups")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let id = r.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                    let handle = r.get("handle").and_then(|v| v.as_str()).unwrap_or("");
+                    if handle.is_empty() {
+                        return None;
+                    }
+                    let name = r.get("name").and_then(|v| v.as_str()).unwrap_or(handle);
+                    Some((id.to_string(), handle.to_string(), name.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+}
+
 /// The directory: {people[], next_cursor}, the workspace's people for a mention. Only
 /// the first page is kept: a mention list is narrowed by typing, not paged.
 fn apply_directory(app: &mut App, data: &serde_json::Value) {
@@ -956,6 +978,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_cloud_drafts(app, payload, data);
             } else if data.get("next_cursor").is_some() && data.get("people").is_some() {
                 apply_directory(app, data);
+            } else if data.get("usergroups").is_some_and(|v| v.is_array()) {
+                apply_usergroups(app, data);
             } else if let Some(payload) = data
                 .get("people")
                 .and_then(|_| serde_json::from_value::<PeoplePayload>(data.clone()).ok())
@@ -1671,6 +1695,36 @@ mod tests {
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
         assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
+
+    // A group with a handle joins the mention list after the people, typed as the handle
+    // and drawn with the group's own name; a group with no handle is dropped, because a
+    // mention of it could not be typed.
+    #[test]
+    fn usergroups_join_the_mention_list_by_handle() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"usergroups":[{"id":"S1","handle":"design","name":"Design team","count":4},{"id":"S2","handle":"","name":"No handle"},{"id":"S3","name":"No handle at all"}]}}"#,
+            ),
+        );
+        assert_eq!(app.groups.len(), 1, "only the group that can be typed");
+        assert_eq!(app.groups[0].1, "design");
+        let list = app.mention_list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].0, "design", "the handle is what gets typed");
+        assert!(
+            list[0].1.contains("Design team") && list[0].1.contains("group"),
+            "and the label says which kind of thing it is: {}",
+            list[0].1
+        );
+        // Typing `des` finds it, and the name a completion would write is the handle.
+        app.directory = vec![("U1".to_string(), "alice".to_string())];
+        app.completing = Some('@');
+        app.complete_query = "des".to_string();
+        assert_eq!(app.mention_hits(), vec![1], "people first, then the group");
+        assert_eq!(app.completion_name(0), Some("design".to_string()));
     }
 
     // A page of member ids fills the list and opens it: the reply carries ids, and a row

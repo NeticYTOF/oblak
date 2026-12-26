@@ -407,6 +407,11 @@ fn run(
                                 "directory",
                                 serde_json::json!({ "team_id": app.team_id, "limit": 200 }),
                             );
+                            // The groups come with the people, because both feed the one
+                            // `@` list and a mention of a group is a different thing from a
+                            // mention of a person.
+                            let _ =
+                                c.send("usergroups", serde_json::json!({ "team_id": app.team_id }));
                         }
                         None => app.status = "no sidecar".into(),
                     },
