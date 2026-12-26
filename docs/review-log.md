@@ -3288,6 +3288,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     answered pane. The answered activity pane needs a live session, and is in the
     handover note.
 
+259. **A photograph of a pane whose key clears the answer shows `loading`, not the pane.**
+    Chasing why the activity pane would not photograph answered (258) turned up the
+    general case: `--fake` applies the fixture's lines at startup and then presses the
+    keys, and nothing answers afterwards. Any pane whose opening key clears the answer
+    it already holds is therefore stuck at `loading` in a replay - `person`,
+    `reactions` and the workspace browser clear `*_asked`, and `pins`, `bookmarks` and
+    `activity` clear `*_loaded`. Pins and bookmarks keep their rows through the key, so
+    their photographs do show the list (`pinned · 2`, `bookmarks · 2`); the other four
+    cannot be photographed this way, and `ui-coverage.md` now says which and why, with
+    the four live ones listed in the handover note.
+    `opening_the_person_pane_asks_again` holds the person case: with a card already in
+    hand, `i` asks for it again and clears the answer flag. Checked that it can fail:
+    with `app.person_asked = false;` removed from the key, it reports "and the old card
+    is not the answer", and the line is back and the suite green (26 bin, 2 protocol,
+    11 store, 151 tui).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
