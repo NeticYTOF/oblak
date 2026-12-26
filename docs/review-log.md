@@ -3278,9 +3278,15 @@ pay for the same missing users forever. Reverted, and the test stands.
     `apply_activity`, the test reports "the answer counts as having asked", and the
     line is back and the suite green again (26 bin, 2 protocol, 11 store, 150 tui).
     Limit, stated because entry 257 claimed otherwise: the unit test proves the
-    flag, not the pane. The built exe still draws `loading` for the activity rows
-    from `fixtures/activity.jsonl`, so that fixture does not reach the pane through
-    the real loop and it is not in the tree. The answered pane is still unphotographed.
+    flag, not the pane, and the answered pane cannot be photographed from a fixture
+    at all. `--fake` applies its lines at startup; the `A` key then sets
+    `activity_loaded = false` (keymap.rs:1593) and asks, and no sidecar answers, so
+    the pane sits at `loading` however the fixture is shaped. A first attempt blamed
+    the fixture's row key, which was also wrong (`id` where the pane reads
+    `channel_id`); the fixture is fixed and still cannot be photographed, which is
+    what proved the reset. `fixtures/activity.jsonl` is not in the tree: it draws no
+    answered pane. The answered activity pane needs a live session, and is in the
+    handover note.
 
 ## process note, 24 dec
 
