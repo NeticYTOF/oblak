@@ -1319,6 +1319,17 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		if e, ok := m.lastErrorFor(teamID); ok {
 			out["last_error"] = e
 		}
+		// Why a workspace is idle is the question this screen exists to answer, so the record on
+		// disk is named: a record that will not open is a different problem from never having
+		// signed in, and the two need different actions (review-log 330).
+		switch {
+		case sessionRecordUnreadable(teamID):
+			out["session_record"] = "unreadable"
+		case sessionRecordExists(teamID):
+			out["session_record"] = "ok"
+		default:
+			out["session_record"] = "missing"
+		}
 		return out, nil
 	}
 	occ := map[string]interface{}{}

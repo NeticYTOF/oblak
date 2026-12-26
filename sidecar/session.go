@@ -146,6 +146,16 @@ func sessionRecordUnreadable(teamID string) bool {
 	return json.Unmarshal(b, &s) != nil
 }
 
+// sessionRecordExists reports whether any record file is stored for this workspace.
+func sessionRecordExists(teamID string) bool {
+	p, err := sessionPath(teamID)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(p)
+	return err == nil
+}
+
 func saveSession(s session) error {
 	p, err := sessionPath(s.TeamID)
 	if err != nil {

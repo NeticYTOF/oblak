@@ -4465,6 +4465,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     wrong". The remaining callers of `loadAllSessions` are `main.go`'s CLI and `workspaces`; the
     first has a person reading it and the second is a list, so both were left alone deliberately.
 
+330. **Diagnostics says whether the stored record is ok, missing or unreadable.**
+    The checklist tells him to run `diagnostics` first, and it answered `state: idle` for a
+    workspace with no live session without saying why - which is the one question that screen
+    exists to answer, and the difference between "sign in" and "the record will not open".
+    The payload now carries `session_record`: `unreadable` when the file is there and will not
+    open, `ok` when it is there, `missing` when there is none. `sessionRecordExists` is the new
+    half; `sessionRecordUnreadable` came from 329.
+    Test: `TestDiagnosticsNamesTheSessionRecord` walks all three states in one test. Planted by
+    making the unreadable check unreachable - the test fails with `want unreadable`.
+    This closes the shape of bug that 326, 328 and 329 were: the session store skips what it cannot
+    read, so every caller has to say what it skipped, and now `session`, `connect_all`, `connect`
+    and `diagnostics` all do.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

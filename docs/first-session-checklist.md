@@ -171,7 +171,7 @@ if a command answers with data before it is signed in, something is wrong.
 | `hello` | `ok`, `{"protocol":1,"sidecar":"0.1.0"}` |
 | `session` | `ok`, `{"sessions":[],"unreadable":0}` - `unreadable` counts records on disk that would not open |
 | `workspaces` | `ok`, `{"workspaces":[]}` |
-| `diagnostics` | `ok`, `{"connected":false,"protocol":1,"socket":false,"state":"idle","team_id":""}` |
+| `diagnostics` | `ok`, `{"connected":false,"protocol":1,"socket":false,"state":"idle","team_id":""}` - and `session_record` says `ok`, `missing` or `unreadable` (added 26 dec, review-log 330) |
 
 Every other read-only command answers `no_such_workspace` - `sidebar`, `history`, `thread`,
 `person`, `search`, `pins`, `bookmarks`, `directory`, `members`, `drafts`, `emoji`, `presence`,
