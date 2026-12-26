@@ -1129,7 +1129,9 @@ dms | all | nothing`, keywords, quiet hours.
 A read-only pane on the channel on screen: name, kind, how many members, topic, purpose,
 pins, bookmarks, and whether it is archived or private. `m` opens the member list under the
 rows - the ids the `members` command pages, drawn with the names the people reply gave - and
-`m` again closes it; `j`/`k` move the cursor and `x` twice removes the person under it; a
+`m` again closes it; `j`/`k` move the cursor and `x` twice removes the person under it; `a`
+opens a picker over the workspace's people - everyone already in the channel left out, a
+typed query narrowing it - and `enter` invites; a
 list longer than the space left is cut with `and N more`, not scrolled. It is here because a real client shows it and the brief did not name it; `I` opens
 it and `I` or `Esc` closes it. An empty
 topic or purpose draws as `-`, not as a blank line, because a channel without a purpose is

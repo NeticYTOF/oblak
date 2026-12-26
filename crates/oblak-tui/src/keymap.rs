@@ -72,6 +72,8 @@ pub enum Action {
     Members,
     /// Remove this person from the channel on screen, after the confirm in the member list.
     Kick(String),
+    /// Invite this person to the channel on screen, from the picker.
+    Invite(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -557,14 +559,73 @@ fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The invite picker: a query line, the people it matches, j/k to move, enter to invite.
+/// An empty result is not an error - it is a query that matched nobody - so enter does
+/// nothing rather than inviting whoever happens to be first in the directory.
+fn invite_keys(app: &mut App, key: KeyEvent) -> Action {
+    match key.code {
+        KeyCode::Esc => {
+            app.invite_open = false;
+            Action::None
+        }
+        KeyCode::Enter => {
+            let list = app.invite_list();
+            match list.get(app.invite_cursor).map(|(id, _)| id.clone()) {
+                Some(id) => {
+                    app.invite_open = false;
+                    app.invite_query.clear();
+                    app.invite_cursor = 0;
+                    Action::Invite(id)
+                }
+                None => Action::None,
+            }
+        }
+        KeyCode::Char('j') | KeyCode::Down => {
+            let last = app.invite_list().len().saturating_sub(1);
+            if app.invite_cursor < last {
+                app.invite_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.invite_cursor = app.invite_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Backspace => {
+            app.invite_query.pop();
+            app.invite_cursor = 0;
+            Action::None
+        }
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.invite_query.push(c);
+            app.invite_cursor = 0;
+            Action::None
+        }
+        _ => Action::None,
+    }
+}
+
 /// The channel info pane: a report, so esc or `I` closes it and nothing inside moves
 /// except the member list, which `m` opens and closes.
 fn info_keys(app: &mut App, key: KeyEvent) -> Action {
+    // The invite picker takes the keys while it is open: a letter there is a search.
+    if app.invite_open {
+        return invite_keys(app, key);
+    }
     match key.code {
         KeyCode::Esc | KeyCode::Char('I') => {
             app.info_open = false;
             app.members_open = false;
             app.kick_armed = None;
+            Action::None
+        }
+        // `a` is add: a picker over the workspace's people, with the ones already in the
+        // channel left out. The picker takes the keys while it is open, because a letter
+        // there is a search, not a command.
+        KeyCode::Char('a') if app.members_open => {
+            app.invite_open = true;
+            app.invite_query.clear();
+            app.invite_cursor = 0;
             Action::None
         }
         // Inside the list, j/k move the cursor and `x` removes the person under it. `x`
@@ -2090,6 +2151,52 @@ mod tests {
         handle(&mut app, ctrl_n);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.path_prompt && !app.create_prompt, "esc closes it");
+    }
+
+    // `a` in the member list opens a picker over the workspace's people with the ones
+    // already in the channel left out, a typed query narrows it, and enter invites.
+    #[test]
+    fn a_opens_the_invite_picker_and_enter_invites() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.members_open = true;
+        app.members = vec!["U1".to_string()];
+        app.directory = vec![
+            ("U1".to_string(), "alice".to_string()),
+            ("U2".to_string(), "bob".to_string()),
+            ("U3".to_string(), "carol".to_string()),
+        ];
+        assert_eq!(handle(&mut app, key(KeyCode::Char('a'))), Action::None);
+        assert!(app.invite_open, "the picker opens");
+        assert_eq!(
+            app.invite_list().len(),
+            2,
+            "alice is already in the channel, so she is not offered"
+        );
+        // A typed query narrows it, and it matches inside a name, not only at the start.
+        handle(&mut app, key(KeyCode::Char('r')));
+        handle(&mut app, key(KeyCode::Char('o')));
+        assert_eq!(app.invite_query, "ro");
+        assert_eq!(
+            app.invite_list(),
+            vec![("U3".to_string(), "carol".to_string())]
+        );
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Invite("U3".to_string())
+        );
+        assert!(!app.invite_open, "and the picker closes");
+
+        // A query that matches nobody invites nobody.
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.members_open = true;
+        app.directory = vec![("U2".to_string(), "bob".to_string())];
+        handle(&mut app, key(KeyCode::Char('a')));
+        handle(&mut app, key(KeyCode::Char('z')));
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.invite_open, "esc closes the picker");
     }
 
     // In the member list j/k move the cursor and `x` takes two presses to remove the person
