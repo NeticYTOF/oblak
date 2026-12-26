@@ -3871,6 +3871,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     and the rows in the composer - were moved with it. That is the kind of change that could
     quietly reorder a completion, so the test asserts the order: people first, then groups.
 
+290. **The first numbers for "low memory, fast": measured, written down, and what they miss.**
+    The spec has had budgets since it was written (9.1: 40 MiB UI idle, 70 MiB whole app,
+    16 ms key to paint) and not one reading behind them. Now there is a page,
+    `docs/performance.md`, with the release binary (1.44 MiB) measured five times per
+    fixture on a 0, 200 and 2,000 message page: peak working set 2.6-9.8 MiB and 57-90 ms
+    wall to exit, 119-139 ms on the first cold run. A ten-times larger page costs nothing
+    measurable and about 2 MiB, which is the window cap doing its job.
+    What the page says it is not, in its own words: not an idle session (no sidecar, no
+    socket, no image cache - the 40 MiB budget is written for exactly that and needs his
+    login), not a true peak (a 60 ms process sampled every 1 ms), not the debug build, and
+    not a frame budget: "key to paint" needs the frame loop timed from inside, which is
+    `perf_frame_time` and still unwritten.
+    So the claim "extremely low memory and fast" is now a reading rather than a hope, with
+    its limits attached. 9.1 points at the page instead of implying the numbers were known.
+    Nothing was turned into an asserting test: a memory ceiling that fails on someone else's
+    machine teaches nobody anything. The order recorded there is measure, write down with
+    the command, and only then test once it has been stable across machines.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
