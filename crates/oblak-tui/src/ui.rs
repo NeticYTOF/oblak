@@ -619,7 +619,10 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             format!(" members · {}", app.members.len()),
             Style::default().fg(palette::accent()).bg(palette::panel()),
         )));
-        let room = (body.height as usize).saturating_sub(lines.len() + 1);
+        // The line that says a page is behind this one has to be paid for before the rows take
+        // the room, or it is the first thing cut (review-log 341).
+        let hint = if app.members_next.is_some() { 2 } else { 1 };
+        let room = (body.height as usize).saturating_sub(lines.len() + hint);
         for (i, id) in app.members.iter().take(room).enumerate() {
             let here = i == app.members_cursor;
             let (fg, bg) = if here {
@@ -640,6 +643,15 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             lines.push(Line::from(Span::styled(
                 format!("  and {} more", app.members.len() - room),
                 Style::default().fg(palette::faint()).bg(palette::panel()),
+            )));
+        }
+        // A page boundary nobody can see is the same silence as stopping at 200: when the sidecar
+        // gave a cursor, the end of the list says so and says which key fetches the rest
+        // (review-log 341).
+        if app.members_next.is_some() {
+            lines.push(Line::from(Span::styled(
+                "  more members · j loads them",
+                Style::default().fg(palette::accent()).bg(palette::panel()),
             )));
         }
     }
@@ -4134,6 +4146,35 @@ mod tests {
         assert!(
             frame.contains("morning all"),
             "and the conversation is still behind it:\n{}",
+            frame
+        );
+    }
+
+    // A page behind the end of the member list says so and names the key that fetches it: a boundary
+    // nobody can see is the same silence as stopping at 200 (review-log 341).
+    #[test]
+    fn a_page_behind_the_member_list_says_so() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.members_open = true;
+        app.members = vec!["U1".to_string(), "U2".to_string()];
+        app.members_next = Some("abc".to_string());
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("more members"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.contains("j loads them"),
+            "the row names the key: {:?}",
+            row
+        );
+        app.members_next = None;
+        let frame = frame_text(&app);
+        assert!(
+            !frame.contains("more members"),
+            "and the last page says nothing:\n{}",
             frame
         );
     }
