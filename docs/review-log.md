@@ -999,15 +999,29 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+253. the correction to 252's correction. 252 said two of the three coverage rows were still stale; they were not.
+both edits had landed, and `tail -8` had cut their result lines off the top of the output, so a truncated view
+became a claim in the log, and then a second claim correcting the first. the file now reads `older pages on
+`history` with a `before` bound (245)` at 10.3 and `enter on a person card sends `open_dm`` at 10.10, and 10.12
+names the pin, the follow and the leave.
+
+the lesson is not "check the diff" - it is that a command's output is evidence only in full. `tail -N` on a run
+whose first lines are the results is a filter that deletes the answer, and I used it to keep the report short.
+print the results last, or count them.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 252. three rows of the coverage table say a thing is missing that has been wired for hours. 10.3 says "no
 older pages" while `history_step` has asked for the page above since 245; 10.10 says "no way to open one:
 `open_dm` is never sent" while the person card's enter has sent it; 10.12 said "no pin, no follow, no leave"
 while pin and unpin, `follow_thread` and the leave confirm are all in the loop. each was checked with
 `findstr` against `crates/oblak/src/main.rs` before the row changed - not against another doc.
 
-only 10.12 is changed in this commit. the other two cells would not match a plain replace, and the console dump
-I was reading them from has mangled the bold markers, so the honest state is: found, verified, one fixed, two
-waiting on a read of the file itself rather than of my console.
+all three are fixed, in this commit. the note that first said otherwise was wrong twice over: the two edits had
+landed, and `tail -8` on the output had cut their two result lines off the top, so I read a truncated view as a
+failure and then "corrected" the log to match it. the second attempt then failed for the right reason - the text
+was already replaced - which is what made me read the file instead of my own output. the rows above are the
+file's own text now.
 
 that is the fourth page today whose prose had outlived the code, and the reason is the same every time: the
 page is a record written once, and nothing fails when the tree moves on. the two pages that do stay true are
