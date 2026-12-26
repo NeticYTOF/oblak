@@ -396,6 +396,7 @@ g g / G       first / last loaded
 Ctrl+U Ctrl+D page up/down
 Enter         open thread (or person card on a name)
 t             thread
+T             set the channel's topic
 r             react (picker)
 R             reaction detail
 e             edit own message

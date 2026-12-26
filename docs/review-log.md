@@ -999,6 +999,26 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+250. `T` sets a channel's topic, the top gap on the parity page. one line prompt, seeded with the topic the
+header already draws (`app.head_topic`); Enter sends `set_topic` and then `sidebar` - the header is drawn from
+the sidebar, so a header that keeps the old topic is a lie about the channel - and an empty line clears it,
+which Slack understands. Esc closes it and changes nothing. it is the path prompt's machinery with a
+`topic_prompt` flag, the way the status prompt already reuses it, so the client has one text prompt and not
+three.
+
+each piece has a test: `t_opens_the_topic_prompt_with_the_topic_in_it` (opens seeded, Enter hands back
+`Action::SetTopic`, esc leaves nothing behind), `the_topic_prompt_says_topic` (the line says `topic:` and the
+pane has no `path:` in it), `setting_a_topic_is_a_set_then_a_sidebar` (two commands in order, and no channel is
+an answer rather than a command with a blank channel). the 80x20 frame of the built exe reads
+`topic: deploys and noise` with the cursor at the end, from the members fixture.
+
+two guards from earlier caught the omissions on the way, unprompted: `every_bound_key_has_an_audit_row` demanded
+the `T` row in `docs/key-audit.md`, and `the_parity_page_lists_what_the_client_never_sends` demanded the row
+leave `docs/ui-parity-gaps.md` the moment the client named `set_topic`. that is what they were for.
+
+proved by dropping `app.topic_prompt = true` from the key: the prompt opens as a path prompt and the test fails
+on `the prompt opens, and it is the topic one`. suite 157 (26 bin, 2 protocol, 11 store, 149 tui).
+
 249. the upload row on the parity page was a reading of the names, and is a fact now. `upload` is a one-shot
 command taking `paths` and running `s.m.upload` (`sidecar/ipc.go:363`); `upload_begin`, `upload_commit` /
 `upload_finish` and `upload_cancel` are the step-by-step protocol, keyed by an `upload_id` that only `begin`

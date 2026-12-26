@@ -1975,10 +1975,15 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             ),
             (None, true) => (
                 format!(
-                    " path: {}▏",
+                    " {}: {}▏",
+                    if app.topic_prompt { "topic" } else { "path" },
                     fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
                 ),
-                " ⏎ attach · esc cancel",
+                if app.topic_prompt {
+                    " ⏎ set · esc cancel"
+                } else {
+                    " ⏎ attach · esc cancel"
+                },
             ),
             _ => (String::new(), ""),
         };
@@ -2862,6 +2867,24 @@ fn frame_text(app: &App) -> String {
             .to_string();
         assert!(typed.contains("path"), "the typed query shows its end: {:?}", typed);
         assert!(typed.contains('\u{2026}'), "and its start is cut: {:?}", typed);
+    }
+
+    // The one-line prompt says what it is asking for: a topic prompt that says `path:` would be a
+    // line asking for the wrong thing.
+    #[test]
+    fn the_topic_prompt_says_topic() {
+        let mut app = crate::fixture::app();
+        app.path_prompt = true;
+        app.topic_prompt = true;
+        app.path_input = "ship on friday".to_string();
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("topic:"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(row.contains("ship on friday"), "the topic is on the line: {:?}", row);
+        assert!(!frame.contains("path:"), "and it is not a path prompt");
     }
 
     // A path being typed shows its end, not its start: the part being typed is the part that matters.

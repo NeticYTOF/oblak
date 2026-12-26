@@ -738,6 +738,18 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::SetTopic(topic) => match topic_commands(&app, &topic) {
+                        Ok(cmds) => match side.ipc() {
+                            Some(c) => {
+                                for (cmd, args) in cmds {
+                                    let _ = c.send(cmd, args);
+                                }
+                                app.status = "topic set".into();
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
                     Action::ExpandUnread(channel_id) => {
                         // The read cursor is what "unread" means, so the page starts just after
                         // it. A channel with no cursor yet asks from its oldest message.
@@ -882,6 +894,29 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// Setting a channel's topic is two commands, in order: the topic, then the sidebar again, because
+/// the header draws the topic and a header that keeps the old one is a lie about the channel.
+fn topic_commands(
+    app: &oblak_tui::App,
+    topic: &str,
+) -> Result<[(&'static str, serde_json::Value); 2], &'static str> {
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .ok_or("open a channel first")?;
+    Ok([
+        (
+            "set_topic",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "topic": topic,
+            }),
+        ),
+        ("sidebar", serde_json::json!({ "team_id": app.team_id })),
+    ])
 }
 
 /// Leaving a channel is two commands and their order matters: the leave, then the sidebar again,
@@ -1228,6 +1263,36 @@ mod tests {
         assert_eq!(app.search_total, 1, "the total the header draws");
         assert_eq!(app.search_hits.len(), 1, "and the row it draws it from");
         assert!(acts.next().is_none(), "the script ends where the walk does");
+    }
+
+    // Setting a topic is two commands, and the second one is why the header changes: the topic, then
+    // the sidebar again. With no channel open there is nothing to set.
+    #[test]
+    fn setting_a_topic_is_a_set_then_a_sidebar() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in topic_commands(&app, "ship on friday").expect("a channel is open") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "a topic is two commands");
+        assert_eq!(sent[0].0, "set_topic", "the topic goes first");
+        assert_eq!(sent[0].1["topic"], serde_json::json!("ship on friday"));
+        assert_eq!(sent[1].0, "sidebar", "then the sidebar, which the header is drawn from");
+
+        let mut app = oblak_tui::fixture::app();
+        app.open_channel = None;
+        assert_eq!(
+            topic_commands(&app, "nowhere").unwrap_err(),
+            "open a channel first"
+        );
     }
 
     // Leaving a channel is two commands, and the order is the point: the leave, then the sidebar
