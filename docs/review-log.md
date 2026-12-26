@@ -999,6 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+249. the upload row on the parity page was a reading of the names, and is a fact now. `upload` is a one-shot
+command taking `paths` and running `s.m.upload` (`sidecar/ipc.go:363`); `upload_begin`, `upload_commit` /
+`upload_finish` and `upload_cancel` are the step-by-step protocol, keyed by an `upload_id` that only `begin`
+mints. the client sends only the one-shot one, so a half-finished upload is not something it can leave behind.
+which of the two carries the percent the upload line draws is still not established, and the page says so
+rather than guessing.
+
+no code changed. suite 156 stands (25 bin, 2 protocol, 11 store, 147 tui).
+
 248. the other direction: `docs/ui-parity-gaps.md` lists every command the client never names, with a reason
 each, because "26 never sent" is a number and a number is not a work list. the four aliases are separated from
 the twelve real gaps, and the gaps are ordered by what a person would miss first - `set_topic` and

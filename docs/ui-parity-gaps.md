@@ -38,7 +38,7 @@ Ordered by what a person would miss first.
 | `own_profile` | one line somewhere - who this session is signed in as. Cheap, and it is what a person checks when the wrong account is open. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
-| `upload_begin` / `upload_commit` / `upload_finish` / `upload_cancel` | the client sends `upload` and the sidecar drives these itself. Not verified: no test here shows `upload` calling them, and until one does this row is a reading of the names, not a fact. |
+| `upload_begin` / `upload_commit` / `upload_finish` / `upload_cancel` | two protocols, not one. `upload` is a one-shot call that takes `paths` and runs `s.m.upload` (`sidecar/ipc.go:363`); these four are the step-by-step one - begin, then commit or finish with an `upload_id`, or cancel. the client only sends `upload`, so nothing here can drive a half-finished upload. which of the two carries the percent the upload line draws is not established by this page. |
 
 ## the two that need a session, not code
 
