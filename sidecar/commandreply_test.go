@@ -89,6 +89,7 @@ var everyCommand = []string{
 	"invite",
 	"kick",
 	"disconnect",
+	"logout",
 	"login",
 }
 

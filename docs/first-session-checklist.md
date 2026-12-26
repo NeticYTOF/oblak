@@ -132,9 +132,8 @@ is a setting nobody has confirmed. **Change it back afterwards.**
 
 ## 15. sign out, and proof that it is absent
 
-There is no `logout` arm in the sidecar, so the client has nothing to send. That is the
-finding, and it has been shown rather than asserted - done on 26 dec, before any sign-in, with a
-real sidecar and no workspace:
+The sidecar had no `logout` arm when this step was written, and it was shown rather than
+asserted - done on 26 dec, before any sign-in, with a real sidecar and no workspace:
 
 ```
 target\debug\oblak.exe --ask logout --args "{}" --sidecar sidecar-live.exe
@@ -145,6 +144,11 @@ target\debug\oblak.exe --ask logout --args "{}" --sidecar sidecar-live.exe
 collect. The same run, for the record, answered `session` with `{"sessions":[]}`, `prefs` with
 `no_such_workspace`, and `diagnostics` with `{"connected":false,"protocol":1,"state":"idle"}` -
 so a first session can compare what it sees against those before it is signed in at all.
+
+The arm exists since review-log 333 (`logout{team_id}` forgets one workspace: close, then delete
+the record), so the command above answers `{"forgotten": ...}` now and this step has changed meaning:
+what is left is the **key** and the **confirm**, and the thing to check in a session is that the
+stored record is gone afterwards and `session` no longer lists it.
 
 **Still worth doing in the session**, because it is the same command against a real workspace:
 

@@ -190,6 +190,7 @@ Event (pushed to the UI)
 
 ```
 connect{team_id}                       resume a stored session
+logout{team_id}                         forget one stored workspace (close, then delete the record)
 login{start|pick{team_ids[]}|cancel}   run the browser login flow
 logout{team_id}
 workspaces{}                           reply: {workspaces[]} of {team_id, team_name,
