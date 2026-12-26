@@ -492,9 +492,10 @@ paragraph said they were not (review-log 297): the cache cap is
 `TestQueueingNeverWaitsOnAStuckWriter` and `TestADroppedFrameLeavesAGap`, the
 cached page is `TestHistorySecondCallIsServedFromCache`, and the timer rule is
 `test_no_timers`, which walks the three crates and fails on any `sleep(` outside
-a test module. Still not written, and therefore not evidence of anything:
-`perf_rss_idle`, `perf_rss_busy`, `perf_switch_cached`, `perf_switch_cold`,
-`test_no_prefetch`, `test_cache_cap`. `perf_frame_time` is a flag rather than a
+a test module. `test_no_prefetch` and `test_cache_cap` were written
+on 26 dec (review-log 298) and both were seen failing. Still not written, and
+therefore not evidence of anything: `perf_rss_idle`, `perf_rss_busy`,
+`perf_switch_cached`, `perf_switch_cold`. `perf_frame_time` is a flag rather than a
 test (`--frame-time`), with a test that the harness counts what it counts. The numbers above are targets, not measurements,
 until those exist. The hand measurements live in `docs/performance.md`, with the command
 that produced each one: peak working set 2.6-9.8 MiB, 57-90 ms to a first frame on a

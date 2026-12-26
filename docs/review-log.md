@@ -4001,6 +4001,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     not in the tree. 9.1 now lists the real names, and the six that genuinely are not
     written are named as such.
 
+298. **`test_no_prefetch` and `test_cache_cap` are written, and both were seen failing.**
+    `test_no_prefetch` walks the session script to a page of history, puts the cursor on the
+    oldest message and calls `history_step` ten times: exactly one `history` goes out, a
+    further call while it is in flight sends nothing, the answer clears the flag, a second
+    page is a second request, and once `reached_start` lands five more calls send nothing at
+    all. Planted by deleting the `history_asked` guard: `one page was asked for, once` fails.
+    `test_cache_cap` fills a two-entry budget and puts a third: it must be pushed out rather
+    than grow the process, and the peak must never be over the budget. Planted by disabling
+    the eviction loop inside `put`: `the third one pushed something out` fails.
+    The honest part: my first version of `test_cache_cap` also claimed the LRU order - that
+    the entry used longest ago is the one that goes. Two plants left it green (the eviction
+    comparison flipped, then the loop disabled in the wrong function), and when the plant
+    finally worked the order claim still had not been tested, only the cap. So the test now
+    says in its own comment that it does not prove the order, and the module's LRU comment is
+    unproven by it. A test that claims more than its plant can break is a comment, not a test.
+    9.1 now lists both as written, and the four that remain - the two RSS readings and the two
+    switch timings - all need a live session.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
