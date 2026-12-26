@@ -25,13 +25,14 @@ rest are not gaps.
 
 ## the overlay box
 
-- **7.1's centred box.** The section asks for a centred box with a `line` border, `raised`
-  background, one column of padding, never more than 80% of the window. Every overlay
-  draws as a full-pane view with a header row instead: settings, help, the quick switcher,
-  the file picker, the emoji grids, the search results, activity, pins, bookmarks, the
-  drafts pane and the channel browser. Building the box is a change to every one of those
-  draws, so it waits on a decision: keep the full-pane views and amend 7.1, or build the
-  box and change thirteen screens (280).
+- **7.1's centred box: decided, not open.** The section asks for a centred box with a
+  `line` border, `raised` background, one column of padding, never more than 80% of the
+  window. Every overlay draws as a full-pane view with a header row instead: settings,
+  help, the quick switcher, the file picker, the emoji grids, the search results,
+  activity, pins, bookmarks, the drafts pane and the channel browser. Those are interim.
+  The spec is the brief for the UI pass, so it stays as written and the rewrite builds
+  the box; the interim panes are not rebuilt first. Decided by Aarav, 26 Dec, in the
+  review-log entry 280.
 
 ## covered another way
 

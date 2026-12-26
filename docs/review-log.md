@@ -3664,9 +3664,14 @@ pay for the same missing users forever. Reverted, and the test stands.
     window, and every overlay draws as a full-pane view with a header row: settings,
     help, the quick switcher, the file picker, both emoji grids, the search results,
     activity, pins, bookmarks, drafts and the channel browser. That is thirteen screens,
-    so it is not a line to change here; 7.1 now says plainly that the box is not built and
-    `ui-parity-gaps.md` carries it as an open decision - keep the full-pane views and
-    amend 7.1, or build the box and change thirteen draws.
+    so it is not a line to change here. I put it to him as a choice - keep the full-pane
+    views and amend 7.1, or build the box and change thirteen screens - and his call, the
+    same day, was neither: the spec is the brief for the UI pass, so it is not weakened to
+    match the interim panes, and the thirteen screens are not rebuilt for a pass that will
+    replace them anyway. 7.1 now says it is the target and that the full-pane views are
+    interim and expected to be replaced when the UI is rewritten against the spec.
+    `ui-parity-gaps.md` records it as decided rather than open. So: no draw changes, and
+    the page says which way round it is.
     The guard that started this: `every_numbered_screen_has_a_coverage_row` checks that
     every `### 10.N` in the spec has a row on the coverage page, which is the page's own
     title. It passed on its first run - there is no gap there - and it is a guard rather
