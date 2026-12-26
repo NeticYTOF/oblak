@@ -4186,6 +4186,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     went with the comparison it existed for; the count stays for the test's sake. Suite green at
     43 bin / 2 protocol / 11 store / 187 tui.
 
+311. **A hostile page costs a line, not the screen - and the test found one before I did.**
+    Every payload here is applied through `.ok()`, and a `Vec<T>` decodes as a whole, so one
+    message the sidecar mangled failed the entire `HistoryPayload` and fifty messages vanished
+    with no word. `per_item` reads a list off a generic value and decodes it item by item: an
+    unreadable item costs itself, and a null, a string or an object where a list belongs costs
+    the list and nothing else. Applied to `messages`, `replies`, `reactions`, `files`.
+    The test's own first run then failed for a real reason: a message carrying emoji and RTL
+    text was dropped because `reply_count` arrived as `"lots"`. `lenient_u32` reads a count sent
+    as a string or a float, and is now on `reply_count`, a reaction's `count`, and the sidebar's
+    `unread`/`mention`.
+    Two tests: `one_hostile_message_costs_a_line_not_a_page` (good/bad messages mixed in one
+    page; the readable four land, the unreadable three cost themselves, and a readable reaction
+    survives an unreadable neighbour) and `a_hostile_shape_costs_the_field_not_the_screen`
+    (null/string/object where a list belongs, a sidebar with a null channel and a numeric name).
+    Planted by dropping `deserialize_with` from `HistoryPayload.messages` - the page goes empty
+    and the test fails - and reverted. 189 tui tests.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
