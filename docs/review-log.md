@@ -4220,6 +4220,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     quoting in this log and in reports was the non-verbose count, so that number is corrected here
     rather than in a later entry.
 
+313. **A respawn reopen keeps the reader's place and the composer, and a real channel change still does not.**
+    The loop already re-asks for the open channel after a respawn (`reopen: true`), and two tests
+    covered that the question is asked. Nothing covered the answer: `apply_open` set
+    `msg_cursor` to the newest row and replaced the composer with the kept draft, so a restart
+    moved the reader off the message they were on and - if they were typing at that moment, when
+    the text is only in `app.draft` and never yet stashed - ate the half-written message.
+    `apply_open` now notices it is reopening the channel already on screen: the row being read
+    is found again by ts in the new page (newest only if it is gone), and typing in the composer
+    wins over the kept draft. An empty composer still takes the kept draft, which is what makes
+    switching away and back work - the first cut of this broke `a_draft_survives_a_channel_switch`
+    and the fix is that condition, not a special case for the test.
+    `a_respawn_reopen_keeps_the_reader_and_the_composer` covers reopen-same-channel and then a
+    real channel change. Planted by pinning `was_open` to false: "the reader stays on the row they
+    were reading" fails. 190 tui tests.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
