@@ -4041,6 +4041,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     The page also says what it did not cover: the sidecar's own retries (Go tests), and a
     real flaky network, which is what his first live session is for.
 
+300. **The one-session checklist: `docs/first-session-checklist.md`.**
+    He gives one session, so the page is ordered so nothing needs a second one: a release
+    build, his own `login`, then the two readings that need an idle live client (UI and
+    sidecar working set), cached and cold switching, then the panes that have never been seen
+    with rows in them (`A`, the mention modifier tried through `ctrl+f`, the files kind, `D`,
+    paging back with `k` held to the top, `I` and its member list with `m`/`j`/`k`/`a`), then
+    the three that change Slack last (`E`, `X` twice on a scratch channel, `ctrl+n`), then an
+    upload and a failed upload, then `connect every workspace` through the settings row.
+    Each item says the keystroke and the thing to look at, and the last section says what to
+    write down: what was pressed, what was seen, and one sentence about it - "no rows" and "no
+    answer" are different findings.
+    Two items are deliberately not in it, with the reason: sign out has no `logout` arm to
+    send, and notification settings need pref names that only a `prefs` answer can give, which
+    the client cannot ask for yet. The page names the smallest tool that would unlock that - a
+    `--ask "<command>"` flag that sends one command and prints the reply - and says the rest of
+    the checklist does not need it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

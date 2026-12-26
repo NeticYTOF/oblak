@@ -1,0 +1,117 @@
+# one session, in order, so nothing needs a second one
+
+He gives this one session. Every item below is a keystroke and a thing to look at, in the
+order that needs no backtracking: the readings first (they want an idle client), then the
+panes, then the things that change something on Slack last. Anything that turns out to need
+a second look gets written down as such rather than guessed at.
+
+Start from `oblak-instinct` with a release build:
+
+```
+cargo build --release
+```
+
+## 1. sign in - his command, not the client's
+
+```
+oblak-sidecar.exe login
+```
+
+Then start the client. **Look at**: the header says `oblak · <his name>` and the team name on
+the right; the sidebar lists channels with unread counts. If the header says `connecting`,
+stop - nothing below means anything.
+
+## 2. the numbers that need a live client
+
+With the client idle on one channel, in another terminal:
+
+```
+powershell -NoProfile -Command "$p = Get-Process oblak; [math]::Round($p.WorkingSet64/1MB,1)"
+powershell -NoProfile -Command "$p = Get-Process oblak-sidecar; [math]::Round($p.WorkingSet64/1MB,1)"
+```
+
+**Write down** both numbers. The budget is 40 MiB for the UI and 70 MiB for both. These are
+the two readings `docs/performance.md` could not take.
+
+## 3. switching, cached and cold
+
+Open a channel, then another, then back to the first. **Look at**: the second visit to a
+channel is instant and does not flash empty. If it flashes, the page cache is not being used
+and `perf_switch_cached` would fail - say so, with the two channel names.
+
+## 4. the activity pane with rows in it
+
+Press `A`. **Look at**: rows for the unread channels, a count in the header, and no
+`loading`. This is item 4 of the handover note and has never been seen with rows.
+
+## 5. the mention modifier, by search
+
+Press `ctrl+f`, type `has:mention`, press enter. **Look at**: whether the results are the
+messages the Slack client itself shows under Mentions. Then try `<@` followed by his own
+user id, and Slack's own mention search. **Write down** which of the three matched, and the
+count each returned - a modifier that returns everything is not the one. This is the whole of
+handover item 2, and it needs no code change to answer.
+
+## 6. the files kind of search
+
+`ctrl+f`, type a word a file name has, press `tab` until the line says `files`, press enter.
+**Look at**: file names and sizes, the header count agreeing with the rows, and enter on a
+row saving the file and saying where. Handover item 5.
+
+## 7. drafts
+
+Press `D`. **Look at**: whether it lists cloud drafts (write one in Slack on another machine
+first if it is empty) or says there are none - both are answers, `drafts · ?` is not. Handover
+item 6.
+
+## 8. paging back
+
+Open a busy channel, press `tab` to put the keys in the message list, then hold `k` until the
+cursor reaches the top. **Look at**: `loading older messages` on the status line, then older
+messages appearing above, and `beginning of the channel` when there is nothing older. If it
+never says either, paging is not firing.
+
+## 9. channel info and its member list
+
+Press `tab` then `I`. **Look at**: name, kind, members, topic, purpose, pins, bookmarks for
+the channel on screen. Then `m`: the member list, names not ids. Then `j`/`k` to move, `a`
+for the invite picker (does it leave out people already in the channel?), `esc` twice.
+
+## 10. rename, archive, create - the ones that change Slack
+
+Only now, because these touch the workspace everyone sees.
+
+- `E`: the prompt opens seeded with the channel's name. Add a `-test` suffix, press enter,
+  **look at** the sidebar and header both showing the new name, then rename it back.
+- `X` twice: the first press says `archive #channel? X again`; **do not** press it twice on a
+  channel people use. Use a scratch channel, and note whether it disappears from the sidebar.
+- `ctrl+n`: a new channel called `oblak-test`, enter, **look at** it appearing in the sidebar.
+
+## 11. an upload, and what a failure looks like
+
+`ctrl+o`, pick a small file, enter. **Look at**: `⇡ name N%` on the composer line, then the
+message with the file. Then try a large one and cancel or let it fail: **look at** whether
+the upload line clears or sticks - a stuck line is the state `review-log 299` fixed for
+reconnects, and this is the same line without one.
+
+## 12. connect every workspace
+
+`ctrl+,` to settings, walk to the workspaces row, enter to open the picker, then `a`.
+**Look at**: the picker's footer saying `a connects all`, and after it, each workspace's
+state. This is the newest wiring and the least exercised.
+
+## 13. what to write down
+
+For each item: what you pressed, what you saw, and the one sentence you would say to someone
+else about it. Anything that showed nothing gets its own line - "no rows" and "no answer" are
+different findings and the difference is what the next pass needs.
+
+## what this checklist deliberately does not do
+
+- Sign out: the client has no `logout` arm to send, so there is no keystroke to give. Handover
+  item 3 stays a build item, not a session item.
+- Notification settings: the client never sends `prefs`, so the settings list has no
+  notification rows to look at. Handover item 1 needs the pref names, which needs a `prefs`
+  answer, which the client cannot ask for yet - the smallest tool that would unlock it is a
+  `--ask "<command>"` flag on the client that sends one command and prints the reply. Worth
+  building before the session if item 1 matters; the rest of this list does not need it.
