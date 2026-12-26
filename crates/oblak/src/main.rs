@@ -41,12 +41,28 @@ fn main() -> std::io::Result<()> {
     // returns is printed above the frame.
     if let Some(i) = args.iter().position(|a| a == "--keys") {
         if let Some(spec) = args.get(i + 1) {
+            // `--answers` lets a frame harness reply to the action a key produced. Without it a
+            // key can only change what the app already holds, which is why the thread pane, the
+            // person card, activity and the channel info rows had no photograph: their ask goes
+            // out to a sidecar that a `--fake` dump does not have (review-log 354).
+            let answers = match arg_value(&args, "--answers") {
+                Some(path) => answers_from_file(&path)?,
+                None => Vec::new(),
+            };
             for tok in spec.split(',').filter(|t| !t.is_empty()) {
                 match key_event(tok) {
                     Some(k) => {
                         let action = handle(&mut app, k);
                         if !matches!(action, Action::None) {
                             eprintln!("action: {:?}", action);
+                            let answered = answer_action(&mut app, &action, &answers);
+                            if answered > 0 {
+                                eprintln!(
+                                    "answered: {} with {} line(s)",
+                                    action_name(&action),
+                                    answered
+                                );
+                            }
                         }
                     }
                     None => eprintln!("no such key: {}", tok),
@@ -1092,6 +1108,70 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
         }
     }
     Ok(app)
+}
+
+/// The variant name of an action, which is what `--answers` keys its replies by: `OpenThread`,
+/// `Person`, `Activity`. A frame harness answers the action and not the command, because the
+/// command a key sends is the live loop's business and this file must not grow a second copy of
+/// that mapping (review-log 354).
+fn action_name(action: &Action) -> String {
+    let text = format!("{:?}", action);
+    text.split(['(', ' ']).next().unwrap_or("").to_string()
+}
+
+/// Apply every reply that names this action, and answer how many landed. The action is what the
+/// file keys on, so a key that produces an action nobody wrote a reply for changes nothing and
+/// says nothing.
+fn answer_action(
+    app: &mut oblak_tui::App,
+    action: &Action,
+    answers: &[(String, oblak_protocol::Line)],
+) -> usize {
+    let name = action_name(action);
+    let mut applied = 0;
+    for (want, reply) in answers {
+        if *want == name {
+            oblak_tui::apply_line(app, reply);
+            applied += 1;
+        }
+    }
+    applied
+}
+
+/// Replies to apply when an action fires. The file holds one JSON object per line:
+/// `{"action":"OpenThread","reply":{...a protocol line, exactly as the sidecar sends it...}}`.
+/// Several lines may name the same action, and they are applied in file order, because one ask
+/// can be answered more than once (a thread, then the sidebar again).
+fn answers_from_str(text: &str, path: &str) -> Vec<(String, oblak_protocol::Line)> {
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let value: serde_json::Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("bad line in {}: {}", path, e);
+                continue;
+            }
+        };
+        let action = value
+            .get("action")
+            .and_then(|a| a.as_str())
+            .unwrap_or("")
+            .to_string();
+        let reply = value
+            .get("reply")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        match ipc::parse_line(&reply.to_string()) {
+            Ok(parsed) => out.push((action, parsed)),
+            Err(e) => eprintln!("bad reply for {} in {}: {}", action, path, e),
+        }
+    }
+    out
+}
+
+fn answers_from_file(path: &str) -> std::io::Result<Vec<(String, oblak_protocol::Line)>> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(answers_from_str(&text, path))
 }
 
 /// Setting a channel's topic is two commands, in order: the topic, then the sidebar again, because
@@ -2907,4 +2987,62 @@ fn sidecar_path(args: &[String]) -> String {
         }
     }
     "oblak-sidecar.exe".to_string()
+}
+
+#[cfg(test)]
+mod answers {
+    use super::*;
+
+    fn pool() -> Vec<(String, oblak_protocol::Line)> {
+        answers_from_str(
+            r#"{"action":"OpenThread","reply":{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"1.0","replies":[{"ts":"1.0","user_id":"alice","text":"root"}],"participants":["alice"],"next_cursor":""}}}"#,
+            "test",
+        )
+    }
+
+    // A key's action is answered from the pool, and only by the lines naming that action. The
+    // thread pane, the person card, activity and the channel info rows are all behind an ask that
+    // a `--fake` dump has no sidecar to answer, which is why they had no photograph until this
+    // harness existed (review-log 354).
+    #[test]
+    fn an_action_is_answered_by_the_lines_that_name_it() {
+        let answers = pool();
+        let mut app = oblak_tui::App::new("x");
+        let none = answer_action(&mut app, &Action::Pins, &answers);
+        assert_eq!(
+            none, 0,
+            "an action nobody wrote a reply for changes nothing"
+        );
+        assert!(!app.thread_open);
+        let one = answer_action(
+            &mut app,
+            &Action::OpenThread("C2".into(), "1.0".into()),
+            &answers,
+        );
+        assert_eq!(one, 1);
+        assert!(app.thread_open, "the thread pane is filled by the answer");
+        assert_eq!(app.thread_root.as_deref(), Some("1.0"));
+    }
+
+    // The variant name is what the file keys on, so a tuple action must not come out as
+    // `OpenThread("C2"`.
+    #[test]
+    fn the_action_name_is_the_variant() {
+        assert_eq!(action_name(&Action::Pins), "Pins");
+        assert_eq!(
+            action_name(&Action::OpenThread("C2".into(), "1.0".into())),
+            "OpenThread"
+        );
+    }
+
+    // A line that is not a reply costs itself and not the file beside it.
+    #[test]
+    fn a_bad_line_costs_itself() {
+        let parsed = answers_from_str(
+            "not json\n{\"action\":\"Pins\",\"reply\":{\"kind\":\"reply\",\"id\":1,\"ok\":true,\"data\":{}}}",
+            "test",
+        );
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].0, "Pins");
+    }
 }
