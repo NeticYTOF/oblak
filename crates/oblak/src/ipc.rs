@@ -143,11 +143,6 @@ impl Ipc {
         self.failed
     }
 
-    /// The command whose send failed last, for the sentence the loop puts on the status line.
-    pub fn last_failed_command(&self) -> Option<&str> {
-        self.last_failed_cmd.as_deref()
-    }
-
     /// Take the last failure, if there is one. Taking it is what makes the loop's job a single
     /// `if let` with no count to compare - and a count is exactly what goes wrong across a
     /// respawn, where a fresh connection starts again at zero and a comparison with the old
