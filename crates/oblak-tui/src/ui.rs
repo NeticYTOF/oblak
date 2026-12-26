@@ -1857,6 +1857,23 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
                         Style::default().fg(palette::faint()).bg(bg),
                     )));
                 }
+                // The files, as the card line 10.7 draws: the name, the size, and the key
+                // that saves it. The inline `📎 name size` on the collapsed row is the
+                // one-line stand-in; this is where a person reads what they are about to
+                // save. The glyph is the spec's `▤`, and the key named is the one that works
+                // (`o` saves the first file), not a promise the row cannot keep.
+                for file in m.files.iter() {
+                    let size = file_size(file.size);
+                    let card = if size.is_empty() {
+                        format!("   \u{25a4} {}", file.name)
+                    } else {
+                        format!("   \u{25a4} {}  {}  o saves it", file.name, size)
+                    };
+                    lines.push(Line::from(Span::styled(
+                        fit(&card, area.width as usize),
+                        Style::default().fg(palette::dim()).bg(bg),
+                    )));
+                }
                 // The picture, when the settings allow it and the thumbnail has arrived:
                 // two pixels to a cell, the top as the foreground and the bottom as the
                 // background, which is why it is drawn with `▀`.
@@ -3625,6 +3642,42 @@ mod tests {
                 last
             );
         }
+    }
+
+    // A message read in full shows its files as the card line 10.7 draws: the name, the size
+    // and the key that saves it. The collapsed row keeps the one-line `📎` stand-in.
+    #[test]
+    fn an_expanded_message_shows_its_files() {
+        let mut app = crate::fixture::app();
+        app.messages = vec![oblak_store::Message {
+            files: vec![oblak_store::FileRef {
+                id: "F1".into(),
+                name: "runbook.pdf".into(),
+                size: 412000,
+                mimetype: "application/pdf".into(),
+            }],
+            ..oblak_store::Message::text("C1", "1766700000.000100", "U1", "look at this")
+        }];
+        let collapsed = frame_text(&app);
+        assert!(
+            !collapsed.contains("\u{25a4}"),
+            "the card is not on the collapsed row:\n{}",
+            collapsed
+        );
+        app.expanded = Some("1766700000.000100".to_string());
+        let frame = frame_text(&app);
+        let card = frame
+            .lines()
+            .find(|l| l.contains("\u{25a4}"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            card.contains("runbook.pdf"),
+            "the name is there: {:?}",
+            card
+        );
+        assert!(card.contains("403 KB"), "and the size: {:?}", card);
+        assert!(card.contains("o saves it"), "and the key: {:?}", card);
     }
 
     // A result's channel is context and its text is the answer: a long channel name is cut
