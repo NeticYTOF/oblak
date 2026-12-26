@@ -398,6 +398,7 @@ than one column per workspace, so the picker is the way to switch until those la
 → ←           expand section / collapse, or into a section
 Enter         open channel
 n / N         next/previous row with something unread
+Alt+↑ Alt+↓   the same, for a hand that is already on the arrows
 m             mark read
 x             leave channel (twice, which is the confirm)
 X             archive channel (twice)
