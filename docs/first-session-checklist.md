@@ -160,6 +160,29 @@ thing that has to change.
 Do **not** run `oblak-sidecar.exe logout <team id>` unless you want that workspace gone: it
 forgets the session, and nothing in the client can bring it back.
 
+## what a signed-out sidecar says, measured
+
+Run on 26 dec against a freshly built sidecar with no workspace at all, one `--ask` per command
+(`--args "{}"`, absolute `--sidecar` path). This is the baseline a first session compares against:
+if a command answers with data before it is signed in, something is wrong.
+
+| command | answer |
+|---|---|
+| `hello` | `ok`, `{"protocol":1,"sidecar":"0.1.0"}` |
+| `session` | `ok`, `{"sessions":[]}` |
+| `workspaces` | `ok`, `{"workspaces":[]}` |
+| `diagnostics` | `ok`, `{"connected":false,"protocol":1,"socket":false,"state":"idle","team_id":""}` |
+
+Every other read-only command answers `no_such_workspace` - `sidebar`, `history`, `thread`,
+`person`, `search`, `pins`, `bookmarks`, `directory`, `members`, `drafts`, `emoji`, `presence`,
+`channels`, `activity`, `channel_info`, `usergroups`, `prefs`, `own_profile`, `permalink`, `files`,
+`search_files`, `reactions` - and two answer `bad_args` because their own arguments are missing
+before the workspace matters: `conversation_open` (`missing argument`) and `people`
+(`user_ids must be a list of at most 50 ids`). `logout` answers `unknown_cmd`.
+
+None of them answers with data it does not have, which is the point of the table: a first session
+that sees a populated `sidebar` before signing in is looking at a bug, not a cache.
+
 ## what this checklist deliberately does not do
 
 - Sign out as a keystroke: step 15 shows why there is none to give.
