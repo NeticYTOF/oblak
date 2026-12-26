@@ -44,6 +44,9 @@ Ordered by what a person would miss first.
 | `archive_channel` | a confirm, like `leave`, and the sidebar again after it. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
+| `disconnect` | closes every connection (`closeAll`). The client never sends it: quitting closes the pipe, which does the same. A row here rather than a key, because a key that drops every connection is a worse `Ctrl+Q`. |
+| `login` | nothing to wire: it answers `use_cli` on purpose, because signing in is the sidecar's own CLI (`oblak-sidecar.exe login`) and the first-run screen says so. |
+| `files` | lists one channel's files with a cursor (`ipc.go:715`). The client shows the files on a message and saves them; a channel-wide file list is a screen `ui-spec.md` does not draw, so this is a spec decision before it is wiring. |
 | `upload_begin` / `upload_commit` / `upload_finish` / `upload_cancel` | two protocols, not one. `upload` is a one-shot call that takes `paths` and runs `s.m.upload` (`sidecar/ipc.go:363`); these four are the step-by-step one - begin, then commit or finish with an `upload_id`, or cancel. the client only sends `upload`, so nothing here can drive a half-finished upload. which of the two carries the percent the upload line draws is not established by this page. |
 
 ## a card the spec draws and the store cannot feed

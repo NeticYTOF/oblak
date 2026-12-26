@@ -1643,6 +1643,47 @@ mod tests {
         );
     }
 
+    // The third of the coverage page's greps: every `case "..."` in the sidecar is either a
+    // command the client sends or a row on the parity page. A command in neither is a door
+    // nobody has said is closed.
+    #[test]
+    fn every_sidecar_command_is_sent_or_listed() {
+        let go = include_str!("../../../sidecar/ipc.go");
+        let main = include_str!("main.rs");
+        let page = include_str!("../../../docs/ui-parity-gaps.md");
+        let mut missing: Vec<String> = Vec::new();
+        let mut at = 0usize;
+        while let Some(found) = go[at..].find("case \"") {
+            let start = at + found + "case \"".len();
+            let rest = &go[start..];
+            let Some(end) = rest.find('"') else { break };
+            let name = &rest[..end];
+            at = start + end;
+            if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            // `hello` is the handshake, not a command: the sidecar answers it and also emits
+            // it as an event when the pipe opens, so the client has never needed to ask.
+            if name == "hello" {
+                continue;
+            }
+            // The page writes commands in backticks and the loop writes them in quotes, so
+            // both count as named.
+            let quoted = format!("\"{}\"", name);
+            let ticked = format!("`{}`", name);
+            if !main.contains(&quoted) && !page.contains(&quoted) && !page.contains(&ticked) {
+                missing.push(name.to_string());
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "sidecar commands neither sent nor listed: {:?}",
+            missing
+        );
+    }
+
     // The coverage page says the three greps that produced it will catch drift. This is the
     // first of them as a test: every `fn draw_` in `ui.rs` is a surface, and a surface with no
     // row on the page is a screen nobody has said what it is for.
