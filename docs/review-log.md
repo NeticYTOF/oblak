@@ -4182,7 +4182,9 @@ pay for the same missing users forever. Reverted, and the test stands.
     taken and said once, and a new connection has nothing to take. The count stays for the
     test's sake, and the test asserts that taking clears it.
     Planted by making `take_failure` clone instead of take - "and taking it clears it, so it is
-    said once" fails - and reverted. Suite green at 43 bin / 2 protocol / 11 store / 187 tui.
+    said once" fails, and the test was seen failing before the revert. `last_failed_command`
+    went with the comparison it existed for; the count stays for the test's sake. Suite green at
+    43 bin / 2 protocol / 11 store / 187 tui.
 
 ## process note, 24 dec
 
