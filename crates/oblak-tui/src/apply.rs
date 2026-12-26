@@ -62,6 +62,25 @@ struct WireFile {
     id: String,
     #[serde(default)]
     name: String,
+    // The size and the mimetype are what a person weighs a file by before saving it, and
+    // what a preview decides on. A size sent as a string is still a size.
+    #[serde(default, deserialize_with = "lenient_u64")]
+    size: u64,
+    #[serde(default)]
+    mimetype: String,
+}
+
+/// A count Slack may send as a number, a float or a numeric string, which is the sidecar's
+/// `rawInt64` read the other way. A size that cannot be read costs the size and not the file.
+fn lenient_u64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(match v {
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .unwrap_or_else(|| n.as_f64().unwrap_or(0.0).max(0.0) as u64),
+        serde_json::Value::String(s) => s.trim().parse().unwrap_or(0),
+        _ => 0,
+    })
 }
 
 #[derive(Deserialize)]
@@ -1133,11 +1152,17 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     }
 }
 
-/// The files on a row: id and name, in the order Slack sent them.
-fn files_of(list: Vec<WireFile>) -> Vec<(String, String)> {
+/// The files on a row, in the order Slack sent them, with the size and mimetype kept: the
+/// row draws the size and a preview needs the type.
+fn files_of(list: Vec<WireFile>) -> Vec<oblak_store::FileRef> {
     list.into_iter()
         .filter(|f| !f.id.is_empty())
-        .map(|f| (f.id, f.name))
+        .map(|f| oblak_store::FileRef {
+            id: f.id,
+            name: f.name,
+            size: f.size,
+            mimetype: f.mimetype,
+        })
         .collect()
 }
 
@@ -1731,7 +1756,12 @@ mod tests {
         assert_eq!(app.messages[0].files.len(), 1);
         assert_eq!(
             app.messages[0].files[0],
-            ("F1".to_string(), "notes.txt".to_string())
+            oblak_store::FileRef {
+                id: "F1".to_string(),
+                name: "notes.txt".to_string(),
+                size: 2048,
+                mimetype: "text/plain".to_string(),
+            }
         );
         apply_line(
             &mut app,

@@ -1805,16 +1805,38 @@ fn fit_tail(text: &str, width: usize) -> String {
     format!("\u{2026}{}", tail)
 }
 
-fn files_summary(list: &[(String, String)]) -> String {
+fn files_summary(list: &[oblak_store::FileRef]) -> String {
     if list.is_empty() {
         return String::new();
     }
     let mut out = String::new();
-    for (_, name) in list {
+    for file in list {
         out.push_str("  📎 ");
-        out.push_str(name);
+        out.push_str(&file.name);
+        let size = file_size(file.size);
+        if !size.is_empty() {
+            out.push(' ');
+            out.push_str(&size);
+        }
     }
     out
+}
+
+/// A file's size in the units a person reads, because `20480` on a row says nothing at a
+/// glance and the spec's file line carries the size. Zero means the sidecar did not say,
+/// and the row then says nothing rather than `0 B`, which would claim an empty file.
+fn file_size(bytes: u64) -> String {
+    if bytes == 0 {
+        return String::new();
+    }
+    if bytes < 1024 {
+        return format!("{} B", bytes);
+    }
+    let kb = (bytes + 1023) / 1024;
+    if kb < 1024 {
+        return format!("{} KB", kb);
+    }
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 fn reactions_summary(list: &[(String, u32)]) -> String {
@@ -3346,13 +3368,62 @@ mod tests {
         assert!(!frame_text(&app).contains("no workspace stored"));
     }
 
+    // The file line carries the size, because `20480` on a row says nothing at a glance
+    // and the spec's file line carries the size (10.7). A file the sidecar sent no size
+    // for draws nothing rather than `0 B`, which would claim an empty file.
+    #[test]
+    fn a_file_row_carries_its_size() {
+        let mut app = crate::fixture::app();
+        app.messages = vec![oblak_store::Message {
+            files: vec![
+                oblak_store::FileRef {
+                    id: "F1".into(),
+                    name: "screen.png".into(),
+                    size: 20480,
+                    mimetype: "image/png".into(),
+                },
+                oblak_store::FileRef {
+                    id: "F2".into(),
+                    name: "unsized.txt".into(),
+                    ..Default::default()
+                },
+            ],
+            ..oblak_store::Message::text("C1", "1766000000.000100", "U1", "look")
+        }];
+        let frame = frame_text(&app);
+        let sized = frame
+            .lines()
+            .find(|l| l.contains("screen.png"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            sized.contains("20 KB"),
+            "the size is on the row: {:?}",
+            sized
+        );
+        let unsized_row = frame
+            .lines()
+            .find(|l| l.contains("unsized.txt"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            !unsized_row.contains("0 B"),
+            "no size says nothing: {:?}",
+            unsized_row
+        );
+    }
+
     // A picture in the cache is drawn under the message being read, as blocks, and not
     // when previews are off: the setting reaches the pixels, not only the cache.
     #[test]
     fn a_preview_is_drawn_as_blocks() {
         let mut app = crate::fixture::app();
         app.messages = vec![oblak_store::Message {
-            files: vec![("F1".to_string(), "shot.png".to_string())],
+            files: vec![oblak_store::FileRef {
+                id: "F1".to_string(),
+                name: "shot.png".to_string(),
+                ..Default::default()
+            }],
             ..oblak_store::Message::text("C1", "1766000000.000100", "U1", "look")
         }];
         app.expanded = Some("1766000000.000100".to_string());

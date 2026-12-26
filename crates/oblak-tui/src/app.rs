@@ -629,8 +629,8 @@ impl App {
     pub fn image_file(&self, m: &Message) -> Option<(String, String)> {
         m.files
             .iter()
-            .find(|(_, name)| is_image_name(name))
-            .map(|(id, name)| (id.clone(), name.clone()))
+            .find(|f| is_image_name(&f.name))
+            .map(|f| (f.id.clone(), f.name.clone()))
     }
 
     /// Where the sidecar wrote a file's thumbnail, empty when it has none.

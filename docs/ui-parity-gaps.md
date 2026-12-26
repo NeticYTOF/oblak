@@ -43,12 +43,10 @@ Ordered by what a person would miss first.
 
 - **10.7 the attachment card.** The spec draws a card: `▤ screenshot.png  1920x1080 ·
   412 KB`, an image preview under it, and for anything else one line with name and
-  size. The build draws `📎  name` in the message row and nothing else. The size and
-  the mimetype are dropped in the decode: `Message.files` is `Vec<(String, String)>`
-  (store message.rs:25) while the sidecar sends `id`, `name`, `mimetype`, `size`,
-  `thumb`, `url` (runtime.go:175). Needs the file to be a struct end to end before the
-  card can be drawn, and a decision on the image dimensions: Slack's `original_w` and
-  `original_h` are not on our wire, so `1920x1080` is not available today (260).
+  size. The row now carries the size (`📎  screen.png 20 KB`, 261) and the file is a
+  struct end to end, but the card itself is not drawn and the dimensions are not
+  available: Slack's `original_w` and `original_h` are not on `wireFile` (runtime.go:175),
+  so `1920x1080` needs a sidecar change before the card can be finished (260, 261).
 
 ## the two that need a session, not code
 

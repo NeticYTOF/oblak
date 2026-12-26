@@ -3,6 +3,19 @@
 
 use serde::{Deserialize, Serialize};
 
+/// One file on a message: the id `save_file` saves by, the name the row draws, the size
+/// a person weighs before saving, and the mimetype a preview decides on. The bytes are
+/// never here, and a size of zero means the sidecar did not say rather than an empty file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileRef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub mimetype: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub channel_id: String,
@@ -19,10 +32,10 @@ pub struct Message {
     /// Empty is the common case, and a row with none draws nothing extra.
     #[serde(default)]
     pub reactions: Vec<(String, u32)>,
-    /// Files on the message: id and name, which is what the row draws and what
-    /// `save_file` needs. The bytes are never here.
+    /// Files on the message: what the row draws and what `save_file` needs. The bytes
+    /// are never here.
     #[serde(default)]
-    pub files: Vec<(String, String)>,
+    pub files: Vec<FileRef>,
 }
 
 impl Message {

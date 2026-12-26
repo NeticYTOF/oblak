@@ -1500,7 +1500,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .get(app.msg_cursor)
                 .and_then(|m| m.files.first().cloned())
             {
-                Some((id, name)) => Action::SaveFile(id, name),
+                Some(file) => Action::SaveFile(file.id, file.name),
                 None => {
                     app.status = "no file on this message".into();
                     Action::None
@@ -1991,7 +1991,11 @@ mod tests {
         let mut app = App::new("x");
         app.composer_focus = false;
         let mut m = oblak_store::Message::text("C1", "5.0", "bob", "here");
-        m.files.push(("F1".into(), "notes.txt".into()));
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "notes.txt".into(),
+            ..Default::default()
+        });
         app.messages.push(m);
         app.msg_cursor = 0;
         let o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE);
