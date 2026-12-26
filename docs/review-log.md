@@ -3909,6 +3909,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     is covered by a test instead of a photograph, and this is the one row of the parity page
     that leaves that gap behind.
 
+292. **`perf_frame_time` exists: the frame loop is timed from inside, p99 0.33-0.49 ms.**
+    The last unwritten performance claim. `--frame-time N WxH` draws the whole frame N times
+    into a test backend, one warm frame first so the first draw's allocation is not counted
+    as painting, and prints p50/p99/max. Release binary, 1,000 frames at 200x60 - the size
+    9.1 budgets for - on the same three fixtures as the memory numbers: p50 0.236-0.253 ms,
+    p99 0.333-0.491 ms, max 0.400-0.743 ms. The budget is 16 ms, so the worst frame measured
+    is twenty-two times inside it, and a 2,000-message page draws no slower than an empty one
+    because the list is virtual.
+    What it does not cover, in the page's own words: it times `ui::draw` and nothing else -
+    not the event loop, not the store read before a redraw, not the terminal write. The
+    honest reading is that the drawing has a wide margin, not that a keypress lands in
+    0.24 ms.
+    Test: `the_frame_time_harness_draws_what_it_counts` (the count it was asked for, the size
+    it was asked for, sorted samples, no negative milliseconds). A harness whose numbers are
+    quoted in a doc has to be shown counting what it says it counted, or the doc is quoting
+    arithmetic.
+    `docs/performance.md` now carries both tables with their commands, and 9.1 points at the
+    frame reading alongside the memory ones.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

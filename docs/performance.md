@@ -31,6 +31,32 @@ Reading it straight:
   in the same band on both columns. The window cap (200 default, 2,000 hard) is what that
   shows: the store holds the page, the draw walks only what fits on the screen.
 
+## the frame loop, timed from inside
+
+`--frame-time N WxH` draws the whole frame N times into a test backend at that size and
+prints the distribution, with one warm frame first so the first draw's allocation is not
+counted as painting. Release binary, 1,000 frames at 200x60 (the size 9.1 budgets for):
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 0.253 ms | 0.491 ms | 0.737 ms |
+| `perf_200.jsonl` | 200 | 0.239 ms | 0.446 ms | 0.743 ms |
+| `perf_2000.jsonl` | 2000 | 0.236 ms | 0.333 ms | 0.400 ms |
+
+The budget is 16 ms at 200x60. The worst frame measured is 0.74 ms, which is twenty-two
+times inside it, and a 2,000-message page draws no slower than an empty one - the list is
+virtual, so the draw walks the visible rows and not the page.
+
+What this does not cover: it times `ui::draw` into a `TestBackend`, which is the draw and
+nothing else. It is not the event loop, not the store read that precedes a redraw, and not
+the terminal's own write to the screen. Those are the rest of "key to paint", and they are
+not measured here; the honest reading is that the drawing has a wide margin, not that a
+keypress lands in 0.24 ms.
+
+```
+target\release\oblak.exe --fake perf_2000.jsonl --frame-time 1000 200x60
+```
+
 ## what these numbers are not
 
 - **Not an idle session.** Every run is a one-frame run against a canned fixture: no
@@ -41,9 +67,9 @@ Reading it straight:
   peak may be a little above the highest sample. Treat the memory column as a floor.
 - **Not the debug binary.** Debug builds are several times the size and were not measured;
   nobody runs them.
-- **Not a frame budget.** "Key to paint ≤ 16 ms at 200x60" needs the frame loop timed from
-  inside the process (`perf_frame_time`), which does not exist yet. What is here is a
-  process, not a keypress.
+- **Not a frame budget.** The frame loop is now timed from inside and reported above, but it
+  times the draw alone. "Key to paint" also includes the event that caused it and the store
+  read behind it, and neither is in these numbers.
 
 ## the commands
 
