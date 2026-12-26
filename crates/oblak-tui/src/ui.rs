@@ -1227,8 +1227,10 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// sidecar actually sent, so an empty field is a line that is not drawn.
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     // Same as the browser: the header carries the name and the id, so the border does not repeat it.
-    let area = overlay(f, area, None);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // The rows come first and the box is drawn to them: a card with three facts is a small box
+    // (review-log 343).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let person = app.person.clone().unwrap_or_default();
     // A separator promises a value. Before the answer lands there is no id, so the header says
     // `person` on its own rather than `person ·` with nothing behind it.
@@ -1237,14 +1239,6 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     } else {
         format!(" person · {}", person.id)
     };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            head_text,
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
     let mut lines: Vec<Line> = Vec::new();
     if !app.person_asked {
         lines.push(Line::from(Span::styled(
@@ -1290,6 +1284,17 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         " esc closes",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the rows; the box adds its own two.
+    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            head_text,
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -1561,20 +1566,14 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
 /// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
 /// never a guess at a glyph. Enter writes it into the draft.
 fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("emoji"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // The grid is as tall as the grid: a few rows of emoji do not need a pane-sized box
+    // (review-log 343).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
         None => " emoji".to_string(),
     };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            title,
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
     let mut lines: Vec<Line> = Vec::new();
     for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
@@ -1591,7 +1590,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             ));
         }
         lines.push(Line::from(spans));
-        if lines.len() + 2 >= body.height as usize {
+        if lines.len() + 2 >= area.height as usize {
             break;
         }
     }
@@ -1599,6 +1598,17 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
         " \u{23ce} insert \u{00b7} arrows move \u{00b7} esc cancel",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the grid; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("emoji"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            title,
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4186,6 +4196,40 @@ mod tests {
             frame.contains("morning all"),
             "and the conversation is still behind it:\n{}",
             frame
+        );
+    }
+
+    // The person card and the emoji grid are as tall as their rows: a card with one line is a small
+    // box, and the grid is its own height up to 7.1's ceiling (review-log 343).
+    #[test]
+    fn the_person_card_and_the_emoji_grid_size_their_boxes() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            4,
+            "a loading card is head, loading, footer, and two of border"
+        );
+        app.person_open = false;
+        app.emoji_picking = true;
+        let grid = crate::app::EMOJI.len().div_ceil(crate::app::EMOJI_COLS);
+        // head, the grid, the footer, two of border, and the ceiling at 80x20 is twelve rows.
+        let want = (grid + 4).min(12) - 1;
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            want,
+            "the grid is its own height, not the pane's"
         );
     }
 
