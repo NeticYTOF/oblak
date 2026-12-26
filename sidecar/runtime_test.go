@@ -1002,6 +1002,48 @@ func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
 }
 
 // A record that will not open is counted in the answer, not left out of it.
+// Diagnostics names what is on disk, because "idle" alone does not say whether to sign in again
+// or to look for a corrupt file.
+func TestDiagnosticsNamesTheSessionRecord(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	dir, err := sessionDir()
+	if err != nil {
+		t.Fatalf("session dir: %v", err)
+	}
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	m.sessions = map[string]*live{}
+
+	none, err := m.diagnostics("T-NONE")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	if none["session_record"] != "missing" {
+		t.Fatalf("session_record = %v, want missing", none["session_record"])
+	}
+	if err := saveSession(session{TeamID: "T-OK", Token: "xoxc-t", Cookie: "d=c"}); err != nil {
+		t.Skip("session storage is not available here:", err)
+	}
+	ok, err := m.diagnostics("T-OK")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	if ok["session_record"] != "ok" {
+		t.Fatalf("session_record = %v, want ok", ok["session_record"])
+	}
+	if err := os.WriteFile(filepath.Join(dir, "T-BAD.json"), []byte("not a sealed record"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	bad, err := m.diagnostics("T-BAD")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	if bad["session_record"] != "unreadable" {
+		t.Fatalf("session_record = %v, want unreadable", bad["session_record"])
+	}
+}
+
 func TestConnectAllCountsUnreadableRecords(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())
