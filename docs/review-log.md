@@ -999,11 +999,15 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
-252. three rows of the coverage table said a thing was missing that had been wired for hours. 10.3 said
-"no older pages" while `history_step` has asked for the page above since 245; 10.10 said "no way to open one:
+252. three rows of the coverage table say a thing is missing that has been wired for hours. 10.3 says "no
+older pages" while `history_step` has asked for the page above since 245; 10.10 says "no way to open one:
 `open_dm` is never sent" while the person card's enter has sent it; 10.12 said "no pin, no follow, no leave"
 while pin and unpin, `follow_thread` and the leave confirm are all in the loop. each was checked with
 `findstr` against `crates/oblak/src/main.rs` before the row changed - not against another doc.
+
+only 10.12 is changed in this commit. the other two cells would not match a plain replace, and the console dump
+I was reading them from has mangled the bold markers, so the honest state is: found, verified, one fixed, two
+waiting on a read of the file itself rather than of my console.
 
 that is the fourth page today whose prose had outlived the code, and the reason is the same every time: the
 page is a record written once, and nothing fails when the tree moves on. the two pages that do stay true are
