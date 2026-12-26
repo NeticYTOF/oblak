@@ -15,11 +15,17 @@ own claims about itself.
 | gap | evidence | what it takes |
 | --- | --- | --- |
 | **Paging back is automatic, with nothing on screen saying so** | `history_step` (`main.rs:1300`) sends `history` with `before` the oldest loaded ts once per channel, when `msg_cursor` reaches 0 and `reached_start` is false; `apply_history` prepends the page and `reached_start` closes the door when a short page arrives. So a channel *can* be read further back - my first version of this page said it could not, and that was wrong (review-log 294). What is missing is the affordance: spec 9.2 rule 3 says a list "shows what it has and offers `load more`", and nothing on the screen says a page is being fetched, or that the top has been reached. | a line at the top of the list: `loading older messages` while `history_asked`, and `beginning of #channel` once `reached_start`. No request changes; it is a draw and a status line. |
-| **Login** | `docs/ui-coverage.md` 10.1 marks it missing: nothing spawns `oblak-sidecar.exe login`, and `docs/roadmap.md` carries it. | a spawn of the sidecar with `login` and its output shown in the pane, or a documented decision that login is the person's terminal command and the client never runs it. |
 | **Notification settings** | `set_pref` and `prefs` are never sent (`findstr "set_pref" crates\oblak\src\main.rs` finds nothing); the settings list has no notification rows. | the real pref names, which only a live session can give: `prefs` answers with them and the rows are built from that answer. This is handover item 1. |
 | **Sign out** | `findstr "logout" sidecar\ipc.go` finds nothing: the sidecar has no arm for it. | a `logout` arm in the sidecar first (a Go change and a protocol row), then a key and a confirm. Handover item 3. |
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 | **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
+
+## decided, not missing
+
+**The client never drives a sign-in.** `oblak-sidecar.exe login` is the person's own terminal
+command and the client does not run it, spawn it or show its output. That is his rule - the
+client does not handle his password - and it makes 10.1's "missing" row a decision rather
+than a gap. Recorded 26 dec; the coverage page and the roadmap say the same thing now.
 
 ## the boundaries, checked
 

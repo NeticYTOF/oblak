@@ -3974,6 +3974,16 @@ pay for the same missing users forever. Reverted, and the test stands.
     suite; the paging itself is still covered by whatever covered `history_step` before, and
     the next run should write the test first and the lines second.
 
+296. **Login is a decision, not a gap: the client never drives a sign-in.**
+    His rule, recorded rather than argued: `oblak-sidecar.exe login` is his terminal command,
+    the client does not spawn it, show its output, or take a password for it. So 10.1's
+    "missing" row becomes a decided row, `docs/functional-gaps.md` loses the login gap and
+    gains a "decided, not missing" paragraph, and the coverage page says the same in the row
+    itself. The three that need a live login - notification settings, sign out, activity
+    mentions - stay in `docs/live-session-handover.md` and nothing is built against a guess.
+    Debt carried forward and named: 295's two status lines are still untested, and the test
+    comes before anything else next run.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
