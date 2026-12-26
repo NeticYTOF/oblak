@@ -4249,6 +4249,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     Slack when reopened. `the_store_holds_every_channel_it_has_seen` records today's behaviour and
     is the test that will fail the day a cap lands.
 
+315. **Eight channels held, and the pane capped at 2000 rows - both decided, both tested.**
+    The owner picked the number: eight held windows, oldest forgotten first, because memory is the
+    point and a dropped channel costs one page request the sidecar's own cache usually answers.
+    `MAX_HELD_CHANNELS` and an insertion-order queue in `Store`: a new channel takes the place of
+    the least recently written one, and writing an old channel again makes it the newest rather
+    than the next to go. `forget` clears both the window and its place in the order.
+    The client's own growth was somewhere else, which the first cut of this missed: `Store` is not
+    on the paint path yet, and `app.messages` had no cap at all, so paging back sixty times held
+    3,001 rows. It now truncates to the store's `HARD_CAP`, dropping the newest rows - never the
+    row being read, which is looked up by ts before the truncation and falls back to the last kept
+    row only when it was below the cap itself.
+    Three plants, each seen red and reverted: the store's eviction disabled (9 channels held), the
+    history truncation disabled (3,001 rows), and the earlier `was_open` work unaffected. Suite 43
+    bin / 2 protocol / 11 store / 3 store-scale / 192 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
