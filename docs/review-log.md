@@ -4092,6 +4092,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     reply is. Planted by making the function always false - the reply assertion fails - and
     reverted. Small, but it is the difference between a rule and a habit.
 
+304. **The spec pass: five findings, five fixes, and his two rulings.**
+    Found by reading the brief as a brief rather than as a description of the build.
+    **10.17 sat above 10.16** (my insertion), so the channel info section now follows
+    diagnostics where its number says it belongs. **Three screens had no section**: the quick
+    switcher, the file picker and the channel browser were rows in 7.2's table and nothing
+    else, which is exactly the shape of brief that costs a rebuild - 10.18, 10.19 and 10.20
+    now specify them, each pointing at the 8.2/8.7 row that already carries the photograph.
+    **Two contradictions, one cause**: 7.2 carried a status report of the interim build inside
+    the brief - "there is no message-actions list", "there are no `y/n` confirmations" -
+    which contradicted 10.12 and 7.3. That paragraph is gone; 7.2 says its table is the
+    target and points at the coverage page for status, and 7.3 now specifies press-twice as
+    the confirm, in his words: one key pressed deliberately beats a two-key letter prompt, it
+    is what the rest of the client already does. **10.1 told the builder to spawn `login`**,
+    which is the decision he made the same day; it now says the client never drives a sign-in
+    and why.
+    The two rulings are recorded as decisions in the brief, not as status: 7.3 press-twice,
+    and 10.12's action list as the target.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

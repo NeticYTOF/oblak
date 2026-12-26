@@ -323,20 +323,28 @@ Rules:
 | Diagnostics | `Ctrl+Shift+D` | Sidecar version, protocol, state, cache, last error (10.16) |
 | Channel info | `I` | The channel on screen: name, kind, members, topic, purpose, pins, bookmarks (10.17) - **added 26 dec, not in the original brief** |
 
-Built, checked by looking for each pane's state in `app.rs` (review-log 163): everything in
-that table except two. There is no message-actions list (`\` / `Ctrl+Enter`), and there are
-no `y/n` confirmations - the destructive keys are pressed twice instead, which is the
-confirm, and the status line says what the second press will do. The emoji picker exists in
-both places: `:` in the composer and `r` on a message (review-log 269).
+This table is the target, not a report on the build: which of these exists today, and in what
+state, is `docs/ui-coverage.md`'s business and not the brief's. The one thing worth saying
+here is that the interim drawing of several of these panes is expected to be replaced when
+the UI is written against this section, so a builder should not take the current screen as
+the answer.
 
 ### 7.3 Confirmations
 
 Only for things that cannot be undone or that other people will see:
 
-- Deleting a message (others see it gone). `delete this message? y/n`, with the
-  first line of the message quoted in `dim`.
-- Leaving a channel. `leave #general? y/n`.
-- Deleting a draft. No confirmation; undo for 5 seconds instead.
+**The confirm is the key pressed twice**, not a `y/n` prompt. The first press arms the
+action and the status line says exactly what the second press will do and that `esc`
+cancels; the second press does it. One key pressed deliberately beats a two-key letter
+prompt, it is what the rest of the client already does, and it is what the build already
+has. Decided 26 dec.
+
+- Deleting a message (others see it gone): `x` twice, with the first line of the message
+  quoted in `dim` in the status line.
+- Leaving a channel: `x` twice on the sidebar row.
+- Archiving a channel: `X` twice, and only on a channel that is not a DM.
+- Removing someone from a channel: `x` twice in the member list.
+- Deleting a draft: no confirmation; undo for 5 seconds instead.
 
 Everything else is immediate and undoable by doing the opposite.
 
@@ -545,12 +553,12 @@ screens below - the browser sign-in and the workspace picker at boot - cannot be
 against today's sidecar, and the first run of the client is a screen that says what to do
 (`draw_first_run`), not an empty sidebar.
 
-`docs/sidecar-coverage.md` already names the way through, and it needs no sidecar change:
-the UI's login screen asks the person to run the command, **or spawns the sidecar with
-`login` as its argument** - the sidecar then opens the browser itself, keeps the session and
-never hands the UI a password - and watches for `session` events from `connect` /
-`connect_all` afterwards. So a login screen is buildable; what is missing is the screen and
-the spawn, not a protocol command. That is the item after the dead-sidecar respawn.
+**Decided 26 dec: the client never drives a sign-in.** It does not spawn the sidecar with
+`login`, does not show a browser sign-in and never holds a password - `oblak-sidecar.exe login`
+is the person's own terminal command, by his own rule. So there is no login screen to build:
+the first run says what to run and where, and everything after it waits for the `session`
+events that `connect` and `connect_all` bring. This section's job is that sentence and the
+first-run screen below, not a form.
 
 **Layout**
 
@@ -1135,6 +1143,17 @@ dms | all | nothing`, keywords, quiet hours.
 **Data**: `prefs_get`/`prefs_set`, `set_status`, `set_presence`, `snooze`,
 `logout`, `diagnostics`, local `ui_state`.
 
+### 10.16 Diagnostics and help
+
+- **Diagnostics** (from settings, or `Ctrl+Shift+D`): sidecar version, protocol
+  version, session state, websocket state, last 20 errors with codes, current RSS
+  of both processes, event queue depth, image cache bytes, store row counts. Read
+  only, copyable with `y`. This is the screen that answers "why is it slow"
+  without a debugger.
+- **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
+  with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
+  in the product, not in a conversation.
+
 ### 10.17 Channel info (added 26 dec)
 
 A read-only pane on the channel on screen: name, kind, how many members, topic, purpose,
@@ -1148,16 +1167,27 @@ it and `I` or `Esc` closes it. An empty
 topic or purpose draws as `-`, not as a blank line, because a channel without a purpose is
 an answer. A purpose longer than the line is cut, not wrapped.
 
-### 10.16 Diagnostics and help
+### 10.18 Quick switcher
 
-- **Diagnostics** (from settings, or `Ctrl+Shift+D`): sidecar version, protocol
-  version, session state, websocket state, last 20 errors with codes, current RSS
-  of both processes, event queue depth, image cache bytes, store row counts. Read
-  only, copyable with `y`. This is the screen that answers "why is it slow"
-  without a debugger.
-- **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
-  with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
-  in the product, not in a conversation.
+`Ctrl+K`. One query line, channels and DMs fuzzy-matched, most recent first, unread marked
+with the same glyph the sidebar uses. `↑↓` move, `⏎` opens and closes the overlay, `esc`
+closes. It is the keyboard answer to "where was that channel" and it must never take more
+than one keystroke to reach from anywhere, so it is global: the same key in the composer, the
+message list and the sidebar.
+
+### 10.19 File picker
+
+`Ctrl+O` in the composer. A path line, the directory it is in, folders first with a trailing
+separator then files, both sorted, and the row under the cursor lit. Typing a path narrows
+the list; `backspace` walks up a directory; `⏎` attaches the file and closes; `esc` closes
+without attaching. Drag-and-drop paths arrive here as if they had been typed.
+
+### 10.20 Channel browser
+
+`Ctrl+Shift+L`. Every channel in the workspace, paged, with whether the person is in it and
+how many members it has. `↑↓` move, `⏎` joins a channel they are not in and opens one they
+are, `esc` closes. It exists because the sidebar only shows what is already joined and a
+person needs to find the rest without the Slack client.
 
 ## 11. Build order
 
