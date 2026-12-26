@@ -4725,6 +4725,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     visible change - which is exactly the reason to do it, because a pane that ignores the rule is
     the one that drifts back.
 
+347. **Settings sizes its box, and the floor and the ceiling stop disagreeing.**
+    The settings list was the last long list on the 80% height that could be converted. Its window is
+    `area.height - 2` now - the head and the hint are rows of the box - and the box is drawn to
+    `shown.len() + 1`.
+    Converting it found a real inconsistency rather than a cosmetic one: the provisional rect
+    (`box_rect(pane, None)`) had a five-row floor and the drawn box (`box_rect(pane, Some(n))`) capped
+    at the 80% ceiling, so in a ten-row window the pane built three rows of content for a box that
+    would hold two, and the hint line was the row that got cut. `the_settings_list_keeps_the_cursor_in_view`
+    caught it at once - it went red on the hint and then on the last row, and I chased it twice
+    before seeing that the two rects disagreed. The floor is five only where the ceiling is smaller
+    than five, so a tiny window keeps the box it had and every other pane gets the content height it
+    asked for.
+    Two panes are deliberately not converted, and they are not drift:
+    - help's page size *is* its box height (`rows = area.height - 3`), so a content-sized box means
+      the page and the box chase each other; with thirty keys the ceiling bites at every window size,
+      so converting it would compute the same number by a longer route.
+    - the workspaces picker is not an overlay at all yet - it is drawn as a full pane from
+      `draw_main`, so it has no box to size. That is a 7.1 gap, not a sizing one, and it belongs
+      with the pane conversions rather than here.
+    Suite 206 tui; the rest unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
