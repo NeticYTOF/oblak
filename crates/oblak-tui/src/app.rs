@@ -42,6 +42,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("m", "mark this channel read"),
     ("n / N", "next / previous row with something unread"),
     ("x", "leave this channel, with a confirm"),
+    ("T", "set the topic of this channel"),
     ("M", "mark every unread channel read (press twice)"),
     ("A", "activity: what is unread, across channels"),
     ("D", "cloud drafts"),
@@ -446,6 +447,8 @@ pub struct App {
     /// The status prompt is the path prompt with a different thing to do at Enter: a status is
     /// free text on one line, which is the same shape as a path.
     pub status_prompt: bool,
+    /// The one-line prompt is a topic, not a path: `T` opens it seeded with the channel's topic.
+    pub topic_prompt: bool,
     /// Whole minutes left on a snooze, 0 when none. Slack counts in seconds; a row that
     /// says "42m left" is read, a row that says "2519" is arithmetic.
     pub dnd_minutes_left: i64,
@@ -923,6 +926,7 @@ impl App {
             dnd_on: false,
         own_status: String::new(),
         status_prompt: false,
+        topic_prompt: false,
             dnd_minutes_left: 0,
             diag_open: false,
             diag: Vec::new(),

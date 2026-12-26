@@ -18,6 +18,8 @@ pub enum Action {
     FollowThread(String, bool),
     /// Set our own status, from the settings prompt. Empty clears it.
     SetStatus(String),
+    /// Set the topic of the channel on screen, from the prompt. Empty clears it.
+    SetTopic(String),
     /// Open an unread row in Activity into the messages since its read cursor.
     ExpandUnread(String),
     /// Leave a channel, after the confirm in the sidebar.
@@ -1179,6 +1181,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             app.path_prompt = false;
             app.save_to_prompt = false;
             app.status_prompt = false;
+            app.topic_prompt = false;
             app.path_input.clear();
             Action::None
         }
@@ -1191,6 +1194,11 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.own_status = path.clone();
                 // An empty status is a cleared one, which is a thing Slack understands.
                 return Action::SetStatus(path);
+            }
+            if app.topic_prompt {
+                app.topic_prompt = false;
+                // An empty topic is a cleared one, which is a thing Slack understands.
+                return Action::SetTopic(path);
             }
             if app.save_to_prompt {
                 app.save_to_prompt = false;
@@ -1458,6 +1466,21 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // `T` sets the topic of the channel on screen: the header draws it, and this is the pane a
+        // person is in when they want to change it. Seeded with what it is now, so a small edit is
+        // small - and an empty line clears it.
+        KeyCode::Char('T') => match app.open_channel {
+            Some(_) => {
+                app.path_prompt = true;
+                app.topic_prompt = true;
+                app.path_input = app.head_topic.clone();
+                Action::None
+            }
+            None => {
+                app.status = "open a channel first".into();
+                Action::None
+            }
+        },
         KeyCode::Char('t') => open_or_close_thread(app),
         // `o` on a message with a file saves it and hands it to the opener; a
         // message with no file says so rather than doing nothing.
@@ -1815,6 +1838,32 @@ mod tests {
         assert_eq!(app.draft, format!(":{}: ", name));
     }
 
+
+    // `T` opens the topic prompt with the channel's topic in it, and Enter hands the words back as
+    // the action that sends them. Esc closes it without changing anything.
+    #[test]
+    fn t_opens_the_topic_prompt_with_the_topic_in_it() {
+        let mut app = crate::fixture::app();
+        app.head_topic = "ship on friday".to_string();
+        handle(&mut app, key(KeyCode::Char('T')));
+        assert!(
+            app.path_prompt && app.topic_prompt,
+            "the prompt opens, and it is the topic one"
+        );
+        assert_eq!(app.path_input, "ship on friday", "seeded with what the topic is now");
+
+        app.path_input = "ship on monday".to_string();
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::SetTopic(t) => assert_eq!(t, "ship on monday", "the words go to the topic"),
+            other => panic!("the topic, not {:?}", other),
+        }
+        assert!(!app.path_prompt && !app.topic_prompt, "and the prompt closes");
+
+        handle(&mut app, key(KeyCode::Char('T')));
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.path_prompt && !app.topic_prompt, "esc closes it too");
+        assert_eq!(app.path_input, "", "and leaves nothing behind");
+    }
 
     // Every character key bound in this file has a row in docs/key-audit.md: a key nobody wrote
     // down is a key the person cannot find, and the audit is only worth having if it cannot drift.

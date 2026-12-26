@@ -30,6 +30,7 @@ cannot arrive unlisted.
 | `f` | 373 | `Ctrl+F` only: search, from the composer | 8.2 | keep |
 | `g` | message list | `g g` is the first loaded message | 8.4 | keep |
 | `G` | message list | the last loaded message | 8.4 | keep |
+| `T` | message list | set the topic of the channel on screen, from the prompt | 8.4 | named in 8.4 |
 | `h` | 531 | on a settings row: the previous value | 8.7 | named in 8.7 |
 | `i` | 1470 | person card for the message under the cursor | 8.7 | named in 8.7 |
 | `j` | 313 | move down, in every list | 8.3, 8.4 | keep |

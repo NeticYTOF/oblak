@@ -28,7 +28,6 @@ Ordered by what a person would miss first.
 
 | command | what wiring it would take |
 | --- | --- |
-| `set_topic` | a prompt in the composer, like the path prompt: a key on a channel, type the topic, enter sends it, then `sidebar` again so the header shows it. The header already draws the topic. |
 | `channel_info` | a pane or a line: topic, purpose, member count for the channel on screen. `members` is already sent, so the count half is there. |
 | `rename_channel` | the same prompt as `set_topic`, on the name, with the same `sidebar` refresh. |
 | `create_channel` | a prompt for the name, then the browser refreshes with the new channel in it. |
