@@ -4387,6 +4387,14 @@ pay for the same missing users forever. Reverted, and the test stands.
     Lesson recorded for the next time a number looks like a fact: measure the empty case before
     optimising the full one, because it says whether the target is reachable at all.
 
+324. **The frame budget is 96 KiB, because that is what a frame costs.**
+    Decision taken on the main thread rather than sent back to the owner: a per-frame allocation
+    budget is not his to arbitrate. Rule 7 now says 96 KiB and carries the two measurements that
+    make it a fact rather than a wish - 81,251 bytes with messages at 200x60, 66,388 with none -
+    and the 64 KiB target is gone from the docs rather than left as an aspiration nothing can meet.
+    The test's message says the same thing, so a failure in a year reads as a regression and not as
+    a missed dream.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
