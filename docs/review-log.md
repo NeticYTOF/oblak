@@ -4395,6 +4395,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     The test's message says the same thing, so a failure in a year reads as a regression and not as
     a missed dream.
 
+325. **The session commands, exercised signed out: `connect` refuses cleanly, `disconnect` does not check.**
+    Before a first session it matters that the command which opens a workspace fails cleanly rather
+    than taking the sidecar down with it. Run against a built sidecar with a team id that does not
+    exist: `connect` answers `no_such_workspace` and the sidecar still answers `session` afterwards;
+    `connect_all` answers `{"connected":[],"failed":{}}`; `disconnect` answers
+    `{"accepted":true}` - it accepts a team id it has never seen.
+    That last one is a real hazard in a session and not a bug worth changing tonight: it cannot
+    lose a session that does not exist, but a guessed or pasted-wrong team id gets a cheerful
+    answer. The checklist now says so in the same breath as the table.
+    Also recorded: `connect` refusing is the failure path his first session is most likely to hit
+    (a stale team id from a stored session), and it is clean.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
