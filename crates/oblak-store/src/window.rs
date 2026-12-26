@@ -79,6 +79,20 @@ impl ChannelWindow {
         self.rows.iter()
     }
 
+    /// Rewrite the row with this ts in place and answer whether it was there. An edit changes the
+    /// words and a delete marks the row: both keep their place, because the shape of the
+    /// conversation must not jump under the reader. This is the one mutator the store needs for the
+    /// two sites in the client that used to reach into the Vec (review-log 350).
+    pub fn edit(&mut self, ts: &str, f: impl FnOnce(&mut Message)) -> bool {
+        for msg in self.rows.iter_mut() {
+            if msg.ts == ts {
+                f(msg);
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn newest_ts(&self) -> Option<&str> {
         self.rows.back().map(|m| m.ts.as_str())
     }
@@ -153,6 +167,26 @@ mod tests {
         assert_eq!(at, 5);
         let (_kept, at) = cap_rows(rows, 4, 9, true);
         assert_eq!(at, 3, "a cursor past the cap lands on the last kept row");
+    }
+
+    // An edit rewrites the row in place and a delete marks it: both keep their place, because the
+    // shape of the conversation must not jump under the reader (review-log 350).
+    #[test]
+    fn edit_rewrites_a_row_where_it_sits() {
+        let mut w = ChannelWindow::new(4);
+        for i in 0..3 {
+            w.insert(msg(&format!("{}.000001", 1_700_000_000 + i)));
+        }
+        let before: Vec<String> = w.iter().map(|m| m.ts.clone()).collect();
+        assert!(w.edit("1700000001.000001", |m| m.text = "changed".to_string()));
+        let after: Vec<String> = w.iter().map(|m| m.ts.clone()).collect();
+        assert_eq!(before, after, "the row keeps its place");
+        let text: Vec<&str> = w.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(text, vec!["x", "changed", "x"], "and changes what it says");
+        assert!(
+            !w.edit("no such ts", |m| m.text = "x".to_string()),
+            "a miss says so"
+        );
     }
 
     #[test]

@@ -38,7 +38,11 @@ a structure nothing reads. The steps, smallest first:
    `store.channel(open_id)`, `App.messages` disappears, and 138 call sites for `app.messages` and 68
    for `msg_cursor` move with it - most of them in tests that assign `app.messages = vec![...]`
    directly, so this is a mechanical pass and not a redesign, but it is the one that must not be done
-   in a hurry.
+   in a hurry. Counted (review-log 350): 133 lines touch `app.messages` - 112 reads, 12 whole-list
+   assignments, 4 pushes, 2 `mem::take`, 2 `iter_mut`, 1 `&mut` in a loop over two lists - and 62
+   touch `msg_cursor`, which does not move. `ChannelWindow::edit` exists now for the two `iter_mut`
+   sites. Left: three `App` methods (`messages()`, `set_messages`, `push_message`) and a scripted
+   rewrite of the 133.
 
 ## decided, not missing
 

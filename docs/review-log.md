@@ -4775,6 +4775,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     own build rather than the tail of this one.
     Suite 208 tui, the rest unchanged.
 
+350. **The store gets its one mutator, and the last of step 3 is counted rather than guessed.**
+    `ChannelWindow::edit(ts, f)` rewrites the row with that ts where it sits and answers whether it
+    was there. An edit changes the words and a delete marks the row, and both keep their place - the
+    shape of the conversation must not jump under the reader. That is the one mutator the store was
+    missing for the two client sites that reach into the Vec (`message_changed`, `message_deleted`);
+    every other write is an insert or a cap.
+    `edit_rewrites_a_row_where_it_sits` pins the place and the words, and the miss returning false;
+    seen failing with the comparison inverted, where the wrong row changes.
+    Then the inventory, because "138 call sites" was a number I had been repeating without counting:
+    `findstr` over both crates gives 133 lines touching `app.messages` and 62 touching `msg_cursor`,
+    and they sort into five shapes - 112 reads (mechanical), 12 whole-list assignments, 4 pushes, 2
+    `mem::take`, 2 `iter_mut` (the edit and the delete, which is what `edit` is for), and 1
+    `&mut app.messages` inside a loop over two lists that has to be split. The 62 cursor sites do not
+    move: the cursor is a position over a window, not a row in it.
+    So the rest of step 3 is: three `App` methods (`messages()`, `set_messages`, `push_message`) and a
+    scripted rewrite of 133 sites, with the compiler catching what the script gets wrong. That is its
+    own build and it is next.
+    Suite: 14 store, 208 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
