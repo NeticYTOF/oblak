@@ -747,6 +747,18 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Rename(name) => match rename_commands(&app, &name) {
+                        Ok(cmds) => match side.ipc() {
+                            Some(c) => {
+                                for (cmd, args) in cmds {
+                                    let _ = c.send(cmd, args);
+                                }
+                                app.status = "renamed".into();
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
                     Action::SetTopic(topic) => match topic_commands(&app, &topic) {
                         Ok(cmds) => match side.ipc() {
                             Some(c) => {
@@ -929,6 +941,30 @@ fn topic_commands(
                 "team_id": app.team_id,
                 "channel_id": channel_id,
                 "topic": topic,
+            }),
+        ),
+        ("sidebar", serde_json::json!({ "team_id": app.team_id })),
+    ])
+}
+
+/// Renaming a channel is two commands, in order: the new name, then the sidebar again,
+/// because both the header and the sidebar draw the name and a row that keeps the old one
+/// is a lie about which channel is on screen.
+fn rename_commands(
+    app: &oblak_tui::App,
+    name: &str,
+) -> Result<[(&'static str, serde_json::Value); 2], &'static str> {
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .ok_or("open a channel first")?;
+    Ok([
+        (
+            "rename_channel",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "name": name,
             }),
         ),
         ("sidebar", serde_json::json!({ "team_id": app.team_id })),
@@ -1335,6 +1371,47 @@ mod tests {
         app.open_channel = None;
         assert_eq!(
             topic_commands(&app, "nowhere").unwrap_err(),
+            "open a channel first"
+        );
+    }
+
+    // Renaming is a rename then a sidebar, for the same reason a topic is: the sidebar and
+    // the header both draw the name, and a row that keeps the old one is a lie.
+    #[test]
+    fn renaming_a_channel_is_a_rename_then_a_sidebar() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in rename_commands(&app, "general-renamed").expect("a channel is open") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "a rename is two commands");
+        assert_eq!(sent[0].0, "rename_channel", "the name goes first");
+        assert_eq!(
+            sent[0].1["name"],
+            serde_json::json!("general-renamed"),
+            "the name the prompt held"
+        );
+        assert!(
+            sent[0].1["channel_id"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
+            "and the channel it is for: {:?}",
+            sent[0].1
+        );
+        assert_eq!(sent[1].0, "sidebar", "then the sidebar");
+
+        let mut app = oblak_tui::fixture::app();
+        app.open_channel = None;
+        assert_eq!(
+            rename_commands(&app, "nowhere").unwrap_err(),
             "open a channel first"
         );
     }
