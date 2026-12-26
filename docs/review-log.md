@@ -4570,6 +4570,37 @@ pay for the same missing users forever. Reverted, and the test stands.
     Still interim: search results and the confirm dialog - the first is drawn inside the message
     pane, which is not an overlay, and the second needs finding before it can be converted.
 
+338. **Search becomes an overlay, and the screen behind it is dimmed rather than blanked.**
+    `draw_messages` is now `draw_conversation` plus `draw_search`, so an answer no longer replaces
+    the list: it draws in the 7.1 box over the conversation, which is 7.2's rule and also what a
+    person wants, since they search while reading a message. The list keeps its paging, its divider
+    and its rows; the box takes the pane's area and its widths come from the box, not the pane.
+    The box needed a second entry point. `overlay` paints the outside to the ground colour, which
+    erases what is behind it, and 7.1 says the outside is dimmed. `overlay_soft` adds a `DIM`
+    modifier over the pane instead of painting it, and `overlay_box` is the drawing both share.
+    Search uses the soft one; the twelve panes converted in 336 and 337 still blank their outside,
+    and moving them is the next small item rather than something this entry claims.
+    Two tests, each seen failing first: `a_search_leaves_the_message_behind_it` (the answer and
+    `morning all` in the same frame - with the conversation call removed it fails) and
+    `a_search_dims_the_screen_behind_it` (every row of the pane at column 21 carries `DIM` and the
+    box's own cells do not - with the modifier dropped it fails). The second is the first test here
+    that asks about a cell's style rather than about words.
+    One test changed and the reason was the box: `a_long_channel_name_does_not_eat_the_result` moved
+    from 40 columns to 60. The box is 80% of the pane, so at 40 columns the row had 25 usable
+    columns and the text got none of them. What the test is about - the channel name giving way to
+    the text - is unchanged.
+    The coverage guard caught both new functions before anything was committed
+    (`every_surface_has_a_coverage_row` wanted rows for `draw_conversation` and `draw_search`), and
+    `ui-coverage.md` 10.3, 10.7 and 10.8 name them now.
+    Seen, not assumed: a 60x20 and a 100x30 frame with two hits, the box over the conversation with
+    the message rows still readable at its left edge. Both come from the test harness, because a
+    fixture cannot answer a search (267's limit, handover item 5) - the exe photographs only the
+    `/ deploy` line.
+    Not built: the query line and the footer are still the header's and the composer's rather than
+    inside the box, as 7.1's list-overlay bullet describes; and the box is the same 80% height as
+    the other twelve, so a two-hit answer sits in a tall empty box. 7.1 says "never taller than
+    80%", so sizing a box to its content is allowed and not done.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
