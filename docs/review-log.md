@@ -3526,6 +3526,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     Photographed the built exe at 25x10, 30x12 and 40x20: `U2 edited m… 2025-12-26` at 30
     columns instead of an empty row, and the status line ends on a whole word.
 
+272. **The composer kept its help row in a window too small to have one.** `ui-spec.md`
+    5.2 rule 5 says that below 40 columns the composer is one line with a `↵` marker.
+    It was two lines at every width: the composer area was a fixed three rows and the
+    help row sat in the third. The area is two rows below 40 columns of window and the
+    help row takes what is left rather than a fixed line, so the line it gives up goes to
+    the messages; the input line carries `↵` at its right edge instead.
+    Two things were wrong in the first cut and the photographs caught both. The help row
+    still drew at 30 columns, because a `Length(1)` row in a two-row area overflows
+    rather than collapsing - it is `Min(0)` now and drawn only when it has height. And
+    the rule was compared against the main pane, which is a column narrower than the
+    window, so the help disappeared at 40 columns where the spec keeps it; the caller
+    passes the window's width down instead.
+    `a_narrow_composer_is_one_line_with_a_marker` pins it: no `⏎ send` and a `↵` at 30
+    columns, and the help back at 80. Checked that it can fail two ways: with the
+    composer height back at a fixed 3 the help returns, and with the narrow flag forced
+    false the same. Suite green (26 bin, 2 protocol, 11 store, 168 tui). Photographed the
+    built exe at 39x12 (`Message #general  ↵`, no help) and 40x12 (help row back).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

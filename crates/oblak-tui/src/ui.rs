@@ -46,7 +46,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
     }
-    draw_main(f, main, app);
+    draw_main(f, main, app, area.width < 40);
     draw_status(f, status, app);
 }
 
@@ -237,88 +237,94 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(p, area);
 }
 
-fn draw_main(f: &mut Frame, area: Rect, app: &App) {
+fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
+    // Below 40 columns of window the composer is one line with a `↵` marker and no key help
+    // (ui-spec 5.2 rule 5): the help is the first thing that can go, and a composer that
+    // keeps its help row costs a line of messages in a window that has twelve. The rule is
+    // about the window, so the caller passes it: the main pane is a column narrower than the
+    // window, and comparing the pane would drop the help one column early.
+    let composer_h = if narrow { 2 } else { 3 };
     let [header, list, composer] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(0),
-        Constraint::Length(3),
+        Constraint::Length(composer_h),
     ])
     .areas(area);
 
     draw_header(f, header, app);
     if app.settings_open {
         draw_settings(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.diag_open {
         draw_diagnostics(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.ws_open {
         draw_workspaces(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.help_open {
         draw_help(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.reactions_open {
         draw_reactions(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.drafts_open || app.drafts_pane_wanted {
         draw_drafts(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.browse_open {
         draw_browse(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.activity_open {
         draw_activity(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.person_open {
         draw_person(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.switching {
         draw_switch(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.bookmarks_open {
         draw_bookmarks(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.pins_open {
         draw_pins(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.emoji_picking {
         draw_emoji(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.reacting {
         draw_react(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.picking {
         draw_picker(f, list, app);
-        draw_composer(f, composer, app);
+        draw_composer(f, composer, app, narrow);
         return;
     }
     if app.thread_open {
@@ -334,7 +340,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App) {
     } else {
         draw_messages(f, list, app);
     }
-    draw_composer(f, composer, app);
+    draw_composer(f, composer, app, narrow);
 }
 
 /// The workspace picker: every workspace the sidecar holds, the one on screen marked. A
@@ -2063,7 +2069,7 @@ fn stamp_at(secs: u64, offset_minutes: i32) -> String {
     format!("{:02}:{:02}", h, m)
 }
 
-fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
+fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     // A search answer leaves nothing to type into: saying "send" over a list of
     // results is an instruction that does the wrong thing.
     if app.search_open {
@@ -2240,10 +2246,12 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
+    // The help row takes what is left rather than a fixed line: below 40 columns the
+    // composer is one line and there is no help row to draw (ui-spec 5.2 rule 5).
     let [rule, input, help] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Min(0),
     ])
     .areas(area);
 
@@ -2267,21 +2275,22 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
         format!("{} Message #{}  ", glyph::FOCUS, target)
     };
     let label_w = crate::text::width(&label);
+    // Below 40 columns the composer says what enter does with a `↵` at the edge instead of a
+    // help row (ui-spec 5.2 rule 5), so the marker has to be paid for out of the line.
+    let room = (area.width as usize).saturating_sub(label_w + if narrow { 2 } else { 0 });
     let (text, style) = if app.draft.is_empty() {
-        (
-            pad("", area.width as usize - label_w),
-            Style::default().fg(palette::faint()),
-        )
+        (pad("", room), Style::default().fg(palette::faint()))
     } else {
-        (
-            fit(&app.draft, area.width as usize - label_w),
-            Style::default().fg(palette::text()),
-        )
+        (fit(&app.draft, room), Style::default().fg(palette::text()))
     };
     f.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled(label, Style::default().fg(palette::accent())),
             Span::styled(text, style),
+            Span::styled(
+                if narrow { "↵" } else { "" },
+                Style::default().fg(palette::faint()),
+            ),
         ]))
         .style(Style::default().bg(palette::ground())),
         input,
@@ -2354,14 +2363,16 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App) {
             "⏎ thread · t thread · r react · i person · tab to type".to_string()
         }
     });
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" {}", fit(&hint, area.width as usize - 1)),
-            Style::default().fg(palette::faint()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        help,
-    );
+    if help.height > 0 {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!(" {}", fit(&hint, area.width as usize - 1)),
+                Style::default().fg(palette::faint()),
+            )))
+            .style(Style::default().bg(palette::ground())),
+            help,
+        );
+    }
 }
 
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
@@ -3601,6 +3612,38 @@ mod tests {
                 last
             );
         }
+    }
+
+    // Below 40 columns the composer is one line with a `\u{21b5}` marker and no key help: the
+    // help is the first thing that can go, and a window this small has messages to spend the
+    // line on instead (ui-spec 5.2 rule 5).
+    #[test]
+    fn a_narrow_composer_is_one_line_with_a_marker() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.composer_focus = true;
+        let frame = frame_text_at(&app, 30, 12);
+        assert!(
+            !frame.contains("\u{23ce} send"),
+            "the key help is gone:\n{}",
+            frame
+        );
+        let composer = frame
+            .lines()
+            .find(|l| l.contains("Message #"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            composer.contains('\u{21b5}'),
+            "the marker is there: {:?}",
+            composer
+        );
+        // At 80 columns the help is back, because there is room for it.
+        let wide = frame_text_at(&app, 80, 20);
+        assert!(
+            wide.contains("\u{23ce} send"),
+            "the help is back at 80 columns"
+        );
     }
 
     // A deleted message says so in place, and its words are not drawn: the sidecar withholds
