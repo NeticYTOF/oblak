@@ -3621,6 +3621,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     edit, not the output around it. A failed edit that is not read is a claim with nothing
     behind it, and the claim reads exactly like a true one.
 
+278. **The third grep the coverage page promised, and the three commands it found.**
+    `every_sidecar_command_is_sent_or_listed` is the last of the three checks the page
+    claims: every `case "..."` in `sidecar/ipc.go` is either a command the client sends
+    or a row on the parity page, so a door nobody has said is closed cannot sit there
+    unnoticed. On its first run, before the page was allowed to write commands in
+    backticks as well as quotes, it named twenty; with that corrected it named four.
+    `hello` is the handshake - the sidecar answers it and also emits it as an event when
+    the pipe opens, so the client has never needed to ask - and the test skips it with
+    that reason in a comment. The other three were real: `login` answers `use_cli` on
+    purpose and now has a row saying so; `disconnect` closes every connection and has a
+    row saying quitting does the same; `files` lists a channel's files and has a row
+    saying the screen it would feed is not in the spec, so it is a decision before it is
+    wiring.
+    Checked that it can fail: with the `disconnect` row deleted the test reports
+    "sidecar commands neither sent nor listed: [\"disconnect\"]", and the row is back and
+    the suite green (29 bin, 2 protocol, 11 store, 170 tui). All three greps the page
+    names are tests now (275, 276, 278).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
