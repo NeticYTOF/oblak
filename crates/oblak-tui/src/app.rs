@@ -498,6 +498,10 @@ pub struct App {
     /// `members` reply brings are drawn with the names the people reply gave them.
     pub members_open: bool,
     pub members: Vec<String>,
+    /// The row under the cursor in the member list, and the member whose removal is waiting
+    /// for a second `x`.
+    pub members_cursor: usize,
+    pub kick_armed: Option<String>,
     /// The one-line prompt is a new channel's name, not a path: ctrl+n opens it empty.
     pub create_prompt: bool,
     /// The settings that outlive the process, and where they are written. The path is
@@ -1019,6 +1023,8 @@ impl App {
             name_prompt: false,
             members_open: false,
             members: Vec::new(),
+            members_cursor: 0,
+            kick_armed: None,
             create_prompt: false,
             ui: oblak_store::UiState::new(),
             ui_path: None,

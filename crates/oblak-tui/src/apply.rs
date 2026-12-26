@@ -750,6 +750,11 @@ fn apply_members(app: &mut App, data: &serde_json::Value) {
     }
     app.members = ids;
     app.members_open = true;
+    // The list can come back shorter than the cursor: a kick is followed by a fresh page,
+    // and a cursor past the end would draw nothing lit and kick nothing.
+    if app.members_cursor >= app.members.len() {
+        app.members_cursor = app.members.len().saturating_sub(1);
+    }
 }
 
 /// The channel's own details, as label/value rows in a fixed order so the pane reads the
@@ -1689,6 +1694,17 @@ mod tests {
             ),
         );
         assert_eq!(app.members, vec!["U3".to_string(), "U4".to_string()]);
+        // A page that comes back shorter than the cursor clamps it: after a kick the cursor
+        // would otherwise point past the end and light nothing.
+        app.members_cursor = 1;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","members":["U3"],"next_cursor":""}}"#,
+            ),
+        );
+        assert_eq!(app.members.len(), 1);
+        assert_eq!(app.members_cursor, 0, "the cursor moves back onto the list");
     }
 
     // `channel_info` answers with a channel row of its own, and the pane lists it in a

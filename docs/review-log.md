@@ -3807,6 +3807,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     Not done: `invite` and `kick`. The list is where they go, and neither is wired yet; the
     parity page still carries them with what each would take.
 
+287. **`kick` is wired: the member list has a cursor and `x` twice removes the person under it.**
+    Sixth off the parity list. `j`/`k` (or the arrows) move the cursor while the list is open
+    and the row under it is lit; `x` arms and says whose removal it is - `remove alice from
+    this channel? x again, esc cancels` - and the second `x` sends `kick` then `members`, so
+    the list is true again straight away. Moving the cursor disarms the confirm, because the
+    confirm is about the row it was armed on. `esc` closes the pane, the list and the confirm.
+    The reply clamps the cursor when a page comes back shorter than it: after a kick the
+    cursor would otherwise point past the end and light nothing.
+    Tests: `x_twice_in_the_member_list_kicks_the_person_under_the_cursor` (cursor moves and
+    stops at both ends, first press arms and names, second hands back the action, moving
+    disarms), `kicking_is_a_kick_then_the_member_list_again` (the two commands, in order, and
+    `open a channel first` with none open) and the clamp case added to
+    `members_reply_fills_the_list`. The clamp case is there because the first plant proved
+    nothing: the clamp had no test, so removing it left the suite green. With the case in,
+    the plant goes red and the revert green - which is the point of planting at all.
+    Not photographed: the lit row needs the member list, and the list is only reachable from
+    a fixture that has already applied its `members` reply at startup, so `tab,I` draws it
+    (286 photographed that) but the cursor cannot be moved into a frame without a fake that
+    answers after a key. `invite` stays on the parity page: adding a person needs a list of
+    who is not in the channel yet, which is a different picker.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

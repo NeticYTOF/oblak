@@ -738,6 +738,18 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Kick(user_id) => match kick_commands(&app, &user_id) {
+                        Ok(cmds) => match side.ipc() {
+                            Some(c) => {
+                                for (cmd, args) in cmds {
+                                    let _ = c.send(cmd, args);
+                                }
+                                app.status = "removed from the channel".into();
+                            }
+                            None => app.status = "no sidecar".into(),
+                        },
+                        Err(why) => app.status = why.into(),
+                    },
                     Action::Members => match side.ipc() {
                         Some(c) => {
                             let open = app
@@ -1024,6 +1036,36 @@ fn leave_commands(
         ),
         ("sidebar", serde_json::json!({ "team_id": app.team_id })),
     ]
+}
+
+/// Removing someone from a channel is two commands: the kick, then the member list again,
+/// because a list that still shows the person is a lie about who is in the channel.
+fn kick_commands(
+    app: &oblak_tui::App,
+    user_id: &str,
+) -> Result<[(&'static str, serde_json::Value); 2], &'static str> {
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .ok_or("open a channel first")?;
+    Ok([
+        (
+            "kick",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "user_id": user_id,
+            }),
+        ),
+        (
+            "members",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "channel_id": channel_id,
+                "limit": 200,
+            }),
+        ),
+    ])
 }
 
 /// A new channel is the create then the sidebar, for the reason a rename is: the sidebar is
@@ -1445,6 +1487,35 @@ mod tests {
         app.open_channel = None;
         assert_eq!(
             topic_commands(&app, "nowhere").unwrap_err(),
+            "open a channel first"
+        );
+    }
+
+    // A kick is the kick then the member list again: a list that still shows the person is a
+    // lie about who is in the channel.
+    #[test]
+    fn kicking_is_a_kick_then_the_member_list_again() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in kick_commands(&app, "U2").expect("a channel is open") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "a kick is two commands");
+        assert_eq!(sent[0].0, "kick", "the kick goes first");
+        assert_eq!(sent[0].1["user_id"], serde_json::json!("U2"));
+        assert_eq!(sent[1].0, "members", "then the list, so it is true again");
+        let mut app = oblak_tui::fixture::app();
+        app.open_channel = None;
+        assert_eq!(
+            kick_commands(&app, "U2").unwrap_err(),
             "open a channel first"
         );
     }
