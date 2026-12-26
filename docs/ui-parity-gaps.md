@@ -22,6 +22,14 @@ rest are not gaps.
 | `prefs_get` / `notify_settings_get` | same arm as `prefs` |
 | `prefs_set` / `notify_settings_set` | same arm as `set_pref` |
 
+## covered another way
+
+`own_profile` was on this page as "one line somewhere - who this session is signed in
+as". It is not needed: every `sidebar` reply already carries `me` with the user's name,
+the team and this session's presence (`runtime.go:99`), and the client draws the name in
+the sidebar's heading now - `hackclub · aarav` when the sidebar is wide enough and
+`aarav` alone when it is not (264). The command itself is still never sent.
+
 ## not wired, and what it would take
 
 Ordered by what a person would miss first.
@@ -34,7 +42,6 @@ Ordered by what a person would miss first.
 | `search_files` | the search pane already has a kind (`messages`, `files`); this is the second kind, and `search` already takes `sort`. |
 | `invite` / `kick` | a person picker on the member list, with a confirm for `kick`, which is destructive. |
 | `archive_channel` | a confirm, like `leave`, and the sidebar again after it. |
-| `own_profile` | one line somewhere - who this session is signed in as. Cheap, and it is what a person checks when the wrong account is open. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
 | `upload_begin` / `upload_commit` / `upload_finish` / `upload_cancel` | two protocols, not one. `upload` is a one-shot call that takes `paths` and runs `s.m.upload` (`sidecar/ipc.go:363`); these four are the step-by-step one - begin, then commit or finish with an `upload_id`, or cancel. the client only sends `upload`, so nothing here can drive a half-finished upload. which of the two carries the percent the upload line draws is not established by this page. |

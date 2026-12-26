@@ -3385,6 +3385,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     Photographed the built exe at 80x20, 100x30 and 180x50 with three people typing:
     `alice, bob and 1 other are typing…` on the composer line, fitting at 80 wide.
 
+264. **The screen never said which account it was signed in as.** `own_profile` sat on
+    the parity page as "one line somewhere", and the answer was already arriving:
+    every `sidebar` reply carries `me` - `user_id`, `user_name`, `team_id`, `team_name`,
+    `presence` (runtime.go:99) - and the client read the sections and the channels and
+    dropped it. The sidebar's heading draws it now: `hackclub · aarav` when the sidebar
+    is wide enough for the pair, and `aarav` alone when it is not, because a name cut to
+    `aar…` is worse than no team and the status line still carries the team. `me` also
+    fills `app.team` when nothing else has said it. No new command is sent, and
+    `own_profile` moved off the parity page to a note saying why it is not needed.
+    `the_sidebar_says_who_you_are` and `the_sidebar_names_the_account` pin it. The
+    second was wrong the first time and the plant found it: it searched the whole frame
+    for `aarav`, and a fixture message says `@aarav`, so it passed with the heading
+    untouched - it reads the frame's first row now. Checked that both can fail: with the
+    `me` assignment dropped the first fails, and with the heading branch disabled the
+    second does too; both lines are back and the suite green (26 bin, 2 protocol, 11
+    store, 156 tui). Photographed the built exe at 80x20 (`aarav`) and 180x50
+    (`hackclub · aarav`).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
