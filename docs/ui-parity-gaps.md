@@ -39,6 +39,17 @@ Ordered by what a person would miss first.
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
 | `upload_begin` / `upload_commit` / `upload_finish` / `upload_cancel` | two protocols, not one. `upload` is a one-shot call that takes `paths` and runs `s.m.upload` (`sidecar/ipc.go:363`); these four are the step-by-step one - begin, then commit or finish with an `upload_id`, or cancel. the client only sends `upload`, so nothing here can drive a half-finished upload. which of the two carries the percent the upload line draws is not established by this page. |
 
+## a card the spec draws and the store cannot feed
+
+- **10.7 the attachment card.** The spec draws a card: `▤ screenshot.png  1920x1080 ·
+  412 KB`, an image preview under it, and for anything else one line with name and
+  size. The build draws `📎  name` in the message row and nothing else. The size and
+  the mimetype are dropped in the decode: `Message.files` is `Vec<(String, String)>`
+  (store message.rs:25) while the sidecar sends `id`, `name`, `mimetype`, `size`,
+  `thumb`, `url` (runtime.go:175). Needs the file to be a struct end to end before the
+  card can be drawn, and a decision on the image dimensions: Slack's `original_w` and
+  `original_h` are not on our wire, so `1920x1080` is not available today (260).
+
 ## the two that need a session, not code
 
 `prefs` and `set_pref` have no row above because the client does not send them and
