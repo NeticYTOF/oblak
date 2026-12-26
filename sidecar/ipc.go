@@ -425,7 +425,7 @@ func (s *server) handle(cmd command) {
 		_ = s.c.reply(cmd.ID, data)
 
 	case "workspaces":
-		_ = s.c.reply(cmd.ID, map[string]interface{}{"workspaces": s.m.workspaces()})
+		_ = s.c.reply(cmd.ID, s.m.workspaces())
 
 	case "pins":
 		data, err := s.m.pins(str("team_id"), str("channel_id"))

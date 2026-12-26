@@ -1002,6 +1002,28 @@ func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
 }
 
 // A record that will not open is counted in the answer, not left out of it.
+// The workspace picker's list carries the count of records that would not open, so a shorter list
+// comes with its reason.
+func TestWorkspacesCountsUnreadableRecords(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	dir, err := sessionDir()
+	if err != nil {
+		t.Fatalf("session dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "T-BAD.json"), []byte("not a sealed record"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	m := managerWith(newFakeSlack(t), newSafeBuf())
+	got := m.workspaces()
+	if n, _ := got["unreadable"].(int); n != 1 {
+		t.Fatalf("unreadable = %v, want 1", got["unreadable"])
+	}
+	if rows, ok := got["workspaces"].([]map[string]interface{}); !ok || len(rows) != 0 {
+		t.Fatalf("workspaces = %v, want an empty list beside the count", got["workspaces"])
+	}
+}
+
 // Diagnostics names what is on disk, because "idle" alone does not say whether to sign in again
 // or to look for a corrupt file.
 func TestDiagnosticsNamesTheSessionRecord(t *testing.T) {

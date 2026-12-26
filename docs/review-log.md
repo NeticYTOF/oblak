@@ -4478,6 +4478,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     read, so every caller has to say what it skipped, and now `session`, `connect_all`, `connect`
     and `diagnostics` all do.
 
+331. **The workspace list and `connect_all` say the count, and the client says it too.**
+    The last two callers of the silent skip: `workspaces` returned a shorter list with no reason,
+    and `connect_all` reported `unreadable` from 328 that the client's sentence ignored. The list is
+    now `{"workspaces":[...],"unreadable":n}`, the picker's screen says `2 stored workspaces could
+    not be read`, and `connect_all`'s sentence carries the count beside the two it already had -
+    `connected 1 workspaces · a stored workspace could not be read`.
+    Tests: `TestWorkspacesCountsUnreadableRecords` and
+    `the_workspace_list_and_connect_all_say_what_could_not_be_read` (the plural, the singular, and
+    the `connect_all` tail). Both planted and seen red: the Go count zeroed, and the client's branch
+    made unreachable.
+    That is every caller of `loadAllSessions` that reports to a person, which closes the shape of
+    bug from 326 onwards: the store skips a record it cannot read, and every reader of the store now
+    says what it skipped. `loadAllSessions` itself remains for callers that only need the records.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
