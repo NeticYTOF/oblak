@@ -995,8 +995,9 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
 fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     // No title in the border: this pane's own header line already says `channels · n`, and a border
     // title with the same word makes the header unfindable for a reader and for a test.
-    let area = overlay(f, area, None);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // The rows come first and the box is drawn to them (review-log 344).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     // A count is a claim about the world. Before the answer lands there is no number, and `0` over
     // a `loading` body reads as an empty browser that happens to still be loading.
     let count = if app.browse_asked {
@@ -1009,15 +1010,7 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     } else {
         " · more below".to_string()
     };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" channels · {}{}", count, more),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
-    let height = body.height as usize;
+    let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if !app.browse_asked {
         lines.push(Line::from(Span::styled(
@@ -1067,6 +1060,17 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
         " ⏎ open or join · j/k move · esc close",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the channels; the box adds its own two.
+    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" channels · {}{}", count, more),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -1617,20 +1621,10 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
 
 /// The file picker: the directory it is in, then its entries with the cursor on one.
 fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("attach"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(
-                " pick a file · {}",
-                fit_tail(&app.pick_dir, (area.width as usize).saturating_sub(16))
-            ),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
-    let height = body.height as usize;
+    // The rows come first and the box is drawn to them (review-log 344).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
+    let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.pick_entries.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -1662,6 +1656,20 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
+    // One row for the head above the entries; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("attach"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(
+                " pick a file · {}",
+                fit_tail(&app.pick_dir, (area.width as usize).saturating_sub(16))
+            ),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4196,6 +4204,43 @@ mod tests {
             frame.contains("morning all"),
             "and the conversation is still behind it:\n{}",
             frame
+        );
+    }
+
+    // The channel browser and the file picker are as tall as their rows: an empty browser is a
+    // five-row box, not a pane (review-log 344).
+    #[test]
+    fn the_browser_and_the_file_picker_size_their_boxes() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.browse_open = true;
+        app.browse_asked = true;
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            4,
+            "an empty browser is head, the line that says so, the footer, and two of border"
+        );
+        app.browse_open = false;
+        app.picking = true;
+        app.pick_entries = vec![
+            "a.png".to_string(),
+            "b.png".to_string(),
+            "c.png".to_string(),
+        ];
+        assert_eq!(
+            box_rows(&frame_text(&app)),
+            5,
+            "three entries are one row more than the empty browser"
         );
     }
 
