@@ -172,7 +172,10 @@ fn run(
             let failed = c.failed_sends();
             if failed > last_failed {
                 last_failed = failed;
-                app.status = "a command could not be sent: the sidecar's pipe is closed".into();
+                app.status = match c.last_failed_command() {
+                    Some(cmd) => format!("could not send `{}`: the sidecar's pipe is closed", cmd),
+                    None => "a command could not be sent: the sidecar's pipe is closed".into(),
+                };
             }
         }
         if sidecar_dead {

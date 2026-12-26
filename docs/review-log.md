@@ -4162,6 +4162,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     What it does not say: which command failed. Naming it needs the call sites to pass a
     label, which is the wide change this avoided on purpose. The page says so.
 
+309. **The failure sentence names the command, and it cost nothing to do.**
+    308 left one caveat: the status line said "a command could not be sent" without saying
+    which, and I wrote that naming it would mean a label at every call site. Wrong again:
+    `send` already takes the command name. `Ipc` keeps the last one that failed and the loop
+    reads it, so the line is ``could not send `history`: the sidecar's pipe is closed``.
+    Test extended: the failure names `sidebar` after the first send and `history` after the
+    second. Planted by dropping the assignment - "the sentence the loop puts up names the
+    command" fails - and reverted.
+    Two items in a row where my estimate of a fix's cost was wrong in the same direction, and
+    both times the cheap version was better. Worth remembering before the next "that would
+    mean touching every call site".
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
