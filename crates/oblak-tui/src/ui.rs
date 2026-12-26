@@ -431,7 +431,7 @@ fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
         Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
         area,
     );
-    overlay_box(f, area, title)
+    overlay_box(f, area, title, None)
 }
 
 /// The same box with the area outside dimmed instead of blanked, which is what 7.1 asks for. A
@@ -442,16 +442,35 @@ fn overlay_soft(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
         Block::default().style(Style::default().add_modifier(Modifier::DIM)),
         area,
     );
-    overlay_box(f, area, title)
+    overlay_box(f, area, title, None)
+}
+
+/// The soft box, as tall as its content needs: for the panes that know how many rows they have
+/// before they draw, so a two-row answer does not sit in a tall empty box (review-log 339).
+fn overlay_soft_rows(f: &mut Frame, area: Rect, title: Option<&str>, rows: u16) -> Rect {
+    f.render_widget(
+        Block::default().style(Style::default().add_modifier(Modifier::DIM)),
+        area,
+    );
+    overlay_box(f, area, title, Some(rows))
 }
 
 /// The box itself: clear, `raised`, `line` border, a title, and one column of padding on each side.
-/// Answers the area the contents go in.
-fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
+/// Its height is what the content asks for when the caller knows it, and 7.1's 80% ceiling is the
+/// cap either way. Answers the area the contents go in.
+fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>) -> Rect {
     let widest = (area.width as u32 * 8 / 10) as u16;
-    let tallest = (area.height as u32 * 8 / 10) as u16;
+    let ceiling = (area.height as u32 * 8 / 10) as u16;
+    // Two rows of border are part of the box, not of the content.
+    let tallest = match rows {
+        Some(n) => ceiling.min(n.saturating_add(2)),
+        None => ceiling,
+    };
     let w = widest.clamp(20.min(area.width), area.width);
-    let h = tallest.clamp(5.min(area.height), area.height);
+    // Five rows is the floor for a box with no content hint; a box sized to one row of content
+    // plus its border is three, and that is enough.
+    let floor = if rows.is_some() { 3 } else { 5 };
+    let h = tallest.clamp(floor.min(area.height), area.height);
     let x = area.x + area.width.saturating_sub(w) / 2;
     let y = area.y + area.height.saturating_sub(h) / 2;
     let boxed = Rect::new(x, y, w, h);
@@ -1778,7 +1797,14 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
 /// the eye reads them the same way, and each says which channel it came from: a result out of
 /// context is not a result. Widths come from the box, not from the pane.
 fn draw_search(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay_soft(f, area, Some("search"));
+    // The answer's height is its row count: two hits get a four-row box, not a pane-sized one.
+    let rows = if app.search_kind == "files" {
+        app.file_hits.len()
+    } else {
+        app.search_hits.len()
+    };
+    // Two rows when there is nothing: the blank line and `nothing matched`.
+    let area = overlay_soft_rows(f, area, Some("search"), (rows.max(2)) as u16);
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     // A files answer is a list of files: name and size, and the same focus edge, so the
@@ -4064,12 +4090,15 @@ mod tests {
         // the row to have room left: at 60 columns the box is 45 wide, and the channel, the time
         // and a share of the text all fit in it (review-log 338).
         let frame = frame_text_at(&app, 60, 20);
+        // The finder is the channel marker, not the text: the conversation behind the box carries
+        // the same words, and a finder on the text finds that row instead (review-log 339).
         let row = frame
             .lines()
-            .find(|l| l.contains("the dep"))
+            .find(|l| l.contains("#ann"))
             .unwrap_or_default()
             .to_string();
         assert!(!row.is_empty(), "the row is drawn:\n{}", frame);
+        assert!(row.contains("the dep"), "the text is on it: {:?}", row);
         assert!(
             row.contains("annou"),
             "the channel is still named: {:?}",
@@ -4109,6 +4138,47 @@ mod tests {
         );
     }
 
+    // A box is as tall as its rows, up to the 80% ceiling: a two-hit answer in a pane-sized box
+    // reads as a screen that is still loading (review-log 339).
+    #[test]
+    fn the_search_box_is_as_tall_as_its_rows() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_total = 1;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".to_string(),
+            channel_name: "pxl".to_string(),
+            user_id: Some("U2".to_string()),
+            ts: "1766700000.000100".to_string(),
+            text: "rollback policy".to_string(),
+        }];
+        let short = box_rows(&frame_text(&app));
+        app.search_total = 4;
+        app.search_hits = (0..4)
+            .map(|i| crate::app::SearchHit {
+                channel_id: "C1".to_string(),
+                channel_name: "pxl".to_string(),
+                user_id: Some("U2".to_string()),
+                ts: format!("176670000{}.00010{}", i, i),
+                text: "rollback policy".to_string(),
+            })
+            .collect();
+        let tall = box_rows(&frame_text(&app));
+        assert_eq!(short, 3, "one hit draws a four-row box");
+        assert_eq!(tall, 5, "four hits draw a six-row box");
+    }
+
     // 7.1 says the area outside an overlay is dimmed rather than blanked. For a search that is the
     // point of the overlay: the message being read is still there, faint (review-log 338).
     #[test]
@@ -4127,9 +4197,10 @@ mod tests {
             })
             .count();
         assert_eq!(dimmed, 15, "every row of the pane behind the box is dimmed");
-        // The box is cleared and drawn over, so its own cells are not dimmed.
+        // The box is cleared and drawn over, so its own cells are not dimmed. An empty answer is
+        // two rows, so the box is four rows tall, from row 6 to row 9 (review-log 339).
         assert!(
-            !buf[(50, 10)]
+            !buf[(50, 7)]
                 .modifier
                 .contains(ratatui::style::Modifier::DIM),
             "the answer inside the box is not dimmed"
