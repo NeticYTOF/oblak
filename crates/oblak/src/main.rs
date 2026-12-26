@@ -1584,8 +1584,20 @@ mod tests {
                 .expect("the greeting parses");
         let reply = ipc::parse_line(r#"{"kind":"reply","id":1,"ok":true,"data":{"prefs":[]}}"#)
             .expect("the reply parses");
-        assert!(!is_the_answer(&hello), "a greeting is not an answer");
-        assert!(is_the_answer(&reply), "a reply is");
+        let greeting_reply = ipc::parse_line(
+            r#"{"kind":"reply","id":1,"ok":true,"data":{"protocol":1,"sidecar":"0.1.0"}}"#,
+        )
+        .expect("the greeting's reply parses");
+        assert!(!is_the_answer(&hello, 7), "a greeting is not an answer");
+        assert!(is_the_answer(&reply, 1), "a reply to our id is");
+        assert!(
+            !is_the_answer(&reply, 2),
+            "and a reply to another id is not: the handshake has an id of its own"
+        );
+        assert!(
+            !is_the_answer(&greeting_reply, 7),
+            "the hello reply is not the answer to a command sent after it"
+        );
     }
 
     // `--ask` is a tool for a live session, and a tool that hangs when there is no sidecar is
@@ -2781,11 +2793,19 @@ fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Whether a line off the wire is the answer to the command `--ask` sent. A sidecar opens
-/// with its own `hello` event, so the first line is usually not an answer at all: printing
-/// it would answer a question nobody asked.
-fn is_the_answer(line: &oblak_protocol::Line) -> bool {
-    matches!(line, oblak_protocol::Line::Reply(_))
+/// Whether a line off the wire is the answer to the command `--ask` sent.
+///
+/// Two things arrive before the answer and neither is one. A sidecar opens with its own `hello`
+/// event, and the client's own `start` sends a `hello` of its own, whose *reply* carries the
+/// protocol and the version - so "any reply" is not the rule either. Review-log 302 fixed the
+/// first and this fixes the second: `--ask prefs` printed `{"protocol":1,"sidecar":"0.1.0"}` for
+/// every command, which is exactly the kind of plausible-looking answer this tool exists to
+/// avoid.
+fn is_the_answer(line: &oblak_protocol::Line, id: u64) -> bool {
+    match line {
+        oblak_protocol::Line::Reply(reply) => reply.id == id,
+        _ => false,
+    }
 }
 
 /// One command to a real sidecar, one reply printed, then out. This is a tool for a person
@@ -2804,15 +2824,21 @@ fn ask_once(cmd: &str, payload: serde_json::Value, path: &str) -> std::io::Resul
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);
     let mut sent = false;
+    // The id the command was sent with, kept outside the loop: the answer arrives on a later
+    // turn of it, and an id declared inside would be zero by then and match nothing.
+    let mut wanted = 0u64;
     while std::time::Instant::now() < deadline {
         let Some(c) = side.ipc() else {
             std::thread::yield_now();
             continue;
         };
         if !sent {
-            if c.send(cmd, payload.clone()).is_err() {
-                eprintln!("the sidecar would not take {}", cmd);
-                return Ok(());
+            match c.send(cmd, payload.clone()) {
+                Ok(id) => wanted = id,
+                Err(_) => {
+                    eprintln!("the sidecar would not take {}", cmd);
+                    return Ok(());
+                }
             }
             sent = true;
         }
@@ -2821,7 +2847,7 @@ fn ask_once(cmd: &str, payload: serde_json::Value, path: &str) -> std::io::Resul
                 // The answer is the first *reply*. A sidecar opens with its own greeting -
                 // a `hello` event - and printing that instead would answer a question
                 // nobody asked, which is exactly what this tool exists to avoid.
-                if is_the_answer(&line) {
+                if is_the_answer(&line, wanted) {
                     if let Ok(text) = serde_json::to_string(&line) {
                         println!("{}", text);
                     }

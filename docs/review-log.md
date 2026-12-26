@@ -4327,6 +4327,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     the lines go through a file and `type`. The test is Windows-shaped, which is where this client
     runs.
 
+320. **`--ask` was printing the handshake for every command, and step 15 of the checklist needed no login after all.**
+    Found by using the tool the checklist depends on against a real sidecar rather than a fake:
+    `--ask session`, `--ask prefs`, `--ask logout` and `--ask diagnostics` all printed the same
+    `{"protocol":1,"sidecar":"0.1.0"}`. Review-log 302 fixed the greeting *event*; this was the
+    greeting *reply* - the client's own `start` sends a `hello`, the sidecar answers it with an
+    id, and "any reply" accepted it. `is_the_answer` now takes the id the command was sent with,
+    and only a reply carrying that id is the answer.
+    My own bug in the same edit, worth recording because it looked exactly like a sidecar that had
+    stopped answering: the id was declared inside the wait loop, so by the second turn it was zero
+    and matched nothing. Four commands timed out at 25s each before that was obvious.
+    With it fixed, a real sidecar answers without any login: `session` -> `{"sessions":[]}`,
+    `prefs` -> `no_such_workspace`, `logout` -> `unknown_cmd` / "no such command", `diagnostics` ->
+    `{"connected":false,"protocol":1,"state":"idle"}`. So checklist step 15 - "sign out, and proof
+    that it is absent" - is collected, and the reply is quoted in it. That closes one of the four
+    items that were waiting on a live session, and it needed no session.
+    Test: `a_greeting_is_not_the_answer` now also asserts that a reply to another id is not the
+    answer, and that the handshake's own reply is not either.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

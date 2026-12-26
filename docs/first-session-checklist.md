@@ -133,7 +133,20 @@ is a setting nobody has confirmed. **Change it back afterwards.**
 ## 15. sign out, and proof that it is absent
 
 There is no `logout` arm in the sidecar, so the client has nothing to send. That is the
-finding, and this is how to show it rather than assert it:
+finding, and it has been shown rather than asserted - done on 26 dec, before any sign-in, with a
+real sidecar and no workspace:
+
+```
+target\debug\oblak.exe --ask logout --args "{}" --sidecar sidecar-live.exe
+{"kind":"reply","id":3,"ok":false,"error":{"code":"unknown_cmd","message":"no such command","fatal":false}}
+```
+
+`unknown_cmd` is the evidence that handover item 3 is a build item, and it needs no login to
+collect. The same run, for the record, answered `session` with `{"sessions":[]}`, `prefs` with
+`no_such_workspace`, and `diagnostics` with `{"connected":false,"protocol":1,"state":"idle"}` -
+so a first session can compare what it sees against those before it is signed in at all.
+
+**Still worth doing in the session**, because it is the same command against a real workspace:
 
 ```
 target\release\oblak.exe --ask logout --args "{\"team_id\":\"<team id>\"}"
