@@ -310,11 +310,19 @@ fn apply_connect_all(app: &mut App, data: &serde_json::Value) {
         .and_then(|v| v.as_object())
         .map(|o| o.len())
         .unwrap_or(0);
+    // A record that will not open is a workspace that was never attempted, so it is said beside
+    // the two counts rather than folded into either of them (review-log 328 reports it).
+    let unreadable = data.get("unreadable").and_then(|v| v.as_u64()).unwrap_or(0);
+    let tail = match unreadable {
+        0 => String::new(),
+        1 => " · a stored workspace could not be read".to_string(),
+        n => format!(" · {} stored workspaces could not be read", n),
+    };
     app.status = match (connected, failed) {
-        (0, 0) => "no workspace sessions to connect".into(),
-        (n, 0) => format!("connected {} workspaces", n),
-        (0, m) => format!("none connected, {} failed", m),
-        (n, m) => format!("connected {}, {} failed", n, m),
+        (0, 0) => format!("no workspace sessions to connect{}", tail),
+        (n, 0) => format!("connected {} workspaces{}", n, tail),
+        (0, m) => format!("none connected, {} failed{}", m, tail),
+        (n, m) => format!("connected {}, {} failed{}", n, m, tail),
     };
 }
 
@@ -998,6 +1006,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_search(app, payload);
             } else if let Some(list) = data.get("workspaces").and_then(|v| v.as_array()) {
                 apply_workspaces(app, list);
+                // The picker shows a shorter list when a record will not open, and the sentence
+                // that explains it belongs on the same screen (review-log 331).
+                let unreadable = data.get("unreadable").and_then(|v| v.as_u64()).unwrap_or(0);
+                if unreadable > 0 {
+                    app.status = if unreadable == 1 {
+                        "a stored workspace could not be read".to_string()
+                    } else {
+                        format!("{} stored workspaces could not be read", unreadable)
+                    };
+                }
             } else if data.get("members").is_some_and(|v| v.is_array())
                 && data.get("channel_id").is_some()
                 && data.get("next_cursor").is_some()
@@ -1869,6 +1887,35 @@ mod tests {
         assert_eq!(
             app.messages[app.msg_cursor].ts, "999999.0",
             "and the live message is the one under the cursor"
+        );
+    }
+
+    // The two places a person reads a list of workspaces both carry the count of records that would
+    // not open: the picker's list, and `connect_all`'s sentence.
+    #[test]
+    fn the_workspace_list_and_connect_all_say_what_could_not_be_read() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"workspaces":[],"unreadable":2}}"#),
+        );
+        assert_eq!(app.status, "2 stored workspaces could not be read");
+        let mut one = crate::fixture::app();
+        apply_line(
+            &mut one,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"workspaces":[],"unreadable":1}}"#),
+        );
+        assert_eq!(one.status, "a stored workspace could not be read");
+        let mut ok = crate::fixture::app();
+        apply_line(
+            &mut ok,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"connected":["T1"],"failed":{},"unreadable":1}}"#,
+            ),
+        );
+        assert_eq!(
+            ok.status, "connected 1 workspaces · a stored workspace could not be read",
+            "connect_all says the count beside the two it already had"
         );
     }
 

@@ -2181,8 +2181,10 @@ func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error 
 
 // workspaces lists the stored sessions and whether each is live. This is the
 // workspace picker's data, and it never touches the network.
-func (m *manager) workspaces() []map[string]interface{} {
-	records := loadAllSessions()
+func (m *manager) workspaces() map[string]interface{} {
+	// The list is what a person reads, so a record that will not open is counted beside it rather
+	// than leaving a shorter list with no reason (review-log 331).
+	records, unreadable := loadSessionsReport()
 	out := make([]map[string]interface{}, 0, len(records))
 	for _, r := range records {
 		state := "idle"
@@ -2197,7 +2199,7 @@ func (m *manager) workspaces() []map[string]interface{} {
 			"state":       state,
 		})
 	}
-	return out
+	return map[string]interface{}{"workspaces": out, "unreadable": unreadable}
 }
 
 // directory pages people, and filters locally when a query is given: Slack has
