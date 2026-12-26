@@ -1511,6 +1511,42 @@ mod tests {
         );
     }
 
+    // The parity page lists what the client never sends, and stays true in both directions: every
+    // command on it is a real case in the sidecar, and none of them is named in the loop that
+    // sends commands - so the day one is wired, this fails and the page has to change with it.
+    #[test]
+    fn the_parity_page_lists_what_the_client_never_sends() {
+        let page = include_str!("../../../docs/ui-parity-gaps.md");
+        let go = include_str!("../../../sidecar/ipc.go");
+        let main = include_str!("main.rs");
+        let mut wrong: Vec<String> = Vec::new();
+        for line in page.lines() {
+            // Rows are `| `command` | ... |`, and a row may name more than one command. Only the
+            // first cell is read: the other cells are prose, and a command named there is a
+            // sentence about it, not a row.
+            let trimmed = line.trim_start();
+            if !trimmed.starts_with("| `") {
+                continue;
+            }
+            let mut rest = trimmed.trim_start_matches('|').split('|').next().unwrap_or("");
+            while let Some(at) = rest.find('`') {
+                rest = &rest[at + 1..];
+                let Some(end) = rest.find('`') else { break };
+                let name = &rest[..end];
+                rest = &rest[end + 1..];
+                if name.is_empty() {
+                    continue;
+                }
+                if !go.contains(&format!("\"{}\"", name)) {
+                    wrong.push(format!("{} is not a sidecar command", name));
+                } else if main.contains(&format!("\"{}\"", name)) {
+                    wrong.push(format!("{} is sent by the client already", name));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "the parity page disagrees with the tree: {:?}", wrong);
+    }
+
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
     // is the only ts the client has for a channel it is not holding messages for.
     #[test]

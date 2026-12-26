@@ -999,6 +999,21 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+248. the other direction: `docs/ui-parity-gaps.md` lists every command the client never names, with a reason
+each, because "26 never sent" is a number and a number is not a work list. the four aliases are separated from
+the twelve real gaps, and the gaps are ordered by what a person would miss first - `set_topic` and
+`channel_info` at the top, `usergroups` and `connect_all` at the bottom. the multi-part upload commands are
+marked as a reading of the names rather than a fact, because no test here shows `upload` driving them.
+
+`the_parity_page_lists_what_the_client_never_sends` holds the page in both directions: every command on it is
+a real `case` in `ipc.go`, and none of them is named in `main.rs`, which is where every command the client
+sends is written. the day one is wired the test fails and the page has to change with it, so the list cannot
+rot into a page of things that are done.
+
+proved by planting a row naming `history`: fails with `history is sent by the client already`. the first
+version of the test read every backticked word on the page and objected to the prose (`messages`, `@`,
+`sidebar`); it reads only the first cell of a row now. suite 156 (25 bin, 2 protocol, 11 store, 147 tui).
+
 247. the sidecar's coverage page, kept true by a test rather than by reading it. `every_sidecar_command_is_in_the
 coverage_page` walks every `case "..."` label in `sidecar/ipc.go` and fails when the name is not a row on
 `docs/sidecar-coverage.md` - that page is what a person reads to find out what the process can do, so a command
