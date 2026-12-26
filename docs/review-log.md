@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+256. 10.14 said the notification "settings rows" were inert. there are no rows: `notif` appears nowhere in `app.rs`
+or `ui.rs`, and the settings pane draws account, appearance, reading and diagnostics sections with no
+notification section at all. the row said rows existed and did nothing, which is a worse claim than the truth -
+a person reading it would go looking for rows that were never drawn. it says "not built", names why (`prefs` and
+`set_pref` are never sent) and points at the handover page for what a session has to answer first.
+
+that is the sixth stale row in this table today and the first that was wrong in the direction of describing
+something as built. the rest of the table's "read" rows are next, one photograph each.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 255. the diagnostics row stops being a reading and becomes a photograph. `fixtures/diagnostics.jsonl` in the repo
 carries a session, a channel, one message and the sidecar's own report in the shape `apply.rs` is tested
 against, so the pane can be looked at without Slack; the frame at 80x20 and at 180x50 both show ten rows with
