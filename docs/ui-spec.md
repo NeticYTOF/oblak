@@ -489,8 +489,9 @@ table and `memory.md` claim (review-log 158). Written: `test_window_cap`, `test_
 `perf_rss_idle`, `perf_rss_busy`, `perf_frame_time`, `perf_switch_cached`,
 `perf_switch_cold`, `test_sidecar_cache_cap`, `test_queue_overflow`,
 `test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`. The numbers above are targets, not measurements,
-until those exist; the two that are measured by hand today are noted where they are
-reported.
+until those exist. The hand measurements live in `docs/performance.md`, with the command
+that produced each one: peak working set 2.6-9.8 MiB and 57-90 ms to a first frame on a
+one-frame run, neither of which is the idle figure this table budgets for.
 
 ### 9.2 The boundaries
 
