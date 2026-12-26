@@ -3608,6 +3608,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     coverage row: [\"draw_help\"]", and the row is back and the suite green (28 bin, 2
     protocol, 11 store, 170 tui).
 
+277. **Three review entries pointed at handover items that did not exist.** 258 said the
+    answered activity pane was "handover item 4", 267 said the files pane was "item 5",
+    and 276 said the drafts pane was "item 6". The handover note had three items, not six:
+    the `replace_in_file` calls that were meant to add those sections were anchored on a
+    heading that does not exist (`## the moment a session is available`), they returned
+    "old_string not found", and I read past the error three times because the output I
+    checked was the part around it. The sections exist now - the activity pane, the files
+    pane and the drafts pane, each saying what is missing, what to check first and where
+    the answer goes - and "the order" says they are one look each rather than decisions.
+    The lesson is the one already in this log twice: read the tool's own result for the
+    edit, not the output around it. A failed edit that is not read is a claim with nothing
+    behind it, and the claim reads exactly like a true one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

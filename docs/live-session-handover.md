@@ -71,10 +71,50 @@ in `docs/protocol.md`, the key in `docs/ui-spec.md` 8.2 next to `ctrl+q`, and a
 confirm - it throws a session away and nothing in the client can undo that. Until
 then the client says there is no sign-out rather than offering one that does nothing.
 
+## 4. the activity pane with rows in it
+
+**what is missing**: nothing but a session. The pane draws `loading` until its answer
+lands, and `--fake` applies its lines at startup while the `A` key clears them again
+(`keymap.rs`, `activity_loaded = false`), so no fixture can photograph the answered
+pane. Entry 258 fixed the flag behind the header; nothing on screen has shown it.
+
+**first thing to check**: open `A` on a session with unread channels and confirm three
+things in one look - the rows list the unread channels, the header counts them, and the
+header no longer says it has no answer.
+
+**where it goes**: a review-log entry with the three observations, and a coverage row
+that says photographed rather than loading-only.
+
+## 5. the files pane
+
+**what is missing**: the same thing. `ctrl+f` clears the answer a fixture applied at
+startup and nothing answers the search that follows, so the files kind has never been
+seen with rows in it (267).
+
+**first thing to check**: search, `tab` to `files`, then enter: the pane should list file
+names and sizes, the header should agree with the count, and enter on a row should save
+the file and say where it went.
+
+**where it goes**: the coverage row for 10.8, and a review-log entry naming the count it
+returned against the count Slack itself shows for the same query.
+
+## 6. the drafts pane
+
+**what is missing**: an answer. No fixture in the tree answers `drafts`, so only the
+loading state has been seen (`drafts · ?`, 276).
+
+**first thing to check**: `D` against a session with a stored draft: the pane should list
+the drafts with the channel each belongs to, and opening one should put its words in the
+composer.
+
+**where it goes**: the coverage row for the pane, and - if the answer's shape differs from
+what `apply_cloud_drafts` expects - the fields into `docs/protocol.md`.
+
 ## the order
 
 1, 2, 3. The first two are reads and can be done in one sitting; the third needs a
-decision first and is the only one that writes to the session.
+decision first and is the only one that writes to the session. 4, 5 and 6 are one look
+each at a screen no fixture can reach, and they need nothing decided.
 
 ## what is not on this list
 
