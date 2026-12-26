@@ -4136,6 +4136,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     The check is a script, not a habit: the client's key list is one array in `app.rs`, and
     grepping the spec for each token is a minute's work. Worth making a guard test next.
 
+307. **`every_named_key_is_in_the_spec`: the brief cannot fall behind the keymap.**
+    The guard 306 asked for. Every key the client's help list binds that has a modifier, or is
+    one of enter/esc/tab/space, has to appear in the spec. Single letters are skipped on
+    purpose - "m" is in prose somewhere and an assertion on it would pass without meaning
+    anything - and both sides are normalised first, because the spec draws `Alt+↑ Alt+↓` and
+    the client writes `alt+up / alt+down`.
+    It found something on its first run, and not the thing I expected: my own 8.3 rewrite in
+    306 had replaced the `Alt+↑ Alt+↓` line with `n / N` rather than adding beside it, so the
+    guard caught the brief losing a key I had just edited around. Both are bound and both are
+    named now. Planted by deleting the line again: the test names it, and the revert gives
+    green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

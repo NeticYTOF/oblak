@@ -1558,6 +1558,48 @@ mod tests {
         );
     }
 
+    // The brief has to name every key the build binds, or a rewrite from the spec drops one
+    // silently (review-log 306). Single letters are skipped on purpose: "m" is in prose
+    // somewhere, so an assertion on it would pass without meaning anything. The named keys -
+    // the ones with a modifier, and enter/esc/tab/space - are the ones that can go missing.
+    #[test]
+    fn every_named_key_is_in_the_spec() {
+        // The spec draws arrows and returns as glyphs and writes `Alt+↑ Alt+↓`, the client
+        // writes `alt+up / alt+down`. Both sides are normalised to words before the check,
+        // and a token that names two keys is split: each half has to be named on its own.
+        fn norm(s: &str) -> String {
+            s.to_lowercase()
+                .replace('↑', "up")
+                .replace('↓', "down")
+                .replace('⏎', "enter")
+                .replace('⌫', "backspace")
+                .replace('⇥', "tab")
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect()
+        }
+        let spec = norm(include_str!("../../../docs/ui-spec.md"));
+        let named = ["enter", "esc", "tab", "space"];
+        let mut missing: Vec<&str> = Vec::new();
+        for (key, _) in oblak_tui::app::KEYS {
+            let k = norm(key);
+            if !(k.contains('+') || named.contains(&k.as_str())) {
+                continue;
+            }
+            for part in k.split('/') {
+                if !part.is_empty() && !spec.contains(part) {
+                    missing.push(key);
+                    break;
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "keys the build binds and the brief never names: {:?}",
+            missing
+        );
+    }
+
     // 9.2 rule 3: never fetch to fill a list. `history_step` is called every frame the cursor
     // sits on the oldest message, and it must ask once - not once per frame - and not again
     // until the answer has landed and the person has walked to the top of the new page.
