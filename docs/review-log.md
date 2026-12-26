@@ -4122,6 +4122,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     the confirm was press-twice and wrote a key I had not checked. The check is one grep for
     the action, and it should have come before the sentence.
 
+306. **Three keys the build binds and the brief never named.**
+    Checked the client's own key list against the spec, which is the direction nobody had
+    checked: not "does the spec ask for something missing" but "does the build have something
+    the brief would not tell a rewrite to keep". Three: `n`/`N` for the next and previous row
+    with something unread, `ctrl+n` for creating a channel, and `h`/`l` for changing a value
+    in the settings list. All three are in the build and were in no section of the brief, so a
+    UI written from the spec alone would have dropped them silently.
+    They are in 8.3 and 10.15 now. The same sweep also caught that 8.3 said `x leave channel
+    (confirm)` and `Shift+Esc mark all read (confirm)` without saying the confirm is a second
+    press - the same omission as 8.4 had - so both now say twice, and `X` and `M` are named
+    there too.
+    The check is a script, not a habit: the client's key list is one array in `app.rs`, and
+    grepping the spec for each token is a minute's work. Worth making a guard test next.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
