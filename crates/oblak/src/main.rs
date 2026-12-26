@@ -401,6 +401,17 @@ fn run(
                             }
                         }
                     }
+                    Action::ConnectAll => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send("connect_all", serde_json::json!({}));
+                            // The picker draws each workspace's state, so it is asked again
+                            // once the connections have been made.
+                            let _ =
+                                c.send("workspaces", serde_json::json!({ "team_id": app.team_id }));
+                            app.status = "connecting every workspace".into();
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Directory => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(

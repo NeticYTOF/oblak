@@ -257,6 +257,27 @@ struct PinsPayload {
     pins: Vec<serde_json::Value>,
 }
 
+/// `connect_all`'s answer: which workspaces are live now and which are not, and why. The
+/// status line says both, because "connected" with three silent failures is a lie.
+fn apply_connect_all(app: &mut App, data: &serde_json::Value) {
+    let connected = data
+        .get("connected")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let failed = data
+        .get("failed")
+        .and_then(|v| v.as_object())
+        .map(|o| o.len())
+        .unwrap_or(0);
+    app.status = match (connected, failed) {
+        (0, 0) => "no workspace sessions to connect".into(),
+        (n, 0) => format!("connected {} workspaces", n),
+        (0, m) => format!("none connected, {} failed", m),
+        (n, m) => format!("connected {}, {} failed", n, m),
+    };
+}
+
 /// The workspace's user groups: id, handle and name, kept for the mention list. A group
 /// with no handle is dropped, because a mention of it could not be typed.
 fn apply_usergroups(app: &mut App, data: &serde_json::Value) {
@@ -978,6 +999,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_cloud_drafts(app, payload, data);
             } else if data.get("next_cursor").is_some() && data.get("people").is_some() {
                 apply_directory(app, data);
+            } else if data.get("connected").is_some_and(|v| v.is_array())
+                && data.get("failed").is_some()
+            {
+                apply_connect_all(app, data);
             } else if data.get("usergroups").is_some_and(|v| v.is_array()) {
                 apply_usergroups(app, data);
             } else if let Some(payload) = data
@@ -1695,6 +1720,30 @@ mod tests {
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
         assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
+
+    // `connect_all` says what it connected and what it could not: a count of successes with
+    // three silent failures is a lie about the state of the client.
+    #[test]
+    fn connect_all_reports_both_halves() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"connected":["T1","T2"],"failed":{"T3":"over the socket cap"}}}"#,
+            ),
+        );
+        assert_eq!(app.status, "connected 2, 1 failed");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"connected":["T1"],"failed":{}}}"#),
+        );
+        assert_eq!(app.status, "connected 1 workspaces");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"connected":[],"failed":{}}}"#),
+        );
+        assert_eq!(app.status, "no workspace sessions to connect");
     }
 
     // A group with a handle joins the mention list after the people, typed as the handle

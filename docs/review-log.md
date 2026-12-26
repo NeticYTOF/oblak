@@ -3889,6 +3889,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     machine teaches nobody anything. The order recorded there is measure, write down with
     the command, and only then test once it has been stable across machines.
 
+291. **`connect_all` is wired: `a` in the workspace picker makes every workspace live.**
+    Ninth and last off the parity list, and the one that is real work rather than a row: the
+    picker switched one workspace at a time, and a person with four sessions should not have
+    to open each one to make it live. `a` closes the picker, sends `connect_all` and then
+    `workspaces`, so the picker draws each workspace's new state when it is opened again.
+    The answer is reported in full: `connected 2, 1 failed` when some could not connect,
+    `connected 1 workspaces` when all did, `no workspace sessions to connect` when there are
+    none - a count of successes with the failures left silent would be a lie about the state
+    of the client. The picker's footer now says `a connects all`, because a key nobody is
+    told about is a key that does not exist.
+    Tests: `a_in_the_workspace_picker_connects_every_workspace`,
+    `connect_all_reports_both_halves` (all four status shapes) and
+    `the_workspace_picker_says_a_connects_all` (the footer, on a two-workspace frame). The
+    second was made to fail - the mixed case reporting only the successes goes red - and the
+    revert gives green.
+    Not photographed: the picker is reached through the settings list rather than a key of
+    its own, so a frame needs the settings row walked to before the picker opens. The footer
+    is covered by a test instead of a photograph, and this is the one row of the parity page
+    that leaves that gap behind.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
