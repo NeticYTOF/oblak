@@ -4952,6 +4952,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     text. `ui-coverage.md` 7.3 carries the photograph now.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 212 tui.
 
+360. **10.12's edit and delete, photographed, and where `self_id` actually comes from.**
+    A fixture with my own message in it: `esc,e` turns the composer into `Edit #general` carrying the
+    message's text, with `editing · ⏎ saves · esc cancels` on the status line; `esc,d` says `press d
+    again to delete this message`, and the second `d` returns `Delete("1766000100.000200")`. Both at
+    100x30 from `fixtures/own-message.jsonl`.
+    The first attempt answered `not your message` for a message whose `user_id` was mine, because
+    `self_id` comes from the session event's `user_id` (apply.rs:1163) and not from the sidebar's
+    `me`. The sidebar's `me` only names the account in the header. A fixture that means to act on a
+    message has to set both, and that is worth knowing before the next one is written.
+    `ui-coverage.md` 10.12 carries both photographs. Suite unchanged: 51 bin, 2 protocol, 15 store,
+    3 store-scale, 212 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
