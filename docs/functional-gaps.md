@@ -19,6 +19,22 @@ own claims about itself.
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 | **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
 
+## the store wiring, in the order it has to happen
+
+`Store` bounds rows per channel (200 default, 2000 hard cap) and channels per process (eight), and
+nothing on the paint path uses it: `App.messages` is a `Vec<Message>` the pane draws, bounded by its
+own truncation. The memory claim is therefore true of the pane and not of the store, and the store is
+a structure nothing reads. The steps, smallest first:
+
+1. Done (review-log 334): `ChannelWindow::insert_older` evicted the oldest rows, which for a page of
+   older history means dropping the page it was just handed. It evicts the newest now, and `place`
+   is the shared insert that does not evict, so each caller chooses its own direction.
+2. Next: `apply_open`, `apply_history` and `message_new` build rows through a `ChannelWindow` and
+   hand `App.messages` the window's contents, so the caps live in one place instead of two.
+3. Then: `App` holds the `Store`, the pane reads `store.channel(open_id)`, and `App.messages`
+   disappears. 138 call sites for `app.messages` and 68 for `msg_cursor`, most of them in tests, so
+   this is a mechanical pass and not a redesign - but it is the one that must not be done in a hurry.
+
 ## decided, not missing
 
 **Paging back says what it is doing.** This page used to carry it as a gap - "automatic, with
