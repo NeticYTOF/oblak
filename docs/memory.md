@@ -10,6 +10,14 @@ one lives, and how a test catches it.
 ### 1. The store holds a window, not a history
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
+- Across channels: nothing bounds how many windows the store holds. Every channel opened stays
+  held until something calls `forget`, so the rows in memory grow with the number of channels
+  visited, not with the screen. Two hundred channels x fifty messages is 10,000 rows; five
+  hundred channels at the full 200 each would be 100,000. Measured, not guessed:
+  `crates/oblak-store/tests/scale.rs` writes 10,000 rows across 200 channels in 50 ms and reads a
+  full window in 1.3 us, so the cost is memory, not time. A channel cap is **open**: the number
+  is the owner's to pick, because every channel kept is one that does not re-ask Slack when it is
+  reopened.
 - Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
 - Test: `test_window_cap` inserts 5000 and asserts both the length and that the
   oldest are gone.
