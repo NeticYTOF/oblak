@@ -41,8 +41,9 @@ a structure nothing reads. The steps, smallest first:
    in a hurry. Counted (review-log 350): 133 lines touch `app.messages` - 112 reads, 12 whole-list
    assignments, 4 pushes, 2 `mem::take`, 2 `iter_mut`, 1 `&mut` in a loop over two lists - and 62
    touch `msg_cursor`, which does not move. `ChannelWindow::edit` exists now for the two `iter_mut`
-   sites. Left: three `App` methods (`messages()`, `set_messages`, `push_message`) and a scripted
-   rewrite of the 133.
+   sites, and `ChannelWindow::rows()` answers the `&[Message]` the 112 reads want - which is why the
+   window's storage is a `Vec` and not a `VecDeque` (review-log 351). Left: three `App` methods
+   (`messages()`, `set_messages`, `push_message`) and a scripted rewrite of the 133.
 
 ## decided, not missing
 
