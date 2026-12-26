@@ -5,20 +5,22 @@
 //! `Window::insert` is the only way in.
 
 use crate::Message;
-use std::collections::VecDeque;
 
 pub const DEFAULT_CAP: usize = 200;
 pub const HARD_CAP: usize = 2000;
 
 pub struct ChannelWindow {
-    rows: VecDeque<Message>,
+    // A Vec rather than a VecDeque: the client hands a `&[Message]` to the paint path, and a
+    // VecDeque cannot give one out. The cap is 2000, so evicting the front costs a memmove of
+    // 2000 rows, which is nothing next to a frame (review-log 351).
+    rows: Vec<Message>,
     cap: usize,
 }
 
 impl ChannelWindow {
     pub fn new(cap: usize) -> Self {
         Self {
-            rows: VecDeque::new(),
+            rows: Vec::new(),
             cap: cap.clamp(1, HARD_CAP),
         }
     }
@@ -41,7 +43,7 @@ impl ChannelWindow {
     pub fn insert(&mut self, msg: Message) {
         self.place(msg);
         while self.rows.len() > self.cap {
-            self.rows.pop_front();
+            self.rows.remove(0);
         }
     }
 
@@ -69,7 +71,7 @@ impl ChannelWindow {
             self.place(msg);
         }
         while self.rows.len() > self.cap {
-            self.rows.pop_back();
+            self.rows.pop();
         }
     }
 
@@ -77,6 +79,12 @@ impl ChannelWindow {
     /// visible range; it never clones.
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
         self.rows.iter()
+    }
+
+    /// The rows as one slice, oldest first. This is what the pane draws and what `App::messages`
+    /// will answer once the store is the source (review-log 351).
+    pub fn rows(&self) -> &[Message] {
+        &self.rows
     }
 
     /// Rewrite the row with this ts in place and answer whether it was there. An edit changes the
@@ -94,11 +102,11 @@ impl ChannelWindow {
     }
 
     pub fn newest_ts(&self) -> Option<&str> {
-        self.rows.back().map(|m| m.ts.as_str())
+        self.rows.last().map(|m| m.ts.as_str())
     }
 
     pub fn oldest_ts(&self) -> Option<&str> {
-        self.rows.front().map(|m| m.ts.as_str())
+        self.rows.first().map(|m| m.ts.as_str())
     }
 }
 
@@ -167,6 +175,27 @@ mod tests {
         assert_eq!(at, 5);
         let (_kept, at) = cap_rows(rows, 4, 9, true);
         assert_eq!(at, 3, "a cursor past the cap lands on the last kept row");
+    }
+
+    // The window hands the paint path one slice, oldest first: a VecDeque could not, which is why
+    // the storage moved (review-log 351).
+    #[test]
+    fn the_window_hands_out_one_slice() {
+        let mut w = ChannelWindow::new(3);
+        w.insert(msg("1700000002.000001"));
+        w.insert(msg("1700000000.000001"));
+        w.insert(msg("1700000001.000001"));
+        let rows: &[Message] = w.rows();
+        let ts: Vec<&str> = rows.iter().map(|m| m.ts.as_str()).collect();
+        assert_eq!(
+            ts,
+            vec![
+                "1700000000.000001",
+                "1700000001.000001",
+                "1700000002.000001"
+            ],
+            "one slice, in display order"
+        );
     }
 
     // An edit rewrites the row in place and a delete marks it: both keep their place, because the

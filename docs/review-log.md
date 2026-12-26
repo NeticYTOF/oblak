@@ -4794,6 +4794,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     own build and it is next.
     Suite: 14 store, 208 tui.
 
+351. **The window hands out one slice, which is what the paint path needs.**
+    `ChannelWindow` held a `VecDeque`, and a `VecDeque` cannot give out a `&[Message]`. That is the
+    reason `App.messages` could not simply become `store.channel(id).rows()`: 112 of the 133 sites
+    read the rows as a slice - indexing, `len`, `iter`, `first`, `last` - and every one of them works
+    unchanged against a slice and none of them works against a deque.
+    So the storage is a `Vec` now, with `remove(0)` where `pop_front` was. The cap is 2000 rows, so
+    evicting the front costs a memmove of 2000 rows, which is nothing next to a frame; the note in
+    the file says so, because the next person to read it will wonder. `rows()` answers the slice.
+    `the_window_hands_out_one_slice` pins the slice and the display order, seen failing with the
+    slice cut to nothing. The suite passing unchanged is the evidence that the storage change is
+    invisible to everything that reads it.
+    Next and last: `App.messages` becomes `messages()` answering `store.channel(open_id).rows()`,
+    with `set_messages` and `push_message` for the 12 assignments and 4 pushes, and the scripted
+    rewrite of the rest. Store 15 tests, tui 208.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
