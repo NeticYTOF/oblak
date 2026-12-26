@@ -696,6 +696,26 @@ fn run(
                             None => app.status = "no sidecar".into(),
                         }
                     }
+                    Action::ChannelInfo => match side.ipc() {
+                        Some(c) => {
+                            let open = app
+                                .open_channel
+                                .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                            match open {
+                                Some(channel_id) => {
+                                    let _ = c.send(
+                                        "channel_info",
+                                        serde_json::json!({
+                                            "team_id": app.team_id,
+                                            "channel_id": channel_id,
+                                        }),
+                                    );
+                                }
+                                None => app.status = "no channel open".into(),
+                            }
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
                             let _ = c
@@ -1655,10 +1675,7 @@ mod tests {
             let Some(rest) = line.strip_prefix("### 10.") else {
                 continue;
             };
-            let number: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_digit())
-                .collect();
+            let number: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
             if number.is_empty() {
                 continue;
             }

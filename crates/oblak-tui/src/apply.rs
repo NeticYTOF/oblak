@@ -734,6 +734,46 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
     app.diag = rows;
 }
 
+/// The channel's own details, as label/value rows in a fixed order so the pane reads the
+/// same every time. Same rule as the diagnostics pane: a field that is missing or of
+/// another type costs its own row, never the pane. An empty topic is a real answer - the
+/// channel has none - so it says `-` rather than leaving a blank line.
+fn apply_channel_info(app: &mut App, data: &serde_json::Value) {
+    let show = |v: &serde_json::Value| -> String {
+        if let Some(b) = v.as_bool() {
+            return if b { "yes".into() } else { "no".into() };
+        }
+        if let Some(s) = v.as_str() {
+            return if s.trim().is_empty() {
+                "-".into()
+            } else {
+                s.to_string()
+            };
+        }
+        if v.is_number() {
+            return v.to_string();
+        }
+        "-".into()
+    };
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for (label, key) in [
+        ("channel", "name"),
+        ("kind", "kind"),
+        ("members", "members"),
+        ("topic", "topic"),
+        ("purpose", "purpose"),
+        ("pins", "pins"),
+        ("bookmarks", "bookmarks"),
+        ("archived", "archived"),
+        ("private", "private"),
+    ] {
+        if let Some(v) = data.get(key) {
+            rows.push((label.to_string(), show(v)));
+        }
+    }
+    app.info = rows;
+}
+
 /// Slack's do-not-disturb answer: whether a snooze is on and how long is left. Seconds
 /// become whole minutes rounded up, because a row that says "0m left" while the snooze
 /// still holds is the kind of small lie a person notices.
@@ -852,6 +892,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_search(app, payload);
             } else if let Some(list) = data.get("workspaces").and_then(|v| v.as_array()) {
                 apply_workspaces(app, list);
+            } else if data.get("purpose").is_some()
+                && data.get("members").is_some()
+                && data.get("name").is_some()
+                && data.get("messages").is_none()
+            {
+                // A channel row on its own, which is what `channel_info` answers. The
+                // `messages` guard is what keeps it apart from the channel-open reply,
+                // which carries the same row nested under `channel` and a page of messages.
+                apply_channel_info(app, data);
             } else if data.get("sidecar").is_some() && data.get("protocol").is_some() {
                 apply_diagnostics(app, data);
             } else if data.get("snooze").is_some() || data.get("snooze_remaining").is_some() {
@@ -1594,6 +1643,38 @@ mod tests {
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
         assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
+
+    // `channel_info` answers with a channel row of its own, and the pane lists it in a
+    // fixed order: the name first, then what the channel is, then what people put in it.
+    #[test]
+    fn channel_info_reply_fills_the_pane() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"id":"C1","name":"general","kind":"channel","private":false,"archived":false,"members":42,"topic":"launch","purpose":"what we ship","pins":3,"bookmarks":1}}"#,
+            ),
+        );
+        assert_eq!(app.info.len(), 9, "every field it knows, and nothing else");
+        assert_eq!(app.info[0], ("channel".to_string(), "general".to_string()));
+        assert_eq!(app.info[2], ("members".to_string(), "42".to_string()));
+        assert_eq!(
+            app.info[4],
+            ("purpose".to_string(), "what we ship".to_string())
+        );
+        assert_eq!(app.info[7], ("archived".to_string(), "no".to_string()));
+        // A field of the wrong type costs its own row, and an empty topic is an answer.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"name":"random","members":"many","topic":"","purpose":null}}"#,
+            ),
+        );
+        assert_eq!(app.info.len(), 4);
+        assert_eq!(app.info[1], ("members".to_string(), "many".to_string()));
+        assert_eq!(app.info[2], ("topic".to_string(), "-".to_string()));
+        assert_eq!(app.info[3], ("purpose".to_string(), "-".to_string()));
     }
 
     // Slack's do-not-disturb answer fills the settings row: seconds become whole minutes

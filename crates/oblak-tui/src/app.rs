@@ -48,6 +48,10 @@ pub const KEYS: &[(&str, &str)] = &[
     ("T", "set the topic of this channel"),
     ("M", "mark every unread channel read (press twice)"),
     ("A", "activity: what is unread, across channels"),
+    (
+        "I",
+        "channel info: topic, purpose, members, pins, bookmarks",
+    ),
     ("D", "cloud drafts"),
     ("C", "channel browser"),
     ("L", "channel browser"),
@@ -478,6 +482,10 @@ pub struct App {
     /// answered with. Empty before the first answer, and drawn as "asking" then.
     pub diag_open: bool,
     pub diag: Vec<(String, String)>,
+    /// The channel info pane: whether it is open, and the label/value rows
+    /// `channel_info` answered with. Empty before the first answer, drawn as "asking".
+    pub info_open: bool,
+    pub info: Vec<(String, String)>,
     /// The settings that outlive the process, and where they are written. The path is
     /// empty in tests and in `--fake`, where there is nothing to keep.
     pub ui: oblak_store::UiState,
@@ -992,6 +1000,8 @@ impl App {
             dnd_minutes_left: 0,
             diag_open: false,
             diag: Vec::new(),
+            info_open: false,
+            info: Vec::new(),
             ui: oblak_store::UiState::new(),
             ui_path: None,
             previews: crate::imgcache::ImageCache::default(),

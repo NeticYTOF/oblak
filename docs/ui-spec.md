@@ -321,6 +321,7 @@ Rules:
 | Settings | `Ctrl+,` | The settings list (10.15) |
 | Help | `?` | Keymap, paged |
 | Diagnostics | `Ctrl+Shift+D` | Sidecar version, protocol, state, cache, last error (10.16) |
+| Channel info | `I` | The channel on screen: name, kind, members, topic, purpose, pins, bookmarks (10.17) - **added 26 dec, not in the original brief** |
 
 Built, checked by looking for each pane's state in `app.rs` (review-log 163): everything in
 that table except two. There is no message-actions list (`\` / `Ctrl+Enter`), and there are
@@ -1122,6 +1123,14 @@ dms | all | nothing`, keywords, quiet hours.
 
 **Data**: `prefs_get`/`prefs_set`, `set_status`, `set_presence`, `snooze`,
 `logout`, `diagnostics`, local `ui_state`.
+
+### 10.17 Channel info (added 26 dec)
+
+A read-only pane on the channel on screen: name, kind, how many members, topic, purpose,
+pins, bookmarks, and whether it is archived or private. It is here because a real client
+shows it and the brief did not name it; `I` opens it and `I` or `Esc` closes it. An empty
+topic or purpose draws as `-`, not as a blank line, because a channel without a purpose is
+an answer. A purpose longer than the line is cut, not wrapped.
 
 ### 10.16 Diagnostics and help
 
