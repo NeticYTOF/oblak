@@ -999,6 +999,17 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+255. the diagnostics row stops being a reading and becomes a photograph. `fixtures/diagnostics.jsonl` in the repo
+carries a session, a channel, one message and the sidecar's own report in the shape `apply.rs` is tested
+against, so the pane can be looked at without Slack; the frame at 80x20 and at 180x50 both show ten rows with
+their labels aligned and `esc closes` on the last line, and nothing is clipped or doubled at either size. the
+row says so now, and says where the fixture is.
+
+7.4's row stands as written: a status line, no stack, and the spec's toast list is not built. it is the one
+claim in that table that is a wish not yet earned rather than a fact gone stale.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 254. the rest of the coverage table, checked row by row against the tree. five rows carry a claim about
 something being missing; each was tested with `findstr` on `crates/oblak/src/main.rs` before it was believed.
 one more was stale: 10.15 said "no status row: `set_status` never sent", while `set_status` is sent at

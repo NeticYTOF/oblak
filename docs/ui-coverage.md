@@ -26,7 +26,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.13 | presence and typing | `dnd_on`, `typing`, `typing_at` | header, composer | `set_presence`, `dnd`, `typing` | read |
 | 10.14 | notifications | settings rows | `draw_settings` | - | **rows are inert**: `prefs` and `set_pref` are never sent |
 | 10.15 | settings | `ui` (11 rows) | `draw_settings` | `set_status`, `set_pref` (not yet) | read; rows persist in `ui_state` (145-155); the status row sets it through the prompt (`main.rs:781`) |
-| 10.16 | diagnostics | `diag_open` | `draw_diagnostics` | `diagnostics` | read |
+| 10.16 | diagnostics | `diag_open` | `draw_diagnostics` | `diagnostics` | photographed at 80x20 and 180x50 from `fixtures/diagnostics.jsonl`: 10 rows, labels aligned, `esc closes` last, no defect |
 | 7.3 | confirmations | `mark_armed`, `deleting` | the pane that asked | - | read |
 | 7.4 | toasts | `status` only | `draw_status` | - | **status line only**, no stack; the spec's toast list is not built |
 
