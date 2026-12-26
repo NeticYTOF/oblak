@@ -4374,6 +4374,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     paging, 312's test count, this one); the pattern is that a number written before its test reads
     like a measurement, and the only fix is to measure it and say so.
 
+323. **The frame budget is not missable by the rows: an empty frame already breaks it.**
+    After 322 measured 82,206 bytes, the obvious suspect was the per-row Strings. `text::visible`
+    now borrows instead of copying when a string has nothing to clean (it copied every string in
+    every frame to prove it), and `fit_into`/`pad_into` exist for a caller that wants to reuse one
+    buffer. Measured effect: 82,206 -> 81,251 bytes. Then the number that decides it: the same
+    frame with **no messages at all** costs 66,388 bytes, so the floor is already over the 64 KiB
+    budget and the rows are about 15 KiB of the total. The rest is the drawing machinery.
+    So rule 7 is marked open rather than fixed, with both numbers in it, and the choice named:
+    raise the budget to 96 KiB (the measured floor plus room) or change the drawing enough to
+    matter. The test asserts 96 KiB as a guard against regression in the meantime.
+    Lesson recorded for the next time a number looks like a fact: measure the empty case before
+    optimising the full one, because it says whether the target is reachable at all.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
