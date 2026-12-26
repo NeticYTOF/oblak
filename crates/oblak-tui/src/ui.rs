@@ -2021,15 +2021,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
 
-    if app.messages.is_empty() {
+    if app.messages().is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             app.empty_note(),
             Style::default().fg(palette::faint()),
         )));
     } else {
-        let first = app.messages.len().saturating_sub(height);
-        for (i, m) in app.messages.iter().enumerate().skip(first) {
+        let first = app.messages().len().saturating_sub(height);
+        for (i, m) in app.messages().iter().enumerate().skip(first) {
             // The unread divider sits above the first message past the read marker,
             // and only when that message is actually on screen.
             if Some(i) == divider {
@@ -2077,7 +2077,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             let repeat = i > 0
                 && app.density() == "compact"
                 && app
-                    .messages
+                    .messages()
                     .get(i - 1)
                     .map(|p| p.user_id == m.user_id)
                     .unwrap_or(false);
@@ -2104,7 +2104,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             let narrow = (area.width as usize) < 60;
             let first_of_run = i == 0
                 || app
-                    .messages
+                    .messages()
                     .get(i - 1)
                     .map(|p| p.user_id != m.user_id)
                     .unwrap_or(true);
@@ -2882,7 +2882,7 @@ mod tests {
         app.search_open = false;
         app.rows[0].kind = crate::app::RowKind::Dm;
         app.rows[0].name = "alice".to_string();
-        app.messages.clear();
+        app.set_messages(Vec::new());
         let frame = frame_text(&app);
         assert!(
             frame.contains("this is the start of your conversation with alice"),
@@ -2915,7 +2915,7 @@ mod tests {
         }];
         app.activity_open = true;
         app.activity_expanded = Some("C2".to_string());
-        let open_before = app.messages.len();
+        let open_before = app.messages().len();
         let l: oblak_protocol::Line = serde_json::from_str(
         r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"9.0","user_id":"U1","text":"after the cursor"}],"reached_start":false}}"#,
     )
@@ -2923,7 +2923,7 @@ mod tests {
         crate::apply::apply_line(&mut app, &l);
         assert_eq!(app.activity_messages.len(), 1, "the page filled the row");
         assert_eq!(
-            app.messages.len(),
+            app.messages().len(),
             open_before,
             "the channel on the right was left alone"
         );
@@ -3039,7 +3039,7 @@ mod tests {
         // The floor matters as much as the figure: an empty message list already costs 66,388
         // bytes, so the 64 KiB budget is not something the rows can be made to fit into.
         let mut bare = crate::fixture::app();
-        bare.messages.clear();
+        bare.set_messages(Vec::new());
         let mut t2 = Terminal::new(TestBackend::new(200, 60)).expect("backend");
         t2.draw(|f| draw(f, &bare)).expect("warm");
         let (_, b2) = crate::alloc_probe::measure(|| {
@@ -3471,8 +3471,8 @@ mod tests {
     #[test]
     fn a_very_long_message_says_how_much_is_left() {
         let mut app = crate::fixture::app();
-        let ts = app.messages[0].ts.clone();
-        app.messages[0].text = "word ".repeat(400);
+        let ts = app.messages_mut()[0].ts.clone();
+        app.messages_mut()[0].text = "word ".repeat(400);
         app.expanded = Some(ts);
         app.ui.set_i64("collapse long messages", 6);
         let frame = frame_text(&app);
@@ -3545,14 +3545,14 @@ mod tests {
     #[test]
     fn a_message_with_replies_says_how_many() {
         let mut app = crate::fixture::app();
-        app.messages[0].reply_count = 4;
+        app.messages_mut()[0].reply_count = 4;
         let frame = frame_text(&app);
         assert!(
             frame.contains("4 replies"),
             "the row carries the count:\n{}",
             frame
         );
-        app.messages[0].reply_count = 0;
+        app.messages_mut()[0].reply_count = 0;
         let frame = frame_text(&app);
         assert!(
             !frame.contains("replies"),
@@ -3565,8 +3565,8 @@ mod tests {
     #[test]
     fn a_system_message_is_a_centred_line() {
         let mut app = crate::fixture::app();
-        app.messages[0].is_system = true;
-        app.messages[0].text = "alice joined #general".to_string();
+        app.messages_mut()[0].is_system = true;
+        app.messages_mut()[0].text = "alice joined #general".to_string();
         let frame = frame_text(&app);
         let row = frame
             .lines()
@@ -3594,7 +3594,7 @@ mod tests {
         let mut app = crate::fixture::app();
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
-        let base = app.messages[0].clone();
+        let base = app.messages_mut()[0].clone();
         app.thread_messages = (0..40)
             .map(|i| {
                 let mut m = base.clone();
@@ -4082,10 +4082,10 @@ mod tests {
     #[test]
     fn a_narrow_row_keeps_its_text() {
         let mut app = crate::fixture::app();
-        app.messages = vec![
+        app.set_messages(vec![
             oblak_store::Message::text("C1", "1766700000.000100", "U1", "alpha"),
             oblak_store::Message::text("C1", "1766700060.000200", "U1", "beta"),
-        ];
+        ]);
         let frame = frame_text_at(&app, 40, 12);
         let alpha = frame
             .lines()
@@ -4143,7 +4143,7 @@ mod tests {
     #[test]
     fn an_expanded_message_shows_its_files() {
         let mut app = crate::fixture::app();
-        app.messages = vec![oblak_store::Message {
+        app.set_messages(vec![oblak_store::Message {
             files: vec![oblak_store::FileRef {
                 id: "F1".into(),
                 name: "runbook.pdf".into(),
@@ -4151,7 +4151,7 @@ mod tests {
                 mimetype: "application/pdf".into(),
             }],
             ..oblak_store::Message::text("C1", "1766700000.000100", "U1", "look at this")
-        }];
+        }]);
         let collapsed = frame_text(&app);
         assert!(
             !collapsed.contains("\u{25a4}"),
@@ -4601,7 +4601,7 @@ mod tests {
         let mut m = oblak_store::Message::text("C1", "1766700000.000100", "U1", "secret words");
         m.is_deleted = true;
         m.reactions = vec![("tada".to_string(), 2)];
-        app.messages = vec![m];
+        app.set_messages(vec![m]);
         let frame = frame_text(&app);
         let row = frame
             .lines()
@@ -4632,7 +4632,7 @@ mod tests {
         let mut app = crate::fixture::app();
         let mut m = oblak_store::Message::text("C1", "1766700000.000100", "U1", "the first draft");
         m.edited_ts = Some("1766700060.000000".to_string());
-        app.messages = vec![m];
+        app.set_messages(vec![m]);
         let frame = frame_text(&app);
         let row = frame
             .lines()
@@ -4648,7 +4648,7 @@ mod tests {
     #[test]
     fn a_file_row_carries_its_size() {
         let mut app = crate::fixture::app();
-        app.messages = vec![oblak_store::Message {
+        app.set_messages(vec![oblak_store::Message {
             files: vec![
                 oblak_store::FileRef {
                     id: "F1".into(),
@@ -4663,7 +4663,7 @@ mod tests {
                 },
             ],
             ..oblak_store::Message::text("C1", "1766000000.000100", "U1", "look")
-        }];
+        }]);
         let frame = frame_text(&app);
         let sized = frame
             .lines()
@@ -4780,14 +4780,14 @@ mod tests {
     #[test]
     fn a_preview_is_drawn_as_blocks() {
         let mut app = crate::fixture::app();
-        app.messages = vec![oblak_store::Message {
+        app.set_messages(vec![oblak_store::Message {
             files: vec![oblak_store::FileRef {
                 id: "F1".to_string(),
                 name: "shot.png".to_string(),
                 ..Default::default()
             }],
             ..oblak_store::Message::text("C1", "1766000000.000100", "U1", "look")
-        }];
+        }]);
         app.expanded = Some("1766000000.000100".to_string());
         app.ui.set_bool("image previews", true);
         app.previews.put(
@@ -4844,10 +4844,10 @@ mod tests {
     #[test]
     fn compact_density_names_a_run_once() {
         let mut app = crate::fixture::app();
-        app.messages = vec![
+        app.set_messages(vec![
             oblak_store::Message::text("C1", "1766000000.000100", "U1", "first thing"),
             oblak_store::Message::text("C1", "1766000060.000100", "U1", "second thing"),
-        ];
+        ]);
         app.names = vec![("U1".to_string(), "alice".to_string())];
         app.ui.set("density", "comfortable");
         let comfortable = frame_text(&app).matches("alice").count();

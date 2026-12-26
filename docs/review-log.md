@@ -4809,6 +4809,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     with `set_messages` and `push_message` for the 12 assignments and 4 pushes, and the scripted
     rewrite of the rest. Store 15 tests, tui 208.
 
+352. **The pane draws the store's window, and `App.messages` is gone.**
+    Step 3 of the store wiring, and the claim the memory page had been making ahead of the code:
+    `messages()` now answers `store.channel(open_channel_id()).rows()`, a `&[Message]` borrowed from
+    the window the store owns. There is no `Vec<Message>` beside it any more. Rows go in through
+    `set_messages` (a page: forget the window, re-insert) and `push_message` (one live message into
+    its own channel's window, so the window owns the cap). A row changes through
+    `ChannelWindow::edit` keyed by ts - the reaction event and the message-edit and message-delete
+    events use it now - and the two `iter_mut` sites the count found are `rows_mut()` behind
+    test-only accessors (`messages_mut`, `row_under_cursor`), which production does not take.
+    Two things the mechanical pass got wrong and the compiler caught. A blind `.messages` ->
+    `.messages()` rewrite also hit `payload.messages`, which is a field on the open and history
+    payloads and not an `App` method (apply.rs 1618, 1680). Four tests then failed for a real reason
+    and not a rename: `App` opened its store at 200 rows while the pane had held 2000, so both cap
+    tests found the pane at the default cap instead of the hard one. The pane's cap is the window's
+    now and `App` opens the store at `HARD_CAP`. The fixture's `open_channel` and its rows are also
+    per-channel now, which is the whole point, so two keymap tests set up rows on the channel they
+    actually read instead of on a flat list.
+    Plants: `place` not replacing a known ts turns `inserting_a_known_ts_replaces_in_place` red;
+    `edit` not applying its closure turns `edit_rewrites_a_row_where_it_sits` red. Both reverted,
+    green after each revert. The first plant run was `-p oblak-tui` alone and came back green, which
+    proved nothing: the store's own tests are the ones holding that path. Suite: 48 bin, 2 protocol,
+    15 store, 3 store-scale, 208 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -1199,7 +1199,7 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Enter => {
             let ts = app.pins.get(app.pin_cursor).map(|p| p.ts.clone());
             app.pins_open = false;
-            match ts.and_then(|ts| app.messages.iter().position(|m| m.ts == ts)) {
+            match ts.and_then(|ts| app.messages().iter().position(|m| m.ts == ts)) {
                 Some(i) => {
                     app.msg_cursor = i;
                     app.focus = Focus::Main;
@@ -1287,7 +1287,7 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
         // when the reaction is already there and the user wants it gone.
         KeyCode::Enter | KeyCode::Backspace => {
             let name = crate::app::EMOJI.get(app.react_cursor).map(|(n, _)| *n);
-            let ts = app.messages.get(app.msg_cursor).map(|m| m.ts.clone());
+            let ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
@@ -1484,7 +1484,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
         app.thread_participants.clear();
         return Action::None;
     }
-    let m = match app.messages.get(app.msg_cursor) {
+    let m = match app.messages().get(app.msg_cursor) {
         Some(m) => m,
         None => return Action::None,
     };
@@ -1703,7 +1703,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         KeyCode::Char('G') => {
-            app.msg_cursor = app.messages.len().saturating_sub(1);
+            app.msg_cursor = app.messages().len().saturating_sub(1);
             Action::None
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -1711,13 +1711,13 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             Action::None
         }
         KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let last = app.messages.len().saturating_sub(1);
+            let last = app.messages().len().saturating_sub(1);
             app.msg_cursor = (app.msg_cursor + app.msg_page.get().max(1)).min(last);
             Action::None
         }
         // Ctrl+E edits the last message you sent, which is Slack's own key for it.
         KeyCode::Char('e') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages.iter().rev().find(|m| app.mine(m)).cloned() {
+            match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
                     app.draft = m.text.clone();
@@ -1769,7 +1769,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // message with no file says so rather than doing nothing.
         KeyCode::Char('o') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app
-                .messages
+                .messages()
                 .get(app.msg_cursor)
                 .and_then(|m| m.files.first().cloned())
             {
@@ -1824,7 +1824,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // pinned. The spec's 8.4 has said pin/unpin all along; the list of pins moved to `P`,
         // because the spec never named a key for the list and the code had taken this one.
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let Some(ts) = app.messages.get(app.msg_cursor).map(|m| m.ts.clone()) else {
+            let Some(ts) = app.messages().get(app.msg_cursor).map(|m| m.ts.clone()) else {
                 app.status = "nothing selected".into();
                 return Action::None;
             };
@@ -1876,7 +1876,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // and says what the row cannot, like the title and the timezone.
         KeyCode::Char('i') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app
-                .messages
+                .messages()
                 .get(app.msg_cursor)
                 .and_then(|m| m.user_id.clone())
             {
@@ -1897,8 +1897,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `e` edits the message under the cursor: its text goes into the composer and
         // Enter saves it back, so the edit is visible before it is sent.
         KeyCode::Char('e') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages.get(app.msg_cursor) {
-                Some(m) if !app.mine(m) => app.status = "not your message".into(),
+            let row = app.messages().get(app.msg_cursor).cloned();
+            match row {
+                Some(m) if !app.mine(&m) => app.status = "not your message".into(),
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
                     app.draft = m.text.clone();
@@ -1912,7 +1913,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `y` copies the message's text, which is the one thing a terminal client must
         // still be able to do for a message it cannot render.
         KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages.get(app.msg_cursor) {
+            match app.messages().get(app.msg_cursor) {
                 Some(m) if !m.text.trim().is_empty() => Action::Copy(m.text.clone()),
                 Some(_) => {
                     app.status = "nothing to copy on this message".into();
@@ -1925,7 +1926,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
         }
         // Space draws the selected message in full, or folds it back to one row.
-        KeyCode::Char(' ') => match app.messages.get(app.msg_cursor) {
+        KeyCode::Char(' ') => match app.messages().get(app.msg_cursor) {
             Some(m) if app.expanded.as_deref() == Some(m.ts.as_str()) => {
                 app.expanded = None;
                 Action::None
@@ -1938,7 +1939,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         },
         // `R` shows who reacted with what: the sidecar resolves the names, so the pane
         // does not have to look them up.
-        KeyCode::Char('R') => match app.messages.get(app.msg_cursor) {
+        KeyCode::Char('R') => match app.messages().get(app.msg_cursor).cloned() {
             Some(m) if !m.ts.is_empty() => {
                 // Open on the press: a pane that waits for the answer to appear is a key that
                 // looks dead on a slow sidecar.
@@ -1955,7 +1956,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `l` asks for the message's canonical link and copies it: the sidecar's
         // `permalink` command, which is one request and the link Slack itself would give.
         KeyCode::Char('l') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages.get(app.msg_cursor) {
+            match app.messages().get(app.msg_cursor) {
                 Some(m) if !m.ts.is_empty() => Action::Permalink(m.ts.clone()),
                 _ => {
                     app.status = "no message selected".into();
@@ -1969,9 +1970,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         KeyCode::Char('d') | KeyCode::Backspace
             if !key.modifiers.contains(KeyModifiers::CONTROL) =>
         {
-            let mine = app.messages.get(app.msg_cursor).map(|m| app.mine(m));
+            let mine = app.messages().get(app.msg_cursor).map(|m| app.mine(m));
             let ts = match mine {
-                Some(true) => app.messages.get(app.msg_cursor).map(|m| m.ts.clone()),
+                Some(true) => app.messages().get(app.msg_cursor).map(|m| m.ts.clone()),
                 Some(false) => {
                     app.status = "not your message".into();
                     return Action::None;
@@ -1993,7 +1994,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
         // `r` picks a reaction for the message under the cursor.
         KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            if app.messages.get(app.msg_cursor).is_none() {
+            if app.messages().get(app.msg_cursor).is_none() {
                 app.status = "no message to react to".into();
                 return Action::None;
             }
@@ -2056,9 +2057,9 @@ mod tests {
         app.focus = Focus::Main;
         app.composer_focus = false;
         app.self_id = "U1".to_string();
-        app.messages[0].user_id = Some("U1".to_string());
-        app.messages[0].text = "mine".to_string();
-        let ts = app.messages[0].ts.clone();
+        app.messages_mut()[0].user_id = Some("U1".to_string());
+        app.messages_mut()[0].text = "mine".to_string();
+        let ts = app.messages_mut()[0].ts.clone();
         handle(
             &mut app,
             KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
@@ -2095,14 +2096,16 @@ mod tests {
     #[test]
     fn the_paging_keys_move_by_what_is_on_screen() {
         let mut app = fixture::app();
-        let base = app.messages[0].clone();
-        app.messages = (0..30)
-            .map(|i| {
-                let mut m = base.clone();
-                m.ts = format!("{}.0", i + 1);
-                m
-            })
-            .collect();
+        let base = app.messages_mut()[0].clone();
+        app.set_messages(
+            (0..30)
+                .map(|i| {
+                    let mut m = base.clone();
+                    m.ts = format!("{}.0", i + 1);
+                    m
+                })
+                .collect(),
+        );
         app.focus = Focus::Main;
         app.composer_focus = false;
         app.msg_cursor = 15;
@@ -2581,14 +2584,14 @@ mod tests {
             name: "notes.txt".into(),
             ..Default::default()
         });
-        app.messages.push(m);
+        app.set_messages(vec![m]);
         app.msg_cursor = 0;
         let o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE);
         assert_eq!(
             handle(&mut app, o),
             Action::SaveFile("F1".into(), "notes.txt".into())
         );
-        app.messages[0].files.clear();
+        app.messages_mut()[0].files.clear();
         assert_eq!(handle(&mut app, o), Action::None);
         assert_eq!(app.status, "no file on this message");
     }
@@ -2643,7 +2646,7 @@ mod tests {
         let mut app = fixture::app();
         app.self_id = "U1".to_string();
         app.open_channel = Some(0);
-        app.messages.clear();
+        app.set_messages(Vec::new());
         let open = app.rows[0].id.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
             r#"{{"kind":"event","seq":1,"event":"message_new","data":{{"channel_id":"C2","ts":"200.0","user_id":"U2","text":"hey <@U1> look"}}}}"#,
@@ -2653,7 +2656,7 @@ mod tests {
         assert_eq!(app.mention_notice.as_deref(), Some("general"));
         assert_eq!(app.status, "mentioned in #general");
         assert!(
-            app.messages.is_empty(),
+            app.messages().is_empty(),
             "the row still belongs to its own channel"
         );
         // A mention in the channel on screen is a row, not a notice.
@@ -2665,7 +2668,7 @@ mod tests {
         .unwrap();
         crate::apply::apply_line(&mut app, &here);
         assert!(app.mention_notice.is_none());
-        assert_eq!(app.messages.len(), 1);
+        assert_eq!(app.messages().len(), 1);
     }
 
     // `@` asks for the directory once and then completes from it; the name goes into the
@@ -3113,7 +3116,7 @@ mod tests {
     fn space_opens_a_message_in_full() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         handle(&mut app, key(KeyCode::Char(' ')));
         assert_eq!(app.expanded.as_deref(), Some(ts.as_str()));
         handle(&mut app, key(KeyCode::Char(' ')));
@@ -3126,7 +3129,7 @@ mod tests {
     fn r_shows_who_reacted_with_what() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         match handle(&mut app, key(KeyCode::Char('R'))) {
             Action::Reactions(t) => assert_eq!(t, ts),
             other => panic!("expected reactions, got {:?}", other),
@@ -3155,7 +3158,7 @@ mod tests {
     fn l_asks_for_the_permalink() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         match handle(&mut app, key(KeyCode::Char('l'))) {
             Action::Permalink(t) => assert_eq!(t, ts),
             other => panic!("expected a permalink, got {:?}", other),
@@ -3182,18 +3185,18 @@ mod tests {
     fn y_copies_the_message_text() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let text = app.messages[0].text.clone();
+        let text = app.messages_mut()[0].text.clone();
         match handle(&mut app, key(KeyCode::Char('y'))) {
             Action::Copy(copied) => assert_eq!(copied, text),
             other => panic!("expected a copy, got {:?}", other),
         }
-        app.messages[0].text = "   ".to_string();
+        app.messages_mut()[0].text = "   ".to_string();
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('y'))),
             Action::None
         ));
         assert_eq!(app.status, "nothing to copy on this message");
-        app.messages.clear();
+        app.set_messages(Vec::new());
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('y'))),
             Action::None
@@ -3255,8 +3258,8 @@ mod tests {
         app.msg_cursor = 0;
         app.focus = Focus::Main;
         app.composer_focus = false;
-        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
-        let ts = app.messages[0].ts.clone();
+        app.self_id = app.messages_mut()[0].user_id.clone().unwrap_or_default();
+        let ts = app.messages_mut()[0].ts.clone();
         handle(&mut app, key(KeyCode::Backspace));
         assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
         match handle(&mut app, key(KeyCode::Backspace)) {
@@ -3285,7 +3288,10 @@ mod tests {
         }
         assert_eq!(app.draft, "the mock");
         assert!(!app.thread_open, "the t did not open a thread");
-        assert!(app.messages[0].reactions.is_empty(), "the r did not react");
+        assert!(
+            app.messages_mut()[0].reactions.is_empty(),
+            "the r did not react"
+        );
         // Tab: the list has the keys, so the letters are commands again.
         handle(&mut app, key(KeyCode::Tab));
         assert!(!app.composer_focus);
@@ -3555,10 +3561,9 @@ mod tests {
         .unwrap();
         crate::apply::apply_line(&mut app, &open);
         assert!(app.names_wanted);
-        app.messages.clear();
+        app.set_messages(Vec::new());
         for (ts, id) in [("100.0", "U1"), ("101.0", "U2"), ("102.0", "U1")] {
-            app.messages
-                .push(oblak_store::Message::text("C1", ts, id, "hi"));
+            app.push_message(oblak_store::Message::text("C1", ts, id, "hi"));
         }
         assert_eq!(app.unnamed(), vec!["U1".to_string(), "U2".to_string()]);
         let line: oblak_protocol::Line = serde_json::from_str(
@@ -3584,7 +3589,7 @@ mod tests {
         app.msg_cursor = 0;
         app.focus = Focus::Main;
         app.composer_focus = false;
-        let who = app.messages[0].user_id.clone().unwrap_or_default();
+        let who = app.messages_mut()[0].user_id.clone().unwrap_or_default();
         match handle(&mut app, key(KeyCode::Char('i'))) {
             Action::Person(id) => assert_eq!(id, who),
             other => panic!("expected a person, got {:?}", other),
@@ -3607,7 +3612,7 @@ mod tests {
         assert!(!person.is_bot);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.person_open);
-        app.messages[0].user_id = None;
+        app.messages_mut()[0].user_id = None;
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('i'))),
             Action::None
@@ -3622,7 +3627,7 @@ mod tests {
         let mut app = fixture::app();
         app.open_channel = Some(0);
         app.rows[0].last_read = "105.0".to_string();
-        app.messages.clear();
+        app.set_messages(Vec::new());
         for (ts, text) in [
             ("100.0", "old"),
             ("105.0", "read to here"),
@@ -3630,7 +3635,7 @@ mod tests {
         ] {
             let mut m = oblak_store::Message::text("C1", ts, "bob", text);
             m.channel_id = "C1".to_string();
-            app.messages.push(m);
+            app.push_message(m);
         }
         assert_eq!(app.divider_at(), Some(2));
         app.rows[0].last_read = "999.0".to_string();
@@ -3695,8 +3700,8 @@ mod tests {
         crate::apply::apply_line(&mut app, &bad);
         assert_eq!(app.head_pins, -1, "a count that is not a number is unknown");
         assert_eq!(app.head_bookmarks, 7);
-        assert_eq!(app.messages.len(), 1, "the page still opened");
-        assert_eq!(app.messages[0].text, "still here");
+        assert_eq!(app.messages().len(), 1, "the page still opened");
+        assert_eq!(app.messages_mut()[0].text, "still here");
     }
 
     // `b` asks for the channel's bookmarks; enter hands the link to the opener, and a
@@ -3941,7 +3946,7 @@ mod tests {
     #[test]
     fn p_pins_the_selected_message() {
         let mut app = crate::fixture::app();
-        let want = app.messages[app.msg_cursor].ts.clone();
+        let want = app.row_under_cursor().unwrap().ts.clone();
         match handle(&mut app, key(KeyCode::Char('p'))) {
             Action::Pin(ts, on) => {
                 assert_eq!(ts, want);
@@ -3956,14 +3961,13 @@ mod tests {
     #[test]
     fn shift_p_lists_pins_and_enter_jumps_to_one() {
         let mut app = fixture::app();
-        app.open_channel = Some(0);
         app.focus = Focus::Main;
         app.composer_focus = false;
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('P'))),
             Action::Pins
         ));
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         let line: oblak_protocol::Line = serde_json::from_str(&format!(
             r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","pins":[{{"created":1,"created_by":"U1","ts":"{}","text":"pinned text","user_id":"U1"}},{{"created":2,"created_by":"U2","ts":7,"text":"bad row"}}]}}}}"#,
             ts
@@ -3977,10 +3981,10 @@ mod tests {
             "the row with a number for a ts is dropped"
         );
         assert_eq!(app.pins[0].text, "pinned text");
-        app.msg_cursor = app.messages.len() - 1;
+        app.msg_cursor = app.messages().len() - 1;
         handle(&mut app, key(KeyCode::Enter));
         assert!(!app.pins_open);
-        assert_eq!(app.messages[app.msg_cursor].ts, ts);
+        assert_eq!(app.row_under_cursor().unwrap().ts, ts);
     }
 
     // `n` jumps to a row with something unread and `N` comes back to it; with
@@ -4031,9 +4035,9 @@ mod tests {
         app.msg_cursor = 0;
         app.focus = Focus::Main;
         app.composer_focus = false;
-        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
-        let ts = app.messages[0].ts.clone();
-        let text = app.messages[0].text.clone();
+        app.self_id = app.messages_mut()[0].user_id.clone().unwrap_or_default();
+        let ts = app.messages_mut()[0].ts.clone();
+        let text = app.messages_mut()[0].text.clone();
         handle(&mut app, key(KeyCode::Char('e')));
         assert_eq!(app.draft, text);
         assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
@@ -4055,8 +4059,8 @@ mod tests {
         app.msg_cursor = 0;
         app.focus = Focus::Main;
         app.composer_focus = false;
-        app.self_id = app.messages[0].user_id.clone().unwrap_or_default();
-        let ts = app.messages[0].ts.clone();
+        app.self_id = app.messages_mut()[0].user_id.clone().unwrap_or_default();
+        let ts = app.messages_mut()[0].ts.clone();
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('d'))),
             Action::None
@@ -4078,7 +4082,7 @@ mod tests {
     fn the_react_picker_sends_a_reaction() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         handle(
             &mut app,
             KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE),
@@ -4099,7 +4103,7 @@ mod tests {
     fn backspace_in_the_react_picker_unreacts() {
         let mut app = fixture::app();
         app.msg_cursor = 0;
-        let ts = app.messages[0].ts.clone();
+        let ts = app.messages_mut()[0].ts.clone();
         handle(
             &mut app,
             KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE),
@@ -4233,7 +4237,7 @@ mod tests {
             member: true,
         });
         app.open_channel = Some(0);
-        app.messages.push(oblak_store::Message {
+        app.push_message(oblak_store::Message {
             channel_id: "C1".into(),
             ts: "111.0".into(),
             thread_ts: Some("100.0".into()),

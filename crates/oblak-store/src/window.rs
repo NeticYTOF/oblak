@@ -87,6 +87,12 @@ impl ChannelWindow {
         &self.rows
     }
 
+    /// The rows as one mutable slice. Only a test sets a row up this way; production changes a row
+    /// through `edit`, which is keyed by ts (review-log 352).
+    pub fn rows_mut(&mut self) -> &mut [Message] {
+        &mut self.rows
+    }
+
     /// Rewrite the row with this ts in place and answer whether it was there. An edit changes the
     /// words and a delete marks the row: both keep their place, because the shape of the
     /// conversation must not jump under the reader. This is the one mutator the store needs for the

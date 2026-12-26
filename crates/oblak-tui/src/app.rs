@@ -260,7 +260,6 @@ pub struct App {
     pub cursor: usize,
     pub focus: Focus,
     pub open_channel: Option<usize>,
-    pub messages: Vec<Message>,
     pub msg_cursor: usize,
     /// A `g` was pressed and is waiting for its second `g`. Anything else drops it.
     pub pending_g: bool,
@@ -756,7 +755,7 @@ impl App {
         self.order.clear();
         self.cursor = 0;
         self.open_channel = None;
-        self.messages.clear();
+        self.set_messages(Vec::new());
         self.msg_cursor = 0;
         self.thread_open = false;
         self.thread_root = None;
@@ -1010,7 +1009,6 @@ impl App {
             cursor: 0,
             focus: Focus::Main,
             open_channel: None,
-            messages: Vec::new(),
             msg_cursor: 0,
             pending_g: false,
             msg_page: std::cell::Cell::new(10),
@@ -1039,7 +1037,9 @@ impl App {
             info_open: false,
             info: Vec::new(),
             name_prompt: false,
-            store: oblak_store::Store::new(200),
+            // The pane holds its channel to the same hard cap the store does: someone who
+            // pages back sixty times must not hold sixty pages (docs/memory.md rule 1).
+            store: oblak_store::Store::new(oblak_store::HARD_CAP),
             members_open: false,
             members: Vec::new(),
             members_next: None,
@@ -1170,7 +1170,7 @@ impl App {
     pub fn open(&mut self, row_index: usize) {
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;
-        self.msg_cursor = self.messages.len().saturating_sub(1);
+        self.msg_cursor = self.messages().len().saturating_sub(1);
     }
 
     pub fn move_cursor(&mut self, delta: isize) {
@@ -1189,10 +1189,10 @@ impl App {
     }
 
     pub fn move_message(&mut self, delta: isize) {
-        if self.messages.is_empty() {
+        if self.messages().is_empty() {
             return;
         }
-        let len = self.messages.len() as isize;
+        let len = self.messages().len() as isize;
         let mut c = self.msg_cursor as isize + delta;
         if c < 0 {
             c = 0;
@@ -1295,7 +1295,7 @@ impl App {
     /// order and without repeats.
     pub fn unnamed(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for m in &self.messages {
+        for m in self.messages() {
             let id = match m.user_id.as_deref() {
                 Some(id) if !id.is_empty() => id,
                 _ => continue,
@@ -1314,25 +1314,64 @@ impl App {
     /// first message newer than the read marker, or None when there is nothing new or
     /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
     /// compare is the one that is right.
-    /// Refill the store's window for a channel from the rows the pane is about to draw. Step 3 of
-    /// the store wiring makes the store the source and deletes `messages`; until then this keeps
-    /// the two in step, and a test checks they agree rather than trusting it (review-log 349).
-    pub fn mirror_into_store(&mut self, channel_id: &str) {
-        if channel_id.is_empty() {
-            return;
-        }
-        self.store.forget(channel_id);
-        let rows = self.messages.clone();
-        let window = self.store.channel_mut(channel_id);
+    /// The channel on screen's id, or empty when nothing is open. An empty id is a real key in the
+    /// store, which is what lets a test fill rows before a channel is open (review-log 352).
+    pub fn open_channel_id(&self) -> String {
+        self.open_channel
+            .and_then(|i| self.rows.get(i).map(|r| r.id.clone()))
+            .unwrap_or_default()
+    }
+
+    /// The rows the pane draws: the store's window for the channel on screen. This is the store
+    /// being the source, not a copy of it - there is no `Vec` beside it any more (review-log 352).
+    pub fn messages(&self) -> &[Message] {
+        self.store
+            .channel(&self.open_channel_id())
+            .map(|w| w.rows())
+            .unwrap_or(&[])
+    }
+
+    /// The rows for the channel on screen, mutably, for a test that sets a row up. Production never
+    /// takes this: it changes a row through `ChannelWindow::edit`, keyed by ts (review-log 352).
+    pub fn messages_mut(&mut self) -> &mut [Message] {
+        let id = self.open_channel_id();
+        self.store.channel_mut(&id).rows_mut()
+    }
+
+    /// The row under the cursor, mutably, for a test's setup. Production reads it through
+    /// `messages()` and changes it through `ChannelWindow::edit` (review-log 352).
+    pub fn row_under_cursor(&mut self) -> Option<&mut Message> {
+        let at = self.msg_cursor;
+        self.messages_mut().get_mut(at)
+    }
+
+    /// Replace the rows for the channel on screen, which is what a page of history does.
+    pub fn set_messages(&mut self, rows: Vec<Message>) {
+        let id = self.open_channel_id();
+        self.store.forget(&id);
+        let window = self.store.channel_mut(&id);
         for m in rows {
             window.insert(m);
         }
     }
 
+    /// One live message into its own channel's window, which owns the cap.
+    pub fn push_message(&mut self, m: Message) {
+        self.store.channel_mut(&m.channel_id).insert(m);
+    }
+
+    /// Take the rows out and leave the window empty: the cap helpers work on a `Vec` and hand one
+    /// back, so the caller takes, caps, and sets.
+    pub fn take_messages(&mut self) -> Vec<Message> {
+        let rows = self.messages().to_vec();
+        self.set_messages(Vec::new());
+        rows
+    }
+
     pub fn divider_at(&self) -> Option<usize> {
         let row = self.open_channel.and_then(|i| self.rows.get(i))?;
         let marker: f64 = row.last_read.trim().parse().ok()?;
-        self.messages
+        self.messages()
             .iter()
             .position(|m| m.order_key() > marker)
             .filter(|_| marker > 0.0)
