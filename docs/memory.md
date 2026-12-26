@@ -73,7 +73,10 @@ one lives, and how a test catches it.
 - A dropped line can be the reply a pane is waiting for, so the count is taken once a frame: the
   status line says `the ui fell behind: N replies dropped` and the loop clears its in-flight
   state, or paging would wait for a page that was thrown away.
-- Frame limit: 8 MiB both directions; over that is fatal.
+- Frame limit: 8 MiB both directions; over that is fatal. A line under the limit that is not
+  JSON is not: the frame boundary is the newline, so an unreadable line costs that line, is
+  counted, and the status line says `the sidecar sent a line this client could not read`. Closing
+  the pipe over one bad line turned a cosmetic problem into a respawn.
 - Enforced in `crates/oblak/src/ipc.rs` and the sidecar's `ipc` package. (This line used to name
   `crates/oblak/src/ipc/queue.rs`, which has never existed - corrected 26 dec, review-log 317.)
 - Test: `dropped_lines_are_counted_and_taken_once`, `a_dropped_line_is_said_on_the_status_line`,
