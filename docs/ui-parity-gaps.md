@@ -51,7 +51,6 @@ Ordered by what a person would miss first.
 | `members` | the member list itself, paged. `channel_info` now gives the count (`I`, 10.17) but not the names; a paged list needs a pane with its own cursor, and the person card already covers "who is this one". |
 | `create_channel` | a prompt for the name, then the browser refreshes with the new channel in it. |
 | `invite` / `kick` | a person picker on the member list, with a confirm for `kick`, which is destructive. |
-| `archive_channel` | a confirm, like `leave`, and the sidebar again after it. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |
 | `disconnect` | closes every connection (`closeAll`). The client never sends it: quitting closes the pipe, which does the same. A row here rather than a key, because a key that drops every connection is a worse `Ctrl+Q`. |

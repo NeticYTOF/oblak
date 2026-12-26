@@ -64,6 +64,8 @@ pub enum Action {
     ChannelInfo,
     /// Rename the channel on screen to this name, from the prompt.
     Rename(String),
+    /// Archive a channel, after the confirm in the sidebar.
+    Archive(String),
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
@@ -1408,8 +1410,32 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             None => Action::None,
         },
+        // `X` archives the channel under the cursor. It takes two presses like `x` does,
+        // because archiving takes the channel away from everyone in it, and a DM has
+        // nothing to archive: hiding it is a different thing and this is not it.
+        KeyCode::Char('X') => match app
+            .current_row()
+            .map(|r| (r.id.clone(), r.name.clone(), r.kind))
+        {
+            Some((id, name, kind)) => {
+                if kind == crate::app::RowKind::Dm || kind == crate::app::RowKind::GroupDm {
+                    app.status = "a DM is hidden, not archived".into();
+                    return Action::None;
+                }
+                if app.archive_armed.as_deref() == Some(id.as_str()) {
+                    app.archive_armed = None;
+                    Action::Archive(id)
+                } else {
+                    app.archive_armed = Some(id);
+                    app.status = format!("archive #{}? X again to confirm, esc cancels", name);
+                    Action::None
+                }
+            }
+            None => Action::None,
+        },
         KeyCode::Esc | KeyCode::Tab => {
             app.leave_armed = None;
+            app.archive_armed = None;
             app.focus = Focus::Main;
             app.composer_focus = false;
             app.composer_focus = true;
@@ -1965,6 +1991,44 @@ mod tests {
         ));
         assert!(!app.emoji_picking, "and closes once it has inserted");
         assert_eq!(app.draft, format!(":{}: ", name));
+    }
+
+    // `X` archives the channel under the cursor and it takes two presses, like `x` leaving:
+    // the first arms it and says so, the second hands back the action. Esc disarms it.
+    #[test]
+    fn x_twice_archives_the_channel_under_the_cursor() {
+        let mut app = crate::fixture::app();
+        // The key lives in the sidebar, so the sidebar has to have the keys: the fixture
+        // starts with the composer focused, where a capital is a letter in a message.
+        app.focus = crate::app::Focus::Sidebar;
+        app.composer_focus = false;
+        let (id, kind) = app
+            .current_row()
+            .map(|r| (r.id.clone(), r.kind))
+            .expect("the fixture has a row under the cursor");
+        assert_ne!(
+            kind,
+            crate::app::RowKind::Dm,
+            "the fixture row is a channel"
+        );
+        assert_eq!(handle(&mut app, key(KeyCode::Char('X'))), Action::None);
+        assert_eq!(app.archive_armed.as_deref(), Some(id.as_str()));
+        assert!(
+            app.status.contains("X again"),
+            "the first press says what the second will do: {}",
+            app.status
+        );
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('X'))),
+            Action::Archive(id.clone())
+        );
+        assert_eq!(app.archive_armed, None, "the confirm is used up");
+
+        // Esc disarms it: a confirm that survives esc is a confirm nobody asked for.
+        handle(&mut app, key(KeyCode::Char('X')));
+        assert!(app.archive_armed.is_some());
+        handle(&mut app, key(KeyCode::Esc));
+        assert_eq!(app.archive_armed, None, "esc disarms the confirm");
     }
 
     // `I` is the channel info pane and `E` renames the channel: both open, both close on a
