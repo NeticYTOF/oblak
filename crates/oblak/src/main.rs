@@ -55,6 +55,30 @@ fn main() -> std::io::Result<()> {
         }
     }
 
+    // The frame loop timed from inside, which is the only way to check 9.1's "key to paint
+    // <= 16 ms": a stopwatch around the process measures process start, not a paint.
+    if let Some(spec) = args.iter().position(|a| a == "--frame-time") {
+        let frames = args
+            .get(spec + 1)
+            .and_then(|n| n.parse::<usize>().ok())
+            .unwrap_or(1000);
+        let size = args
+            .get(spec + 2)
+            .cloned()
+            .unwrap_or_else(|| "200x60".into());
+        let (samples, w, h) = frame_samples(frames, &size, &app);
+        let at = |p: f64| samples[((samples.len() as f64 - 1.0) * p).round() as usize];
+        println!(
+            "frames={} size={}x{} p50={:.3}ms p99={:.3}ms max={:.3}ms",
+            frames,
+            w,
+            h,
+            at(0.50),
+            at(0.99),
+            samples[samples.len() - 1]
+        );
+        return Ok(());
+    }
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
         let size = args
             .get(spec + 1)
@@ -1516,6 +1540,24 @@ mod tests {
         assert!(acts.next().is_none(), "the script ends where the walk does");
     }
 
+    // The frame-time harness draws the count it was asked for and hands back sorted samples:
+    // the numbers are only worth reading if the harness counted what it said it counted.
+    #[test]
+    fn the_frame_time_harness_draws_what_it_counts() {
+        let app = oblak_tui::fixture::app();
+        let (samples, w, h) = frame_samples(32, "80x20", &app);
+        assert_eq!(samples.len(), 32, "one sample per frame");
+        assert_eq!((w, h), (80, 20), "the size it was asked for");
+        assert!(
+            samples.windows(2).all(|w| w[0] <= w[1]),
+            "sorted, so a percentile is an index"
+        );
+        assert!(
+            samples.iter().all(|s| *s >= 0.0),
+            "milliseconds are not negative"
+        );
+    }
+
     // Setting a topic is two commands, and the second one is why the header changes: the topic, then
     // the sidebar again. With no channel open there is nothing to set.
     #[test]
@@ -2385,6 +2427,31 @@ fn key_event(tok: &str) -> Option<KeyEvent> {
         }
     };
     Some(KeyEvent::new(code, mods))
+}
+
+/// The whole frame drawn `frames` times into a test backend, with each draw timed. One warm
+/// frame first: the first draw allocates the buffers, and a p99 that includes it measures
+/// startup rather than painting. Returns the samples in milliseconds, sorted, with the size
+/// they were drawn at.
+fn frame_samples(frames: usize, size: &str, app: &oblak_tui::App) -> (Vec<f64>, u16, u16) {
+    let (w, h) = size
+        .split_once('x')
+        .and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?)))
+        .unwrap_or((200, 60));
+    let backend = ratatui::backend::TestBackend::new(w, h);
+    let mut terminal = match ratatui::Terminal::new(backend) {
+        Ok(t) => t,
+        Err(_) => return (Vec::new(), w, h),
+    };
+    let _ = terminal.draw(|f| ui::draw(f, app));
+    let mut samples: Vec<f64> = Vec::with_capacity(frames);
+    for _ in 0..frames {
+        let start = std::time::Instant::now();
+        let _ = terminal.draw(|f| ui::draw(f, app));
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    (samples, w, h)
 }
 
 fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {

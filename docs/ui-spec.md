@@ -490,8 +490,10 @@ table and `memory.md` claim (review-log 158). Written: `test_window_cap`, `test_
 `perf_switch_cold`, `test_sidecar_cache_cap`, `test_queue_overflow`,
 `test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`. The numbers above are targets, not measurements,
 until those exist. The hand measurements live in `docs/performance.md`, with the command
-that produced each one: peak working set 2.6-9.8 MiB and 57-90 ms to a first frame on a
-one-frame run, neither of which is the idle figure this table budgets for.
+that produced each one: peak working set 2.6-9.8 MiB, 57-90 ms to a first frame on a
+one-frame run, and the frame loop itself timed from inside (`--frame-time`) at p99 0.33-0.49
+ms against the 16 ms budget. None of those is the idle figure this table budgets for, and the
+frame reading is the draw alone, not the whole of a keypress.
 
 ### 9.2 The boundaries
 
