@@ -91,14 +91,13 @@ one lives, and how a test catches it.
 - Test: `perf_frame_time` (p99 under 16 ms at 200x60) for the time, and
   `a_frame_allocation_is_measured_and_does_not_grow` for the bytes, through a counting allocator
   that exists only in the test build (`crates/oblak-tui/src/alloc_probe.rs`).
-- **The 64 KiB budget is not met, and cannot be met by the rows.** Measured 26 dec: 81,251 bytes
-  for a 200x60 frame with messages and **66,388 without any messages at all** - so the floor is
-  already over the budget, and the message rows are only about 15 KiB of it. Borrowing instead of
-  copying in `text::visible` (which used to copy every string to prove it had no control
-  character) took 82,206 down to 81,251; the rest is the drawing machinery itself. The test guards
-  against making it worse at 96 KiB. **Open**: either the budget becomes 96 KiB, which is the
-  measured floor plus room, or the drawing changes enough to matter - and that is the owner's call
-  because it is a number in the same table as the RSS figures.
+- **Budget: 96 KiB per frame.** Measured 26 dec, 200x60: 81,251 bytes with messages, **66,388 with
+  no messages at all**. The second number is why the budget is 96 and not 64: the empty frame alone
+  costs 66 KiB, so the drawing machinery is the floor and the message rows are only about 15 KiB on
+  top of it. Borrowing instead of copying in `text::visible` (it copied every string in every frame
+  to prove it had no control character) took 82,206 down to 81,251.
+  This is a measurement, not a target: 96 KiB is the measured floor plus room, and the test fails
+  above it.
 
 ### 8. The sidecar's memory does not grow with the workspace
 

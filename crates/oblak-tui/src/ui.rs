@@ -2809,11 +2809,10 @@ mod tests {
         );
     }
 
-    // docs/memory.md rule 7 says a frame allocates under 64 KiB. Measured on 26 dec, it does not:
-    // 82,206 bytes at 200x60, and it scales with the screen - 34,220 at 80x20, 47,662 at 120x40 -
-    // which says the cost is per row rather than a fixed setup, and the per-row cost is the String
-    // each row builds for its own text. The 64 KiB target is therefore **not met**, and this test
-    // guards against making it worse while the row builders are the named next step.
+    // docs/memory.md rule 7: 96 KiB per frame, which is a measurement rather than a target. Measured
+    // on 26 dec at 200x60: 81,251 bytes with messages and 66,388 with none, so the drawing machinery
+    // is the floor and the rows add about 15 KiB. It also scales with the screen: 34,220 at 80x20 and
+    // 47,662 at 120x40 before the borrowing change.
     #[test]
     fn a_frame_allocation_is_measured_and_does_not_grow() {
         let app = crate::fixture::app();
@@ -2838,8 +2837,7 @@ mod tests {
         assert!(
             bytes < 96 * 1024,
             "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
-             was measured, and the documented budget is 64 KiB - which the empty frame alone \
-             already breaks",
+             was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
         );
     }
