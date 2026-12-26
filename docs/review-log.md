@@ -3984,6 +3984,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     Debt carried forward and named: 295's two status lines are still untested, and the test
     comes before anything else next run.
 
+297. **`test_no_timers` is written, and 9.1 was wrong about five tests being missing.**
+    The rule 9.2 makes - the only timers are the four it allows, and a `sleep(100ms)` redraw
+    loop is a bug - had no test. Now `test_no_timers` walks `crates/oblak/src`,
+    `crates/oblak-tui/src` and `crates/oblak-store/src`, and fails on any `sleep(` that is not
+    after a file's `mod tests` marker. Made to fail by putting a one-millisecond sleep at the
+    top of `history_step`: it names the file, and the revert gives green.
+    Then the paragraph in 9.1 that lists which of its own tests exist turned out to be wrong
+    in the other direction. Five of the eleven it called unwritten are written under other
+    names - `TestPageCacheIsBounded` and `TestPageCacheOrderStaysBounded` for the cache cap,
+    `TestAPageKeepsNoMoreMessagesThanTheCap` for the page cap,
+    `TestQueueingNeverWaitsOnAStuckWriter` and `TestADroppedFrameLeavesAGap` for queue
+    overflow, `TestHistorySecondCallIsServedFromCache` for the cached page. It was written by
+    grepping for the spec's own invented names and concluding absence from a miss, which is
+    the same error 294 was about: a name that is not in the tree is not a behaviour that is
+    not in the tree. 9.1 now lists the real names, and the six that genuinely are not
+    written are named as such.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

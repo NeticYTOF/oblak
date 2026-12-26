@@ -1507,7 +1507,54 @@ mod tests {
         assert_eq!(app.status, "loading older messages");
         let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
         assert!(out.contains("\"history\""), "the command went out: {}", out);
-        assert!(out.contains("\"before\""), "bounded by the oldest ts: {}", out);
+        assert!(
+            out.contains("\"before\""),
+            "bounded by the oldest ts: {}",
+            out
+        );
+    }
+
+    // 9.2 rule 4: the only timers are the four the spec allows, and a `sleep(100ms)` redraw
+    // loop is a bug. Every `sleep(` in the three crates is a finding unless it sits after the
+    // test module's own marker, which is where a test's wait for a pipe or a retry belongs.
+    #[test]
+    fn test_no_timers() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dirs = [
+            root.join("src"),
+            root.join("../oblak-tui/src"),
+            root.join("../oblak-store/src"),
+        ];
+        let mut findings: Vec<String> = Vec::new();
+        let mut seen = 0;
+        for dir in dirs {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                seen += 1;
+                let tests_at = text.find("mod tests").unwrap_or(text.len());
+                for (at, _) in text.match_indices("sleep(") {
+                    if at > tests_at {
+                        continue;
+                    }
+                    findings.push(format!("{} at byte {}", path.display(), at));
+                }
+            }
+        }
+        assert!(seen >= 8, "the walk found the sources: {} files", seen);
+        assert!(
+            findings.is_empty(),
+            "a sleep outside a test module is the redraw loop 9.2 rule 4 forbids: {:?}",
+            findings
+        );
     }
 
     // The whole session on one script, in the order a person walks it: a sign-in that is refused,
