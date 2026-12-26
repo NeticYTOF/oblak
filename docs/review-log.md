@@ -4675,6 +4675,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     attach picker and the channel browser. Each is the same two-step now: build against
     `box_inner(box_rect(pane, None))`, draw with `overlay_sized`.
 
+343. **The person card and the emoji grid size their boxes too.**
+    Same two steps as 342: build the rows against `box_inner(box_rect(pane, None))`, then draw with
+    `overlay_sized`. The person card is the clearest case in the app - a person with a name, a title
+    and an email is a five-row box, and before this it was twelve rows of border with three of them
+    filled. The emoji grid was capped by `body.height`, which no longer exists when the rows are
+    built, so it caps by the box's own height now, which is the same number.
+    `the_person_card_and_the_emoji_grid_size_their_boxes` pins both: a loading card is four rows
+    between the borders, and the grid is its own height up to the ceiling. Seen failing with the
+    person card's height fixed at eleven.
+    Nine panes still on the 80% height: diagnostics, channel info, settings, help, the quick
+    switcher, the workspaces picker, the message actions, the attach picker and the channel browser.
+    Suite 202 tui, and the rest of the crates unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
