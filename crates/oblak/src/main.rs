@@ -1481,6 +1481,35 @@ mod tests {
         );
     }
 
+    // Paging back says what it is doing: `loading older messages` when the request goes out,
+    // and `beginning of the channel` when a short page closes the door. Walked on the session
+    // script, which is the only fixture that puts a real page in front of the cursor.
+    #[test]
+    fn paging_back_says_so() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/session.jsonl");
+        let text = std::fs::read_to_string(path).expect("the script reads");
+        let mut app = oblak_tui::App::new("oblak");
+        let mut acts = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| ipc::parse_line(l).expect("a line of the script parses"));
+        // The first five acts: refused sign-in, session, channel list, opening one, history.
+        for _ in 0..5 {
+            oblak_tui::apply_line(&mut app, &acts.next().expect("an act"));
+        }
+        assert!(!app.messages.is_empty(), "the history act loaded a page");
+        app.msg_cursor = 0;
+        app.reached_start = false;
+        app.history_asked = false;
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        history_step(&mut app, Some(&mut c));
+        assert!(app.history_asked, "it asked");
+        assert_eq!(app.status, "loading older messages");
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        assert!(out.contains("\"history\""), "the command went out: {}", out);
+        assert!(out.contains("\"before\""), "bounded by the oldest ts: {}", out);
+    }
+
     // The whole session on one script, in the order a person walks it: a sign-in that is refused,
     // the session that follows, the channel list, opening one, its history, a thread on the last
     // message, a search, and the answer to each. Every line is the sidecar's own shape, so this is
