@@ -3558,6 +3558,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     timestamps ride on the first row of a run below 60, and the composer and header give up
     their extras below 40 (271, 272, 273).
 
+274. **A long channel name ate the search result.** Photographed the message search pane
+    (10.8) with a hit from `announcements-and-then-some` at 40 columns: the row read
+    `U2  #announcements-and-then-some  2`, with the matched text gone and the `2` being
+    the first character of the date. The channel name was the only part of the row that
+    was not fitted, so it took whatever it wanted and the text - the thing the person
+    searched for - got nothing. The name now gets what is left once the author, the time
+    and a third of the row for the text are paid for, and is cut with an ellipsis.
+    `a_long_channel_name_does_not_eat_the_result` pins it at 40 columns. Checked that it
+    can fail: with the text's share set to zero the test fails and the row is back to
+    having no result in it. Suite green (26 bin, 2 protocol, 11 store, 170 tui).
+    Photographed the built exe at 40x20 (`#annou… the deploy…`) and 80x20
+    (`#announcements-and-th… the deploy is gre…`), with a short channel name still
+    intact beside it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
