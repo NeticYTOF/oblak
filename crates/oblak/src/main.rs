@@ -1382,6 +1382,70 @@ mod tests {
         );
     }
 
+    // Paging up is asked for once per channel, and the page above is named by its bound: a
+    // `history` call without `before` is answered from the sidecar's page cache and hands back the
+    // page already on screen, so the loop would ask forever and show nothing new.
+    #[test]
+    fn paging_up_asks_once_for_the_page_above() {
+        let mut app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        // The cursor on the first message is what asks for the page above it.
+        app.msg_cursor = 0;
+        app.reached_start = false;
+        app.history_asked = false;
+        let oldest = app
+            .messages
+            .first()
+            .map(|m| m.ts.clone())
+            .expect("the fixture holds messages");
+        let channel = app.rows[app.open_channel.expect("the fixture opens a channel")]
+            .id
+            .clone();
+
+        history_step(&mut app, Some(&mut c));
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        match ipc::parse_line(out.trim_end()).expect("a line") {
+            oblak_protocol::Line::Cmd(cmd) => {
+                assert_eq!(cmd.cmd, "history", "the page above is a history call");
+                assert_eq!(
+                    cmd.args["before"],
+                    serde_json::json!(oldest),
+                    "bounded by the oldest message held, not unbounded"
+                );
+                assert_eq!(
+                    cmd.args["channel_id"],
+                    serde_json::json!(channel),
+                    "for the channel that is open"
+                );
+            }
+            other => panic!("a command, not a reply: {:?}", other),
+        }
+
+        // Asked once: the next frame asks for nothing.
+        let sent = written.lock().expect("the buffer").len();
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(
+            written.lock().expect("the buffer").len(),
+            sent,
+            "asked once, not on every frame"
+        );
+
+        // At the start of the channel there is no page above to ask for.
+        app.history_asked = false;
+        app.reached_start = true;
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(
+            written.lock().expect("the buffer").len(),
+            sent,
+            "nothing above the start of the channel"
+        );
+
+        // And with no connection nothing is asked at all.
+        app.reached_start = false;
+        history_step(&mut app, None);
+        assert_eq!(written.lock().expect("the buffer").len(), sent, "no sidecar, no request");
+    }
+
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
     // is the only ts the client has for a channel it is not holding messages for.
     #[test]
