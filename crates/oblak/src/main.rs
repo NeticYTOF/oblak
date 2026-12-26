@@ -285,26 +285,14 @@ fn run(
                         // The words go to the open channel; with none open there is
                         // nowhere to send and the status line says so rather than
                         // silently dropping what was typed.
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
                         // With a thread open, the words go into it: that is what the
                         // composer is pointing at while the pane is on screen.
-                        let thread = app.thread_root.clone();
-                        match (open, side.ipc()) {
-                            (Some(channel_id), Some(c)) => {
-                                let mut args = serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                    "text": text,
-                                });
-                                if let Some(root) = thread {
-                                    args["thread_ts"] = serde_json::Value::String(root);
-                                }
+                        match (send_args(&app, &text), side.ipc()) {
+                            (Ok(args), Some(c)) => {
                                 let _ = c.send("send", args);
                             }
-                            (None, _) => app.status = "open a channel first".into(),
-                            (_, None) => app.status = "no sidecar".into(),
+                            (Ok(_), None) => app.status = "no sidecar".into(),
+                            (Err(why), _) => app.status = why.into(),
                         }
                     }
                     Action::OpenChannel(id) => {
@@ -939,6 +927,25 @@ fn app_from_fake(path: &str) -> std::io::Result<oblak_tui::App> {
     Ok(app)
 }
 
+/// What a message send puts on the wire: the team, the channel and the words, plus the thread when
+/// one is open - with a thread on screen the composer is pointing at it. No channel is an answer of
+/// its own rather than a command with a blank channel in it.
+fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
+    let channel_id = app
+        .open_channel
+        .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
+        .ok_or("open a channel first")?;
+    let mut args = serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "text": text,
+    });
+    if let Some(root) = app.thread_root.clone() {
+        args["thread_ts"] = serde_json::Value::String(root);
+    }
+    Ok(args)
+}
+
 /// The request that puts the open channel back after a respawn, if a channel is open.
 fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
@@ -1169,6 +1176,36 @@ mod tests {
         assert_eq!(app.search_total, 1, "the total the header draws");
         assert_eq!(app.search_hits.len(), 1, "and the row it draws it from");
         assert!(acts.next().is_none(), "the script ends where the walk does");
+    }
+
+    // What a message send puts on the wire: the team, the channel and the words, plus the thread
+    // when one is open, and an answer rather than a command when no channel is.
+    #[test]
+    fn a_send_carries_the_channel_and_the_thread() {
+        let mut app = oblak_tui::fixture::app();
+        let at = app.open_channel.expect("the fixture opens a channel");
+        let want = app.rows[at].id.clone();
+        let args = send_args(&app, "hello there").expect("a channel is open");
+        assert_eq!(args["team_id"], serde_json::json!(app.team_id), "the team goes with it");
+        assert_eq!(args["channel_id"], serde_json::json!(want), "and the channel");
+        assert_eq!(args["text"], serde_json::json!("hello there"), "and the words");
+        assert!(args.get("thread_ts").is_none(), "no thread open, no thread_ts");
+
+        app.thread_open = true;
+        app.thread_root = Some("110.0".to_string());
+        let args = send_args(&app, "in the thread").expect("a channel is open");
+        assert_eq!(
+            args["thread_ts"],
+            serde_json::json!("110.0"),
+            "a reply goes into the thread, not the channel"
+        );
+
+        app.open_channel = None;
+        assert_eq!(
+            send_args(&app, "nowhere").unwrap_err(),
+            "open a channel first",
+            "no channel is an answer, not a command with a blank channel"
+        );
     }
 
     // A row that is not open is marked up to the newest ts the sidebar reported for it, which
