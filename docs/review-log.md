@@ -3948,6 +3948,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     The first gap is the one to fix next: it is the only one that is a missing capability
     rather than a missing credential.
 
+294. **Correction: paging back was never missing - my audit said it was.**
+    293's first and loudest gap was "nothing sends `history` with a cursor". Wrong. `history_step`
+    (`main.rs:1300`) sends `history` with `before` the oldest loaded ts whenever the cursor
+    reaches the top, once per channel, guarded by `history_asked` and `reached_start`;
+    `apply_history` prepends the page and a short page closes the door. I grepped for the
+    words "load more" and for `read_to_string`, found neither, and concluded the feature was
+    absent instead of grepping for the command itself. That is the same mistake the audit
+    page was written to catch, made by the audit.
+    What is genuinely missing is the affordance 9.2 rule 3 asks for: nothing on screen says
+    `loading older messages` while a page is being fetched, or `beginning of #channel` once
+    there is nothing older. That is a draw and a status line, not a request.
+    `docs/functional-gaps.md` now leads with the correction rather than quietly dropping the
+    row, and the row says what the evidence actually is, with the line number.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

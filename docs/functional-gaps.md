@@ -1,7 +1,9 @@
 # what the spec asks for that the client does not do
 
 The drawing is going to be replaced against the spec, so what matters is what the client can
-do. This page is the audit of that: every promise in the spec that the build does not keep,
+do. **Corrected 26 dec:** the first version of this page listed paging back through a channel
+as missing. It is not missing - `history_step` asks for it automatically when the cursor
+reaches the top - and the row now says what is actually absent, which is the affordance. This page is the audit of that: every promise in the spec that the build does not keep,
 with the evidence, and what closing it would take. It is a list of work, not a list of
 wishes: each row names the command or the file that would change.
 
@@ -12,7 +14,7 @@ own claims about itself.
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
-| **Paging back through a channel** | `findstr /S "load more" crates\oblak-tui\src` finds nothing, and no code sends `history` with a cursor. The client draws the page it was given and stops: a channel older than one page cannot be read further back. Spec 9.2 rule 3 promises a list that "shows what it has and offers `load more`". | a `history` request with the channel's oldest ts, a key or a scroll-past-the-top trigger, and the store's 2,000-message cap enforced when the page lands. The store already has the cap; the request and the trigger do not exist. |
+| **Paging back is automatic, with nothing on screen saying so** | `history_step` (`main.rs:1300`) sends `history` with `before` the oldest loaded ts once per channel, when `msg_cursor` reaches 0 and `reached_start` is false; `apply_history` prepends the page and `reached_start` closes the door when a short page arrives. So a channel *can* be read further back - my first version of this page said it could not, and that was wrong (review-log 294). What is missing is the affordance: spec 9.2 rule 3 says a list "shows what it has and offers `load more`", and nothing on the screen says a page is being fetched, or that the top has been reached. | a line at the top of the list: `loading older messages` while `history_asked`, and `beginning of #channel` once `reached_start`. No request changes; it is a draw and a status line. |
 | **Login** | `docs/ui-coverage.md` 10.1 marks it missing: nothing spawns `oblak-sidecar.exe login`, and `docs/roadmap.md` carries it. | a spawn of the sidecar with `login` and its output shown in the pane, or a documented decision that login is the person's terminal command and the client never runs it. |
 | **Notification settings** | `set_pref` and `prefs` are never sent (`findstr "set_pref" crates\oblak\src\main.rs` finds nothing); the settings list has no notification rows. | the real pref names, which only a live session can give: `prefs` answers with them and the rows are built from that answer. This is handover item 1. |
 | **Sign out** | `findstr "logout" sidecar\ipc.go` finds nothing: the sidecar has no arm for it. | a `logout` arm in the sidecar first (a Go change and a protocol row), then a key and a confirm. Handover item 3. |
