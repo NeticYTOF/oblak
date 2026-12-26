@@ -106,13 +106,18 @@ which is a weaker promise and should be read as one.
 
 ## Which of the tests named here exist
 
-Every rule above names the test that catches it. Checked by grepping the tree for each
-name (review-log 158). Written today: `test_boot_commands`, `test_frame_limit`,
-`test_window_cap`. Not written, so the rule they name is a rule nobody is enforcing yet:
-`test_page_cap`, `test_no_prefetch`, `test_no_timers`, `test_cache_cap`,
-`test_queue_overflow`, `test_sidecar_cache_cap`, `test_image_budget`, and every `perf_*`
-number in the table below. The numbers in that table are targets, not measurements,
-until the tests that produce them exist.
+Every rule above names the test that catches it. Audited again on 26 dec by pulling every
+`test_`/`Test` name out of `docs/*.md` and grepping the tree for each one - `scripts/check-docnames.ps1`,
+which is the audit and not a test: 97 names, and the only three that match nothing are the ones
+written under other names. `test_page_cap` is `TestAPageKeepsNoMoreMessagesThanTheCap`,
+`test_queue_overflow` is `TestQueueingNeverWaitsOnAStuckWriter` and `TestADroppedFrameLeavesAGap`,
+and `test_sidecar_cache_cap` is `TestPageCacheIsBounded` and `TestPageCacheOrderStaysBounded`;
+`docs/ui-spec.md` carries the same list.
+Written since the paragraph this replaced: `test_no_prefetch`, `test_cache_cap`, `test_no_timers`,
+`test_image_budget`, `test_boot_commands`, `test_frame_limit`, `test_window_cap`. Still not
+written, so the rule they name is a rule nobody is enforcing yet: every `perf_*` number in the
+table below, and those need a live session. The numbers in that table are targets, not
+measurements, until the tests that produce them exist.
 
 ## How to argue with this file
 
