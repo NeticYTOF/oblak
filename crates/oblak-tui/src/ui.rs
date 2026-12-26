@@ -459,6 +459,13 @@ fn overlay_soft_rows(f: &mut Frame, area: Rect, title: Option<&str>, rows: u16) 
 /// Its height is what the content asks for when the caller knows it, and 7.1's 80% ceiling is the
 /// cap either way. Answers the area the contents go in.
 fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>) -> Rect {
+    box_draw(f, box_rect(area, rows), title)
+}
+
+/// The box's rect without drawing it: centred, 80% of the pane both ways. The width does not depend
+/// on the height, which is what lets a pane build its rows first and have the box drawn at the
+/// height they need (review-log 342).
+fn box_rect(area: Rect, rows: Option<u16>) -> Rect {
     let widest = (area.width as u32 * 8 / 10) as u16;
     let ceiling = (area.height as u32 * 8 / 10) as u16;
     // Two rows of border are part of the box, not of the content.
@@ -473,7 +480,23 @@ fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>
     let h = tallest.clamp(floor.min(area.height), area.height);
     let x = area.x + area.width.saturating_sub(w) / 2;
     let y = area.y + area.height.saturating_sub(h) / 2;
-    let boxed = Rect::new(x, y, w, h);
+    Rect::new(x, y, w, h)
+}
+
+/// The rect a pane builds its rows against: inside the border, inside the one column of padding.
+/// The width is the drawn box's width whatever height it ends up.
+fn box_inner(boxed: Rect) -> Rect {
+    Rect::new(
+        boxed.x + 2,
+        boxed.y + 1,
+        boxed.width.saturating_sub(4),
+        boxed.height.saturating_sub(2),
+    )
+}
+
+/// The box itself, drawn where `boxed` says: cleared, `raised`, `line` border, a title. Answers the
+/// area the contents go in.
+fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
     f.render_widget(Clear, boxed);
     let mut block = Block::default()
         .borders(Borders::ALL)
@@ -494,6 +517,17 @@ fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>
         inner.width.saturating_sub(2),
         inner.height,
     )
+}
+
+/// A pane that knows how many rows it has only after building them: the box is drawn at the height
+/// they need, up to 7.1's ceiling, over the pane's ground. The rows were built against
+/// `box_inner(box_rect(pane, None))`, whose width is the width the drawn box gets.
+fn overlay_sized(f: &mut Frame, pane: Rect, title: Option<&str>, rows: u16) -> Rect {
+    f.render_widget(
+        Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
+        pane,
+    );
+    box_draw(f, box_rect(pane, Some(rows)), title)
 }
 
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
@@ -828,16 +862,10 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the
 /// pane so a popular message does not hide its own names.
 fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("reactions"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" reactions · {}", app.reactions_detail.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The rows come first and the box is drawn to them, so a message with one reaction is a small
+    // box rather than a pane-sized one with two rows at the top (review-log 342).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let mut lines: Vec<Line> = Vec::new();
     if !app.reactions_asked {
         lines.push(Line::from(Span::styled(
@@ -870,6 +898,17 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
         " esc closes",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the rows; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("reactions"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" reactions · {}", app.reactions_detail.len()),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4148,6 +4187,37 @@ mod tests {
             "and the conversation is still behind it:\n{}",
             frame
         );
+    }
+
+    // The reaction detail is a small box when the message has one reaction: the rows decide the
+    // height, up to 7.1's ceiling (review-log 342).
+    #[test]
+    fn the_reaction_detail_box_is_as_tall_as_its_rows() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.reactions_open = true;
+        app.reactions_asked = true;
+        app.reactions_detail = vec![("tada".to_string(), vec!["U1".to_string()])];
+        let short = box_rows(&frame_text(&app));
+        app.reactions_detail = (0..3)
+            .map(|i| (format!("e{}", i), vec!["U1".to_string()]))
+            .collect();
+        let tall = box_rows(&frame_text(&app));
+        assert_eq!(
+            short, 5,
+            "one reaction is a six-row box: head, two rows, footer, two of border"
+        );
+        assert_eq!(tall, 9, "three reactions are four rows taller");
     }
 
     // A page behind the end of the member list says so and names the key that fetches it: a boundary
