@@ -4203,6 +4203,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     Planted by dropping `deserialize_with` from `HistoryPayload.messages` - the page goes empty
     and the test fails - and reverted. 189 tui tests.
 
+312. **Two hundred channels and ten thousand messages, and a page walk that does not refetch.**
+    The fixture tests cannot show work that grows with the workspace, because there n is one
+    page. `sidecar/scale_test.go` builds a fake workspace of 200 channels x 50 messages and one
+    channel with 500 messages behind ten cursor pages. Bounds are generous on purpose: they catch
+    a change of shape, not a slow afternoon.
+    Cold pass: 10,000 messages land, one request per channel, under 5s (it runs in ~140ms).
+    Switching back to the channel just read: no request, the same 50 messages, under 50ms.
+    After touching 200 channels the page cache is still within `maxCachedChannels` - the cap
+    holds at scale, not just in the unit test. Deep channel: ten pages, ten requests, 500 distinct
+    timestamps, no cursor that stops the walk early.
+    The test's own first run failed and it was the test that was wrong: it asked for C7 back and
+    got a request, because 200 channels is more than the cache holds and C7 had been evicted. The
+    comment records that, because "a repeat call is a cache hit" is only true inside the cap.
+    Go suite green, 284 tests.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
