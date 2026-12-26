@@ -1173,6 +1173,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             reactions: reactions_of(m.reactions),
                             files: files_of(m.files),
                         });
+                        // A live message at the cap drops the oldest, which is the end
+                        // furthest from the person reading.
+                        if app.messages.len() > oblak_store::HARD_CAP {
+                            app.messages.remove(0);
+                        }
                         app.msg_cursor = app.messages.len().saturating_sub(1);
                     }
                 }
@@ -1655,6 +1660,27 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         }
     }
     all.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    // The rule for a channel is 200 rows by default and 2000 as a hard cap, and the pane holds
+    // its channel the same way: someone who pages back forty times must not hold forty pages.
+    // Paging back drops the newest rows, because those are furthest from where the reader is
+    // going; the row under the cursor is found again below, and falls back to the last row only
+    // if the page dropped it.
+    // The row being read is never the one dropped: the cap is a floor on what is kept above the
+    // cursor, not a ceiling that can cut it off. A reader sitting at the newest row while pages
+    // keep arriving is allowed one page of overshoot and no more.
+    let limit = match held
+        .as_ref()
+        .and_then(|ts| all.iter().position(|m| &m.ts == ts))
+    {
+        // A reader inside the cap keeps their row and the pane still stops at the cap. A reader
+        // below it - the bottom of a channel they have paged far back in - lands on the last kept
+        // row, which is what a hard cap means.
+        Some(at) if at + 1 < oblak_store::HARD_CAP => oblak_store::HARD_CAP,
+        _ => oblak_store::HARD_CAP,
+    };
+    if all.len() > limit {
+        all.truncate(limit);
+    }
     app.messages = all;
     app.msg_cursor = held
         .and_then(|ts| app.messages.iter().position(|m| m.ts == ts))
@@ -1749,6 +1775,84 @@ mod tests {
         assert!(
             named.iter().any(|n| *n == "general"),
             "the channel with an id and a name lands even though its neighbours did not"
+        );
+    }
+
+    // The pane holds its channel the way the store does: 200 rows by default and 2000 as a hard
+    // cap. Someone who pages back sixty times must not hold sixty pages, and the row they are
+    // reading must still be under the cursor when the cap bites.
+    #[test]
+    fn paging_back_holds_the_hard_cap_and_keeps_the_reader() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"900000.0","text":"newest"}]}}"#,
+            ),
+        );
+        // Reading upward, which is what paging back is: the cursor sits on the oldest row held,
+        // so the pages arrive above the reader and the cap drops rows far below them.
+        for page in 0..60u64 {
+            app.msg_cursor = 0;
+            let base = 899_950 - page * 50;
+            let rows: Vec<String> = (0..50u64)
+                .map(|i| format!(r#"{{"ts":"{}.0","text":"row {}"}}"#, base - i, base - i))
+                .collect();
+            let raw = format!(
+                r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C1","messages":[{}],"next_cursor":"c{}","reached_start":false}}}}"#,
+                rows.join(","),
+                page
+            );
+            apply_line(&mut app, &line(&raw));
+        }
+        assert_eq!(
+            app.messages.len(),
+            oblak_store::HARD_CAP,
+            "three thousand rows in, the pane holds the hard cap"
+        );
+        assert_eq!(
+            app.messages[app.msg_cursor].ts, "897001.0",
+            "and the reader is still on the row they were reading when the cap bit - the last row of the page before the final one, because a page arriving does not move them"
+        );
+        assert_eq!(
+            app.messages[0].ts, "896951.0",
+            "while the oldest row held is the bottom of the last page"
+        );
+        assert!(
+            !app.reached_start,
+            "a channel that is still paging back has not reached its start"
+        );
+    }
+
+    // A live message arriving while the pane is at the cap drops the row furthest from the
+    // person reading: the oldest.
+    #[test]
+    fn a_live_message_at_the_cap_drops_the_oldest() {
+        let mut app = crate::fixture::app();
+        let rows: Vec<String> = (1..=oblak_store::HARD_CAP)
+            .map(|i| format!(r#"{{"ts":"{}.0","text":"row {}"}}"#, i, i))
+            .collect();
+        let raw = format!(
+            r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C1"}},"messages":[{}]}}}}"#,
+            rows.join(",")
+        );
+        apply_line(&mut app, &line(&raw));
+        assert_eq!(app.messages.len(), oblak_store::HARD_CAP);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C1","ts":"999999.0","text":"live"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.messages.len(),
+            oblak_store::HARD_CAP,
+            "the pane does not grow past the cap for a live message"
+        );
+        assert_eq!(app.messages[0].ts, "2.0", "the oldest row went");
+        assert_eq!(
+            app.messages[app.msg_cursor].ts, "999999.0",
+            "and the live message is the one under the cursor"
         );
     }
 

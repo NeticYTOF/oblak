@@ -12,11 +12,20 @@ pub use message::{FileRef, Message};
 pub use ui_state::UiState;
 pub use window::{ChannelWindow, DEFAULT_CAP, HARD_CAP};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+
+/// How many channels the store keeps. Beyond this the least recently written channel is
+/// dropped, oldest first: memory is the point of the store, and a channel that is dropped costs
+/// one page request when it is opened again - which the sidecar's own page cache usually answers.
+/// docs/memory.md records the number and the reason.
+pub const MAX_HELD_CHANNELS: usize = 8;
 
 /// The whole client-side store. One per process, owned by the UI.
 pub struct Store {
     channels: HashMap<String, ChannelWindow>,
+    /// Channels in the order they were last written, oldest at the front. Bounded by
+    /// `MAX_HELD_CHANNELS`, so the bookkeeping cannot grow while the windows stay capped.
+    order: VecDeque<String>,
     cap: usize,
     /// The values that outlive the process: what the settings list changes.
     ui: UiState,
@@ -32,6 +41,7 @@ impl Store {
     pub fn new(cap: usize) -> Self {
         Self {
             channels: HashMap::new(),
+            order: VecDeque::new(),
             cap: cap.clamp(1, HARD_CAP),
             ui: UiState::new(),
         }
@@ -54,6 +64,21 @@ impl Store {
 
     pub fn channel_mut(&mut self, id: &str) -> &mut ChannelWindow {
         let cap = self.cap;
+        // A channel new to the store takes the place of the least recently written one. The
+        // channel being written now is never the one dropped.
+        if !self.channels.contains_key(id) {
+            while self.channels.len() >= MAX_HELD_CHANNELS {
+                match self.order.pop_front() {
+                    Some(oldest) if oldest != id => {
+                        self.channels.remove(&oldest);
+                    }
+                    Some(_) => continue,
+                    None => break,
+                }
+            }
+        }
+        self.order.retain(|held| held != id);
+        self.order.push_back(id.to_string());
         self.channels
             .entry(id.to_string())
             .or_insert_with(|| ChannelWindow::new(cap))
@@ -67,6 +92,7 @@ impl Store {
     /// Drop a channel's window entirely, e.g. after leaving it.
     pub fn forget(&mut self, id: &str) {
         self.channels.remove(id);
+        self.order.retain(|held| held != id);
     }
 }
 

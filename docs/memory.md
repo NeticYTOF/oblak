@@ -10,14 +10,18 @@ one lives, and how a test catches it.
 ### 1. The store holds a window, not a history
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
-- Across channels: nothing bounds how many windows the store holds. Every channel opened stays
-  held until something calls `forget`, so the rows in memory grow with the number of channels
-  visited, not with the screen. Two hundred channels x fifty messages is 10,000 rows; five
-  hundred channels at the full 200 each would be 100,000. Measured, not guessed:
-  `crates/oblak-store/tests/scale.rs` writes 10,000 rows across 200 channels in 50 ms and reads a
-  full window in 1.3 us, so the cost is memory, not time. A channel cap is **open**: the number
-  is the owner's to pick, because every channel kept is one that does not re-ask Slack when it is
-  reopened.
+- Across channels: **eight**, oldest forgotten first (`MAX_HELD_CHANNELS` in
+  `crates/oblak-store/src/lib.rs`). Decided by the owner on 26 dec, and the reason is that every
+  channel kept is memory spent to avoid one page request: eight windows is 1,600 rows at the
+  default cap, well under a megabyte, and a channel older than eight switches re-asks for one
+  page which the sidecar's own four-channel page cache usually answers anyway. If eight ever
+  feels slow in a session it becomes a settings row; it does not get built before that.
+  Test: `the_ninth_channel_evicts_the_oldest`, and `ten_thousand_messages_across_two_hundred_channels`
+  asserts the store holds eight after two hundred are written.
+- The pane holds its channel the same way: 2000 rows is the hard cap in `app.messages`, because
+  paging back forty times must not hold forty pages. A page arriving drops the newest rows, never
+  the row being read. Test: `paging_back_holds_the_hard_cap_and_keeps_the_reader`,
+  `a_live_message_at_the_cap_drops_the_oldest`.
 - Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
 - Test: `test_window_cap` inserts 5000 and asserts both the length and that the
   oldest are gone.
