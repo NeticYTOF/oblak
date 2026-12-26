@@ -1308,21 +1308,11 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
 /// The quick switcher: what has been typed, then the rows that match it with the
 /// cursor on one, so the jump is visible before it is taken.
 fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, None);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(
-                " jump to: {}\u{258f}",
-                fit_tail(&app.switch_query, (area.width as usize).saturating_sub(12))
-            ),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The rows come first and the box is drawn to them (review-log 345).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let hits = app.switch_hits();
-    let height = body.height as usize;
+    let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if hits.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -1361,7 +1351,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
                 format!(
                     " {}{} ",
                     kind,
-                    fit(&row.name, (body.width as usize).saturating_sub(5))
+                    fit(&row.name, (area.width as usize).saturating_sub(5))
                 ),
                 Style::default().fg(palette::text()).bg(bg),
             ),
@@ -1374,6 +1364,20 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         " ⏎ open · ↑↓ move · esc cancel",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the query above the rows; the box adds its own two.
+    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(
+                " jump to: {}\u{258f}",
+                fit_tail(&app.switch_query, (area.width as usize).saturating_sub(12))
+            ),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -1523,20 +1527,14 @@ fn emoji_cell(glyph: &str) -> String {
 }
 
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("actions"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // The grid is as tall as the grid, and the head already says what this is: the border said
+    // `actions` over a react picker, which was a leftover title (review-log 345).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" react · :{}:", name),
         None => " react".to_string(),
     };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            title,
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
     let mut lines: Vec<Line> = Vec::new();
     for (row, chunk) in crate::app::EMOJI.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
@@ -1553,7 +1551,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             ));
         }
         lines.push(Line::from(spans));
-        if lines.len() + 2 >= body.height as usize {
+        if lines.len() + 2 >= area.height as usize {
             break;
         }
     }
@@ -1561,6 +1559,17 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         " ⏎ react · ⌫ unreact · arrows move · esc cancel",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the grid; the box adds its own two.
+    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            title,
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4203,6 +4212,37 @@ mod tests {
         assert!(
             frame.contains("morning all"),
             "and the conversation is still behind it:\n{}",
+            frame
+        );
+    }
+
+    // The reaction picker is as tall as its grid, and its border no longer says `actions` over a
+    // react grid (review-log 345).
+    #[test]
+    fn the_react_picker_sizes_its_box_and_does_not_say_actions() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        let grid = crate::app::EMOJI.len().div_ceil(crate::app::EMOJI_COLS);
+        let frame = frame_text(&app);
+        assert_eq!(
+            box_rows(&frame),
+            (grid + 4).min(12) - 1,
+            "the grid is its own height"
+        );
+        assert!(
+            !frame.contains("actions"),
+            "and the border does not call it actions:\n{}",
             frame
         );
     }

@@ -4700,6 +4700,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     Seven panes left on the 80% height: diagnostics, channel info, settings, help, the quick
     switcher, the workspaces picker and the message actions.
 
+345. **The reaction picker and the quick switcher size their boxes, and the picker stops calling
+    itself `actions`.**
+    Two panes through the same two steps. The reaction picker had a worse problem than its height:
+    its border title was `actions`, left over from when the actions list and the react grid shared a
+    draw, so a person pressing `r` on a message got a box labelled `actions` over a grid of emoji.
+    The head inside already says `react · :tada:`, so the border takes no title now, the same call
+    337 made for the browser and the person card.
+    `the_react_picker_sizes_its_box_and_does_not_say_actions` pins both halves - the grid's own
+    height up to the ceiling, and no `actions` anywhere in the frame - and was seen failing when the
+    title was put back.
+    Five panes left on the 80% height: diagnostics, channel info, settings, help, and the workspaces
+    picker.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
