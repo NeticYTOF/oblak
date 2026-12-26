@@ -4900,4 +4900,46 @@ mod tests {
         assert_ne!(crate::palette::LIGHT.ground, crate::palette::DARK.ground);
         crate::palette::set_theme("slack dark");
     }
+
+    // 7.4: the toast sits on the status line's right end, on `raised`, and the unread count gives
+    // way to it whole rather than both being cut. Three seconds later the count is back. The
+    // status text is cleared first, because the fixture's own status says `3 unread · 1 mention`
+    // and that would make the count assertion pass or fail for the wrong reason.
+    #[test]
+    fn a_toast_covers_the_unread_count_and_then_leaves() {
+        let mut app = crate::fixture::app();
+        app.status.clear();
+        app.raise_toast("copied link");
+        let with = frame_text_at(&app, 80, 20);
+        let last = with
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .last()
+            .unwrap_or("")
+            .to_string();
+        assert!(
+            last.ends_with("copied link "),
+            "the toast is on the status line: {:?}",
+            last
+        );
+        assert!(
+            !last.contains("unread"),
+            "and it covers the count instead of both being cut: {:?}",
+            last
+        );
+        app.toast_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(4));
+        let after = frame_text_at(&app, 80, 20);
+        let last = after
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .last()
+            .unwrap_or("")
+            .to_string();
+        assert!(
+            !last.contains("copied link"),
+            "gone after three seconds: {:?}",
+            last
+        );
+        assert!(last.contains("unread"), "and the count is back: {:?}", last);
+    }
 }

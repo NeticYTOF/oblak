@@ -36,6 +36,12 @@ fn main() -> std::io::Result<()> {
         oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
     }
 
+    // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
+    // says after a copy or a save, so a dump asks for it by name.
+    if let Some(text) = arg_value(&args, "--toast") {
+        app.raise_toast(text);
+    }
+
     // `--keys` runs keystrokes through the same `handle` the live loop uses, so a
     // frame can be dumped from any state the keyboard reaches, and any action a key
     // returns is printed above the frame.

@@ -4885,6 +4885,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `ui-coverage.md` 10.9, 10.11 and the 8.7 drafts row say photographed now. Suite unchanged:
     51 bin, 2 protocol, 15 store, 3 store-scale, 208 tui.
 
+356. **7.4's toast, and a test that was wrong rather than the code.**
+    `App` carries `toast` and `toast_at` with `raise_toast` and `toast_live` (`TOAST_SECONDS = 3`),
+    and `draw_status` puts the one line on the right end of the status line on `raised`, with the
+    unread count giving way whole rather than both being cut. Raised from the three places that are
+    results with no other home: `copied <text>`, `copied`, and `saved to <path>` from the save the
+    loop already hands to the desktop. A failed copy still writes the status line.
+    The first frame test failed and the code was right: the fixture's own status text is
+    `3 unread · 1 mention`, so `assert!(!last.contains("unread"))` was reading the centre of the
+    status line, not the count my change had just blanked. Printing the row showed the toast sitting
+    where it should, `copied link` at the far right of row 19, with the count gone. The test clears
+    `app.status` now, so the assertion measures the thing it claims to. That is the third time this
+    session that a test's failure was the test - the others were the crate scope and the payload
+    field - and all three are in this log because the difference matters.
+    `--toast <text>` raises one for a frame dump, since nothing a key does raises a toast: it is
+    what the loop says after a copy or a save. Photographed at 100x30 that way.
+    Plant: `let toast: Option<String> = None;` in `draw_status` turns
+    `a_toast_covers_the_unread_count_and_then_leaves` red; reverted, green. The commit before this
+    one (1908ac8) said the frame test was owed - it is in now, and this entry is the correction.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 209 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
