@@ -4276,6 +4276,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     A guard would have to know the aliases, and a guard that knows the aliases cannot catch the
     next drift. The honest form is the script plus this paragraph saying who runs it.
 
+317. **A dropped line is counted, said, and its in-flight state cleared - and a path that never existed.**
+    The client's reader drops a line when the 4096-frame queue is full, which is right: a reader
+    that blocks stalls the sidecar behind it. What it did not do was tell anyone. A dropped line
+    can be the reply a pane is waiting for, and then a channel never fills and paging never asks
+    again - the same wedge as review-log 299, from the other end of the pipe. The reader now
+    counts drops in an `AtomicU64` shared with the loop; the loop takes the count once a frame,
+    says `the ui fell behind: N replies dropped`, and clears `history_asked` and the upload
+    progress.
+    Tests: `dropped_lines_are_counted_and_taken_once` (a taken count resets, so a quiet frame says
+    nothing) and `a_dropped_line_is_said_on_the_status_line` (the wording, and a quiet connection
+    reporting nothing). Planted by making `take_dropped` load instead of swap: the second take
+    returns 2 and the test fails.
+    The docs correction that came with it: `docs/memory.md` said the queue was enforced in
+    `crates/oblak/src/ipc/queue.rs`, a path that has never existed. It is `ipc.rs`, and the entry
+    now says what the client actually does on overflow instead of describing the sidecar's
+    coalescing as if it happened in both places.
+    Not covered, and named so: the reader thread's own drop path needs a process that writes
+    faster than the loop reads. The counting is tested; the flood is not.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

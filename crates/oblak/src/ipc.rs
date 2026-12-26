@@ -6,7 +6,9 @@
 use oblak_protocol::{Line, MAX_LINE_BYTES};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::Arc;
 use std::thread;
 
 pub const QUEUE_DEPTH: usize = 4096;
@@ -60,6 +62,11 @@ pub struct Ipc {
     /// call sites in the loop throw away; counting them here is what lets the loop say so
     /// once, from one place, instead of every caller growing a branch.
     failed: u64,
+    /// Lines the reader thread had to drop because the queue was full. Dropping is right - the
+    /// alternative is a reader that blocks and a sidecar that stalls behind it - but a dropped
+    /// line can be a reply the loop is waiting for, and silence there is a pane that never fills.
+    /// The count is shared with the reader thread and taken once a frame by the loop.
+    dropped: Arc<AtomicU64>,
 }
 
 impl Ipc {
@@ -73,6 +80,8 @@ impl Ipc {
         let stdout = child.stdout.take().expect("piped");
         let (tx, rx): (SyncSender<Line>, Receiver<Line>) =
             std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        let dropped = Arc::new(AtomicU64::new(0));
+        let drops = Arc::clone(&dropped);
 
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -83,11 +92,12 @@ impl Ipc {
                     Ok(0) => break,
                     Ok(_) => match parse_line(buf.trim_end()) {
                         Ok(line) => {
-                            // A full queue means the UI is behind. Dropping the
-                            // line is the documented behaviour; the sidecar
-                            // coalesces and the channel is marked stale.
+                            // A full queue means the UI is behind. Dropping the line is the
+                            // documented behaviour, but it is counted: a dropped line can be the
+                            // reply the loop is waiting for, and the loop has to know to ask again
+                            // rather than wait forever.
                             if tx.try_send(line).is_err() {
-                                // dropped
+                                drops.fetch_add(1, Ordering::Relaxed);
                             }
                         }
                         Err(_) => break,
@@ -104,7 +114,14 @@ impl Ipc {
             next_id: 1,
             last_failed_cmd: None,
             failed: 0,
+            dropped,
         })
+    }
+
+    /// Lines the reader had to drop since the last call, and reset. The loop asks once a frame
+    /// and says so on the status line; the number is reset so a quiet frame says nothing.
+    pub fn take_dropped(&self) -> u64 {
+        self.dropped.swap(0, Ordering::Relaxed)
     }
 
     /// One line, nothing, or the end: the three answers the loop has to tell apart.
@@ -191,6 +208,7 @@ impl Ipc {
                 next_id: 1,
                 last_failed_cmd: None,
                 failed: 0,
+                dropped: Arc::new(AtomicU64::new(0)),
             },
             tx,
             written,
@@ -222,13 +240,35 @@ impl Ipc {
             next_id: 1,
             last_failed_cmd: None,
             failed: 0,
+            dropped: Arc::new(AtomicU64::new(0)),
         }
+    }
+}
+
+#[cfg(test)]
+impl Ipc {
+    /// Record a drop the way the reader thread does, so the counting can be tested without a
+    /// flood: the reader's own path is one `fetch_add` and one `try_send` and cannot be reached
+    /// from a test without a process that writes faster than the loop reads.
+    pub fn note_dropped(&self) {
+        self.dropped.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 #[cfg(test)]
 mod failed_send_tests {
     use super::*;
+
+    // A dropped line is counted, and the count is taken once: the loop reads it a frame later,
+    // and a count that is not reset would say the same thing every frame for the rest of the run.
+    #[test]
+    fn dropped_lines_are_counted_and_taken_once() {
+        let (c, _tx, _written) = Ipc::without_a_process();
+        c.note_dropped();
+        c.note_dropped();
+        assert_eq!(c.take_dropped(), 2, "two lines dropped");
+        assert_eq!(c.take_dropped(), 0, "and taking them resets the count");
+    }
 
     // A closed pipe is a send that fails, and the count is what the loop reads to say so.
     // Without it the failure is thrown away at every call site and the client looks like it
