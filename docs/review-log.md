@@ -4558,6 +4558,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     Also in this commit, from before the build window: the pane's row cap moved to
     `oblak_store::cap_rows` (review-log 335), which needed one type annotation to compile.
 
+337. **Six more overlays, and the two that must not have a border title.**
+    The emoji picker, the message actions, the reaction detail, the file picker, the channel browser
+    and the person card all draw inside the 7.1 box now - eleven of the thirteen in 7.2. The browser
+    and the person card pass no title on purpose: their own header line already says `channels · n`
+    and `person · U1`, and a border title repeating the word made that line unfindable, which two
+    tests caught immediately.
+    Third test to change and again the test was right about the intent and wrong about the shape:
+    `a_long_fact_on_the_person_card_is_cut` asked whether the line ends with an ellipsis and the line
+    now ends with the box's right border. It strips the border first, like the jump-pane test.
+    Still interim: search results and the confirm dialog - the first is drawn inside the message
+    pane, which is not an overlay, and the second needs finding before it can be converted.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

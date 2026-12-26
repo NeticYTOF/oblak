@@ -780,6 +780,7 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the
 /// pane so a popular message does not hide its own names.
 fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("reactions"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -905,6 +906,9 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
 /// on the private ones, and a header that says how many more pages are behind.
 fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
+    // No title in the border: this pane's own header line already says `channels · n`, and a border
+    // title with the same word makes the header unfindable for a reader and for a test.
+    let area = overlay(f, area, None);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // A count is a claim about the world. Before the answer lands there is no number, and `0` over
     // a `loading` body reads as an empty browser that happens to still be loading.
@@ -1135,6 +1139,8 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// The person card: who wrote the selected message, one line per fact that the
 /// sidecar actually sent, so an empty field is a line that is not drawn.
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
+    // Same as the browser: the header carries the name and the id, so the border does not repeat it.
+    let area = overlay(f, area, None);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let person = app.person.clone().unwrap_or_default();
     // A separator promises a value. Before the answer lands there is no id, so the header says
@@ -1421,6 +1427,7 @@ fn emoji_cell(glyph: &str) -> String {
 }
 
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("actions"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" react · :{}:", name),
@@ -1467,6 +1474,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
 /// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
 /// never a guess at a glyph. Enter writes it into the draft.
 fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("emoji"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let title = match crate::app::EMOJI.get(app.react_cursor) {
         Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
@@ -1512,6 +1520,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
 
 /// The file picker: the directory it is in, then its entries with the cursor on one.
 fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("attach"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -3541,8 +3550,10 @@ mod tests {
             .find(|l| l.contains("email"))
             .unwrap_or_default()
             .to_string();
+        // The pane is an overlay box, so the line ends with its right border rather than the text.
+        let visible = row.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{2502}');
         assert!(
-            row.trim_end().ends_with('\u{2026}'),
+            visible.ends_with('\u{2026}'),
             "the fact is cut with an ellipsis: {:?}",
             row
         );
