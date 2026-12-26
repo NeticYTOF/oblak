@@ -4655,6 +4655,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `and N more` row and orphaned its comment; the order is fixed and the suite green
     (48 bin, 2 protocol, 13 store, 3 store-scale, 201 tui).
 
+342. **A pane can size its box to rows it only knows once it has built them.**
+    The twelve panes left after search build their body inside a `Layout` and against `body.height`,
+    so their row count arrives after the box is drawn - which is why 339 sized only search. The box
+    is now three pieces instead of one: `box_rect` gives the rect without drawing it, `box_inner`
+    gives the width to build rows against, and `overlay_sized` draws the box at
+    `min(rows + 2, ceiling)` and answers the inner rect. The width never depends on the height, so
+    the rows built against the provisional rect are the rows that get drawn.
+    The reaction detail is the first pane through it: a message with one reaction is a six-row box
+    (`reactions · 1`, the emoji row, the names row, the footer, two of border) instead of a
+    pane-sized one with four rows at the top. `the_reaction_detail_box_is_as_tall_as_its_rows` pins
+    one reaction at five rows between the borders and three at nine; seen failing with the height
+    fixed at eleven.
+    `overlay_box` is now `box_draw(f, box_rect(area, rows), title)`, which is the same geometry as
+    before for every pane that has not been converted - the suite passing unchanged (201 tests) is
+    the evidence for that, not my reading of the diff.
+    Still on the 80% height and next in line: diagnostics, channel info, settings, help, the quick
+    switcher, the workspaces picker, the person card, the message actions, the emoji grid, the
+    attach picker and the channel browser. Each is the same two-step now: build against
+    `box_inner(box_rect(pane, None))`, draw with `overlay_sized`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
