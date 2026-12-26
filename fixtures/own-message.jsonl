@@ -1,0 +1,4 @@
+{"kind":"event","seq":1,"event":"hello","data":{"protocol":1,"sidecar":"0.1.0"}}
+{"kind":"event","seq":2,"event":"session","data":{"team_id":"T1","team_name":"hackclub","state":"live","user_id":"aarav"}}
+{"kind":"reply","id":2,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"pxl","kind":"channel"},{"id":"C2","name":"general","kind":"channel"}],"me":{"user_name":"aarav","user_id":"aarav"}}}
+{"kind":"reply","id":3,"ok":true,"data":{"channel":{"id":"C2","name":"general"},"messages":[{"ts":"1766000000.000100","user_id":"alice","text":"morning all"},{"ts":"1766000100.000200","user_id":"aarav","text":"the deploy is green :tada:"}],"reached_start":true}}
