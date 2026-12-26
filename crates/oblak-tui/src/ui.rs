@@ -352,15 +352,10 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 /// switch moves the whole client, so the pane says what it is about to do rather than
 /// looking like a filter.
 fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" workspaces · {}", app.workspaces.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The picker was the last pane drawn as a full view rather than in 7.1's box, and it is the
+    // first thing a person sees on launch (review-log 348).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let mut lines: Vec<Line> = Vec::new();
     if app.workspaces.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -410,6 +405,17 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         " enter switches · a connects all · esc closes",
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the rows; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("workspaces"), (lines.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(" workspaces · {}", app.workspaces.len()),
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -4233,6 +4239,33 @@ mod tests {
             "and the conversation is still behind it:\n{}",
             frame
         );
+    }
+
+    // The workspace picker is in a 7.1 box, sized to its rows: it is the first thing a person sees
+    // on launch and it was the last pane drawn as a full view (review-log 348).
+    #[test]
+    fn the_workspace_picker_is_in_a_box_sized_to_its_rows() {
+        fn box_rows(frame: &str) -> usize {
+            let top = frame
+                .lines()
+                .position(|l| l.contains('\u{250c}'))
+                .unwrap_or(0);
+            let bottom = frame
+                .lines()
+                .position(|l| l.contains('\u{2514}'))
+                .unwrap_or(0);
+            bottom - top
+        }
+        let mut app = crate::fixture::app();
+        app.ws_open = true;
+        app.workspaces.clear();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("\u{250c} workspaces"),
+            "the box is titled:\n{}",
+            frame
+        );
+        assert_eq!(box_rows(&frame), 4, "an empty picker is a five-row box");
     }
 
     // The diagnostics pane and the channel info pane are as tall as their facts (review-log 346).
