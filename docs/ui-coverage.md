@@ -30,6 +30,15 @@ reading during the compiler pause: none of it has been run since.
 | 7.3 | confirmations | `mark_armed`, `deleting` | the pane that asked | - | read |
 | 7.4 | toasts | `status` only | `draw_status` | - | **status line only**, no stack; the spec's toast list is not built |
 
+| 8.7 | pins pane | `pins_open`, `pins_loaded` | `draw_pins` | `pins`, `unpin` | photographed at 80x20 and 180x50 with two pins (`pinned · 2`), and at 100x20 in the loading state |
+| 8.7 | bookmarks pane | `bookmarks_open`, `bookmarks_loaded` | `draw_bookmarks` | `bookmarks` | photographed at 80x20 and 180x50 with two bookmarks (`bookmarks · 2`) |
+| 8.7 | channel browser | `browse_open`, `browse_asked` | `draw_browse` | `browse`, `join` | photographed at 100x20 and 40x20 with three channels (`channels · 3`, `join` on every row) |
+| 8.7 | drafts pane | `drafts_open`, `drafts`, `drafts_wanted` | `draw_drafts` | `drafts` | photographed only in the loading state (`drafts · ?`): a fixture cannot answer it, so its rows have never been seen - handover item 6 |
+| 8.2 | quick switcher | the jump line on `Ctrl+K` | `draw_switch` | - | photographed at 100x20: `jump to:` and the channels it offers |
+| 10.16 | help | `help_open`, `help_page` | `draw_help` | - | photographed at 100x20: `keys · page 1 of 5`, the groups and their keys |
+| 10.7 | file picker | `picking`, `pick_dir`, `pick_entries` | `draw_picker` | `upload` | photographed at 80x20 and 180x50: the directory, its entries and the key line |
+| - | the frame | - | `draw_main` | - | the container: header, list and composer. Not a surface of its own; every pane above draws inside it |
+
 ## What the sidecar answers and the client never asks
 
 73 commands are wired on the sidecar side. 26 of them are never sent by this client, counted on
