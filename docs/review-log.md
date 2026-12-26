@@ -999,6 +999,19 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+237. the session script's refusal was in the wrong shape, and the walk is what caught it. `apply.rs` reads a
+failure as `{"ok":false,"error":{"code","message"}}` and prefers the message, then the code, then its own
+sentence; the script had written `code` and `message` at the top level, which is a shape the sidecar never
+sends, so the pane fell through to `the sidecar refused that` and the walk failed on it. the script is in the
+protocol's shape now and the status line carries `no session: run oblak-sidecar.exe login` - the sentence that
+tells a person what to do.
+
+that is rule 2 doing its work on a fixture of mine rather than on a parser: a shape written from memory agreed
+with nothing and looked like a bug in the client. 236 has been corrected where it claimed otherwise.
+
+proved by emptying the error's `message`: the walk falls back to the code (`invalid_auth`) and the assertion on
+the sentence fails. suite 145 stands (15 bin, 2 protocol, 11 store, 147 tui).
+
 236. the whole session on one script. `crates/oblak/tests/fixtures/session.jsonl` is six replies in the order a
 person walks them - a sign-in refused, the session after it, the channel list, opening one, its history, the
 thread under the newest message, a search - and `a_whole_session_on_one_script` applies them one at a time,
@@ -1011,10 +1024,10 @@ moves. the plant is in the script rather than the code, which is what a walk of 
 proves the assertions read the script, and the code they run is the same apply path every other test uses.
 suite 145 (15 bin, 2 protocol, 11 store, 147 tui).
 
-found by walking it, and not fixed here: a refused command's status line says `the sidecar refused that` and
-drops the sidecar's own sentence - in this script, `no session: run oblak-sidecar.exe login`, which is the one
-line that tells a person what to do. the code is the thing that decides how the message is shown, so the fix
-belongs in `apply.rs` with a look at every test that asserts that sentence; it is next.
+the first version of the script wrote the refusal as top-level `code` and `message` and got `the sidecar
+refused that` on the status line. that looked like a defect in `apply.rs` and was written up as one; it was the
+script. the protocol carries an error as `{"ok":false,"error":{"code","message"}}`, `apply.rs` already prefers
+the message over the code and the code over silence, and the script now says so - see 237.
 
 235. a handover note for the three things fixtures cannot settle: `docs/live-session-handover.md`. notification
 rows need Slack's own pref names, mention rows need the search modifier Slack uses for mentions, and sign out

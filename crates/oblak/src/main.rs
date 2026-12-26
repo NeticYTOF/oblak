@@ -1051,7 +1051,7 @@ mod tests {
         // 1. sign-in refused: the status line carries the sidecar's own sentence.
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 1"));
         assert!(
-            app.status.contains("refused"),
+            app.status.contains("oblak-sidecar.exe login"),
             "the refusal reaches the status line: {}",
             app.status
         );

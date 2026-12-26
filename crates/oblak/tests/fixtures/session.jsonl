@@ -1,4 +1,4 @@
-{"kind":"reply","id":1,"ok":false,"code":"invalid_auth","message":"no session: run oblak-sidecar.exe login"}
+{"kind":"reply","id":1,"ok":false,"error":{"code":"invalid_auth","message":"no session: run oblak-sidecar.exe login"}}
 {"kind":"reply","id":2,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub","user_id":"U1"}]}}
 {"kind":"reply","id":3,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general","kind":"channel"},{"id":"C2","name":"pxl","kind":"channel"}]}}
 {"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C1","name":"general","kind":"channel"},"messages":[{"ts":"100.0","user_id":"U1","text":"first thing"},{"ts":"110.0","user_id":"U1","text":"the one we open"}],"reached_start":true}}
