@@ -106,12 +106,49 @@ For each item: what you pressed, what you saw, and the one sentence you would sa
 else about it. Anything that showed nothing gets its own line - "no rows" and "no answer" are
 different findings and the difference is what the next pass needs.
 
+## 14. the notification names, through `--ask`
+
+The client never sends `prefs`, so the settings list has no notification rows to look at. The
+client can now ask one command and print the reply, which is what this step needs. With the
+team id from `oblak-sidecar.exe status`:
+
+```
+target\release\oblak.exe --ask prefs --args "{\"team_id\":\"<team id>\"}"
+```
+
+**Write down**: every `name` the answer carries, exactly as spelled, and each one's current
+value. Those names are the whole of handover item 1 - a notification row is only drawn for a
+name that came back, and a guessed name draws nothing.
+
+**Then prove a write reads back**:
+
+```
+target\release\oblak.exe --ask set_pref --args "{\"team_id\":\"<team id>\",\"name\":\"<one of them>\",\"value\":\"<the other value>\"}"
+target\release\oblak.exe --ask prefs --args "{\"team_id\":\"<team id>\"}"
+```
+
+The second call must show the value you just set. A setting that writes without reading back
+is a setting nobody has confirmed. **Change it back afterwards.**
+
+## 15. sign out, and proof that it is absent
+
+There is no `logout` arm in the sidecar, so the client has nothing to send. That is the
+finding, and this is how to show it rather than assert it:
+
+```
+target\release\oblak.exe --ask logout --args "{\"team_id\":\"<team id>\"}"
+```
+
+**Write down**: the refusal, word for word. `unknown command` (or whatever the sidecar says
+for an arm that does not exist) is the evidence that handover item 3 is a build item. If it
+answers with anything that looks like success, stop and say so - the client is not the only
+thing that has to change.
+
+Do **not** run `oblak-sidecar.exe logout <team id>` unless you want that workspace gone: it
+forgets the session, and nothing in the client can bring it back.
+
 ## what this checklist deliberately does not do
 
-- Sign out: the client has no `logout` arm to send, so there is no keystroke to give. Handover
-  item 3 stays a build item, not a session item.
-- Notification settings: the client never sends `prefs`, so the settings list has no
-  notification rows to look at. Handover item 1 needs the pref names, which needs a `prefs`
-  answer, which the client cannot ask for yet - the smallest tool that would unlock it is a
-  `--ask "<command>"` flag on the client that sends one command and prints the reply. Worth
-  building before the session if item 1 matters; the rest of this list does not need it.
+- Sign out as a keystroke: step 15 shows why there is none to give.
+- A notification row on screen: step 14 collects the names; drawing the rows from them is
+  code that comes after, not something a session can do.
