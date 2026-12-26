@@ -4148,6 +4148,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     named now. Planted by deleting the line again: the test names it, and the revert gives
     green.
 
+308. **A failed send is counted now, so the loop can say it - one place, not 57.**
+    The failure-path audit's first finding: a write into a closed pipe returns an error that
+    57 `let _ = c.send(...)` call sites throw away, and a pipe that closes while the process
+    stays alive is invisible to the `side.died()` check. The audit said the fix was "move 57
+    call sites onto a helper"; that was wrong about the shape. `Ipc` now counts failed sends
+    and `failed_sends()` is read once a frame in the loop, which puts
+    `a command could not be sent: the sidecar's pipe is closed` on the status line without
+    touching a single call site.
+    Test: `a_closed_pipe_counts_its_failed_sends`, against a transport whose writer returns
+    `BrokenPipe` - the first failure counts, the second counts, and a working transport counts
+    nothing. Planted by dropping the increment: red, revert green.
+    What it does not say: which command failed. Naming it needs the call sites to pass a
+    label, which is the wide change this avoided on purpose. The page says so.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

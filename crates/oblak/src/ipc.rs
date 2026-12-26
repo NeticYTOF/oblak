@@ -53,6 +53,10 @@ pub struct Ipc {
     stdin: Box<dyn Write + Send>,
     pub rx: Receiver<Line>,
     next_id: u64,
+    /// How many sends have failed. A write into a closed pipe returns an error that the 57
+    /// call sites in the loop throw away; counting them here is what lets the loop say so
+    /// once, from one place, instead of every caller growing a branch.
+    failed: u64,
 }
 
 impl Ipc {
@@ -95,6 +99,7 @@ impl Ipc {
             stdin: Box::new(stdin),
             rx,
             next_id: 1,
+            failed: 0,
         })
     }
 
@@ -113,9 +118,24 @@ impl Ipc {
         });
         let mut text = serde_json::to_string(&line).map_err(std::io::Error::other)?;
         text.push('\n');
-        self.stdin.write_all(text.as_bytes())?;
-        self.stdin.flush()?;
-        Ok(id)
+        // Every failure path counts, including the two that would otherwise be silent.
+        let written = self
+            .stdin
+            .write_all(text.as_bytes())
+            .and_then(|_| self.stdin.flush());
+        match written {
+            Ok(()) => Ok(id),
+            Err(e) => {
+                self.failed += 1;
+                Err(e)
+            }
+        }
+    }
+
+    /// How many sends have failed on this connection. The loop reads it once a frame and
+    /// says so; nothing else has to care.
+    pub fn failed_sends(&self) -> u64 {
+        self.failed
     }
 
     #[allow(dead_code)]
@@ -156,10 +176,67 @@ impl Ipc {
                 stdin: Box::new(Tee(written.clone())),
                 rx,
                 next_id: 1,
+                failed: 0,
             },
             tx,
             written,
         )
+    }
+}
+
+#[cfg(test)]
+impl Ipc {
+    /// A connection whose pipe is closed: every send fails the way a real closed pipe does.
+    pub fn with_a_closed_pipe() -> Self {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "the pipe is closed",
+                ))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let (_tx, rx) = std::sync::mpsc::sync_channel(QUEUE_DEPTH);
+        Self {
+            child: None,
+            stdin: Box::new(Closed),
+            rx,
+            next_id: 1,
+            failed: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod failed_send_tests {
+    use super::*;
+
+    // A closed pipe is a send that fails, and the count is what the loop reads to say so.
+    // Without it the failure is thrown away at every call site and the client looks like it
+    // is working while every keystroke goes nowhere.
+    #[test]
+    fn a_closed_pipe_counts_its_failed_sends() {
+        let mut c = Ipc::with_a_closed_pipe();
+        assert_eq!(c.failed_sends(), 0, "nothing has failed yet");
+        assert!(
+            c.send("sidebar", serde_json::json!({})).is_err(),
+            "the send fails"
+        );
+        assert_eq!(c.failed_sends(), 1);
+        assert!(c.send("history", serde_json::json!({})).is_err());
+        assert_eq!(
+            c.failed_sends(),
+            2,
+            "every failure counts, not just the first"
+        );
+        // A transport that works counts nothing.
+        let (mut ok, _tx, _written) = Ipc::without_a_process();
+        assert!(ok.send("sidebar", serde_json::json!({})).is_ok());
+        assert_eq!(ok.failed_sends(), 0);
     }
 }
 
