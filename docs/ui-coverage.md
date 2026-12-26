@@ -21,7 +21,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.8 | search | `searching`, `search_open`, hits, `search_page` | inside `draw_header`/`draw_messages`/`draw_composer` | `search` | read; paging present (`SearchPage`) |
 | 10.9 | people, profiles, presence | `person`, `person_open` | `draw_person` | `person`, `directory`, `people` | read |
 | 10.10 | DMs and group DMs | `RowKind::Dm`, `GroupDm` | `draw_sidebar` | - | rows draw; enter on a person card sends `open_dm` |
-| 10.11 | activity | `activity_open`, `activity_stale` | `draw_activity` | `activity` | photographed only in the loading state (`activity · ? unread`): a fixture replay does not reach the answered one, because the reply's routing is not what turns `activity_asked` on for a replay - needs a live session or a test that drives the send |
+| 10.11 | activity | `activity_open`, `activity_stale` | `draw_activity` | `activity` | photographed only in the loading state: `--fake` applies its lines at startup, then `A` sets `activity_loaded = false` and asks, and no fake sidecar answers, so the pane always says `loading` (258). The answered pane needs a live session - handover item 4 |
 | 10.12 | message actions | `editing`, `deleting`, `reacting`, `reactions_open` | `draw_react`, `draw_reactions` | `edit`, `delete`, `react`, `unreact`, `permalink` | read; pin and unpin (`shift+p`, 209), follow (`f`), leave with a confirm (`x`, 242) |
 | 10.13 | presence and typing | `dnd_on`, `typing`, `typing_at` | header, composer | `set_presence`, `dnd`, `typing` | read |
 | 10.14 | notifications | none | - | - | **not built**: the settings pane draws no notification rows at all, and `prefs` / `set_pref` are never sent - see `docs/live-session-handover.md` for what a session has to answer first |
@@ -61,6 +61,17 @@ not have. `login` is a process the client spawns, not a command it sends (roadma
 `upload` and `send` already cover in one call. `channels_page` is the browser's next page, which
 the client gets from `browse` with a cursor. `subscribe_thread` is `follow_thread`'s older
 shape, and `follow_thread` is the one wired.
+
+## What a fixture can photograph
+
+`--fake` applies its lines at startup and then presses the keys, and no sidecar answers
+afterwards. So a pane whose key clears the answer it already holds can only ever be
+photographed saying `loading`: `person`, `reactions` and the workspace browser clear
+`*_asked` on the key (keymap.rs 125, 141, 1614, 1673), and `pins`, `bookmarks` and
+`activity` clear `*_loaded` (1541, 1575, 1593). Pins and bookmarks keep their rows and
+still draw them, so their photos are real; the other four are not photographable this
+way and belong in `docs/live-session-handover.md`. `opening_the_person_pane_asks_again`
+pins the person case: the key asks and the card in hand is not the answer.
 
 ## How to keep this true
 

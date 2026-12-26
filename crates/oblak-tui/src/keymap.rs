@@ -1933,6 +1933,25 @@ mod tests {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
+    // Opening the person pane asks again, so the card already in hand is not shown as the
+    // answer: the pane says `loading` until this reply lands. That is also why a fixture
+    // replay cannot photograph an answered card - the key clears it after the fixture's
+    // lines have been applied, and no fake sidecar answers afterwards.
+    #[test]
+    fn opening_the_person_pane_asks_again() {
+        let mut app = fixture::app();
+        app.composer_focus = false;
+        app.person = Some(crate::app::Person::default());
+        app.person_asked = true;
+        let action = handle(&mut app, key(KeyCode::Char('i')));
+        assert!(
+            matches!(action, Action::Person(_)),
+            "the key asks for the card: {:?}",
+            action
+        );
+        assert!(!app.person_asked, "and the old card is not the answer");
+    }
+
     #[test]
     fn typing_goes_into_the_draft() {
         let mut app = fixture::app();
