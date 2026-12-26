@@ -1231,6 +1231,16 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
 
 /// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
 /// the one under the cursor spelled out so a pick is never a guess at a glyph.
+/// One cell of an emoji grid: the glyph and enough spaces to fill the column, measured in
+/// display columns. Emoji are mostly two columns wide and a few are one, so a fixed run of
+/// spaces after each glyph puts the columns out of line - the grid reads as ragged text
+/// rather than a grid.
+fn emoji_cell(glyph: &str) -> String {
+    const CELL: usize = 5;
+    let pad = CELL.saturating_sub(1 + crate::text::width(glyph));
+    format!(" {}{}", glyph, " ".repeat(pad))
+}
+
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let title = match crate::app::EMOJI.get(app.react_cursor) {
@@ -1256,7 +1266,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                format!(" {}  ", glyph),
+                emoji_cell(glyph),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -1302,7 +1312,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                format!(" {}  ", glyph),
+                emoji_cell(glyph),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -3359,6 +3369,23 @@ mod tests {
             "the picker still says its keys:\n{}",
             frame
         );
+    }
+
+    // Every emoji cell is the same number of display columns, whatever the glyph: the grid
+    // is a grid, and an emoji one column wide does not shift the rest of its row.
+    #[test]
+    fn emoji_cells_are_all_the_same_width() {
+        let mut widths: Vec<usize> = Vec::new();
+        for (name, glyph) in crate::app::EMOJI.iter() {
+            widths.push(crate::text::width(&emoji_cell(glyph)));
+            assert_eq!(
+                crate::text::width(&emoji_cell(glyph)),
+                5,
+                "{} is not one cell",
+                name
+            );
+        }
+        assert!(widths.len() > 8, "the table has emoji in it");
     }
 
     // The composer's emoji picker draws its grid and says what enter does, so the key is never a

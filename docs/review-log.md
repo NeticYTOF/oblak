@@ -3473,6 +3473,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     is that three tests write a global and now serialise; if it goes red again the next
     step is the real fix - the theme belongs to the App, not to the process.
 
+269. **The emoji grids were ragged.** Photographed 10.6 and 10.12: each cell was
+    `format!(" {}  ", glyph)`, which is four columns for a two-wide emoji and three for a
+    one-wide one, so a row of `👍 ❤ 😂 🎉` put its columns out of line - the heart is one
+    column and everything after it shifts left. The cell is measured now: `emoji_cell`
+    pads the glyph to five display columns with `text::width`, and both grids (the
+    composer's picker and the reaction picker) draw through it.
+    `emoji_cells_are_all_the_same_width` walks the whole table and checks every cell is
+    five columns. Checked that it can fail: with the cell back to the fixed two spaces it
+    reports "heart is not one cell, left: 4". Photographed the built exe at 80x20 and
+    180x50 with `:` and with `esc,r`: `👍    ❤    😂    🎉` lines up in both.
+    A note for the next item on this screen: the selected cell is a raised background, not
+    a glyph, so a text dump cannot show it; that is how the settings rows mark the cursor
+    too, and it is why neither photograph proves the cursor is drawn.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
