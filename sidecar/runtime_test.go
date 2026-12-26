@@ -1001,6 +1001,27 @@ func TestConnectAllConnectsStoredWorkspaces(t *testing.T) {
 	m.closeAll()
 }
 
+// A record that will not open is counted in the answer, not left out of it.
+func TestConnectAllCountsUnreadableRecords(t *testing.T) {
+	f := newFakeSlack(t)
+	m := managerWith(f, newSafeBuf())
+	m.sessions = map[string]*live{}
+	dir, err := sessionDir()
+	if err != nil {
+		t.Skip("session storage is not available here:", err)
+	}
+	bad := filepath.Join(dir, "T-BAD.json")
+	if err := os.WriteFile(bad, []byte("not a sealed record"), 0o600); err != nil {
+		t.Skip("session storage is not writable here:", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(bad) })
+
+	got := m.connectAll()
+	if n, _ := got["unreadable"].(int); n < 1 {
+		t.Fatalf("unreadable = %v, want at least 1", got["unreadable"])
+	}
+}
+
 func TestChannelsPageMapsRows(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWith(f, newSafeBuf())

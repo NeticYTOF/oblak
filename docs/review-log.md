@@ -4435,6 +4435,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     The client never sends `disconnect`, so this is a hand-tool fix rather than a client bug; the
     checklist row is corrected because a person with a live session may well run it.
 
+328. **`connect_all` reports the records it could not open, so "nothing connected" has a reason.**
+    Same class as 326, one command further along: `connectAll` used `loadAllSessions`, so a record
+    that will not open was skipped and the answer was `{"connected":[],"failed":{}}` - which reads
+    exactly like a machine with no workspaces. It now uses `loadSessionsReport` and answers
+    `unreadable` alongside `connected` and `failed`.
+    Test: `TestConnectAllCountsUnreadableRecords` writes a record that is not a sealed session and
+    asserts the count comes back. Planted by subtracting the count from itself - which is also the
+    lesson: the first plant I tried (`"unreadable": 0`) failed the *build* with an unused variable,
+    and a build failure is not a red test. A plant has to compile and change the answer.
+    One thing left as it is: a workspace whose `connect` succeeds but whose socket fails is listed
+    in `failed` and stays connected without a socket. It is visible in `diagnostics` and the next
+    `connect_all` retries it, so it is degraded rather than wrong - recorded here so it is a
+    decision and not an oversight.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

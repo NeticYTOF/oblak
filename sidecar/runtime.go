@@ -2452,7 +2452,10 @@ const maxLiveSockets = 5
 // connectAll connects every stored workspace, up to the socket cap, and starts
 // each one's socket. This is what the client calls at startup.
 func (m *manager) connectAll() map[string]interface{} {
-	records := loadAllSessions()
+	// The count of records that would not open comes back with the answer: `connect_all` that
+	// connects nothing and says nothing reads like a machine with no workspaces, which is a
+	// different thing from a machine whose records will not open (review-log 328).
+	records, unreadable := loadSessionsReport()
 	connected := make([]string, 0, len(records))
 	failed := map[string]string{}
 	for _, rec := range records {
@@ -2471,7 +2474,11 @@ func (m *manager) connectAll() map[string]interface{} {
 		}
 		connected = append(connected, rec.TeamID)
 	}
-	return map[string]interface{}{"connected": connected, "failed": failed}
+	return map[string]interface{}{
+		"connected":  connected,
+		"failed":     failed,
+		"unreadable": unreadable,
+	}
 }
 
 // emojiTTL is how long a session serves its emoji table before asking again.
