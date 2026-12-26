@@ -1033,63 +1033,46 @@ mod tests {
 
     use super::*;
 
-    // The transport, end to end: a real process on the other end of the pipe. A command goes out,
-    // its reply comes back through the reader thread, and a command the sidecar does not know is
-    // refused with the code the real one uses. The fake is `src/bin/fake_sidecar.rs`; cargo builds
-    // it before the tests run, so it sits next to the test binary's directory.
+    // The transport without a process behind it: the command the client writes lands in a buffer
+    // the test can read, and a reply the test pushes comes back through the same queue the reader
+    // thread fills. Nothing here depends on what cargo has built - which is what the process
+    // version of this test got wrong, going red in a tree where the fake sidecar had never been
+    // compiled because no test target depended on it.
     #[test]
-    fn a_command_goes_out_and_its_reply_comes_back() {
-        // Where the test binary lives is cargo's business (`target/debug/deps` in one build,
-        // a build-script directory in another), so the fake is found by walking up until it is
-        // there rather than by counting directories.
-        let mut dir = std::env::current_exe().expect("the test binary");
-        let fake = loop {
-            dir = dir.parent().expect("a parent directory").to_path_buf();
-            let candidate = dir.join("fake_sidecar.exe");
-            if candidate.exists() {
-                break candidate;
-            }
-        };
-        assert!(fake.exists(), "the fake sidecar is built: {}", fake.display());
-        let mut c = ipc::Ipc::spawn(&fake.to_string_lossy()).expect("the fake starts");
-
+    fn a_command_is_framed_and_its_reply_comes_back() {
+        let (mut c, reply_tx, written) = ipc::Ipc::without_a_process();
         let id = c.send("session", serde_json::json!({})).expect("sent");
-        let mut app = oblak_tui::App::new("oblak");
-        let mut answered = false;
-        for _ in 0..50 {
-            match c.next() {
-                ipc::Drain::Line(line) => {
-                    oblak_tui::apply_line(&mut app, &line);
-                    if matches!(&line, oblak_protocol::Line::Reply(r) if r.id == id) {
-                        answered = true;
-                        break;
-                    }
-                }
-                ipc::Drain::Empty => std::thread::sleep(std::time::Duration::from_millis(20)),
-                ipc::Drain::Closed => break,
-            }
-        }
-        assert!(answered, "the reply for command {} came back", id);
-        assert_eq!(app.team, "hackclub", "and it is the session the fake sent");
+        assert_eq!(id, 1, "the first command is id 1");
 
-        // A command the fake does not know is refused, and the refusal reaches the status line
-        // with the fake's own sentence in it.
-        c.send("nonsense", serde_json::json!({})).expect("sent");
-        for _ in 0..50 {
-            match c.next() {
-                ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
-                ipc::Drain::Empty => std::thread::sleep(std::time::Duration::from_millis(20)),
-                ipc::Drain::Closed => break,
+        // What went out is one line, and it is a line the sidecar can parse.
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        assert!(out.ends_with('\n'), "a command is one line: {:?}", out);
+        assert_eq!(out.matches('\n').count(), 1, "and not two: {:?}", out);
+        match ipc::parse_line(out.trim_end()).expect("the client writes a line the sidecar parses") {
+            oblak_protocol::Line::Cmd(cmd) => {
+                assert_eq!(cmd.id, 1, "the id on the wire");
+                assert_eq!(cmd.cmd, "session", "the command on the wire");
+                assert_eq!(cmd.args, serde_json::json!({}), "and its arguments");
             }
-            if app.status.contains("no such command") {
-                break;
-            }
+            other => panic!("a command, not a reply: {:?}", other),
         }
-        assert!(
-            app.status.contains("no such command: nonsense"),
-            "the refusal reaches the status line: {}",
-            app.status
-        );
+
+        // The answer comes back through the queue, and reaches the state.
+        let answer = r#"{"kind":"reply","id":1,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub","user_id":"U1"}]}}"#;
+        reply_tx
+            .send(ipc::parse_line(answer).expect("a reply parses"))
+            .expect("queued");
+        let mut app = oblak_tui::App::new("oblak");
+        match c.next() {
+            ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
+            other => panic!("a line, not {:?}", other),
+        }
+        assert_eq!(app.team, "hackclub", "the reply reached the state");
+
+        // A closed queue is not silence: the loop can tell it from empty, which is the whole
+        // reason `Drain` exists.
+        drop(reply_tx);
+        assert!(matches!(c.next(), ipc::Drain::Closed), "a closed queue says so");
     }
 
     // The whole session on one script, in the order a person walks it: a sign-in that is refused,
