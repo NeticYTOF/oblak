@@ -118,6 +118,28 @@ struct WireMessage {
     files: Vec<WireFile>,
 }
 
+/// One file in a files search answer: `{id, name, mimetype, bytes, permalink, thread_ts}`
+/// (`runtime.go:2775`), of which the pane draws the name and the size.
+#[derive(Deserialize)]
+struct WireFileHit {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default, deserialize_with = "lenient_u64")]
+    bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct FilesSearchPayload {
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
+    total: u64,
+    #[serde(default)]
+    files: Vec<WireFileHit>,
+}
+
 /// One result in a search answer: `{channel_id, channel_name, ts, text, user_id,
 /// permalink, thread_ts}`, of which the pane draws the first five.
 #[derive(Deserialize)]
@@ -817,6 +839,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
             {
                 apply_thread(app, payload);
+            } else if data.get("query").is_some() && data.get("files").is_some() {
+                // A files search answer, which has no `results` at all: the pane would draw
+                // an empty list and the header would still say how many matched.
+                if let Ok(payload) = serde_json::from_value::<FilesSearchPayload>(data.clone()) {
+                    apply_file_search(app, payload);
+                }
             } else if let Some(payload) = data
                 .get("results")
                 .and_then(|_| serde_json::from_value::<SearchPayload>(data.clone()).ok())
@@ -1286,6 +1314,31 @@ fn apply_search(app: &mut App, payload: SearchPayload) {
     app.searching = false;
 }
 
+/// A files answer: the same pane, a different list. `search{kind: files}` answers
+/// `{query, total, files}` with no page, so a later page is appended the same way the
+/// messages one is.
+fn apply_file_search(app: &mut App, payload: FilesSearchPayload) {
+    if !payload.query.is_empty() {
+        app.search_query = payload.query;
+    }
+    app.search_total = payload.total;
+    app.file_hits.clear();
+    app.search_cursor = 0;
+    app.file_hits.extend(
+        payload
+            .files
+            .into_iter()
+            .filter(|f| !f.id.is_empty())
+            .map(|f| crate::app::FileHit {
+                id: f.id,
+                name: f.name,
+                bytes: f.bytes,
+            }),
+    );
+    app.search_open = true;
+    app.searching = false;
+}
+
 fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     match payload.sessions.first() {
         Some(s) if !s.team_id.is_empty() => {
@@ -1610,6 +1663,29 @@ mod tests {
         );
         assert_eq!(app.me.as_deref(), Some("aarav"));
         assert_eq!(app.team, "hackclub", "and the team it names");
+    }
+
+    // A files search answers `{query, total, files}` and no `results` at all: the pane used
+    // to drop it, so the header said how many files matched over an empty list.
+    #[test]
+    fn a_files_search_fills_the_file_list() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":9,"ok":true,"data":{"query":"runbook","total":1,"files":[{"id":"F1","name":"runbook.pdf","mimetype":"application/pdf","bytes":412000,"permalink":"https://x/y","thread_ts":"1.0"}]}}"#,
+            ),
+        );
+        assert_eq!(app.search_total, 1);
+        assert_eq!(app.file_hits.len(), 1);
+        assert_eq!(app.file_hits[0].name, "runbook.pdf");
+        assert_eq!(app.file_hits[0].bytes, 412000);
+        assert!(app.search_open, "the pane takes the answer");
+        assert!(!app.searching, "and the line is done");
+        assert!(
+            app.search_hits.is_empty(),
+            "a file hit is not a message hit"
+        );
     }
 
     // A typing notice shows on the channel that is open and nowhere else: a DM

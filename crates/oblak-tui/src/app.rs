@@ -233,6 +233,14 @@ pub struct SearchHit {
     pub text: String,
 }
 
+/// One row of a files search answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileHit {
+    pub id: String,
+    pub name: String,
+    pub bytes: u64,
+}
+
 pub struct App {
     pub team: String,
     /// The id the sidecar's commands take, as opposed to the name on screen.
@@ -442,6 +450,10 @@ pub struct App {
     pub search_cursor: usize,
     /// Which page of results is on screen, and which kind of thing was asked for.
     pub search_page: u64,
+    /// A files search answer: `{id, name, bytes}` per row, which is what the pane draws and
+    /// what `save_file` saves by. A file hit is not a message hit - it has no channel, no
+    /// author and no ts - so it has its own list rather than a `SearchHit` full of blanks.
+    pub file_hits: Vec<FileHit>,
     pub search_kind: String,
     /// The settings pane: whether it is open, which row the cursor is on, and the two
     /// account facts it shows. Presence and do-not-disturb are Slack's, so the pane shows
@@ -1071,6 +1083,7 @@ impl App {
             search_hits: Vec::new(),
             search_cursor: 0,
             search_page: 1,
+            file_hits: Vec::new(),
             search_kind: "messages".to_string(),
             quit: false,
         }
