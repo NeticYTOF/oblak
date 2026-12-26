@@ -476,8 +476,13 @@ fn box_rect(area: Rect, rows: Option<u16>) -> Rect {
     let w = widest.clamp(20.min(area.width), area.width);
     // Five rows is the floor for a box with no content hint; a box sized to one row of content
     // plus its border is three, and that is enough.
-    let floor = if rows.is_some() { 3 } else { 5 };
-    let h = tallest.clamp(floor.min(area.height), area.height);
+    // Three rows is enough for a box sized to its content, and five is the floor for a box with no
+    // hint. In a window too short for both the five-row floor wins, which is how it was before this
+    // rule existed: a five-row pane gets a five-row box rather than one row of content, and the
+    // provisional rect and the drawn box have to agree or a pane builds rows that get cut
+    // (review-log 347).
+    let floor = if rows.is_some() && ceiling >= 5 { 3 } else { 5 };
+    let h = tallest.max(floor).min(area.height);
     let x = area.x + area.width.saturating_sub(w) / 2;
     let y = area.y + area.height.saturating_sub(h) / 2;
     Rect::new(x, y, w, h)
@@ -717,16 +722,9 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
 /// ends in the two arrows that change it; a row that only reads has no arrows, so the
 /// list never looks like it is hiding a control.
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("settings"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " settings",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The rows come first and the box is drawn to them (review-log 347).
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
     let rows = app.settings();
     let width = area.width as usize;
     let mut lines: Vec<Line> = Vec::new();
@@ -784,8 +782,9 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(tail, Style::default().fg(palette::faint()).bg(bg)),
         ]));
     }
-    // The hint keeps its line and the rows take what is left of the pane.
-    let room = (body.height as usize).saturating_sub(1).max(1);
+    // The hint keeps its line and the rows take what is left of the box: the head is one of those
+    // lines, which is why the window is two short of the box rather than one.
+    let room = (area.height as usize).saturating_sub(2).max(1);
     let start = if cursor_line >= room {
         cursor_line + 1 - room
     } else {
@@ -797,6 +796,17 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         settings_hint(start, room, total),
         Style::default().fg(palette::faint()),
     )));
+    // One row for the head above the rows; the box adds its own two.
+    let area = overlay_sized(f, pane, Some("settings"), (shown.len() + 1) as u16);
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " settings",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
     f.render_widget(
         Paragraph::new(shown).style(Style::default().bg(palette::panel())),
         body,
@@ -1641,7 +1651,8 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 344).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
-    let height = area.height as usize;
+    // One row of the box goes to the head above the entries.
+    let height = (area.height as usize).saturating_sub(1);
     let mut lines: Vec<Line> = Vec::new();
     if app.pick_entries.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -4788,7 +4799,11 @@ mod tests {
             text.push('\n');
         }
         assert!(text.contains("esc closes"), "the hint is drawn");
-        assert!(text.contains("oblak"), "the last row is on screen");
+        assert!(
+            text.contains("oblak"),
+            "the last row is on screen:\n{}",
+            text
+        );
     }
 
     // Compact density names a run of messages from one person once, and comfortable names
