@@ -3670,7 +3670,11 @@ pay for the same missing users forever. Reverted, and the test stands.
     The guard that started this: `every_numbered_screen_has_a_coverage_row` checks that
     every `### 10.N` in the spec has a row on the coverage page, which is the page's own
     title. It passed on its first run - there is no gap there - and it is a guard rather
-    than a fix, which is worth saying rather than dressing up.
+    than a fix, which is worth saying rather than dressing up. It was then made to fail:
+    `10.9`'s row turned into `10.9x` gives `numbered screens with no coverage row:
+    ["10.9"]`, and the row restored gives green. The first plant tried was `10.16`, which
+    stayed green - that screen has two rows (diagnostics and help), so one removal leaves
+    the other to satisfy the grep. Worth knowing before trusting any future plant here.
 
 ## process note, 24 dec
 
