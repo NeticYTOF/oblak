@@ -1643,6 +1643,46 @@ mod tests {
         );
     }
 
+    // The key audit says a test walks the keymap's own source and fails when a bound key has
+    // no row there. This is that test: a key cannot arrive unlisted, which is the whole point
+    // of the page, and the claim in `key-audit.md` is only true while this runs.
+    #[test]
+    fn every_bound_key_has_an_audit_row() {
+        let audit = include_str!("../../../docs/key-audit.md");
+        let keymap = include_str!("../../oblak-tui/src/keymap.rs");
+        let production = keymap.split("mod tests").next().unwrap_or_default();
+        let mut missing: Vec<String> = Vec::new();
+        let mut at = 0usize;
+        while let Some(found) = production[at..].find("KeyCode::Char('") {
+            let start = at + found + "KeyCode::Char('".len();
+            let rest = &production[start..];
+            let Some(end) = rest.find('\'') else { break };
+            let ch = &rest[..end];
+            at = start + end;
+            if ch.chars().count() != 1 {
+                continue;
+            }
+            // The space key is written `Space` in the page, because a row of a table cannot
+            // hold a blank one.
+            let name = if ch == " " {
+                "Space".to_string()
+            } else {
+                ch.to_string()
+            };
+            let row = format!("| `{}` |", name);
+            if !audit.contains(&row) {
+                missing.push(ch.to_string());
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "bound keys with no audit row: {:?}",
+            missing
+        );
+    }
+
     // The parity page lists what the client never sends, and stays true in both directions: every
     // command on it is a real case in the sidecar, and none of them is named in the loop that
     // sends commands - so the day one is wired, this fails and the page has to change with it.

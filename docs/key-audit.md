@@ -8,7 +8,9 @@ mystery, so a key that is bound and not named in the spec is either named or rem
 read; a key that opens and closes a pane has both sites. `spec` names the section that
 documents it, or `8.7` if this audit is what added it. `every_bound_key_has_an_audit_row`
 walks the keymap's own source and fails when a bound key has no row here, so a new key
-cannot arrive unlisted.
+cannot arrive unlisted. It reads every single-character `KeyCode::Char('x')` literal in
+the keymap's production half and looks for a row starting `| `x` |`; the space key is
+written `Space`, because a table row cannot hold a blank one.
 
 | key | bound at | what it does | spec | decision |
 | --- | --- | --- | --- | --- |
