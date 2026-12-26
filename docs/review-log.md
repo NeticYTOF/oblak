@@ -4964,6 +4964,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     `ui-coverage.md` 10.12 carries both photographs. Suite unchanged: 51 bin, 2 protocol, 15 store,
     3 store-scale, 212 tui.
 
+361. **10.12's reactions box, and why a permalink frame cannot show its toast.**
+    `esc,R` at 100x30 with `--answers fixtures/answers.jsonl`: a box titled `reactions · 3`, a row per
+    emoji with its people under it (`:tada: 2` over `alice, bob`), `:eyes: 0` listed with no people
+    because the count is what says somebody reacted, and `esc closes` last.
+    The permalink is the one part of 10.12 a frame cannot show. `l` returns `Permalink(ts)` and the
+    answer lands in `pending_copy`, which the loop turns into the clipboard write and the
+    `copied <link>` toast - neither of which a `--keys` dump runs. So the frame shows the action and
+    nothing after it, and keymap 3175 is what holds the rest. Written down here because the next
+    person to look for a permalink frame will otherwise go round the same loop I did.
+    Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 212 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
