@@ -49,7 +49,6 @@ Ordered by what a person would miss first.
 | command | what wiring it would take |
 | --- | --- |
 | `members` | the member list itself, paged. `channel_info` now gives the count (`I`, 10.17) but not the names; a paged list needs a pane with its own cursor, and the person card already covers "who is this one". |
-| `create_channel` | a prompt for the name, then the browser refreshes with the new channel in it. |
 | `invite` / `kick` | a person picker on the member list, with a confirm for `kick`, which is destructive. |
 | `usergroups` | nothing draws them yet: a mention of a group is a different thing from a person, and the composer's `@` completion would need them to be right. |
 | `connect_all` | the client connects one workspace at a time. This is what a picker with more than one workspace would use, and the picker exists but switches rather than connecting all. |

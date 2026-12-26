@@ -738,6 +738,15 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::CreateChannel(name) => match side.ipc() {
+                        Some(c) => {
+                            for (cmd, args) in create_channel_commands(&app, &name) {
+                                let _ = c.send(cmd, args);
+                            }
+                            app.status = format!("made #{}", name);
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Archive(channel_id) => match side.ipc() {
                         Some(c) => {
                             for (cmd, args) in archive_commands(&app, &channel_id) {
@@ -991,6 +1000,25 @@ fn leave_commands(
         (
             "leave",
             serde_json::json!({ "team_id": app.team_id, "channel_id": channel_id }),
+        ),
+        ("sidebar", serde_json::json!({ "team_id": app.team_id })),
+    ]
+}
+
+/// A new channel is the create then the sidebar, for the reason a rename is: the sidebar is
+/// where a channel appears, and one that is missing from it looks like it was not made.
+fn create_channel_commands(
+    app: &oblak_tui::App,
+    name: &str,
+) -> [(&'static str, serde_json::Value); 2] {
+    [
+        (
+            "create_channel",
+            serde_json::json!({
+                "team_id": app.team_id,
+                "name": name,
+                "private": false,
+            }),
         ),
         ("sidebar", serde_json::json!({ "team_id": app.team_id })),
     ]
@@ -1398,6 +1426,34 @@ mod tests {
             topic_commands(&app, "nowhere").unwrap_err(),
             "open a channel first"
         );
+    }
+
+    // A new channel is the create then the sidebar: one that is missing from the sidebar
+    // looks like it was never made.
+    #[test]
+    fn creating_a_channel_is_a_create_then_a_sidebar() {
+        let app = oblak_tui::fixture::app();
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        for (cmd, args) in create_channel_commands(&app, "launch-2027") {
+            let _ = c.send(cmd, args).expect("sent");
+        }
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let sent: Vec<(String, serde_json::Value)> = out
+            .lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not a reply: {:?}", other),
+            })
+            .collect();
+        assert_eq!(sent.len(), 2, "a create is two commands");
+        assert_eq!(sent[0].0, "create_channel", "the create goes first");
+        assert_eq!(sent[0].1["name"], serde_json::json!("launch-2027"));
+        assert_eq!(
+            sent[0].1["private"],
+            serde_json::json!(false),
+            "a public channel unless someone says otherwise"
+        );
+        assert_eq!(sent[1].0, "sidebar", "then the sidebar");
     }
 
     // Archiving is the archive then the sidebar, because a channel that stays in the sidebar

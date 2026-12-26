@@ -2255,6 +2255,8 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
                         "topic"
                     } else if app.name_prompt {
                         "name"
+                    } else if app.create_prompt {
+                        "new channel"
                     } else {
                         "path"
                     },
@@ -2264,6 +2266,8 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
                     " ⏎ set · esc cancel"
                 } else if app.name_prompt {
                     " ⏎ rename · esc cancel"
+                } else if app.create_prompt {
+                    " ⏎ create · esc cancel"
                 } else {
                     " ⏎ attach · esc cancel"
                 },
