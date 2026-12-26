@@ -72,6 +72,9 @@ pub enum Action {
     ConnectAll,
     /// The channel info pane's member list was asked for: send `members`.
     Members,
+    /// The member list is on its last row and the sidecar said there is another page: ask for it
+    /// with the cursor it gave, so a long channel does not look like a short one.
+    MoreMembers,
     /// Remove this person from the channel on screen, after the confirm in the member list.
     Kick(String),
     /// Invite this person to the channel on screen, from the picker.
@@ -643,6 +646,10 @@ fn info_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Char('j') | KeyCode::Down if app.members_open => {
             if app.members_cursor + 1 < app.members.len() {
                 app.members_cursor += 1;
+            } else if app.members_next.is_some() {
+                // The last row with another page behind it: ask, rather than sit on the end of a
+                // list that is not the whole list.
+                return Action::MoreMembers;
             }
             app.kick_armed = None;
             Action::None
@@ -2272,6 +2279,27 @@ mod tests {
         assert!(app.members_open, "and a third reopens it with what it has");
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.info_open && !app.members_open, "esc closes both");
+    }
+
+    // The last row of a member list with another page behind it asks for that page, so a long
+    // channel does not look like a short one; with no cursor it stays put (review-log 340).
+    #[test]
+    fn the_last_row_of_the_member_list_asks_for_the_next_page() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        app.members_open = true;
+        app.members = vec!["U1".to_string()];
+        app.members_next = Some("abc".to_string());
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('j'))),
+            Action::MoreMembers
+        );
+        app.members_next = None;
+        assert_eq!(handle(&mut app, key(KeyCode::Char('j'))), Action::None);
+        assert_eq!(
+            app.members_cursor, 0,
+            "and the cursor stays on the last row"
+        );
     }
 
     // `X` archives the channel under the cursor and it takes two presses, like `x` leaving:

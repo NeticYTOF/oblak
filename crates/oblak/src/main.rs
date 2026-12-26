@@ -864,6 +864,32 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::MoreMembers => match side.ipc() {
+                        Some(c) => {
+                            let open = app
+                                .open_channel
+                                .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+                            match (open, app.members_next.clone()) {
+                                (Some(channel_id), Some(cursor)) => {
+                                    // The flag is what tells the reply to add to the list rather
+                                    // than replace it: the first page and a page asked for with a
+                                    // cursor are the same command.
+                                    app.members_paging = true;
+                                    let _ = c.send(
+                                        "members",
+                                        serde_json::json!({
+                                            "team_id": app.team_id,
+                                            "channel_id": channel_id,
+                                            "cursor": cursor,
+                                            "limit": 200,
+                                        }),
+                                    );
+                                }
+                                _ => app.status = "no more members".into(),
+                            }
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::CreateChannel(name) => match side.ipc() {
                         Some(c) => {
                             for (cmd, args) in create_channel_commands(&app, &name) {

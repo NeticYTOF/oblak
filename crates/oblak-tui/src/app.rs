@@ -502,6 +502,11 @@ pub struct App {
     /// `members` reply brings are drawn with the names the people reply gave them.
     pub members_open: bool,
     pub members: Vec<String>,
+    /// The cursor for the next page of members when the sidecar said there is one, and whether the
+    /// reply on its way is that next page. A list that stops at the first page and says nothing is
+    /// worse than a short one (review-log 340).
+    pub members_next: Option<String>,
+    pub members_paging: bool,
     /// The row under the cursor in the member list, and the member whose removal is waiting
     /// for a second `x`.
     pub members_cursor: usize,
@@ -1032,6 +1037,8 @@ impl App {
             name_prompt: false,
             members_open: false,
             members: Vec::new(),
+            members_next: None,
+            members_paging: false,
             members_cursor: 0,
             kick_armed: None,
             invite_open: false,
