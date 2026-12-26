@@ -92,12 +92,7 @@ fn run(
     app: &mut oblak_tui::App,
     mut side: sidecar::Sidecar,
 ) -> std::io::Result<()> {
-    let mut asked_connect = false;
-    // Set when a sidecar has been spawned again: the messages are still in memory, but the
-    // process has never heard of the channel that was open, so it is opened once more.
-    let mut reopen = false;
-    let mut asked_sidebar = false;
-    let mut asked_workspaces = false;
+    let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
@@ -124,32 +119,8 @@ fn run(
             // Connect once a stored workspace is known, then ask for the sidebar once
             // the session says it is live - asking earlier answers no_such_workspace,
             // because nothing is connected yet.
-            if !asked_connect && !app.team_id.is_empty() {
-                let _ = c.send("connect", serde_json::json!({ "team_id": app.team_id }));
-                asked_connect = true;
-            }
-            if asked_connect
-                && !asked_sidebar
-                && app.state == oblak_protocol::SessionState::Live
-            {
-                let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
-                asked_sidebar = true;
-            }
-            // After a respawn the pane would come back empty until the person moved off the
-            // channel and back, because a live message or a read mark from here would go to a
-            // process that has never heard of it. One request puts it back.
-            if asked_connect && reopen && app.state == oblak_protocol::SessionState::Live {
-                if let Some(args) = reopen_args(app) {
-                    let _ = c.send("conversation_open", args);
-                }
-                reopen = false;
-            }
-            // Which workspaces exist is not part of the four things startup loads: it is
-            // asked once the session is live, and it is what the picker lists.
-            if asked_connect && !asked_workspaces && app.state == oblak_protocol::SessionState::Live
-            {
-                let _ = c.send("workspaces", serde_json::json!({}));
-                asked_workspaces = true;
+            for (cmd, args) in connect_requests(app, &mut done) {
+                let _ = c.send(cmd, args);
             }
         }
         if sidecar_dead {
@@ -163,10 +134,12 @@ fn run(
         // The wait, and the spawn when it is over. A fresh process knows nothing about the team,
         // the sidebar or the channel that was open, so every boot question is asked again.
         if let Some(said) = side.tick() {
-            asked_connect = false;
-            reopen = true;
-            asked_sidebar = false;
-            asked_workspaces = false;
+            // A fresh process knows nothing about the team, the sidebar or the channel that
+            // was open, so every boot question is asked again - with the channel reopened.
+            done = Connected {
+                reopen: true,
+                ..Connected::default()
+            };
             app.state = oblak_protocol::SessionState::Connecting;
             app.status = said;
         }
@@ -952,6 +925,55 @@ fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'st
     Ok(args)
 }
 
+/// What a fresh connection asks for, and whether each has been asked. One sequence for a first
+/// connect and for a respawn, because they are the same questions: a reconnect that forgets the
+/// sidebar is a client that looks connected and is not.
+///
+/// Nothing but `connect` is asked before the session says it is live - asking earlier answers
+/// `no_such_workspace`, because nothing is connected yet - and `connect` waits for a stored
+/// workspace, because it is the workspace that makes the connection.
+#[derive(Default)]
+struct Connected {
+    connect: bool,
+    sidebar: bool,
+    workspaces: bool,
+    /// Set by a respawn: the messages are still in memory, but the process has never heard of the
+    /// channel that was open, so it is opened once more.
+    reopen: bool,
+}
+
+fn connect_requests(
+    app: &oblak_tui::App,
+    done: &mut Connected,
+) -> Vec<(&'static str, serde_json::Value)> {
+    let mut out = Vec::new();
+    let live = app.state == oblak_protocol::SessionState::Live;
+    if !done.connect && !app.team_id.is_empty() {
+        out.push(("connect", serde_json::json!({ "team_id": app.team_id })));
+        done.connect = true;
+    }
+    if done.connect && !done.sidebar && live {
+        out.push(("sidebar", serde_json::json!({ "team_id": app.team_id })));
+        done.sidebar = true;
+    }
+    // After a respawn the pane would come back empty until the person moved off the channel and
+    // back, because a live message or a read mark from here would go to a process that has never
+    // heard of it. One request puts it back.
+    if done.connect && done.reopen && live {
+        if let Some(args) = reopen_args(app) {
+            out.push(("conversation_open", args));
+        }
+        done.reopen = false;
+    }
+    // Which workspaces exist is not part of the four things startup loads: it is asked once the
+    // session is live, and it is what the picker lists.
+    if done.connect && !done.workspaces && live {
+        out.push(("workspaces", serde_json::json!({})));
+        done.workspaces = true;
+    }
+    out
+}
+
 /// The request that puts the open channel back after a respawn, if a channel is open.
 fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
@@ -1236,6 +1258,71 @@ mod tests {
             send_args(&app, "nowhere").unwrap_err(),
             "open a channel first",
             "no channel is an answer, not a command with a blank channel"
+        );
+    }
+
+    // A connection asks for four things, in order, and a respawn asks again from the top with the
+    // channel reopened. Asking for the sidebar before the session is live answers
+    // `no_such_workspace`, and a reconnect that forgets it is a client that looks connected and is
+    // not.
+    #[test]
+    fn a_connection_asks_in_order_and_a_respawn_asks_again() {
+        fn names(list: &[(&'static str, serde_json::Value)]) -> Vec<&'static str> {
+            list.iter().map(|(cmd, _)| *cmd).collect()
+        }
+        let mut app = oblak_tui::fixture::app();
+        // A stored workspace is what makes a connection: without one there is nothing to connect to.
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Connecting;
+        let mut done = Connected::default();
+
+        // First the connect, and nothing else until the session says it is live.
+        let first = connect_requests(&app, &mut done);
+        assert_eq!(names(&first), vec!["connect"], "the connect goes first");
+        assert_eq!(
+            first[0].1["team_id"],
+            serde_json::json!(app.team_id),
+            "and it carries the workspace"
+        );
+        assert!(
+            connect_requests(&app, &mut done).is_empty(),
+            "not live yet, so nothing more is asked"
+        );
+
+        // Live: the sidebar, then the workspaces. No channel to reopen on a first connect.
+        app.state = oblak_protocol::SessionState::Live;
+        let live = connect_requests(&app, &mut done);
+        assert_eq!(names(&live), vec!["sidebar", "workspaces"]);
+        assert!(
+            connect_requests(&app, &mut done).is_empty(),
+            "asked once, not on every frame"
+        );
+
+        // A respawn: every boot question again, with the open channel between them.
+        done = Connected {
+            reopen: true,
+            ..Connected::default()
+        };
+        app.state = oblak_protocol::SessionState::Connecting;
+        assert_eq!(
+            names(&connect_requests(&app, &mut done)),
+            vec!["connect"],
+            "the connect goes first again"
+        );
+        app.state = oblak_protocol::SessionState::Live;
+        let rest = connect_requests(&app, &mut done);
+        assert_eq!(
+            names(&rest),
+            vec!["sidebar", "conversation_open", "workspaces"],
+            "and the channel is reopened between the sidebar and the workspaces"
+        );
+        let want = app.rows[app.open_channel.expect("the fixture opens a channel")]
+            .id
+            .clone();
+        assert_eq!(
+            rest[1].1["channel_id"],
+            serde_json::json!(want),
+            "the channel that was open is the one reopened"
         );
     }
 
