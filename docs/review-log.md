@@ -3304,6 +3304,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     is not the answer", and the line is back and the suite green (26 bin, 2 protocol,
     11 store, 151 tui).
 
+260. **The attachment card the spec draws is not built, and the store could not build it.**
+    Found by photographing 10.7 instead of trusting the row: a message with
+    `{"id":"F1","name":"screen.png","mimetype":"image/png","size":20480}` draws as
+    `alice today  📎  screen.png  07:52`, at 80, 100 and 180 wide. `ui-spec.md` 10.7
+    asks for a card whose first line is `▤ screenshot.png   1920x1080 · 412 KB`, and
+    for a file that is not an image "one line, name, size". Neither number is on the
+    screen, and the reason is not the draw: `files_summary` receives
+    `&[(String, String)]`, the store's `Message.files` is `Vec<(String, String)>`
+    (store message.rs:25), and the decode keeps the id and the name and drops the
+    rest, so the `size` the sidecar puts on the wire (runtime.go:175, `wireFile.Size`)
+    and the `mimetype` beside it never reach the UI. Timestamps were checked at the
+    same time and are right - a message from today draws `07:52` in local time and one
+    from six days ago draws `Dec 20` - and the earlier `1970-01-01` in a frame was a
+    toy `ts` in my own fixture, not a fault.
+    Not fixed here because it is a type change, not a line: the file has to become a
+    struct carrying id, name, size and mimetype from the decode to the draw, which
+    touches the store, `apply.rs`, `files_summary`, the protocol page's `WireFile`
+    block and every test that builds a message with files. Recorded in
+    `ui-parity-gaps.md` and the coverage row so the next session starts from the type
+    and not from the draw.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

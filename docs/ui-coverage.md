@@ -17,7 +17,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.4 | thread pane | `thread_open`, `thread_root` | `draw_thread` | `thread` | read |
 | 10.5 | composer | draft, `completing`, `editing` | `draw_composer` | `send`, `typing`, `upload`, `edit`, `save_draft` | read |
 | 10.6 | emoji picker | `picking` | `draw_picker` | - | read; **no custom emoji**: the `emoji` command is never sent, so only the built-in table exists |
-| 10.7 | files, attachments, images | message files, `expanded`, `last_saved` | inside `draw_messages` | `save_file`, `save_thumb` | read; previews `989bdf8`, save-to setting 154 |
+| 10.7 | files, attachments, images | message files, `expanded`, `last_saved` | inside `draw_messages` | `save_file`, `save_thumb` | **part built**: previews `989bdf8`, save-to setting 154, saving and `o` work; the spec's attachment card is not built - a file draws as `📎  name` (`files_summary`, ui.rs:1808) with no size and no dimensions, because the store keeps only `(id, name)` (store message.rs:25) and drops the `size` the sidecar sends (sidecar runtime.go:175) - see 260 |
 | 10.8 | search | `searching`, `search_open`, hits, `search_page` | inside `draw_header`/`draw_messages`/`draw_composer` | `search` | read; paging present (`SearchPage`) |
 | 10.9 | people, profiles, presence | `person`, `person_open` | `draw_person` | `person`, `directory`, `people` | read |
 | 10.10 | DMs and group DMs | `RowKind::Dm`, `GroupDm` | `draw_sidebar` | - | rows draw; enter on a person card sends `open_dm` |
