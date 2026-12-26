@@ -9,7 +9,7 @@ reading during the compiler pause: none of it has been run since.
 
 | spec | surface | state | drawn by | sends | where it stands |
 | --- | --- | --- | --- | --- | --- |
-| 10.1 | first run, no workspace | (derived: `team_id` empty) | `draw_first_run` | - | read; `2cd4e03`, uncompiled |
+| 10.1 | first run, no workspace | (derived: `team_id` empty) | `draw_first_run` | - | photographed at 80x20 and 180x50 from `fixtures/first-run.jsonl`: the sentence wraps at 80 and fits at 180, no clipping |
 | 10.1 | workspace picker | `ws_open` | `draw_workspaces` | `workspaces`, `switch` | read; `0c9204a` |
 | 10.1 | login | - | - | - | **missing**: nothing spawns `oblak-sidecar.exe login` yet, roadmap |
 | 10.2 | rail, sidebar, header | rows, `sidebar_wanted` | `draw_rail`, `draw_sidebar`, `draw_header` | `sidebar`, `channels`, `presence` | read |
@@ -21,7 +21,7 @@ reading during the compiler pause: none of it has been run since.
 | 10.8 | search | `searching`, `search_open`, hits, `search_page` | inside `draw_header`/`draw_messages`/`draw_composer` | `search` | read; paging present (`SearchPage`) |
 | 10.9 | people, profiles, presence | `person`, `person_open` | `draw_person` | `person`, `directory`, `people` | read |
 | 10.10 | DMs and group DMs | `RowKind::Dm`, `GroupDm` | `draw_sidebar` | - | rows draw; enter on a person card sends `open_dm` |
-| 10.11 | activity | `activity_open`, `activity_stale` | `draw_activity` | `activity` | read |
+| 10.11 | activity | `activity_open`, `activity_stale` | `draw_activity` | `activity` | photographed only in the loading state (`activity · ? unread`): a fixture replay does not reach the answered one, because the reply's routing is not what turns `activity_asked` on for a replay - needs a live session or a test that drives the send |
 | 10.12 | message actions | `editing`, `deleting`, `reacting`, `reactions_open` | `draw_react`, `draw_reactions` | `edit`, `delete`, `react`, `unreact`, `permalink` | read; pin and unpin (`shift+p`, 209), follow (`f`), leave with a confirm (`x`, 242) |
 | 10.13 | presence and typing | `dnd_on`, `typing`, `typing_at` | header, composer | `set_presence`, `dnd`, `typing` | read |
 | 10.14 | notifications | none | - | - | **not built**: the settings pane draws no notification rows at all, and `prefs` / `set_pref` are never sent - see `docs/live-session-handover.md` for what a session has to answer first |

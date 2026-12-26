@@ -999,6 +999,23 @@ Not checked this way, and still only as good as the fake that answers them:
     the message's own `pinned_to`, which slack-go's `messages.go` declares as
     `PinnedTo []string` and which is decoded element by element here. `permalink` is
 
+257. 10.1 photographed and 10.11 photographed as far as a fixture goes. the first-run screen, from
+`fixtures/first-run.jsonl` (a reply with no sessions in it), wraps its sentence at 80x20 and fits it on one line
+at 180x50, with no clipping at either size - the row is a fact now and names the fixture.
+
+the activity pane only reached its loading state. I built `fixtures/activity.jsonl` with the reply shape
+`apply.rs` documents (`channels[]`, `unread_channels`, `mentions`, `threads[]`, `stale`), and the pane still
+said `activity · ? unread` over `loading` at both sizes: `activity_asked` is turned on somewhere the replay does
+not reach, and I did not find where before the run ended. the fixture is deleted rather than committed, because
+a fixture that does not produce the state it claims is worse than none, and the row says what was actually seen.
+
+so 10.11 is the first row today whose answer is "cannot be photographed from a replay yet", which is a finding
+about the harness and not about the pane. next: find what sets `activity_asked` on a replay - one `findstr` for
+its assignments, which I ran, gave only `apply.rs:773` and `app.rs:965`, so the branch that calls `apply_activity`
+is not being taken and the routing is the thing to read.
+
+no code changed. suite 157 stands (26 bin, 2 protocol, 11 store, 149 tui).
+
 256. 10.14 said the notification "settings rows" were inert. there are no rows: `notif` appears nowhere in `app.rs`
 or `ui.rs`, and the settings pane draws account, appearance, reading and diagnostics sections with no
 notification section at all. the row said rows existed and did nothing, which is a worse claim than the truth -
