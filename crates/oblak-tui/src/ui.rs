@@ -1725,27 +1725,43 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 author
             };
+            // An edit says so after the time, in `dim` (ui-spec 8.3): a message that changed
+            // under someone is a different claim from the one they read.
             let stamp = time_of(&m.ts, app.timestamp_mode());
+            let stamp = if m.edited_ts.is_some() && !m.is_deleted {
+                format!("{} (edited)", stamp)
+            } else {
+                stamp
+            };
+            // A deleted message keeps its place and says so; its words are not drawn. The
+            // sidecar withholds them, and a row that still showed them would undo that
+            // (ui-spec 8.3, review-log 94).
+            let deleted = m.is_deleted;
+            let body = if deleted {
+                "this message was deleted".to_string()
+            } else {
+                format!(
+                    "{}{}{}{}",
+                    m.text,
+                    files_summary(&m.files),
+                    reactions_summary(&m.reactions),
+                    replies_summary(m.reply_count)
+                )
+            };
             let text_w = (area.width as usize)
                 .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3);
             lines.push(Line::from(vec![
                 edge,
                 Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
                 Span::styled(
-                    pad(
-                        &fit(
-                            &format!(
-                                "{}{}{}{}",
-                                m.text,
-                                files_summary(&m.files),
-                                reactions_summary(&m.reactions),
-                                replies_summary(m.reply_count)
-                            ),
-                            text_w,
-                        ),
-                        text_w,
-                    ),
-                    Style::default().fg(palette::text()).bg(bg),
+                    pad(&fit(&body, text_w), text_w),
+                    Style::default()
+                        .fg(if deleted {
+                            palette::faint()
+                        } else {
+                            palette::text()
+                        })
+                        .bg(bg),
                 ),
                 Span::styled(
                     format!(" {} ", stamp),
@@ -1754,7 +1770,7 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
             ]));
             // A message being read in full: its text wrapped under the row, so nothing is
             // cut at the pane's edge.
-            if open {
+            if open && !deleted {
                 // A message longer than the setting says so and stops: filling the whole list
                 // with one message is the thing the setting exists to prevent.
                 let pieces = wrap(&m.text, (area.width as usize).saturating_sub(4));
@@ -3458,6 +3474,55 @@ mod tests {
         let mut app = crate::fixture::app();
         app.team_id = "T1".to_string();
         assert!(!frame_text(&app).contains("no workspace stored"));
+    }
+
+    // A deleted message says so in place, and its words are not drawn: the sidecar withholds
+    // them, and a row that still showed them would undo that (ui-spec 8.3, review-log 94).
+    #[test]
+    fn a_deleted_message_says_so_and_not_its_words() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700000.000100", "U1", "secret words");
+        m.is_deleted = true;
+        m.reactions = vec![("tada".to_string(), 2)];
+        app.messages = vec![m];
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("deleted"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.contains("this message was deleted"),
+            "the row says so: {:?}",
+            row
+        );
+        assert!(
+            !frame.contains("secret words"),
+            "and its words are gone:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains(":tada:2"),
+            "a reaction on a deleted row is not drawn either:\n{}",
+            frame
+        );
+    }
+
+    // An edited message says so after the time, because a message that changed under someone
+    // is a different claim from the one they read.
+    #[test]
+    fn an_edited_message_says_edited() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700000.000100", "U1", "the first draft");
+        m.edited_ts = Some("1766700060.000000".to_string());
+        app.messages = vec![m];
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("the first draft"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(row.contains("(edited)"), "the row says edited: {:?}", row);
     }
 
     // The file line carries the size, because `20480` on a row says nothing at a glance
