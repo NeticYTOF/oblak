@@ -293,10 +293,11 @@ Rules:
 
 - An overlay is a centred box, `raised` background, `line` border, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
-  **Not built:** every overlay today draws as a full-pane view with a header row
-  instead - the settings list, the help, the pickers, the search results, the activity
-  and the browser all take the whole pane. That is a decision, not a drift: the box is
-  what this section asks for and `docs/ui-parity-gaps.md` carries it as open.
+  **The target, not what is on screen today.** Every overlay currently draws as a
+  full-pane view with a header row - the settings list, the help, the pickers, the search
+  results, the activity and the browser all take the whole pane. Those panes are interim.
+  This section is the brief the UI pass is written against, so the box is what the
+  rewrite builds; the interim panes are not a reason to soften this.
 - Only one overlay at a time. Opening another replaces it.
 - `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
   inside.
