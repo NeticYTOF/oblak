@@ -4975,6 +4975,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     person to look for a permalink frame will otherwise go round the same loop I did.
     Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 212 tui.
 
+362. **10.13's presence and DND, photographed, and two traps in a fixture that names people.**
+    `fixtures/presence.jsonl` at 100x30: the composer says `Alice Mehta and Bob Chen are typing…`,
+    the sidebar draws `● alice` and `○ bob`, and the status line says `do not disturb on, 42m left`;
+    the settings box shows `presence unknown`, the same DND line, and `show presence in sidebar on`.
+    Two things cost me three attempts and are worth writing down. A reply with `people` *and*
+    `next_cursor` is routed to `apply_directory` (apply.rs:1089) and never reaches the names, so the
+    typing bar keeps saying `someone` - the names reply carries `people` alone. And `name_of` answers
+    the id when it knows no name (app.rs:1304), and the typing branch treats name-equals-id as
+    unknown, so a fixture whose `display_name` is its own id reads as `someone` even with the names
+    loaded. Real ids and real names differ; a fixture that wants the bar to name people has to make
+    them differ too.
+    `ui-coverage.md` 10.13 carries the photograph. Suite unchanged: 51 bin, 2 protocol, 15 store,
+    3 store-scale, 212 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
