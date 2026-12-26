@@ -484,6 +484,23 @@ fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
     app.sidebar_wanted = true;
 }
 
+/// The workspace's own emoji: {emoji: {name: url}}. Loaded once and kept; a workspace that
+/// refuses the list has none, and 10.6 asks for that to be silent rather than an error.
+fn apply_emoji(app: &mut App, data: &serde_json::Value) {
+    app.emoji_asked = true;
+    app.custom_emoji = data
+        .get("emoji")
+        .and_then(|v| v.as_object())
+        .map(|table| {
+            table
+                .iter()
+                .filter(|(name, _)| !name.is_empty())
+                .map(|(name, url)| (name.clone(), url.as_str().unwrap_or_default().to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+}
+
 /// The activity reply: {channels[], unread_channels, mentions, threads[], stale}. The
 /// counts can be the last thing Slack said rather than the truth right now, and the
 /// reply says which, so the view can say it too.
@@ -1060,6 +1077,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_browse(app, data);
             } else if data.get("marked").is_some() {
                 apply_mark_all_read(app, data);
+            } else if data.get("emoji").is_some() {
+                apply_emoji(app, data);
             } else if data.get("unread_channels").is_some() {
                 apply_activity(app, data);
             } else if let Some(payload) = data
@@ -2986,5 +3005,41 @@ mod tests {
             &mut app,
             &line(r#"{"kind":"reply","id":3,"ok":true,"data":{"sections":"not a list"}}"#),
         );
+    }
+
+    // The workspace's own emoji come from `emoji` and land after the built-in table, marked with
+    // their shortcode (ui-spec 10.6). A workspace that refuses the list has none, and no error.
+    #[test]
+    fn an_emoji_reply_adds_the_workspaces_own_to_the_picker() {
+        let mut app = crate::fixture::app();
+        let built_in = app.emoji_rows().len();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"emoji":{"shipit":"https://x/shipit.png","party_parrot":"https://x/pp.png"}}}"#,
+            ),
+        );
+        assert!(app.emoji_asked, "the ask is answered once and remembered");
+        assert_eq!(
+            app.emoji_rows().len(),
+            built_in + 2,
+            "both are in the picker"
+        );
+        assert_eq!(
+            app.emoji_rows()[built_in].0,
+            ":party_parrot:",
+            "and they come after the built-in table, by name"
+        );
+        assert!(app
+            .custom_emoji
+            .iter()
+            .any(|(n, u)| n == "shipit" && u == "https://x/shipit.png"));
+        // A reply with no table is a workspace with none: still asked, still nothing listed.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"emoji":{}}}"#),
+        );
+        assert_eq!(app.emoji_rows().len(), built_in);
+        assert!(app.emoji_asked);
     }
 }

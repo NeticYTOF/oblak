@@ -428,6 +428,13 @@ pub struct App {
     /// the top of the screen.
     pub me: Option<String>,
     pub typing_at: Option<std::time::Instant>,
+    /// This workspace's own emoji from `emoji.list`: name and url, loaded once a session and
+    /// kept, because Slack's list does not change under a running client (ui-spec 10.6).
+    pub custom_emoji: Vec<(String, String)>,
+    /// Asked for and answered, so the picker asks once and not on every open.
+    pub emoji_asked: bool,
+    /// The ask is due and the loop has not sent it yet.
+    pub emoji_wanted: bool,
     /// The one line the client says in a toast, and when it was raised. 7.4: bottom right, over
     /// the status line, three seconds, never more than one. A result with no other home goes here
     /// - `copied link`, `saved to <path>` - and an error stays in the status line.
@@ -572,6 +579,8 @@ pub const EMOJI: &[(&str, &str)] = &[
 
 /// How many emoji sit on one row of the picker.
 pub const EMOJI_COLS: usize = 4;
+/// The glyph a workspace's own emoji carry in the picker, beside their `:name:` (ui-spec 10.6).
+pub const CUSTOM_EMOJI_GLYPH: &str = "⌗";
 
 /// What a settings row does when it is changed. A read-only row still takes the cursor,
 /// so the list reads as one list rather than a list with holes in it.
@@ -1130,6 +1139,9 @@ impl App {
             typing_at: None,
             toast: None,
             toast_at: None,
+            custom_emoji: Vec::new(),
+            emoji_asked: false,
+            emoji_wanted: false,
             path_prompt: false,
             save_to_prompt: false,
             path_input: String::new(),
@@ -1321,6 +1333,20 @@ impl App {
     /// first message newer than the read marker, or None when there is nothing new or
     /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
     /// compare is the one that is right.
+    /// The picker's rows: the built-in table first, then this workspace's own emoji marked
+    /// `⌗ :name:` (ui-spec 10.6). A workspace whose list did not come back simply has none, with
+    /// no error, which is the state the spec asks for.
+    pub fn emoji_rows(&self) -> Vec<(String, String)> {
+        let mut rows: Vec<(String, String)> = EMOJI
+            .iter()
+            .map(|(name, glyph)| ((*name).to_string(), (*glyph).to_string()))
+            .collect();
+        for (name, _url) in &self.custom_emoji {
+            rows.push((format!(":{}:", name), CUSTOM_EMOJI_GLYPH.to_string()));
+        }
+        rows
+    }
+
     /// How long a toast stays up (ui-spec 7.4).
     pub const TOAST_SECONDS: u64 = 3;
 

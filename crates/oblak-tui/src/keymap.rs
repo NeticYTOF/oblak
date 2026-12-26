@@ -448,6 +448,9 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Char(':') => {
             app.emoji_picking = true;
             app.react_cursor = 0;
+            if !app.emoji_asked {
+                app.emoji_wanted = true;
+            }
             Action::None
         }
         KeyCode::Enter => {
@@ -1222,7 +1225,8 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
 /// The composer's emoji picker. The grid is the reaction picker's, the keys are the same, and
 /// only what enter does differs: it writes the shortcode into the draft.
 fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
-    let last = crate::app::EMOJI.len().saturating_sub(1);
+    let rows = app.emoji_rows();
+    let last = rows.len().saturating_sub(1);
     match key.code {
         KeyCode::Esc => {
             app.emoji_picking = false;
@@ -1247,8 +1251,12 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         KeyCode::Enter => {
-            if let Some((name, _)) = crate::app::EMOJI.get(app.react_cursor) {
-                let shortcode = format!(":{}: ", name);
+            if let Some((name, _)) = rows.get(app.react_cursor) {
+                let shortcode = if name.starts_with(':') {
+                    format!("{} ", name)
+                } else {
+                    format!(":{}: ", name)
+                };
                 app.draft.push_str(&shortcode);
             }
             app.emoji_picking = false;
@@ -1259,7 +1267,8 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
-    let last = crate::app::EMOJI.len().saturating_sub(1);
+    let rows = app.emoji_rows();
+    let last = rows.len().saturating_sub(1);
     match key.code {
         KeyCode::Esc => {
             app.reacting = false;
@@ -1286,13 +1295,13 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
         // Enter adds the reaction under the cursor; backspace takes it away, for
         // when the reaction is already there and the user wants it gone.
         KeyCode::Enter | KeyCode::Backspace => {
-            let name = crate::app::EMOJI.get(app.react_cursor).map(|(n, _)| *n);
+            let name = rows.get(app.react_cursor).map(|(n, _)| n.clone());
             let ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
-                (Some(ts), Some(name)) if remove => Action::Unreact(ts, name.to_string()),
-                (Some(ts), Some(name)) => Action::React(ts, name.to_string()),
+                (Some(ts), Some(name)) if remove => Action::Unreact(ts, name.clone()),
+                (Some(ts), Some(name)) => Action::React(ts, name),
                 _ => Action::None,
             }
         }
@@ -2000,6 +2009,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
             app.reacting = true;
             app.react_cursor = 0;
+            if !app.emoji_asked {
+                app.emoji_wanted = true;
+            }
             Action::None
         }
         // `a` attaches by typed path, for a file the picker cannot reach.
@@ -4348,5 +4360,22 @@ mod tests {
             KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL),
         );
         assert!(app.quit);
+    }
+
+    // The picker asks for the workspace's own emoji the first time it opens and not again, because
+    // Slack's list does not change under a running client (ui-spec 10.6).
+    #[test]
+    fn opening_the_picker_asks_for_the_workspace_emoji_once() {
+        let mut app = crate::fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Char(':')));
+        assert!(app.emoji_picking, "the picker is open");
+        assert!(app.emoji_wanted, "the first open asks");
+        app.emoji_asked = true;
+        app.emoji_wanted = false;
+        app.emoji_picking = false;
+        handle(&mut app, key(KeyCode::Char(':')));
+        assert!(!app.emoji_wanted, "and the second open does not ask again");
     }
 }
