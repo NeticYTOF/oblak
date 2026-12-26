@@ -781,6 +781,29 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 
+	case "logout":
+		// Sign out of one workspace: close it if it is live, then forget the stored record. The CLI
+		// has had this from the beginning (`oblak-sidecar.exe logout <team id>`); the protocol had
+		// no arm for it, so the client could not offer it at all (review-log 333).
+		team := str("team_id")
+		if team == "" {
+			s.failErr(cmd.ID, "", errBadArgs)
+			return
+		}
+		if !sessionRecordExists(team) {
+			s.failErr(cmd.ID, team, errNoSuchWorkspace)
+			return
+		}
+		if err := s.m.closeOne(team); err != nil && !errors.Is(err, errNoSuchWorkspace) {
+			s.failErr(cmd.ID, team, err)
+			return
+		}
+		if err := deleteSession(team); err != nil {
+			s.failErr(cmd.ID, team, err)
+			return
+		}
+		_ = s.c.reply(cmd.ID, map[string]interface{}{"forgotten": team})
+
 	case "login":
 		_ = s.c.fail(cmd.ID, "use_cli", "run oblak-sidecar.exe login; the UI never drives a sign-in")
 

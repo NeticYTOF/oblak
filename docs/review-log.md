@@ -4502,6 +4502,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     rather than trusting the page - which is the same method as the doc audit in 316, applied to a
     different page.
 
+333. **The `logout` arm exists: sign out is a protocol command now, not a CLI-only trick.**
+    The CLI has had `oblak-sidecar.exe logout <team id>` from the beginning; the protocol had no arm
+    for it, which is why the client could not offer a sign-out at all and why checklist step 15 was
+    "proof that it is absent". The arm validates the team id, refuses one with no stored record,
+    closes the workspace if it is live, deletes the record, and answers `{"forgotten": id}`.
+    Test: `TestLogoutForgetsTheWorkspaceAndNothingElse` - two records, one logout, the other record
+    still there, a team with no record refused, an empty team id refused. The coverage guard caught
+    the missing row in `docs/sidecar-coverage.md` before I did, which is the guard doing its job; the
+    row and the protocol line are in this commit.
+    Not done here, on purpose: the key and the confirm. A sign-out that deletes a stored session is
+    the one action in this client that cannot be undone from the client, so it gets a deliberate key
+    and a second press, not a side effect of a stray keystroke - and that is a change to the keymap
+    and the spec together, which is the next item.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
