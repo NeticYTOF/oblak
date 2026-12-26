@@ -48,6 +48,25 @@ pub fn parse_line(line: &str) -> Result<Line, IpcError> {
     serde_json::from_str(line).map_err(|e| IpcError::BadJson(e.to_string()))
 }
 
+/// What the reader does with one line. Pulled out of the thread so the three cases can be tested
+/// without a process: framing is by newline, so a line that is not JSON costs that line and the
+/// stream is still sound - but a line over the limit means the writer has broken the contract,
+/// and continuing would mean guessing where the next frame starts.
+#[derive(Debug)]
+pub enum Step {
+    Deliver(Line),
+    Skip,
+    Fatal,
+}
+
+pub fn reader_step(line: &str) -> Step {
+    match parse_line(line) {
+        Ok(line) => Step::Deliver(line),
+        Err(IpcError::FrameTooLarge(_)) => Step::Fatal,
+        Err(_) => Step::Skip,
+    }
+}
+
 pub struct Ipc {
     /// None when there is no process behind the connection, which is how a test gets a
     /// transport without depending on what cargo has built.
@@ -67,6 +86,9 @@ pub struct Ipc {
     /// line can be a reply the loop is waiting for, and silence there is a pane that never fills.
     /// The count is shared with the reader thread and taken once a frame by the loop.
     dropped: Arc<AtomicU64>,
+    /// Lines that arrived and could not be read. Counted rather than fatal: the frame boundary is
+    /// the newline, so one unreadable line costs itself and the stream after it is still sound.
+    skipped: Arc<AtomicU64>,
 }
 
 impl Ipc {
@@ -82,6 +104,8 @@ impl Ipc {
             std::sync::mpsc::sync_channel(QUEUE_DEPTH);
         let dropped = Arc::new(AtomicU64::new(0));
         let drops = Arc::clone(&dropped);
+        let skipped = Arc::new(AtomicU64::new(0));
+        let skips = Arc::clone(&skipped);
 
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -90,8 +114,12 @@ impl Ipc {
                 buf.clear();
                 match reader.read_line(&mut buf) {
                     Ok(0) => break,
-                    Ok(_) => match parse_line(buf.trim_end()) {
-                        Ok(line) => {
+                    Ok(_) => match reader_step(buf.trim_end()) {
+                        Step::Fatal => break,
+                        Step::Skip => {
+                            skips.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Step::Deliver(line) => {
                             // A full queue means the UI is behind. Dropping the line is the
                             // documented behaviour, but it is counted: a dropped line can be the
                             // reply the loop is waiting for, and the loop has to know to ask again
@@ -100,7 +128,6 @@ impl Ipc {
                                 drops.fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Err(_) => break,
                     },
                     Err(_) => break,
                 }
@@ -115,6 +142,7 @@ impl Ipc {
             last_failed_cmd: None,
             failed: 0,
             dropped,
+            skipped,
         })
     }
 
@@ -122,6 +150,11 @@ impl Ipc {
     /// and says so on the status line; the number is reset so a quiet frame says nothing.
     pub fn take_dropped(&self) -> u64 {
         self.dropped.swap(0, Ordering::Relaxed)
+    }
+
+    /// Lines that could not be read since the last call, and reset.
+    pub fn take_skipped(&self) -> u64 {
+        self.skipped.swap(0, Ordering::Relaxed)
     }
 
     /// One line, nothing, or the end: the three answers the loop has to tell apart.
@@ -209,6 +242,7 @@ impl Ipc {
                 last_failed_cmd: None,
                 failed: 0,
                 dropped: Arc::new(AtomicU64::new(0)),
+                skipped: Arc::new(AtomicU64::new(0)),
             },
             tx,
             written,
@@ -241,7 +275,35 @@ impl Ipc {
             last_failed_cmd: None,
             failed: 0,
             dropped: Arc::new(AtomicU64::new(0)),
+            skipped: Arc::new(AtomicU64::new(0)),
         }
+    }
+}
+
+#[cfg(test)]
+mod reader_step_tests {
+    use super::*;
+
+    // A line that is not JSON costs that line: the stream after it is still sound, and closing
+    // the pipe over one bad line turns a cosmetic problem into a respawn. A line over the limit
+    // is different - the writer has broken the contract, and the next frame's start is a guess.
+    #[test]
+    fn a_bad_line_is_skipped_and_an_oversized_one_is_fatal() {
+        assert!(matches!(
+            reader_step(r#"{"kind":"reply","id":1,"ok":true}"#),
+            Step::Deliver(_)
+        ));
+        assert!(matches!(reader_step("not json at all"), Step::Skip));
+        assert!(matches!(
+            reader_step(r#"{"kind":"reply","id":}"#),
+            Step::Skip
+        ));
+        assert!(matches!(reader_step(""), Step::Skip));
+        let huge = "x".repeat(oblak_protocol::MAX_LINE_BYTES + 1);
+        assert!(
+            matches!(reader_step(&huge), Step::Fatal),
+            "a line over the limit means the writer broke the contract"
+        );
     }
 }
 
@@ -252,6 +314,11 @@ impl Ipc {
     /// from a test without a process that writes faster than the loop reads.
     pub fn note_dropped(&self) {
         self.dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The same for a line that could not be read.
+    pub fn note_skipped(&self) {
+        self.skipped.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -268,6 +335,9 @@ mod failed_send_tests {
         c.note_dropped();
         assert_eq!(c.take_dropped(), 2, "two lines dropped");
         assert_eq!(c.take_dropped(), 0, "and taking them resets the count");
+        c.note_skipped();
+        assert_eq!(c.take_skipped(), 1, "an unreadable line is counted too");
+        assert_eq!(c.take_skipped(), 0, "and taken once");
     }
 
     // A closed pipe is a send that fails, and the count is what the loop reads to say so.

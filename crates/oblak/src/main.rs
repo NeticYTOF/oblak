@@ -184,6 +184,12 @@ fn run(
                 app.upload_name = None;
                 app.upload_percent = 0;
             }
+            // A line the reader could not read costs that line and says so. It is not a
+            // disconnect: the frame boundary is the newline, so the stream after it is sound.
+            let skipped = c.take_skipped();
+            if skipped > 0 {
+                app.status = skipped_status(skipped);
+            }
         }
         if sidecar_dead {
             // Say it, then start the wait: every send from here would fail silently, and a
@@ -1328,6 +1334,15 @@ fn dropped_status(n: u64) -> String {
     }
 }
 
+/// What the status line says about lines the client could not read.
+fn skipped_status(n: u64) -> String {
+    if n == 1 {
+        "the sidecar sent a line this client could not read".to_string()
+    } else {
+        format!("the sidecar sent {} lines this client could not read", n)
+    }
+}
+
 /// The request that puts the open channel back after a respawn, if a channel is open.
 fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
@@ -2141,12 +2156,21 @@ mod tests {
             "the ui fell behind: 7 replies dropped",
             "more than one is plural"
         );
+        assert_eq!(
+            skipped_status(1),
+            "the sidecar sent a line this client could not read"
+        );
+        assert_eq!(
+            skipped_status(4),
+            "the sidecar sent 4 lines this client could not read"
+        );
         let (quiet, _tx, _written) = crate::ipc::Ipc::without_a_process();
         assert_eq!(
             quiet.take_dropped(),
             0,
             "a quiet connection dropped nothing"
         );
+        assert_eq!(quiet.take_skipped(), 0, "and read every line it was sent");
     }
 
     // A connection asks for four things, in order, and a respawn asks again from the top with the

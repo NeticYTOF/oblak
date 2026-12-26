@@ -4295,6 +4295,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     Not covered, and named so: the reader thread's own drop path needs a process that writes
     faster than the loop reads. The counting is tested; the flood is not.
 
+318. **An unreadable line costs itself, and an oversized one still ends the pipe.**
+    The reader used to `break` on any line it could not parse, so one malformed line from the
+    sidecar - a bug in a field, not a broken stream - closed the connection and the loop
+    respawned the process. The frame boundary is the newline, so the stream after a bad line is
+    still sound: `reader_step` now says Deliver, Skip or Fatal, the reader counts a Skip and goes
+    on, and only a line over `MAX_LINE_BYTES` is Fatal, because there the writer has broken the
+    contract and the next frame's start would be a guess.
+    The count reaches the status line the same way the drop count does, taken once a frame:
+    `the sidecar sent a line this client could not read`, plural when it is more than one.
+    Tests: `a_bad_line_is_skipped_and_an_oversized_one_is_fatal` (three kinds of unreadable line,
+    one oversized, one good) and the wording test. Planted by making a bad line Fatal again - the
+    test fails - and reverted. `docs/memory.md` rule 6 carries the distinction now.
+    Not covered: the reader thread's use of `reader_step` needs a process; the decision itself is
+    what the test pins.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
