@@ -4544,6 +4544,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     Step 3 - `App.messages` disappearing in favour of `store.channel(open_id)` - is still the big one:
     138 call sites for `app.messages` and 68 for `msg_cursor`, most in tests.
 
+336. **7.1 starts: an overlay box, and five panes through it.**
+    `fn overlay(f, area, title)` is the rule from 7.1 as code: centred, 80% clamp both ways, raised
+    background, `line` border, one column of inner padding, the outside painted to the ground colour
+    rather than left as it was. The quick switcher, settings, help, diagnostics and channel info draw
+    inside it now; the other eight overlays in 7.2 are still the interim full-pane views.
+    Seen, not assumed: a 100x30 frame of the switcher on `fixtures/boot.jsonl` with `ctrl+k` shows
+    the box with its border, the query line inside it, the rows, the footer, and the sidebar and
+    composer dimmed behind it.
+    One test needed changing and it was the test that was wrong: `a_long_name_in_the_jump_pane_is_cut`
+    asked whether the line ends with an ellipsis, and the line now ends with the box's right border.
+    It strips the border first and asks the same question, which is what it always meant.
+    Also in this commit, from before the build window: the pane's row cap moved to
+    `oblak_store::cap_rows` (review-log 335), which needed one type annotation to compile.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

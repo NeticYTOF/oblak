@@ -8,7 +8,7 @@ use oblak_protocol::SessionState;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
 const RAIL_W: u16 = 3;
@@ -419,7 +419,49 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// The diagnostics pane: what the sidecar says about itself, one label and value per
 /// line. It is the screen a person is sent to when something is wrong, so it says
 /// "asking" rather than showing an empty box before the first answer arrives.
+/// 7.1's overlay box: centred, `raised` background, `line` border, one column of inner padding,
+/// never wider than 80% of the window and never taller than 80%. The area outside is painted in the
+/// ground colour rather than left as it was, so what is under the box reads as background. Answers
+/// the area the contents go in.
+///
+/// This is the first pane through the new rule (review-log 336). The rest follow in the order a
+/// person uses them, and until each one is converted its pane is still the interim full-pane view.
+fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
+    f.render_widget(
+        Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
+        area,
+    );
+    let widest = (area.width as u32 * 8 / 10) as u16;
+    let tallest = (area.height as u32 * 8 / 10) as u16;
+    let w = widest.clamp(20.min(area.width), area.width);
+    let h = tallest.clamp(5.min(area.height), area.height);
+    let x = area.x + area.width.saturating_sub(w) / 2;
+    let y = area.y + area.height.saturating_sub(h) / 2;
+    let boxed = Rect::new(x, y, w, h);
+    f.render_widget(Clear, boxed);
+    let mut block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(palette::line()))
+        .style(Style::default().bg(palette::raised()));
+    if let Some(title) = title {
+        block = block.title(Span::styled(
+            format!(" {} ", title),
+            Style::default().fg(palette::text()).bg(palette::raised()),
+        ));
+    }
+    let inner = block.inner(boxed);
+    f.render_widget(block, boxed);
+    // One column of padding on each side, as 7.1 asks.
+    Rect::new(
+        inner.x + 1,
+        inner.y,
+        inner.width.saturating_sub(2),
+        inner.height,
+    )
+}
+
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("diagnostics"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -462,6 +504,7 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
 /// Read-only, so its footer says only how to leave. A purpose longer than the line is cut
 /// rather than wrapped, which is honest for a glance and wrong for reading it whole.
 fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("channel"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -584,6 +627,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
 /// ends in the two arrows that change it; a row that only reads has no arrows, so the
 /// list never looks like it is hiding a control.
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("settings"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -685,6 +729,7 @@ fn settings_hint(start: usize, room: usize, total: usize) -> String {
 }
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, Some("help"));
     // A page is what fits: the head, the keys, and the footer line.
     let rows = (area.height as usize).saturating_sub(3).max(1);
     app.help_rows.set(rows);
@@ -1161,6 +1206,7 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
 /// The quick switcher: what has been typed, then the rows that match it with the
 /// cursor on one, so the jump is visible before it is taken.
 fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
+    let area = overlay(f, area, None);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -3108,8 +3154,11 @@ mod tests {
             .find(|l| l.contains("a-channel-with"))
             .unwrap_or_default()
             .to_string();
+        // The pane is an overlay box since review-log 336, so the line ends with the box's right
+        // border rather than with the text. Strip the border before asking what the text does.
+        let visible = row.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{2502}');
         assert!(
-            row.trim_end().ends_with('\u{2026}'),
+            visible.ends_with('\u{2026}'),
             "the name is cut with an ellipsis: {:?}",
             row
         );

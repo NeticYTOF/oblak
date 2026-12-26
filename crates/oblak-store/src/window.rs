@@ -115,7 +115,7 @@ pub fn cap_rows(
     } else {
         // Keep the bottom: a live message arrived, so the oldest rows are the far end.
         let drop = rows.len() - cap;
-        let rows = rows.into_iter().skip(drop).collect();
+        let rows: Vec<Message> = rows.into_iter().skip(drop).collect();
         let last = rows.len().saturating_sub(1);
         (rows, cursor.saturating_sub(drop).min(last))
     }
