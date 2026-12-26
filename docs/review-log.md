@@ -4516,6 +4516,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     and a second press, not a side effect of a stray keystroke - and that is a change to the keymap
     and the spec together, which is the next item.
 
+334. **`insert_older` evicted the page it was just given.**
+    Found while scoping the store wiring the owner asked for. `ChannelWindow::insert` keeps the
+    newest rows and drops the oldest, which is right for a live message. `insert_older` called it in
+    a loop, so a page of history inserted into a full window was evicted by its own insertion: the
+    one page the reader asked for was the first thing thrown away. It evicts from the back now, and
+    both callers share `place`, which inserts in order and evicts nothing, so the direction is the
+    caller's choice rather than a side effect.
+    Test: `an_older_page_pushes_the_newest_rows_out` - a full window, two older rows in, the two
+    newest out, the cap held. Planted by making `insert_older` pop the front again: the test fails
+    with the page missing, which is the bug exactly.
+    `docs/functional-gaps.md` carries the wiring in three steps: this one done, the apply path
+    building through the window next, and `App.messages` disappearing last. The last step is 138
+    call sites and 68 cursor sites, most in tests - mechanical, and not to be done in a hurry.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

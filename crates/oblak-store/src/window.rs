@@ -39,6 +39,15 @@ impl ChannelWindow {
     /// replaced in place, which is how edits and reactions land without
     /// duplicating a row.
     pub fn insert(&mut self, msg: Message) {
+        self.place(msg);
+        while self.rows.len() > self.cap {
+            self.rows.pop_front();
+        }
+    }
+
+    /// Put one message in its place and do not evict. Both callers evict, in opposite directions,
+    /// and evicting here would take the row that was just placed before the caller could choose.
+    fn place(&mut self, msg: Message) {
         if let Some(pos) = self.rows.iter().position(|m| m.ts == msg.ts) {
             self.rows[pos] = msg;
             return;
@@ -49,15 +58,18 @@ impl ChannelWindow {
             .position(|m| m.order_key() > msg.order_key())
             .unwrap_or(self.rows.len());
         self.rows.insert(at, msg);
-        while self.rows.len() > self.cap {
-            self.rows.pop_front();
-        }
     }
 
-    /// Insert a page of history that is older than what we hold.
+    /// Insert a page of history that is older than what we hold. When the window is full the
+    /// NEWEST rows go, not the oldest: a person paging back is reading upward, and dropping the
+    /// page they just asked for is the one thing this must not do. `insert` keeps the newest and
+    /// drops the oldest, which is right for live messages and wrong here (review-log 334).
     pub fn insert_older(&mut self, page: impl IntoIterator<Item = Message>) {
         for msg in page {
-            self.insert(msg);
+            self.place(msg);
+        }
+        while self.rows.len() > self.cap {
+            self.rows.pop_back();
         }
     }
 
@@ -82,6 +94,31 @@ mod tests {
 
     fn msg(ts: &str) -> Message {
         Message::text("C1", ts, "U1", "x")
+    }
+
+    // A page of older history pushes the newest rows out, because the reader is going up. Before
+    // this, `insert_older` evicted the oldest - the page it had just been given.
+    #[test]
+    fn an_older_page_pushes_the_newest_rows_out() {
+        let mut w = ChannelWindow::new(4);
+        for i in 10..14 {
+            w.insert(msg(&format!("{}.000001", 1_700_000_000 + i)));
+        }
+        assert_eq!(w.len(), 4);
+        w.insert_older((0..2).map(|i| msg(&format!("{}.000001", 1_700_000_000 + i))));
+        assert_eq!(w.len(), 4, "still capped");
+        let ts: Vec<&str> = w.iter().map(|m| m.ts.as_str()).collect();
+        assert_eq!(
+            ts,
+            vec![
+                "1700000000.000001",
+                "1700000001.000001",
+                "1700000010.000001",
+                "1700000011.000001"
+            ],
+            "the two older rows are in, and the two newest went"
+        );
+        assert_eq!(w.oldest_ts(), Some("1700000000.000001"));
     }
 
     #[test]
