@@ -1082,6 +1082,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         _ => oblak_protocol::SessionState::Connecting,
                     };
                 }
+                // A session line that says live is a connection that has just opened, and
+                // whatever the old one had in flight is never coming back: a history page
+                // that was asked for, an upload that was halfway. Left set they are the two
+                // states that stick for the rest of the session - paging never asks again
+                // for that channel, and `⇡ big.png 43%` sits on the composer line forever.
+                if app.state == oblak_protocol::SessionState::Live {
+                    app.history_asked = false;
+                    app.upload_name = None;
+                    app.upload_percent = 0;
+                }
             }
             "message_new" => {
                 if let Ok(m) = serde_json::from_value::<WireMessage>(data.clone()) {
@@ -1723,6 +1733,45 @@ mod tests {
         assert_eq!(app.diag.len(), 4);
         assert_eq!(app.diag[2], ("connected".to_string(), "no".to_string()));
         assert_eq!(app.diag[3], ("pages".to_string(), "three".to_string()));
+    }
+
+    // A reconnect is a fresh connection: what the old one had in flight is gone, and the two
+    // states that stick - a page that was asked for, an upload that was halfway - are cleared
+    // rather than left to make the client look broken for the rest of the session.
+    #[test]
+    fn a_live_session_clears_what_the_old_one_left_in_flight() {
+        let mut app = crate::fixture::app();
+        app.history_asked = true;
+        app.upload_name = Some("big.png".into());
+        app.upload_percent = 43;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":9,"event":"session","data":{"team_id":"T1","team_name":"hackclub","state":"live"}}"#,
+            ),
+        );
+        assert!(
+            !app.history_asked,
+            "a page that never answered is asked for again"
+        );
+        assert!(app.upload_name.is_none(), "the upload line is gone");
+        assert_eq!(app.upload_percent, 0);
+        // A session that is only reconnecting does not clear anything: the connection may
+        // still deliver, and dropping the upload line mid-flight would be a lie.
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("big.png".into());
+        app.history_asked = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":10,"event":"session","data":{"team_id":"T1","state":"reconnecting"}}"#,
+            ),
+        );
+        assert!(
+            app.upload_name.is_some(),
+            "still uploading as far as we know"
+        );
+        assert!(app.history_asked, "and still waiting for that page");
     }
 
     // `connect_all` says what it connected and what it could not: a count of successes with
