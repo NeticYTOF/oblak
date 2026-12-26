@@ -173,6 +173,17 @@ fn run(
             if let Some(cmd) = c.take_failure() {
                 app.status = format!("could not send `{}`: the sidecar's pipe is closed", cmd);
             }
+            // A dropped line is not always an event: it can be the reply the loop is waiting
+            // for, and then a pane never fills and paging never asks again. Saying so and
+            // clearing the in-flight state is the difference between a hiccup and a wedged
+            // channel - the same lesson as a respawn, from the other end of the pipe.
+            let dropped = c.take_dropped();
+            if dropped > 0 {
+                app.status = dropped_status(dropped);
+                app.history_asked = false;
+                app.upload_name = None;
+                app.upload_percent = 0;
+            }
         }
         if sidecar_dead {
             // Say it, then start the wait: every send from here would fail silently, and a
@@ -1307,6 +1318,16 @@ fn connect_requests(
     out
 }
 
+/// What the status line says when the reader had to drop lines. Pulled out so the wording is
+/// tested rather than typed into the loop.
+fn dropped_status(n: u64) -> String {
+    if n == 1 {
+        "the ui fell behind: 1 reply dropped".to_string()
+    } else {
+        format!("the ui fell behind: {} replies dropped", n)
+    }
+}
+
 /// The request that puts the open channel back after a respawn, if a channel is open.
 fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
@@ -2106,6 +2127,25 @@ mod tests {
         assert!(
             typing_due(Some(t0), t0 + Duration::from_secs(3)),
             "three seconds later, yes"
+        );
+    }
+
+    // The reader drops a line when the queue is full, and the loop has to hear about it: a
+    // dropped line can be the reply a pane is waiting for. The wording is its own function so it
+    // can be tested without a flood.
+    #[test]
+    fn a_dropped_line_is_said_on_the_status_line() {
+        assert_eq!(dropped_status(1), "the ui fell behind: 1 reply dropped");
+        assert_eq!(
+            dropped_status(7),
+            "the ui fell behind: 7 replies dropped",
+            "more than one is plural"
+        );
+        let (quiet, _tx, _written) = crate::ipc::Ipc::without_a_process();
+        assert_eq!(
+            quiet.take_dropped(),
+            0,
+            "a quiet connection dropped nothing"
         );
     }
 

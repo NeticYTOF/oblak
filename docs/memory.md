@@ -67,11 +67,18 @@ one lives, and how a test catches it.
 
 ### 6. Bounded queues, bounded frames
 
-- Event queue: 4096 frames. On overflow, coalesce counts and presence, and mark
-  channels stale rather than growing.
+- Event queue: 4096 frames. On overflow the client drops the line and counts it - it does not
+  block, because a reader that blocks stalls the sidecar behind it. The sidecar does the
+  coalescing (counts and presence), which is where the state to coalesce lives.
+- A dropped line can be the reply a pane is waiting for, so the count is taken once a frame: the
+  status line says `the ui fell behind: N replies dropped` and the loop clears its in-flight
+  state, or paging would wait for a page that was thrown away.
 - Frame limit: 8 MiB both directions; over that is fatal.
-- Enforced in `crates/oblak/src/ipc/queue.rs` and the sidecar's `ipc` package.
-- Test: `test_queue_overflow`, `test_frame_limit`.
+- Enforced in `crates/oblak/src/ipc.rs` and the sidecar's `ipc` package. (This line used to name
+  `crates/oblak/src/ipc/queue.rs`, which has never existed - corrected 26 dec, review-log 317.)
+- Test: `dropped_lines_are_counted_and_taken_once`, `a_dropped_line_is_said_on_the_status_line`,
+  `test_frame_limit`, and on the sidecar's side `test_queue_overflow`'s real names, which are in
+  the audit list at the end of this file.
 
 ### 7. Paint allocates per frame
 
