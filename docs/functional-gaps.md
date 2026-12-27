@@ -26,6 +26,7 @@ it.
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
+| **the list's two top-of-history markers** | `ui-spec.md` section 6's state table gives the message list `↑ loading older…` at the top while a page is on its way, then `start of channel` once. Neither string exists in `crates/`; grepping for either returns nothing. The fact behind the second is already known and kept: `App::reached_start` is set from the reply's own `reached_start` (apply.rs:2052) and from a page that comes back short (apply.rs:1953). | the second marker is a row above the list drawn when `app.reached_start`; the first needs a `loading_older` flag set where `history_step` asks and cleared when the page lands. Both have to be drawn outside the list's own line buffer: a line inserted at the top of that buffer moves every row the cursor and the scroll are counted against. |
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 
 | ~~`disconnect`~~ **not a gap** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
