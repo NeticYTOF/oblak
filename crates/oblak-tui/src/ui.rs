@@ -1719,10 +1719,13 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         } else {
             Span::raw(" ")
         };
+        // The name, not the id: a pinned row is read by a person, and the member list draws names
+        // for the same reason. `name_of` falls back to the id when nobody has named that person
+        // yet, which is still better than an empty row (review-log 405).
         let who = if pin.user_id.is_empty() {
             String::new()
         } else {
-            format!("{}: ", pin.user_id)
+            format!("{}: ", app.name_of(&pin.user_id))
         };
         // The name is part of the row, so the room the text gets is what is left after it: a width
         // that ignores the name cuts the last word off with no ellipsis.
@@ -4264,6 +4267,28 @@ mod tests {
     // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
     // for the name in front of the text.
     #[test]
+    // A pin row names its author: an id is not a name, and the member list has drawn names for the
+    // same reason (review-log 405).
+    #[test]
+    fn a_pin_row_names_its_author() {
+        let mut app = crate::fixture::app();
+        app.names = vec![("U7".to_string(), "Dana Reed".to_string())];
+        app.pins = vec![crate::app::Pin {
+            ts: "1.0".to_string(),
+            text: "the queue is green".to_string(),
+            user_id: "U7".to_string(),
+        }];
+        app.pins_open = true;
+        app.pins_loaded = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("Dana Reed: the queue is green"),
+            "the pin names its author:\n{}",
+            frame
+        );
+        assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
     fn a_long_pin_is_cut_with_an_ellipsis() {
         let mut app = crate::fixture::app();
         app.pins_open = true;
