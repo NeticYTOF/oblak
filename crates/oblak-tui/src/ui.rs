@@ -356,6 +356,12 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         draw_composer(f, composer, app, narrow);
         return;
     }
+    if app.detail_open {
+        draw_messages(f, list, app);
+        draw_detail(f, list, app);
+        draw_composer(f, composer, app, narrow);
+        return;
+    }
     if app.menu.is_some() {
         // 10.12's list acts on one message, so the conversation stays behind it for the same reason
         // the react grid does (review-log 437).
@@ -2486,6 +2492,43 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
     );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        body,
+    );
+}
+
+/// `v`: the message's exact ts, author, thread and contents, over the conversation it is about
+/// (review-log 446).
+fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
+    let lines: Vec<String> = app.detail_lines();
+    if lines.is_empty() {
+        return;
+    }
+    let mut rows: Vec<Line> = lines
+        .iter()
+        .map(|l| {
+            Line::from(Span::styled(
+                format!(" {} ", l),
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            ))
+        })
+        .collect();
+    rows.push(Line::from(Span::styled(
+        " any key closes",
+        Style::default().fg(palette::faint()),
+    )));
+    let box_area = overlay_sized(f, area, None, (rows.len() + 1) as u16);
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " message",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
+    f.render_widget(
+        Paragraph::new(rows).style(Style::default().bg(palette::panel())),
         body,
     );
 }

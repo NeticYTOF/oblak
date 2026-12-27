@@ -6539,6 +6539,21 @@ pay for the same missing users forever. Reverted, and the test stands.
    Found while writing it: the first version set the status before the `reached_start` branch and was
    silently overwritten, and the test caught it - which is the reason the line is where it is now.
    Suite: 319 tui.
+446. **Nothing showed a message's exact timestamp.** The list draws the clock and the author's name;
+   the ts itself, which is what quoting a message anywhere else needs, was only reachable by copying
+   the permalink and reading it. `v` draws `message` over the conversation: the channel and the exact
+   ts, the author id, `edited` when it was edited, the thread root or the reply count, and how many
+   reactions and files it carries. Any key closes it - it is read-only, so there is nothing to move in
+   it and nobody should have to find the one key that closes it.
+   `App::detail_lines` is what the box draws, so the test reads the same lines the frame does:
+   `the_message_detail_names_the_ts_and_the_author`, and `v_opens_the_message_detail_and_a_key_closes_it`
+   for the key, including that the closing key does not land in the draft.
+   Plant watched failing: `v` setting the flag to false. Reverted, green again.
+   Two compile errors of mine on the way, both from `Message.user_id` being an `Option`: the first
+   version put it in a `format!` unguarded. Fixed with `unwrap_or_default`, and the test asserts the
+   word `author` rather than a name, because a fixture message without a user is a real state.
+   `?` and `key-audit.md` name `v`, and `ui-coverage.md` has its row.
+   Suite: 321 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

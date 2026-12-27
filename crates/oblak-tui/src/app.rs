@@ -93,6 +93,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("l", "copy the permalink"),
     ("space", "read the message in full"),
     ("u", "the first unread message"),
+    ("v", "the message's ts, author and contents"),
     ("m", "mark this channel read, from here"),
     ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
@@ -348,6 +349,9 @@ pub struct App {
     /// directory. Remembered for the session and not on disk: a client that writes nothing but a
     /// token should not start writing a picker history (review-log 444).
     pub pick_last: Option<String>,
+    /// The message detail overlay: the exact ts, who wrote it, where it sits and what it carries.
+    /// Open on `v`, closed by any key (review-log 446).
+    pub detail_open: bool,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1234,6 +1238,7 @@ impl App {
             anchor: None,
             menu: None,
             pick_last: None,
+            detail_open: false,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
@@ -1600,6 +1605,40 @@ impl App {
     /// holding for channels Slack has no draft for. A channel with a cloud draft is listed once -
     /// the cloud copy is the one Slack keeps - and an empty local draft is not a draft
     /// (review-log 427).
+    /// What `v` shows about the message under the cursor: its exact ts, who wrote it, whether it was
+    /// edited, where it sits in a thread and what it carries. The list draws the clock and the
+    /// author's name; quoting a message anywhere else needs the ts, which nothing showed
+    /// (review-log 446).
+    pub fn detail_lines(&self) -> Vec<String> {
+        let m = match self.messages().get(self.msg_cursor) {
+            Some(m) => m,
+            None => return Vec::new(),
+        };
+        let channel = self
+            .open_channel
+            .and_then(|i| self.rows.get(i))
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
+        let mut out = vec![
+            format!("#{} · ts {}", channel, m.ts),
+            format!("author {}", m.user_id.clone().unwrap_or_default()),
+        ];
+        if m.edited_ts.is_some() {
+            out.push("edited".to_string());
+        }
+        match &m.thread_ts {
+            Some(root) => out.push(format!("in the thread under {}", root)),
+            None if m.reply_count > 0 => out.push(format!("{} replies", m.reply_count)),
+            None => {}
+        }
+        out.push(format!(
+            "{} reactions · {} files",
+            m.reactions.len(),
+            m.files.len()
+        ));
+        out
+    }
+
     /// Whether this channel has a half-written message on this device. The sidebar draws a mark
     /// for it: a draft was invisible from the one place a person switches channels, and the `D`
     /// pane is not where you look while deciding where to go (review-log 440).

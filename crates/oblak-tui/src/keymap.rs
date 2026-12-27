@@ -126,6 +126,12 @@ fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    // The detail overlay is read-only, so any key closes it: there is nothing to move in it and a
+    // person closing it should not have to find the one key that does (review-log 446).
+    if app.detail_open {
+        app.detail_open = false;
+        return Action::None;
+    }
     // 10.12's action list takes the keys while it is open, the way every other overlay here does
     // (review-log 437).
     if app.menu.is_some() {
@@ -2262,6 +2268,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
             Action::None
         }
+        // `v` shows the message's own facts, which the list does not draw (review-log 446).
+        KeyCode::Char('v') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.detail_open = true;
+            Action::None
+        }
         // `m` marks the channel being read, without a trip to the sidebar to find its row: reading a
         // channel is when a person wants it marked, and the key only worked from the sidebar
         // (review-log 442).
@@ -2739,6 +2750,18 @@ mod tests {
         assert_eq!(app.caret_pos(), 9, "which is the end of the draft");
     }
 
+    // `v` opens the message detail and any key closes it (review-log 446).
+    #[test]
+    fn v_opens_the_message_detail_and_a_key_closes_it() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        handle(&mut app, key(KeyCode::Char('v')));
+        assert!(app.detail_open, "v opens it");
+        handle(&mut app, key(KeyCode::Char('z')));
+        assert!(!app.detail_open, "and any key closes it");
+        assert_eq!(app.draft, "", "without typing the key into the draft");
+    }
+
     // `m` marks the channel being read, from the message list: the key only worked from the sidebar,
     // which meant a trip to the sidebar to mark the channel you were looking at (review-log 442).
     #[test]
@@ -2778,6 +2801,20 @@ mod tests {
             "and the line says where they are: {}",
             app.status
         );
+    }
+
+    // The detail says the things the list does not: the exact ts, the author id and where it sits
+    // (review-log 446).
+    #[test]
+    fn the_message_detail_names_the_ts_and_the_author() {
+        let mut app = crate::fixture::app();
+        let ts = app.messages()[0].ts.clone();
+        app.msg_cursor = 0;
+        let lines = app.detail_lines();
+        let text = lines.join("\n");
+        assert!(text.contains(&ts), "the exact ts is there:\n{}", text);
+        assert!(text.contains("author"), "and who wrote it:\n{}", text);
+        assert!(text.contains("reactions"), "and what it carries:\n{}", text);
     }
 
     // A selection: shift+right twice takes two characters, and typing replaces them rather than
