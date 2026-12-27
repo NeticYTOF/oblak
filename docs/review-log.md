@@ -7462,6 +7462,24 @@ back. `cargo fmt --all` clean; suite 383 tui, 51 bin. Not tried on the built exe
 channel with an older page to ask for, which is a live session and is listed in
 `docs/live-session-handover.md`.
 
+## 508: a search that finds nothing names the query
+
+**what it did.** 6's state table gives the results pane `no results for "<query>"`. The pane said
+`nothing matched. esc closes this.`, which is true and says nothing about what was asked: a person
+who mistyped a word saw the same line as a person searching a word the workspace has never
+contained, with no way to see which query it had run.
+
+**what it does now.** The empty answer names the query: ` no results for "deploy". esc closes
+this.`, and falls back to ` no results. esc closes this.` when nothing has been typed, because
+empty quotes would be a line about a query that is not there. The line is passed through `fit`
+like its neighbours, so a long query is cut at the pane's width rather than wrapped into the list.
+
+**how it is proved.** `a_search_that_finds_nothing_names_the_query`: the query appears in quotes,
+and an empty query gets the plain line with no `""` in it. Planted the always-plain branch and
+watched the first assertion fail, then put it back. `cargo fmt --all` clean; suite 384 tui, 51 bin.
+Not tried on the built exe: the search needs a live workspace, which is listed in
+`docs/live-session-handover.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
