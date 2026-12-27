@@ -1232,7 +1232,11 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                     _ => "?".to_string(),
                 };
                 lines.push(Line::from(Span::styled(
-                    format!("     {} {}", fit(&who, 12), fit(&m.text, 40)),
+                    format!(
+                        "     {} {}",
+                        fit(&who, 12),
+                        fit(&rendered(app, &m.text), 40)
+                    ),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
             }
@@ -2010,7 +2014,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
             Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
             Span::styled(
-                pad(&fit(&hit.text, text_w), text_w),
+                pad(&fit(&rendered(app, &hit.text), text_w), text_w),
                 Style::default().fg(palette::text()).bg(bg),
             ),
             Span::styled(
@@ -2073,7 +2077,10 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // A system message is one centred line in dim, as 10.3 asks: who joined, who set the
             // topic. It has no author column and no timestamp, because nobody said it.
             if m.is_system {
-                let text = fit(&m.text, (area.width as usize).saturating_sub(4));
+                let text = fit(
+                    &rendered(app, &m.text),
+                    (area.width as usize).saturating_sub(4),
+                );
                 let left = (area.width as usize).saturating_sub(crate::text::width(&text)) / 2;
                 lines.push(Line::from(Span::styled(
                     format!("{}{}", " ".repeat(left), text),
@@ -5140,5 +5147,31 @@ mod tests {
             "and not the shortcode:\n{}",
             frame
         );
+    }
+
+    // The same wire syntax appears in a search result and in the activity pane, so it is rendered
+    // there too: a result that reads `<@U1>` is a result nobody can scan (review-log 369).
+    #[test]
+    fn a_search_result_renders_its_mention() {
+        let mut app = crate::fixture::app();
+        app.names.push(("U1".into(), "Alice Mehta".into()));
+        app.search_open = true;
+        app.search_query = "look".into();
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C2".into(),
+            channel_name: "general".into(),
+            user_id: Some("U1".into()),
+            ts: "1766000100.000200".into(),
+            text: "<@U1> look at this".into(),
+        }];
+        let frame = frame_text(&app);
+        // The result column is narrow, so the name is cut - but what is there is a name, not the
+        // wire form, and that is the thing this holds.
+        assert!(
+            frame.contains("@Alice"),
+            "the mention is a name:\n{}",
+            frame
+        );
+        assert!(!frame.contains("<@"), "and not the wire form:\n{}", frame);
     }
 }
