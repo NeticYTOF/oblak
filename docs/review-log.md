@@ -38,6 +38,16 @@ laptop, by this sidecar's own review pass.
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
+- **The reaction line under a message does not match 10.3.** The spec says each
+  reaction is drawn `emoji count`, ours in `accent`, others `dim`, with a `+` after
+  them. `reactions_summary()` draws `:name:count ` instead: colons around the
+  shortcode, no space before the count, no `+`, and one style for all of them, because
+  it returns a plain `String`. The emoji glyph is available (`emoji_cell`), so the
+  drawing is a small change; the accent half is not, because `reactions_of()` throws the
+  reactions down to `(String, u32)` and the "mine" bit is dropped on the way in. Fixing
+  it properly means one field on `oblak_store::Message`'s reaction list, kept through
+  `apply.rs`'s three call sites, then a test that reads the row and checks both styles.
+  Left for the next pass rather than half-done.
 - `login.go` reads the workspace tokens from `localStorage.localConfig_v2`. The key
   is now corroborated rather than assumed: mautrix-bridges documents the same path
   for its Slack bridge (`JSON.parse(localStorage.localConfig_v2).teams.<team>.token`,
