@@ -2304,57 +2304,127 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         Style::default().fg(palette::faint()).bg(bg),
                     )));
                 }
-                // The files, as the card line 10.7 draws: the name, the size, and the key
-                // that saves it. The inline `📎 name size` on the collapsed row is the
-                // one-line stand-in; this is where a person reads what they are about to
-                // save. The glyph is the spec's `▤`, and the key named is the one that works
-                // (`o` saves the first file), not a promise the row cannot keep.
-                for file in m.files.iter() {
+                // The card 10.7 draws: a box around the name, the pixel size and the weight, with
+                // the picture inside it when the settings allow one and the thumbnail has arrived.
+                // The inline chip on the collapsed row is the one-line stand-in; this is where a
+                // person reads what they are about to save, so it is a card and not a sentence
+                // (review-log 375).
+                let edge = Style::default().fg(palette::faint()).bg(bg);
+                for (at, file) in m.files.iter().enumerate() {
                     let size = file_size(file.size);
-                    // 10.7's card prints the pixel size beside the weight when the sidecar knows
-                    // it, and says nothing at all when it does not - `0x0` is not a size.
+                    // 10.7 prints `1920x1080 · 412 KB`, and only the half the sidecar knows:
+                    // `0x0` is not a size.
                     let dims = if file.width > 0 && file.height > 0 {
-                        format!("  {}x{}", file.width, file.height)
+                        format!("{}x{}", file.width, file.height)
                     } else {
                         String::new()
                     };
-                    let card = if size.is_empty() {
-                        format!("   \u{25a4} {}{}", file.name, dims)
-                    } else {
-                        format!("   \u{25a4} {}  {}{}  o saves it", file.name, size, dims)
+                    let right = match (dims.is_empty(), size.is_empty()) {
+                        (false, false) => format!("{} · {}", dims, size),
+                        (false, true) => dims.clone(),
+                        (true, false) => size.clone(),
+                        (true, true) => String::new(),
                     };
+                    let left = format!("\u{25a4} {}", file.name);
+                    // The box hugs its words and never reaches the pane's edge: a card as wide as
+                    // the window is a border drawn around the conversation, not around a file.
+                    // A box wide enough for the picture when there is one to draw, so a small
+                    // file name does not shrink the card until its preview no longer fits.
+                    let pictured = app.previews_on()
+                        && app
+                            .image_file(m)
+                            .and_then(|(id, _)| {
+                                app.previews.peek(
+                                    &id,
+                                    crate::app::PREVIEW_COLS,
+                                    crate::app::PREVIEW_ROWS,
+                                )
+                            })
+                            .is_some();
+                    let inner = (crate::text::width(&left) + crate::text::width(&right) + 4)
+                        .max(if pictured {
+                            crate::app::PREVIEW_COLS as usize + 2
+                        } else {
+                            20
+                        })
+                        .min((area.width as usize).saturating_sub(6))
+                        .max(8);
                     lines.push(Line::from(Span::styled(
-                        fit(&card, area.width as usize),
-                        Style::default().fg(palette::dim()).bg(bg),
+                        format!("   \u{250c}{}\u{2510}", "\u{2500}".repeat(inner)),
+                        edge,
                     )));
-                }
-                // The picture, when the settings allow it and the thumbnail has arrived:
-                // two pixels to a cell, the top as the foreground and the bottom as the
-                // background, which is why it is drawn with `▀`.
-                if app.previews_on() {
-                    if let Some((file_id, _)) = app.image_file(m) {
-                        if let Some(p) = app.previews.peek(
-                            &file_id,
-                            crate::app::PREVIEW_COLS,
-                            crate::app::PREVIEW_ROWS,
-                        ) {
-                            for cells in &p.lines {
-                                let mut spans: Vec<Span> = vec![Span::raw("   ")];
-                                for cell in cells {
-                                    spans.push(Span::styled(
-                                        glyph::BLOCK,
-                                        Style::default()
-                                            .fg(Color::Rgb(cell.top[0], cell.top[1], cell.top[2]))
-                                            .bg(Color::Rgb(
-                                                cell.bottom[0],
-                                                cell.bottom[1],
-                                                cell.bottom[2],
-                                            )),
-                                    ));
+                    let body_w = inner.saturating_sub(2);
+                    let mut body = format!(" {}", fit(&left, body_w));
+                    let pad = body_w
+                        .saturating_sub(crate::text::width(&body) + crate::text::width(&right));
+                    body.push_str(&" ".repeat(pad));
+                    body.push_str(&right);
+                    body.push(' ');
+                    lines.push(Line::from(vec![
+                        Span::styled("   \u{2502}", edge),
+                        Span::styled(body, Style::default().fg(palette::text()).bg(bg)),
+                        Span::styled("\u{2502}", edge),
+                    ]));
+                    // The picture, inside the box: two pixels to a cell, the top as the foreground
+                    // and the bottom as the background, which is why it is drawn with `▀`. Only
+                    // when the box is wide enough to hold it, because a preview spilling over the
+                    // border is worse than no preview at all.
+                    if pictured && inner >= crate::app::PREVIEW_COLS as usize + 2 {
+                        if let Some((file_id, _)) = app.image_file(m) {
+                            if let Some(p) = app.previews.peek(
+                                &file_id,
+                                crate::app::PREVIEW_COLS,
+                                crate::app::PREVIEW_ROWS,
+                            ) {
+                                for cells in &p.lines {
+                                    let mut spans: Vec<Span> =
+                                        vec![Span::styled("   \u{2502} ", edge)];
+                                    for cell in cells {
+                                        spans.push(Span::styled(
+                                            glyph::BLOCK,
+                                            Style::default()
+                                                .fg(Color::Rgb(
+                                                    cell.top[0],
+                                                    cell.top[1],
+                                                    cell.top[2],
+                                                ))
+                                                .bg(Color::Rgb(
+                                                    cell.bottom[0],
+                                                    cell.bottom[1],
+                                                    cell.bottom[2],
+                                                )),
+                                        ));
+                                    }
+                                    spans.push(Span::styled(" ", Style::default().bg(bg)));
+                                    let used = cells.len() + 2;
+                                    if inner > used {
+                                        spans.push(Span::styled(
+                                            " ".repeat(inner - used),
+                                            Style::default().bg(bg),
+                                        ));
+                                    }
+                                    spans.push(Span::styled("\u{2502}", edge));
+                                    lines.push(Line::from(spans));
                                 }
-                                lines.push(Line::from(spans));
                             }
                         }
+                    }
+                    lines.push(Line::from(Span::styled(
+                        format!("   \u{2514}{}\u{2518}", "\u{2500}".repeat(inner)),
+                        edge,
+                    )));
+                    // The key that saves it, once under the last card: the client saves the first
+                    // file, so it says which one rather than promising all of them.
+                    if at + 1 == m.files.len() {
+                        let hint = if m.files.len() == 1 {
+                            "o saves it".to_string()
+                        } else {
+                            format!("o saves the first of {}", m.files.len())
+                        };
+                        lines.push(Line::from(Span::styled(
+                            format!("   {}", hint),
+                            Style::default().fg(palette::faint()).bg(bg),
+                        )));
                     }
                 }
             }
@@ -4508,7 +4578,11 @@ mod tests {
             card
         );
         assert!(card.contains("403 KB"), "and the size: {:?}", card);
-        assert!(card.contains("o saves it"), "and the key: {:?}", card);
+        assert!(
+            frame.contains("o saves it"),
+            "and the key that saves it, under the box: {:?}",
+            frame
+        );
     }
 
     // A result's channel is context and its text is the answer: a long channel name is cut
@@ -5144,6 +5218,17 @@ mod tests {
         );
         let text = frame_text(&app);
         assert!(text.contains("▀"), "the picture is drawn:\n{}", text);
+        // Inside the card, not loose under it: a border either side of the blocks.
+        let row = text
+            .lines()
+            .find(|l| l.contains('▀'))
+            .expect("the preview row");
+        let at = row.find('▀').expect("a block");
+        assert!(
+            row[..at].contains('\u{2502}'),
+            "the preview is inside the box: {}",
+            row
+        );
         assert!(text.contains("look"), "and the message is still there");
         // Off: the same message draws no blocks at all.
         app.ui.set_bool("image previews", false);
@@ -5683,5 +5768,100 @@ mod tests {
             row
         );
         assert!(row.contains(" on "), "and the value is on: {}", row);
+    }
+    // 10.7 draws an attachment as a card: a box with the name on the left and the pixel size and
+    // weight on the right, and the key that saves it under the box (review-log 375).
+    #[test]
+    fn the_attachment_card_is_a_box_with_its_size_in_it() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text(
+            "C2",
+            "1766700009.000100",
+            "alice",
+            "here is the screenshot",
+        );
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "screen.png".into(),
+            size: 20480,
+            mimetype: "image/png".into(),
+            width: 1920,
+            height: 1080,
+        });
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700009.000100".into());
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        let top = rows
+            .iter()
+            .position(|r| r.contains('\u{250c}'))
+            .expect("the card has a top border") as usize;
+        assert!(
+            rows[top + 1].contains("\u{25a4} screen.png"),
+            "the name is inside the box:\n{}",
+            text
+        );
+        assert!(
+            rows[top + 1].contains("1920x1080 \u{b7} 20 KB"),
+            "and the weight and the pixel size are on the right:\n{}",
+            rows[top + 1]
+        );
+        assert!(
+            rows[top + 2].contains('\u{2514}'),
+            "and the box closes under the card line:\n{}",
+            text
+        );
+        let box_width = |s: &str, open: char, close: char| -> usize {
+            let a = s.find(open).expect("the box opens");
+            let b = s.find(close).expect("the box closes");
+            s[a..b + close.len_utf8()].chars().count()
+        };
+        assert_eq!(
+            box_width(&rows[top], '\u{250c}', '\u{2510}'),
+            box_width(&rows[top + 2], '\u{2514}', '\u{2518}'),
+            "the box is square: {:?} then {:?}",
+            rows[top],
+            rows[top + 2]
+        );
+        assert!(
+            rows[top + 3].contains("o saves it"),
+            "and the key that saves it is under the box:\n{}",
+            rows[top + 3]
+        );
+    }
+
+    // A message with no file gets no card: the box belongs to the attachment, not the message.
+    #[test]
+    fn a_message_with_no_file_has_no_card() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700010.000100",
+            "alice",
+            "just words",
+        )]);
+        app.expanded = Some("1766700010.000100".into());
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut text = String::new();
+        for y in 0..30u16 {
+            for x in 0..100u16 {
+                text.push_str(buf[(x, y)].symbol());
+            }
+            text.push('\n');
+        }
+        assert!(!text.contains('\u{250c}'), "no card box:\n{}", text);
+        assert!(!text.contains("o saves it"), "and no save hint");
     }
 }

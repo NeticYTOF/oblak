@@ -55,16 +55,16 @@ Ordered by what a person would miss first.
 
 ## a card the spec draws and the store cannot feed
 
-- **10.7 the attachment card.** The spec draws a card: `▤ screenshot.png  1920x1080 ·
-  412 KB`, an image preview under it, and for anything else one line with name and
-  size. The row carries the size (`📎  screen.png 20 KB`, 261) and an expanded message draws
-  the card line with the name, the size and the key that saves it (279), but the card
-  box, the preview inside it and the dimensions are not built: Slack's `original_w` and `original_h` are not on `wireFile` (runtime.go:175),
-  so `1920x1080` needs a sidecar change before the card can be finished (260, 261).
+- **10.7 the attachment card: built** (review-log 375). The card is a box, the name on the left
+  with the weight and the pixel size on the right, and the preview inside it. It took a sidecar
+  change that has since landed: `original_w` and `original_h` reach the client as `width` and
+  `height` on `wireFile` (`runtime.go:175`, `api.go:526`), which is what puts `1920x1080` on the
+  card. The one thing the spec asks for and the card does not do is `⏎ open` on a non-image: the
+  key that saves a file is `o`, and `Enter` on a card is not wired.
 
-## the two that need a session, not code
+## the two that used to need a session
 
-`prefs` and `set_pref` have no row above because the client does not send them and
-the reason is not code: what Slack calls each notification preference is unknown
-until a live session answers it. That is the first item on
-`docs/live-session-handover.md`.
+`prefs` and `set_pref` are sent now: the settings pane asks the workspace for its preferences when it
+opens and draws a switch for each boolean one whose name says notification, sending `set_pref` when
+a row changes (review-log 374). What is left is curation rather than code - which of Slack's names
+deserve a friendlier label - and that is handover item 1.
