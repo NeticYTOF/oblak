@@ -5417,6 +5417,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     keeps the count and drops the key list is the better next shape, and it is not built.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 253 tui. Sidecar unchanged.
 
+385. **the settings footer keeps the numbers and drops the keys.**
+    384 left the footer cutting itself with an ellipsis, which was better than stopping on a separator
+    and still the wrong shape: at 80 columns `j/k moves · enter changes · esc closes · 11 below` came
+    out as `j/k moves · enter changes · esc closes…`, so the one number a person needs - how much of
+    the list is out of sight - was the first thing to go, to keep three key names they can find in the
+    help page.
+    `settings_hint` now takes the width and answers in priority order: the whole thing when it fits,
+    otherwise the counts alone (` 12 below`), otherwise the counts cut. The keys are documentation and
+    the numbers are state, and documentation gives way.
+    It also moved where the footer is built: it was pushed as a finished string before the box had a
+    width, and is written after the layout now, which is the only place the width is known.
+    Photographed at 60x12, 80x24 and 120x40 from `fixtures/rich.jsonl` with `--keys "ctrl+comma"`:
+    ` 1 above · 21 below`, ` 12 below`, and ` j/k moves · enter changes · esc closes`.
+    Plant watched failing: forcing the counts branch off turns
+    `the_settings_hint_counts_what_is_out_of_sight` red on the narrow case.
+    Two test expectations moved with the behaviour and both moved for the right reason:
+    `the_settings_hint_counts_what_is_out_of_sight` calls with a width now and checks that a 20-column
+    box keeps `4 below` and drops `esc closes`; `the_settings_list_keeps_the_cursor_in_view` asserted
+    `esc closes` at 60 columns, where the keys are now the thing that goes - it asserts that the
+    footer says something, in any of the shapes it can take.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 253 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
