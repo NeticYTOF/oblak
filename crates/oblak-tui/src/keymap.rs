@@ -2072,6 +2072,31 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
             app.move_cursor(1);
             Action::None
         }
+        // 469: left closes the section under the cursor and right opens it, and the client
+        // remembers which ones it closed: the next sidebar reply used to open them all again.
+        KeyCode::Left | KeyCode::Char('h') => {
+            let name = app.section_at_cursor();
+            if !name.is_empty() && !app.is_section_collapsed(&name) {
+                app.toggle_section(&name);
+            }
+            Action::None
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            // With every row closed the cursor has nothing under it, so right opens the section
+            // that was closed last rather than doing nothing at all.
+            let at = app.section_at_cursor();
+            let name = if !at.is_empty() && app.is_section_collapsed(&at) {
+                at
+            } else {
+                // The cursor is on an open section, or on no row at all because closing took the
+                // last one: open the section that was closed last.
+                app.last_section()
+            };
+            if !name.is_empty() && app.is_section_collapsed(&name) {
+                app.toggle_section(&name);
+            }
+            Action::None
+        }
         // `n` and `N` jump to the next and previous row with something unread.
         KeyCode::Char('n') => {
             app.move_unread(true);
@@ -2976,6 +3001,36 @@ mod tests {
             "a muted channel does not raise it: {:?}",
             app.title()
         );
+    }
+
+    // 469: left closes the section under the cursor, it stays closed through a rebuild, and
+    // right opens it again even when the closed section took the last row with it.
+    #[test]
+    fn a_section_closed_here_stays_closed() {
+        let mut app = crate::fixture::app();
+        assert!(!app.sections.is_empty(), "the fixture has a section");
+        let name = app.sections[0].name.clone();
+        let rows = app.sections[0].rows.len();
+        let total = app.rows.len();
+        app.cursor = 0;
+        // The sidebar keys only reach the sidebar when it has the keys.
+        app.focus = crate::app::Focus::Sidebar;
+        app.composer_focus = false;
+        handle(&mut app, key(KeyCode::Left));
+        assert!(app.is_section_collapsed(&name), "the section is closed");
+        assert_eq!(
+            app.order.len(),
+            total - rows,
+            "and its rows leave the cursor order"
+        );
+        app.rebuild_order();
+        assert!(
+            app.is_section_collapsed(&name),
+            "a rebuild does not reopen it, which is the whole point"
+        );
+        handle(&mut app, key(KeyCode::Right));
+        assert!(!app.is_section_collapsed(&name), "right opens it again");
+        assert_eq!(app.order.len(), total, "and the rows come back");
     }
 
     // 466: `u` lands on the first unread message the filter keeps, and says so when there is

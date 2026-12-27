@@ -6820,6 +6820,15 @@ behaviours added this session are a different shape of the same question: `notif
 The page now says so, with the reason (no verified command to send) and the first thing to check
 when a live session exists. Nothing was wired against a guess to make the count smaller.
 
+## 469: a section closed here stays closed
+
+The sidebar drew the collapse the workspace sent and had none of its own, so closing a section
+was not possible and the next sidebar reply would have reopened it anyway. `left`/`h` closes
+the section under the cursor, `right`/`l` opens it, the names are kept in `ui_state`, and
+`rebuild_order` skips a closed section so the cursor cannot walk into rows that are not drawn.
+Closing under the cursor puts the cursor back on that section's first row rather than leaving it
+at whatever row took the index.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

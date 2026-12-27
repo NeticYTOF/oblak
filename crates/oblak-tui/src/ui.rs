@@ -159,7 +159,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
 
     let mut flat = 0usize;
     for section in &app.sections {
-        let mark = if section.collapsed {
+        // 469: a section closed here is closed until it is opened here, whatever the wire says.
+        let collapsed = section.collapsed || app.is_section_collapsed(&section.name);
+        let mark = if collapsed {
             glyph::COLLAPSED
         } else {
             glyph::EXPANDED
@@ -168,7 +170,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             format!(" {} {}", mark, section.name),
             Style::default().fg(palette::dim()),
         )));
-        if section.collapsed {
+        if collapsed {
             continue;
         }
         for row_index in &section.rows {
