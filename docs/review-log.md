@@ -6039,6 +6039,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+417. **The emoji overlay never said which mode it was in.** 10.6: "the header says `React` or
+   `Insert`". The title read `emoji \u00b7 :tada:` in both modes, so the one fact that changes what
+   enter does - write the shortcode into the draft, or react to the message the overlay was opened
+   on - was the one the head did not carry. It now reads `emoji \u00b7 insert \u00b7 :tada:` or
+   `emoji \u00b7 react \u00b7 :tada:`. Proved by `the_emoji_overlay_says_which_mode_it_is_in`, which
+   checks the title in both modes and finds that exact string in a drawn frame, and failed on
+   purpose with the mode hard-coded to `insert`. One neighbouring test moved with it:
+   `a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis` found the emoji footer by the word `insert`,
+   which is now on the head as well, so it finds the footer by `arrows move` instead; the assertion
+   it makes is unchanged.
+   Two gaps found in the same overlay and not fixed here, because both are builds rather than a
+   line: there is no query line at all - `emoji_rows` returns the whole table, so 10.6's "typing a
+   name filters by substring" and its `no emoji called "xyz"` state have nothing behind them - and
+   skin tones `1`-`6` are not implemented anywhere in the tree. They want their own item, with the
+   rows on `docs/functional-gaps.md` when it is built.
 416. **The search answer named no keys.** 10.8's footer is `12 results · ⏎ open · ↑↓ move · esc close`.
    The answer box drew its rows and nothing else, and the one line under it said `esc close ·
    ctrl+f search again`: that enter opens the selected row and that j/k move through the list was

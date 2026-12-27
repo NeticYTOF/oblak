@@ -1905,6 +1905,16 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// The emoji overlay's head: which mode it is in, and the shortcode under the cursor spelled out
+/// so a pick is never a guess at a glyph (ui-spec 10.6, review-log 417).
+fn emoji_title(app: &App) -> String {
+    let mode = if app.reacting { "react" } else { "insert" };
+    match app.emoji_rows().get(app.react_cursor) {
+        Some((name, _)) => format!(" emoji \u{00b7} {} \u{00b7} :{}:", mode, name),
+        None => format!(" emoji \u{00b7} {}", mode),
+    }
+}
+
 /// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
 /// never a guess at a glyph. Enter writes it into the draft.
 fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
@@ -1913,10 +1923,10 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     let pane = area;
     let area = box_inner(box_rect(pane, None));
     let rows = app.emoji_rows();
-    let title = match rows.get(app.react_cursor) {
-        Some((name, _)) => format!(" emoji \u{00b7} :{}:", name),
-        None => " emoji".to_string(),
-    };
+    // 10.6: the header says which mode the overlay is in. Enter does one thing in react mode and
+    // another in insert mode, and the title said `emoji` in both, so the one fact that changed
+    // what the key would do was the one missing (review-log 417).
+    let title = emoji_title(app);
     let mut lines: Vec<Line> = Vec::new();
     for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
@@ -6301,6 +6311,24 @@ mod tests {
         );
     }
 
+    // 10.6: the header says `react` or `insert`, because enter does one thing in each mode and
+    // the title named neither (review-log 417).
+    #[test]
+    fn the_emoji_overlay_says_which_mode_it_is_in() {
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        app.reacting = false;
+        let frame = frame_text(&app);
+        let title = emoji_title(&app);
+        assert!(title.contains(" insert "), "{:?}", title);
+        assert!(frame.contains(&title), "the head carries it:\n{}", frame);
+        app.reacting = true;
+        let frame = frame_text(&app);
+        let title = emoji_title(&app);
+        assert!(title.contains(" react "), "{:?}", title);
+        assert!(frame.contains(&title), "and the other mode too:\n{}", frame);
+    }
+
     // A picture in the cache is drawn under the message being read, as blocks, and not
     // when previews are off: the setting reaches the pixels, not only the cache.
     #[test]
@@ -7243,9 +7271,11 @@ mod tests {
             }
             rows.push(line.trim_end().to_string());
         }
+        // The head names the mode now, so `insert` is on two rows: the footer is found by its own
+        // words instead (review-log 417).
         let footer = rows
             .iter()
-            .find(|r| r.contains("insert"))
+            .find(|r| r.contains("arrows move"))
             .expect("the grid has a footer")
             .clone();
         let inside = footer.trim_end_matches('\u{2502}').trim_end();
