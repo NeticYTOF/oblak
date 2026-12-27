@@ -6663,6 +6663,17 @@ What it does not do yet: it is the client's own list, not Slack's preference, so
 survive a restart and no other device knows about it, and the bell and the toast are not written
 yet, so the half of 10.13 they would carry is still unbuilt rather than broken.
 
+## 454: a search hit opens its message
+
+`ctrl+f` finds a line and enter opened the channel with the cursor wherever it happened to be,
+so the answer to "where was that said" was a second search by eye. Enter now sets `land_ts`
+from the hit, the same machinery `u`, the activity rows and the search-page return already use,
+so the channel opens with the cursor on the message that was found.
+
+Limit: if the message is older than the page the channel loads, the cursor falls back to the
+newest message, because the client cannot land on a row it does not have. That is the same
+limit the activity rows have.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
