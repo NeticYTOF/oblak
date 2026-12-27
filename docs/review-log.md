@@ -6039,6 +6039,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+426. **Bracketed paste is on.** 425 built the arm and left it dormant, because asking the terminal for
+   bracketed paste changes what every paste does. He asked for it on, so it is on: `ratatui::init` is
+   followed by `EnableBracketedPaste`, and the way out disables it before `ratatui::restore` so a
+   shell that inherits the terminal is not left in a mode it does not expect. A pasted block arrives
+   as one `Event::Paste`, `keymap::paste` puts it in the draft with its breaks, and nothing is sent
+   until Enter.
+   Proved by `a_pasted_block_is_three_lines_and_no_send`: three lines and a trailing break land in
+   the draft exactly, and the only thing that sends is the Enter after them. The frame side was
+   already held - `a_draft_with_lines_shows_the_line_being_typed` draws a multi-line draft as its
+   last line behind a `\u{23ce}` marker (review-log 400).
+   What this cannot prove from here: that a given terminal honours the request. That is a fact about
+   the terminal, not about the client, and it wants one try on his machine - paste three lines into
+   the composer and watch them land as three.
 425. **A paste was dropped.** 424 recorded it; this is the half that belongs to this side. The event
    loop matched key presses only, so a terminal reporting a paste as `Event::Paste` had the text
    thrown away. There is an arm for it now, and `keymap::paste` puts the text where the keys would

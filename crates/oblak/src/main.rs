@@ -171,7 +171,19 @@ fn main() -> std::io::Result<()> {
     }
 
     let mut terminal = ratatui::init();
+    // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
+    // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
+    // - which is what stops a pasted three-line block from typing its own newlines and sending the
+    // first line (review-log 424, 425, 426). Restored on the way out with the rest of the terminal.
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        ratatui::crossterm::event::EnableBracketedPaste
+    );
     let result = run(&mut terminal, &mut app, side);
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        ratatui::crossterm::event::DisableBracketedPaste
+    );
     ratatui::restore();
     result
 }

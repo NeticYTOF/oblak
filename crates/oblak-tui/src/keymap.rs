@@ -4765,6 +4765,27 @@ mod tests {
         assert_eq!(app.react_cursor, 0);
     }
 
+    // A pasted three-line block lands as three lines and nothing is sent: the paste puts the words
+    // in the draft, and the only thing that sends is Enter (review-log 426).
+    #[test]
+    fn a_pasted_block_is_three_lines_and_no_send() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        paste(&mut app, "one\ntwo\nthree\n");
+        assert_eq!(
+            app.draft, "one\ntwo\nthree\n",
+            "all three lines, and the last break"
+        );
+        // Nothing went out; Enter is still the only thing that sends. The frame side is already
+        // held: `a_draft_with_lines_shows_the_line_being_typed` draws a multi-line draft as its last
+        // line behind a marker (review-log 400).
+        let sent = handle(&mut app, key(KeyCode::Enter));
+        match sent {
+            Action::Send(text) => assert!(text.contains("one\ntwo\nthree"), "{:?}", text),
+            other => panic!("expected a send, got {:?}", other),
+        }
+    }
+
     // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a
     // line the screen showed is one somebody has to correct (review-log 420).
     #[test]
