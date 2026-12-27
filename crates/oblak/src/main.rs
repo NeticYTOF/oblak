@@ -225,6 +225,17 @@ fn run(
                 let _ = c.send(cmd, args);
             }
         }
+        // 477: the channel that was open last time comes back on the first connect. It is done
+        // here rather than in the boot list because the rows have to exist before a row can be
+        // opened, and this is the first point where they do.
+        if app.open_channel.is_none() {
+            if let Some(id) = app.last_channel() {
+                if let Some(at) = app.rows.iter().position(|r| r.id == id) {
+                    app.open(at);
+                    done.reopen = true;
+                }
+            }
+        }
         // A write into a closed pipe is an error the 57 call sites throw away. The failure is
         // taken here, once a frame, so the person hears about it from one place instead of
         // every caller growing a branch - and a closed pipe with a live process is exactly the

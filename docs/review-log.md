@@ -6883,6 +6883,14 @@ on success, so the pair sat there for the rest of the session; a later refusal c
 id - which only happens if ids ever repeat - would have put old words back over a newer draft.
 The ok reply with the matching id clears it.
 
+## 477: the client reopens the channel it was in
+
+Every launch started on `pick a channel`. The channel was never remembered, so the first thing a
+person did each morning was find the channel they had been in the night before. `App::open`
+records the id in `ui_state`, and the loop opens it once the sidebar rows exist - the first
+connect only, since a respawn already reopens what is on screen. A remembered channel the
+workspace no longer has is left alone and the client stays on `pick a channel`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

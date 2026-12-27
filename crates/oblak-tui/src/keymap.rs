@@ -3116,6 +3116,27 @@ mod tests {
         );
     }
 
+    // 477: opening a channel remembers it, so the next launch can start there.
+    #[test]
+    fn opening_a_channel_remembers_it() {
+        let mut app = crate::fixture::app();
+        assert!(app.rows.len() >= 2, "the fixture has two rows");
+        app.open(1);
+        let want = app.rows[1].id.clone();
+        assert_eq!(
+            app.last_channel().as_deref(),
+            Some(want.as_str()),
+            "the id is remembered"
+        );
+        app.open(0);
+        let first = app.rows[0].id.clone();
+        assert_eq!(
+            app.last_channel().as_deref(),
+            Some(first.as_str()),
+            "and it follows the reader"
+        );
+    }
+
     // 469: left closes the section under the cursor, it stays closed through a rebuild, and
     // right opens it again even when the closed section took the last row with it.
     #[test]
