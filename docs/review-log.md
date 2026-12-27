@@ -6891,6 +6891,20 @@ records the id in `ui_state`, and the loop opens it once the sidebar rows exist 
 connect only, since a respawn already reopens what is on screen. A remembered channel the
 workspace no longer has is left alone and the client stays on `pick a channel`.
 
+## 476: a date divider where the day changes
+
+The message list drew the unread divider and nothing else, so a channel spanning days read as one
+run with timestamps on the right. A `── Today ──` line now opens each day after the first, with
+`Today` and `Yesterday` spelled the way a person says them and older days dated by the same
+`date_at` the timestamps use. The label is remembered as the loop walks the visible messages, so
+a filtered list divides on the days it actually shows.
+
+Where it is not drawn, and why: the first message on the screen gets no divider. My first
+version put one above it, and that broke `a_quote_read_in_full_gets_its_edge` in a way I did not
+understand until I dumped the whole frame - the extra line moved the quote's row down and the
+test's search for the last row holding the message's words landed on a different row. A heading
+above the first message of a channel was the wrong shape anyway: it separates nothing.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
