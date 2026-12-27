@@ -7323,6 +7323,20 @@ Opening and closing both clear it now. Tested by closing a thread that has two w
 another, and checking the count is zero at each step; seen failing first with the close's clear
 removed.
 
+## 501: an edit or a delete reaches the open thread's rows
+
+The thread's rows are a page the sidecar sent, not a window in the store, so every event that changes
+a message has to reach them separately. The reaction arm has done that since 352; `message_changed`
+and `message_deleted` did not, so a reply edited or deleted while its thread was open kept its old
+words in the pane until the thread was reopened - the store behind it was right and the screen was
+wrong, which is the worse of the two ways round.
+
+Both mirror into `thread_messages` now, keyed on channel and ts like the reaction arm. The test edits
+and deletes the middle reply of a three-row thread and checks the pane, then checks a row that was not
+touched.
+
+Seen failing first with the edit loop's condition forced false.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
