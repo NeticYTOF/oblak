@@ -6627,7 +6627,9 @@ pay for the same missing users forever. Reverted, and the test stands.
    it.
    `the_diagnostics_say_how_long_the_frame_took` and the box-sizing test updated: the pane is one row
    taller, and that test counts rows rather than trusting the draw.
-   Plant watched failing: the row short-circuited off. Reverted, green again.
+   Plant watched failing: the promise taken out of the row's words. Reverted, green again. My first two
+   attempts at a plant were not plants - one did not compile and one never matched the file after
+   `cargo fmt` reflowed the `format!` - and the one that counts is the third.
    Suite: 326 tui.
 ## process note, 24 dec
 
