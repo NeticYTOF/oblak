@@ -314,9 +314,9 @@ Rules:
 | Quick switcher | `Ctrl+K` | Channels and DMs, fuzzy, most recent first, unread marked |
 | Search | `Ctrl+F` | Query line, filters, results by kind |
 | Emoji picker | `:` in composer, `r` on a message | Recent, then by category, fuzzy by name |
-| Reaction detail | `R` on a message | Who reacted with what, paged |
+| Reaction detail | `R` on a message | Who reacted with what |
 | Message actions | `⋯` or `Ctrl+Enter` on a message | The action list for that message |
-| File picker | `Ctrl+O` in composer | Local paths, drag-and-drop paths, recent |
+| File picker | `Ctrl+O` in composer | Local paths, drag-and-drop paths where the terminal types them, recent |
 | Confirm | destructive actions | The key pressed twice, as 7.3 says: the status line says what the second press does. No `y`/`n`, no dialog |
 | Channel browser | `Ctrl+Shift+L` | All channels, paged, join on Enter |
 | Person card | `Enter` on a name | Profile, status, DM button, presence |
@@ -950,9 +950,8 @@ from the previous query dimmed), `no results`, `rate limited` (status line),
   ┌────────────────────────────────────────┐
   │  ▌ A  Alice Chen                       │
   │       she/her · Design                 │
-  │       ● active · 🌴 On holiday         │
+  │       🌴 On holiday                    │
   │       alice@example.com                │
-  │       local 14:32                      │
   │  ────────────────────────────────────  │
   │  ⏎ message   @ mention   esc close     │
   └────────────────────────────────────────┘
@@ -960,7 +959,12 @@ from the previous query dimmed), `no results`, `rate limited` (status line),
 
 - Fields come from `person{user_id}`. A field the workspace does not expose is
   absent, not blank.
-- Presence: `●` active, `○` away, `◌` do not disturb, `?` unknown.
+- Presence is drawn on DM rows only: `●` active, `○` away, `◌` do not disturb, `?`
+  unknown. The card does not carry it - `person{user_id}` has no presence flag, and presence
+  reaches the client on DM rows through `PresenceChanged` (review-log 436).
+- There is no local time on the card either: the wire carries Slack's `timezone` label
+  (`IST`), which no arithmetic turns into a clock, so the card prints the label it has
+  (review-log 436).
 - `Enter` opens (or creates) the DM; `@` inserts a mention into the composer.
 
 **Data**: `person{user_id}`, `User`, `UserUpsert`, `PresenceChanged`,
@@ -1214,7 +1218,10 @@ message list and the sidebar.
 `Ctrl+O` in the composer. A path line, the directory it is in, folders first with a trailing
 separator then files, both sorted, and the row under the cursor lit. Typing a path narrows
 the list; `backspace` walks up a directory; `⏎` attaches the file and closes; `esc` closes
-without attaching. Drag-and-drop paths arrive here as if they had been typed.
+without attaching. Drag-and-drop paths arrive here as if they had been typed, on a terminal
+that types the path when a file is dropped onto it; this client has no drop handling of its
+own and a terminal that reports drops some other way is outside what it can do (review-log
+436).
 
 ### 10.20 Channel browser
 
