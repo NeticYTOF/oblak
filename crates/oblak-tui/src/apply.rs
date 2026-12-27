@@ -155,6 +155,10 @@ struct WireMessage {
     reactions: Vec<WireReaction>,
     #[serde(default, deserialize_with = "per_item")]
     files: Vec<WireFile>,
+    /// How many of the message's blocks are interactive (`runtime.go`, review-log 393). A sidecar
+    /// that does not send it costs the count and not the message.
+    #[serde(default, deserialize_with = "lenient_u32")]
+    blocks: u32,
 }
 
 /// One file in a files search answer: `{id, name, mimetype, bytes, permalink, thread_ts}`
@@ -1290,6 +1294,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             edited_ts: m.edited_ts,
                             reactions: reactions_of(m.reactions),
                             files: files_of(m.files),
+                            blocks: m.blocks,
                         });
                         // A live message at the cap drops the oldest, which is the end furthest
                         // from the person reading; the store owns that rule now.
@@ -1600,6 +1605,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
             files: files_of(m.files),
+            blocks: m.blocks,
         })
         .collect();
     app.thread_messages
@@ -1731,6 +1737,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
             files: files_of(m.files),
+            blocks: m.blocks,
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -1793,6 +1800,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions),
             files: files_of(m.files),
+            blocks: m.blocks,
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));

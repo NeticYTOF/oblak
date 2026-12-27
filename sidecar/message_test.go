@@ -7,6 +7,43 @@ import (
 	"testing"
 )
 
+// A message from an app can carry a row of buttons, and a terminal cannot press one. The wire says
+// how many of a message's blocks are interactive so the row can say so; blocks that are only text
+// count as none, and a block of the wrong shape costs nothing (review-log 393). The JSON here is
+// Slack's block-kit shape from its own docs: a section, an actions row, and a section with an
+// accessory.
+func TestInteractiveBlocksAreCounted(t *testing.T) {
+	withButtons := `{"ts":"1.0","text":"deploy?","blocks":[
+		{"type":"section","text":{"type":"mrkdwn","text":"deploy?"}},
+		{"type":"actions","elements":[{"type":"button","text":{"type":"plain_text","text":"Yes"}}]},
+		{"type":"section","text":{"type":"mrkdwn","text":"pick one"},"accessory":{"type":"static_select"}}]}`
+	var msg slackMessage
+	if err := json.Unmarshal([]byte(withButtons), &msg); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if w := toWireMessage(msg, ""); w.Blocks != 2 {
+		t.Fatalf("blocks = %d, want 2", w.Blocks)
+	}
+
+	textOnly := `{"ts":"2.0","text":"plain","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"plain"}}]}`
+	var m2 slackMessage
+	if err := json.Unmarshal([]byte(textOnly), &m2); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if w := toWireMessage(m2, ""); w.Blocks != 0 {
+		t.Fatalf("text blocks counted as interactive: %d", w.Blocks)
+	}
+
+	junk := `{"ts":"3.0","text":"x","blocks":["not a block", 7, null]}`
+	var m3 slackMessage
+	if err := json.Unmarshal([]byte(junk), &m3); err != nil {
+		t.Fatalf("a bad block must not cost the message: %v", err)
+	}
+	if w := toWireMessage(m3, ""); w.Blocks != 0 || w.TS != "3.0" {
+		t.Fatalf("junk blocks: %+v", w)
+	}
+}
+
 // A message row must not need a second request to know it was edited, reacted
 // to, or had a file on it. This is the one conversion that guarantees that.
 func TestToWireMessageCarriesWhatARowDraws(t *testing.T) {

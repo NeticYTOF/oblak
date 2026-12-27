@@ -129,6 +129,11 @@ type wireMessage struct {
 	EditedTS    string         `json:"edited_ts,omitempty"`
 	Reactions   []wireReaction `json:"reactions,omitempty"`
 	Files       []wireFile     `json:"files,omitempty"`
+	// Blocks is how many of the message's blocks are interactive - a button, a select, an actions
+	// row. A terminal cannot press one, so the row says so in a line of its own rather than drawing
+	// a button that does nothing; the blocks themselves are GUI furniture and are not shipped
+	// (review-log 393).
+	Blocks int `json:"blocks,omitempty"`
 	// Cards: link previews and bot attachments, capped. A message with none
 	// carries no field at all.
 	Cards []wireCard `json:"cards,omitempty"`
@@ -718,6 +723,28 @@ func liveMessageData(channel string, w wireMessage) map[string]interface{} {
 	return data
 }
 
+// interactiveBlocks counts the blocks a terminal cannot answer: a button, a select, an overflow
+// menu, a checkbox set, or an actions row. A message whose blocks are all text needs no line about
+// them, and a count is all the row draws with - the blocks themselves are GUI furniture this
+// sidecar drops rather than ships, because a client that cannot press a button has no use for the
+// button's label (review-log 393). The check is on the raw JSON with its spaces removed rather than
+// on a decoded tree, because a block can nest anything and one unexpected shape must cost nothing:
+// a block that does not parse as JSON is simply not counted.
+func interactiveBlocks(blocks []json.RawMessage) int {
+	n := 0
+	for _, b := range blocks {
+		s := strings.ReplaceAll(string(b), " ", "")
+		for _, mark := range []string{`"accessory"`, `"type":"button"`, `"type":"actions"`,
+			`"type":"overflow"`, `"type":"static_select"`, `"type":"checkboxes"`, `"type":"radio_buttons"`} {
+			if strings.Contains(s, mark) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 // toWireMessage is the one place a Slack message becomes a UI message. Names are
 // left to the UI's user table: the sidecar does not spend a request per row
 // resolving them, and the sidebar has already given it the names it shows.
@@ -739,6 +766,7 @@ func toWireMessage(msg slackMessage, permalinkBase string) wireMessage {
 	}
 	w.System = isSystemSubtype(msg.Subtype)
 	w.Pinned = len(msg.PinnedTo) > 0
+	w.Blocks = interactiveBlocks(msg.Blocks)
 	if permalinkBase != "" && msg.TS != "" {
 		w.Permalink = permalinkBase + permalinkTS(msg.TS)
 	}

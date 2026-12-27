@@ -285,6 +285,10 @@ type slackMessage struct {
 	Reactions   []slackReaction   `json:"reactions"`
 	Attachments []slackAttachment `json:"attachments"`
 	Files       []slackFile       `json:"files"`
+	// Blocks are a message's rich content: text sections, and the buttons and selects a terminal
+	// cannot press. They are kept raw because a block can nest anything, and the only question this
+	// sidecar answers about them is how many are interactive (review-log 393).
+	Blocks []json.RawMessage `json:"blocks"`
 	// PinnedTo is the channels a message is pinned in. Slack puts it on the
 	// message itself (slack-go calls it PinnedTo), so a pin mark costs no request.
 	PinnedTo []string `json:"pinned_to"`
@@ -368,6 +372,7 @@ func (m *slackMessage) UnmarshalJSON(b []byte) error {
 	decodeList(fields["reactions"], &m.Reactions)
 	decodeList(fields["attachments"], &m.Attachments)
 	decodeList(fields["files"], &m.Files)
+	decodeList(fields["blocks"], &m.Blocks)
 	var pinned []json.RawMessage
 	if err := json.Unmarshal(fields["pinned_to"], &pinned); err == nil {
 		m.PinnedTo = make([]string, 0, len(pinned))
