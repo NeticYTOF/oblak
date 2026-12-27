@@ -1560,6 +1560,21 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
 
 /// The activity view: one row per channel Slack calls unread, its mention count, and a
 /// header that says when the counts may be behind.
+/// What an activity row says beside the channel's name: the mention count, or `muted`.
+/// 470: it read `row.muted` alone, which is the workspace's mute, so a channel silenced with
+/// `alt+m` looked live on the page a person opens to decide whether anything needs them. The
+/// decision is a function of its own so a test can ask it directly, instead of hunting the
+/// channel's name in a frame the sidebar draws too.
+fn activity_mark(app: &App, row: &crate::app::ActivityRow) -> String {
+    if row.mentions > 0 {
+        format!(" {} {}", glyph::UNREAD, row.mentions)
+    } else if row.muted || app.is_muted(&row.channel_id) {
+        " muted".to_string()
+    } else {
+        String::new()
+    }
+}
+
 fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
@@ -1660,13 +1675,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             .find(|r| r.id == row.channel_id)
             .map(|r| r.name.clone())
             .unwrap_or_else(|| row.channel_id.clone());
-        let mark = if row.mentions > 0 {
-            format!(" {} {}", glyph::UNREAD, row.mentions)
-        } else if row.muted {
-            " muted".to_string()
-        } else {
-            String::new()
-        };
+        let mark = activity_mark(app, row);
         lines.push(Line::from(vec![
             edge,
             Span::styled(
@@ -4565,6 +4574,44 @@ mod tests {
              was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
         );
+    }
+
+    // 470: the activity row's mark counts a channel muted here, not only one Slack muted.
+    #[test]
+    fn the_activity_mark_counts_a_channel_muted_here() {
+        let mut app = crate::fixture::app();
+        let row = crate::app::ActivityRow {
+            channel_id: "C5".to_string(),
+            channel_name: "pxl".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            activity_mark(&app, &row),
+            "",
+            "no mark while the channel is not muted"
+        );
+        app.toggle_mute("C5");
+        assert_eq!(
+            activity_mark(&app, &row),
+            " muted",
+            "the mark appears once it is muted here"
+        );
+        // A mention still wins the slot: the count is what the row is for.
+        let with_mention = crate::app::ActivityRow {
+            mentions: 2,
+            ..row.clone()
+        };
+        assert!(
+            activity_mark(&app, &with_mention).contains('2'),
+            "a mention count keeps its place"
+        );
+        // And Slack's own mute still marks it, with the local list empty.
+        app.muted_local.clear();
+        let slack_muted = crate::app::ActivityRow {
+            muted: true,
+            ..row.clone()
+        };
+        assert_eq!(activity_mark(&app, &slack_muted), " muted");
     }
 
     // 467: the header says how much of the channel is below the cursor, and stops saying it at

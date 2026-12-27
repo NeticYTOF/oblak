@@ -6829,6 +6829,15 @@ the section under the cursor, `right`/`l` opens it, the names are kept in `ui_st
 Closing under the cursor puts the cursor back on that section's first row rather than leaving it
 at whatever row took the index.
 
+## 470: the activity row's mark counts a channel muted here
+
+`A`'s page said ` muted` for a channel the workspace had muted and said nothing about one
+silenced with `alt+m`, which is the page a person opens to decide whether anything needs them.
+The mark is now a function, `activity_mark`, and it asks the same `is_muted` the sidebar and the
+unread total ask. It is a function because the first two versions of the test hunted the
+channel's name in a whole frame that the sidebar draws too, and one of them passed with the fix
+removed; a test on the decision itself cannot make that mistake.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
