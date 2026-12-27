@@ -1760,7 +1760,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         format!(
             " {}",
             fit(
-                "⏎ open · o channel · m read · f filter · j/k move · esc close",
+                "⏎ open · → expand · o channel · m read · f filter · j/k move · esc close",
                 (area.width as usize).saturating_sub(1)
             )
         ),
