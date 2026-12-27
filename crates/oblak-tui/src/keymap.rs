@@ -165,6 +165,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         return Action::CancelUpload(id);
     }
 
+    // 463: alt+u marks the channel unread from the selected message, which is the inverse of `u`
+    // and of `m`, and the thing a person wants after reading something they have to come back to.
+    // It sits before the global match because that one is keyed on ctrl, and this one is alt.
+    if key.code == KeyCode::Char('u')
+        && key.modifiers.contains(KeyModifiers::ALT)
+        && !text_prompt(app)
+    {
+        app.mark_unread_from_cursor();
+        return Action::None;
+    }
+
     // Global keys first.
     match (key.code, ctrl) {
         // 461: 7.4 says `Ctrl+G` jumps to the mention the toast announced. It works from the
@@ -2936,6 +2947,42 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 463: alt+u marks the open channel unread from the selected message.
+    #[test]
+    fn alt_u_marks_unread_from_the_selected_message() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        let open = app.open_channel.expect("a channel is open");
+        app.rows[open].unread = 0;
+        app.rows[open].mention = 3;
+        app.msg_cursor = 1;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('u'), KeyModifiers::ALT),
+        );
+        assert_eq!(
+            app.rows[open].last_read,
+            app.messages()[0].ts,
+            "the read cursor moves to the message before the selection"
+        );
+        assert_eq!(
+            app.rows[open].unread,
+            (app.messages().len() - 1) as u32,
+            "and the count is what is left on the screen"
+        );
+        assert_eq!(
+            app.rows[open].mention, 0,
+            "a mention is spent by reading it"
+        );
+        assert_eq!(app.divider_at(), Some(1), "the divider lands on it");
+        assert!(
+            app.status.contains("unread from here"),
+            "and it says so: {}",
+            app.status
         );
     }
 

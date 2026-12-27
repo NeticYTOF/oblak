@@ -56,6 +56,7 @@ pub const KEYS: &[(&str, &str)] = &[
         "/",
         "in this list: search the keymap; in a channel: filter what is loaded",
     ),
+    ("alt+u", "mark the channel unread from the selected message"),
     ("n / N", "with a filter running: the next / previous match"),
     ("ctrl+,", "settings"),
     ("ctrl+shift+d", "diagnostics"),
@@ -2440,6 +2441,32 @@ impl App {
             .filter(|r| !self.is_muted(&r.id))
             .map(|r| r.mention)
             .sum()
+    }
+
+    /// Mark the open channel unread from the selected message: the row's read cursor moves to
+    /// the message before it, the divider lands on it, and the count is what is on the screen,
+    /// because the client cannot count what it never loaded (review-log 463). Local until the
+    /// next sidebar reply: Slack has no channel-level unread command to send.
+    pub fn mark_unread_from_cursor(&mut self) {
+        let Some(i) = self.open_channel else {
+            return;
+        };
+        let Some(ts) = self.messages().get(self.msg_cursor).map(|m| m.ts.clone()) else {
+            return;
+        };
+        let before = self
+            .messages()
+            .get(self.msg_cursor.saturating_sub(1))
+            .map(|m| m.ts.clone())
+            .unwrap_or_default();
+        let count = self.messages().len().saturating_sub(self.msg_cursor) as u32;
+        if let Some(row) = self.rows.get_mut(i) {
+            row.last_read = before;
+            row.unread = count;
+            row.mention = 0;
+        }
+        self.status = format!("unread from here: {} on this screen", count);
+        let _ = ts;
     }
 
     /// A muted channel stops counting towards the total, which is what the title reads.
