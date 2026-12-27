@@ -439,13 +439,17 @@ Shift+Enter   newline
 Ctrl+J        newline too, for a terminal that swallows Shift+Enter and never reports the
               SHIFT modifier (review-log 401)
 Alt+Enter     send to thread: the thread of the message under the cursor, without opening
-              the pane. The quote half of this line is not built - nothing quotes the
-              selection into the draft yet (review-log 398)
+              the pane, quoting the selection above the words as `> ` lines, one per line of
+              the range (review-log 398, 435)
 Ctrl+E        edit last message
 :             emoji picker
 @             mention completion
 #             channel completion
 Ctrl+O        attach
+← / →         move the caret in the draft (review-log 433)
+Shift+← / →   select, growing the range from where the caret was; a plain arrow drops it
+              (review-log 434)
+Home / End    the start or the end of the draft
 ↑             edit the last message you sent (Slack's behaviour), and only while the draft is
               empty - with words in it the arrow belongs to the cursor (review-log 397)
 Esc           leave composer, keep the draft
