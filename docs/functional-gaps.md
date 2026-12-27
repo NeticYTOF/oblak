@@ -15,6 +15,11 @@ have been fixed under it (review-log 364 and 365).
 
 ## the gaps, worst first
 
+| gap | evidence | what it takes |
+| --- | --- | --- |
+| **the `↓ N new replies` line** | 10.4: "new replies while open append at the bottom if you are at the bottom; otherwise a `↓ 3 new replies` line appears above the composer and Enter jumps." Nothing in `crates/` counts unseen replies in the open thread: a `ThreadUpsert` for the open thread pushes into `thread_messages` and the pane scrolls to it, so a reply that lands while a person is reading the top of a long thread moves the window under them. | a count on `App` of replies that arrived while the window was not at its end, the line above the composer, and `Enter` jumping to the end and clearing it - which needs the window's end position to be known by the painter and the key handler both. Found 28 dec reading 10.4 back against the tree; not built. |
+
+
 Checked again on 28 dec, after the thread pane and the diagnostics rows landed: what is left is one
 row that needs a live session (the activity mention search modifier) and one that was never a gap
 (`disconnect`). Everything else on this page is struck through, with the review-log entry that closed
