@@ -6039,6 +6039,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+430. **The pins and bookmarks panes hid their own length.** Both scrolled their window to keep the
+   cursor in view and neither said how much of the list was above or below it, so a list of forty
+   bookmarks looked like a list of twenty that happened to start at the cursor; and both pushed their
+   key line with no fitting at all, so a narrow box cut it mid-word with nothing saying it was cut -
+   the settings footer has counted since 411, the browser since 422, and every other overlay has gone
+   through `fit_last_hint` since 384. `list_footer` is the shared shape now: the keys, then `N above`
+   and `N below`, with the numbers surviving and the keys giving way in a narrow box, and the whole
+   line fitted when even the numbers do not fit.
+   Proved by `the_pin_and_bookmark_footers_count_what_is_out_of_sight`: the helper in four states
+   (whole, scrolled, narrow, and the case where everything fits and nothing is said), then a drawn
+   100x30 frame for each pane with forty rows in it. Failed on purpose twice: with the below count
+   switched off, and with the above count unable to fire.
+   One plant I had to throw away, worth writing down: the first attempt at the above-count plant made
+   it fire above one row instead of zero, which changes nothing at `start = 30` - the test passed and
+   the plant was the thing that was wrong, not the code.
 429. **The tone key was a mystery key.** 428 gave both grids `1`-`6` and neither footer said so, which
    is the one thing this project does not ship - a bound key that nobody is told about. Both footers
    name it now: `\u23ce insert \u00b7 1-6 tone \u00b7 type to filter \u00b7 arrows move \u00b7 esc cancel` in the

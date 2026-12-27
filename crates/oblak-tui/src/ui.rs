@@ -1139,6 +1139,35 @@ fn browse_footer(start: usize, shown: usize, total: usize, more: bool, width: us
     fit_hint(&full, width)
 }
 
+/// A list pane's footer: the keys, then how much of the list is out of sight. The pins and bookmarks
+/// panes scrolled their windows without saying so, and cut their key line raw in a narrow box - the
+/// settings footer has counted since 411 and the browser since 422, and a list that silently hides
+/// half its rows looks like a list that only has half its rows (review-log 430).
+fn list_footer(keys: &str, start: usize, shown: usize, total: usize, width: usize) -> String {
+    let mut state = String::new();
+    if start > 0 {
+        state.push_str(&format!(" \u{00b7} {} above", start));
+    }
+    if start + shown < total {
+        state.push_str(&format!(" \u{00b7} {} below", total - (start + shown)));
+    }
+    let full = format!("{}{}", keys, state);
+    if crate::text::width(&full) <= width {
+        return full;
+    }
+    // The numbers are the state of the list; the keys are documentation, and documentation is what
+    // gives way in a narrow box (review-log 385).
+    let state = state.trim_start_matches(" \u{00b7} ").trim();
+    if !state.is_empty() {
+        let state = format!(" {}", state);
+        if crate::text::width(&state) <= width {
+            return state;
+        }
+        return fit_hint(&state, width);
+    }
+    fit_hint(&full, width)
+}
+
 /// The workspace picker's key line: what the line does, then the way out, then the extras that only
 /// fit in a wide box (review-log 389).
 fn workspaces_keys(width: usize) -> String {
@@ -1850,6 +1879,8 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     }
     let width = (area.width as usize).saturating_sub(6);
     let first = app.bookmark_cursor.saturating_sub(height.saturating_sub(2));
+    // How many rows reached the screen, so the footer can say how many did not.
+    let mut shown = 0usize;
     for (i, b) in app.bookmarks.iter().enumerate().skip(first) {
         let selected = i == app.bookmark_cursor;
         let bg = if selected {
@@ -1874,12 +1905,19 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
+        shown += 1;
         if lines.len() + 1 >= height {
             break;
         }
     }
     lines.push(Line::from(Span::styled(
-        " ⏎ open · j/k move · esc close",
+        list_footer(
+            " ⏎ open · j/k move · esc close",
+            first,
+            shown,
+            app.bookmarks.len(),
+            area.width as usize,
+        ),
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -1913,6 +1951,8 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     let first = app.pin_cursor.saturating_sub(height.saturating_sub(2));
+    // How many rows reached the screen, so the footer can say how many did not.
+    let mut shown = 0usize;
     for (i, pin) in app.pins.iter().enumerate().skip(first) {
         let selected = i == app.pin_cursor;
         let bg = if selected {
@@ -1945,12 +1985,19 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
+        shown += 1;
         if lines.len() + 1 >= height {
             break;
         }
     }
     lines.push(Line::from(Span::styled(
-        " ⏎ jump · j/k move · esc close",
+        list_footer(
+            " ⏎ jump · j/k move · esc close",
+            first,
+            shown,
+            app.pins.len(),
+            area.width as usize,
+        ),
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -6690,6 +6737,63 @@ mod tests {
         assert!(
             frame.contains("unreact"),
             "beside the key it already had:\n{}",
+            frame
+        );
+    }
+
+    // The pins and bookmarks panes counted their rows and never said how much of the list was out of
+    // sight, and cut their key line raw in a narrow box (review-log 430).
+    #[test]
+    fn the_pin_and_bookmark_footers_count_what_is_out_of_sight() {
+        let keys = " ⏎ open · j/k move · esc close";
+        let whole = list_footer(keys, 0, 20, 20, 80);
+        assert!(whole.contains("esc close"), "{:?}", whole);
+        assert!(
+            !whole.contains("below"),
+            "nothing is out of sight: {:?}",
+            whole
+        );
+        let scrolled = list_footer(keys, 30, 20, 80, 80);
+        assert!(
+            scrolled.contains("30 above") && scrolled.contains("30 below"),
+            "{:?}",
+            scrolled
+        );
+        // A narrow box keeps the numbers and drops the keys.
+        let narrow = list_footer(keys, 30, 20, 80, 18);
+        assert!(!narrow.contains("esc close"), "{:?}", narrow);
+        assert!(narrow.contains("above"), "{:?}", narrow);
+        // And the drawn panes carry it, not only the helper.
+        let mut app = crate::fixture::app();
+        app.bookmarks_open = true;
+        app.bookmarks_loaded = true;
+        app.bookmarks = (0..40)
+            .map(|i| crate::app::Bookmark {
+                title: format!("bookmark {}", i),
+                link: "https://example.invalid/".to_string(),
+                kind: String::new(),
+            })
+            .collect();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("below"),
+            "the bookmark pane counts:\n{}",
+            frame
+        );
+        app.bookmarks_open = false;
+        app.pins_open = true;
+        app.pins_loaded = true;
+        app.pins = (0..40)
+            .map(|i| crate::app::Pin {
+                ts: format!("17660000{:02}.000100", i),
+                text: format!("pinned {}", i),
+                user_id: "U1".to_string(),
+            })
+            .collect();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("below"),
+            "and so does the pins pane:\n{}",
             frame
         );
     }
