@@ -5505,6 +5505,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     space in the text: `rendered()` writes the glyph and nothing after it.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 256 tui. Sidecar unchanged.
 
+388. **the channel browser cut its head and its key line mid-word at 40 columns.**
+    Read at 40 and 180 from `fixtures/rich.jsonl` with `--answers fixtures/answers.jsonl --keys
+    "esc,C"`, after adding a browse reply to the answers fixture (three channels, one with a name too
+    long for any box, one archived, and a `next_cursor` so the head has something to say).
+    The rows were fine: `·#general`, `a-very-long-c…  join`, `old-stuff  archived`, the
+    long name fitted to the box. The head and the key line were not. At 40 the head read
+    ` channels · 3 · more belo` and the key line ` ⏎ open or join · j/k mov` - both cut in the
+    middle of a word with nothing saying so, and the key line lost `esc close`, the way out.
+    `browse_head()` keeps both facts by shortening the note before dropping either: ` channels ·
+    3 · more below`, then ` channels · 3 · more`, then ` channels · 3`, then that cut with an
+    ellipsis. `browse_keys()` goes full, then ` ⏎ open or join · esc close`, then ` ⏎ open ·
+    esc close`, then cut. The key line also goes through `fit_last_hint()` now, so a box narrower
+    than any of those shapes ends with an ellipsis rather than mid-word.
+    Photographed at 40x20: ` channels · 3 · more` and ` ⏎ open · esc close`. At 180x24 the
+    full head and the full key line are unchanged.
+    Plant watched failing: making `browse_head()` and `browse_keys()` return the full string whatever
+    the width turns `the_browse_head_and_keys_fit_a_narrow_box` red. A first attempt at the plant did
+    not compile - a doubled escape in the replacement - and a plant that does not compile is not a
+    plant, so it was redone against the helpers.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 257 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

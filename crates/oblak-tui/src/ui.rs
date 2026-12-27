@@ -965,6 +965,50 @@ fn search_row(width: usize, who: &str, channel: &str, stamp: &str) -> (String, S
     (author, where_, stamp)
 }
 
+/// The channel browser's head: how many channels came back, and whether there is another page. Both
+/// are state, so at 40 columns the note is shortened before either fact is dropped: ` channels ·
+/// 3 · more below` came out as ` channels · 3 · more belo` there, cut in the middle of a word with
+/// nothing saying it was cut (review-log 388).
+fn browse_head(count: &str, more: bool, width: usize) -> String {
+    let full = if more {
+        format!(" channels \u{00b7} {} \u{00b7} more below", count)
+    } else {
+        format!(" channels \u{00b7} {}", count)
+    };
+    if crate::text::width(&full) <= width {
+        return full;
+    }
+    if more {
+        let short = format!(" channels \u{00b7} {} \u{00b7} more", count);
+        if crate::text::width(&short) <= width {
+            return short;
+        }
+    }
+    let count_only = format!(" channels \u{00b7} {}", count);
+    if crate::text::width(&count_only) <= width {
+        return count_only;
+    }
+    fit_hint(&count_only, width)
+}
+
+/// The channel browser's key line, in the same priority order as the search footer: what the line
+/// does, then the way out, then the movement keys (review-log 388).
+fn browse_keys(width: usize) -> String {
+    let full = " \u{23ce} open or join \u{00b7} j/k move \u{00b7} esc close";
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    let short = " \u{23ce} open or join \u{00b7} esc close";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
+    let least = " \u{23ce} open \u{00b7} esc close";
+    if crate::text::width(least) <= width {
+        return least.to_string();
+    }
+    fit_hint(least, width)
+}
+
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let area = overlay(f, area, Some("help"));
     // A page is what fits: the head, the keys, and the footer line.
@@ -1160,11 +1204,6 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     } else {
         "?".to_string()
     };
-    let more = if app.browse_next.is_empty() {
-        String::new()
-    } else {
-        " · more below".to_string()
-    };
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if !app.browse_asked {
@@ -1212,15 +1251,16 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     lines.push(Line::from(Span::styled(
-        " ⏎ open or join · j/k move · esc close",
+        browse_keys(area.width as usize),
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the channels; the box adds its own two.
     let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" channels · {}{}", count, more),
+            browse_head(&count, !app.browse_next.is_empty(), head.width as usize),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -3600,6 +3640,26 @@ mod tests {
             "the message behind the emoji grid is still on screen:\n{}",
             frame
         );
+    }
+
+    // The browse head shortens its note before it drops a fact, and the key line keeps the way out
+    // at 40 columns instead of being cut mid-word (review-log 388).
+    #[test]
+    fn the_browse_head_and_keys_fit_a_narrow_box() {
+        assert_eq!(
+            browse_head("3", true, 80),
+            " channels \u{00b7} 3 \u{00b7} more below"
+        );
+        assert_eq!(
+            browse_head("3", true, 23),
+            " channels \u{00b7} 3 \u{00b7} more"
+        );
+        assert_eq!(browse_head("3", true, 19), " channels \u{00b7} 3");
+        assert_eq!(browse_head("3", false, 80), " channels \u{00b7} 3");
+        assert!(browse_keys(80).contains("j/k move"), "{}", browse_keys(80));
+        let narrow = browse_keys(23);
+        assert!(narrow.contains("esc close"), "{}", narrow);
+        assert!(!narrow.contains("j/k"), "{}", narrow);
     }
 
     // The search row pays for the words first. At 40 columns the answer used to be two characters
