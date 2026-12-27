@@ -42,6 +42,14 @@ pub fn draw(f: &mut Frame, app: &App) {
         draw_status(f, status, app);
         return;
     }
+    // 6's state table: an expired session takes the pane and says what to do. The client has no
+    // login of its own - login is the sidecar's command - so the line names the command rather
+    // than a key that could not work (review-log 518).
+    if app.state == SessionState::Expired {
+        draw_expired(f, main, app);
+        draw_status(f, status, app);
+        return;
+    }
     draw_rail(f, rail, app);
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
@@ -4390,6 +4398,28 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     }
 }
 
+/// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
+/// names the command that fixes it because this client has no login of its own (6, review-log 518).
+fn draw_expired(f: &mut Frame, area: Rect, app: &App) {
+    let [_, mid, _] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            fit(
+                " session expired. run oblak-sidecar login in a terminal.",
+                mid.width as usize,
+            ),
+            Style::default().fg(palette::danger()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        mid,
+    );
+}
+
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let (mark, colour, word) = match app.state {
         SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
@@ -4983,6 +5013,27 @@ mod tests {
             "and not that the channel is empty: {}",
             f
         );
+    }
+
+    // 6's state table: an expired session takes the pane and names the command that fixes it,
+    // because there is no key that could (review-log 518).
+    #[test]
+    fn the_expired_session_takes_the_pane() {
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Expired;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("run oblak-sidecar login in a terminal"),
+            "the sentence names the command: {frame}"
+        );
+        assert!(
+            !frame.contains("thread · u unread"),
+            "and the message list is not behind it: {frame}"
+        );
+        // A live session draws the list and never the sentence.
+        app.state = oblak_protocol::SessionState::Live;
+        let frame = frame_text(&app);
+        assert!(!frame.contains("session expired"), "{frame}");
     }
 
     // The thread header says how many replies the thread has, not how many happen to be loaded,
