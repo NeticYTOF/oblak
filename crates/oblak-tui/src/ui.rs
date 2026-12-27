@@ -1520,7 +1520,8 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         // The name is part of the row, so the room the text gets is what is left after it: a width
         // that ignores the name cuts the last word off with no ellipsis.
         let width = (area.width as usize).saturating_sub(4 + who.len());
-        let text = fit(&pin.text.replace('\n', " "), width);
+        // A pinned message is still a message: the same wire syntax renders here (review-log 370).
+        let text = fit(&rendered(app, &pin.text.replace('\n', " ")), width);
         lines.push(Line::from(vec![
             edge,
             Span::styled(
