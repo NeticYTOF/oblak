@@ -2243,7 +2243,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             Style::default().fg(palette::faint()),
         )));
     } else {
-        let first = app.messages().len().saturating_sub(height);
+        // The window follows the cursor, not the tail: `g g` jumps to the first message, `k` walks
+        // up, and a pane that always drew the last `height` messages left the cursor on a message
+        // nobody could see - with 200 rows and a 25-row pane, `g g` moved the cursor to message 0
+        // and the screen still showed 175 to 199 (review-log 395).
+        let len = app.messages().len();
+        let first = app
+            .msg_cursor
+            .saturating_sub(height.saturating_sub(1))
+            .min(len.saturating_sub(height));
         for (i, m) in app.messages().iter().enumerate().skip(first) {
             // The unread divider sits above the first message past the read marker,
             // and only when that message is actually on screen.
@@ -2668,7 +2676,16 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // what a scroll does.
     let overflow = lines.len().saturating_sub(height);
     if overflow > 0 {
-        lines.drain(0..overflow);
+        if app.msg_cursor + 1 >= app.messages().len() {
+            // At the bottom of the list the newest lines are the ones to keep, so the extra line
+            // under the last message survives a short window (review-log 394).
+            lines.drain(0..overflow);
+        } else {
+            // Higher up, the window is following the cursor and the rows below it are the ones
+            // that fall off; draining the front here would push the cursor off the screen, which
+            // is the bug this entry is about (review-log 395).
+            lines.truncate(height);
+        }
     }
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -4950,6 +4967,40 @@ mod tests {
         }
     }
 
+    // The window follows the cursor: `g g` puts the first message on screen instead of moving the
+    // cursor somewhere the pane does not draw (review-log 395).
+    #[test]
+    fn the_window_follows_the_cursor() {
+        let mut app = crate::fixture::app();
+        let rows: Vec<oblak_store::Message> = (0..40)
+            .map(|i| {
+                oblak_store::Message::text(
+                    "C2",
+                    &format!("17660000{:02}.000100", i),
+                    "U1",
+                    &format!("row {}", i),
+                )
+            })
+            .collect();
+        app.set_messages(rows);
+        app.msg_cursor = 0;
+        let frame = frame_text_at(&app, 100, 30);
+        assert!(
+            frame.contains("row 0 "),
+            "the first message is on screen:\n{}",
+            frame
+        );
+        assert!(!frame.contains("row 39"), "and the tail is not:\n{}", frame);
+        // The last message still shows at the bottom.
+        app.msg_cursor = 39;
+        let frame = frame_text_at(&app, 100, 30);
+        assert!(
+            frame.contains("row 39"),
+            "the last message is on screen:\n{}",
+            frame
+        );
+    }
+
     // The list scrolls by line, so the newest extra line survives a short window: at 40x16 a
     // message with app buttons used to lose its note off the bottom because the first message was
     // chosen by message count (review-log 394).
@@ -4965,6 +5016,8 @@ mod tests {
         last.blocks = 1;
         rows.push(last);
         app.set_messages(rows);
+        // A reader at the bottom of the list, which is where a live channel leaves them.
+        app.msg_cursor = app.messages().len().saturating_sub(1);
         let frame = frame_text_at(&app, 40, 16);
         assert!(
             frame.contains("app buttons can't be pressed"),
