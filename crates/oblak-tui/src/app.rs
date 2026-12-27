@@ -320,6 +320,9 @@ pub struct App {
     /// a composer nobody has moved in behaves exactly as it did while the draft was append-only
     /// (review-log 433).
     pub caret: Option<usize>,
+    /// The fixed end of a selection, or `None` when nothing is selected. `caret` is the moving end,
+    /// so shift+arrows grow the range and a plain arrow drops it (review-log 434).
+    pub anchor: Option<usize>,
     pub status: String,
     pub thread_open: bool,
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
@@ -1199,6 +1202,7 @@ impl App {
             history_asked: false,
             draft: String::new(),
             caret: None,
+            anchor: None,
             status: String::new(),
             thread_open: false,
             thread_root: None,
@@ -1806,6 +1810,7 @@ impl App {
     /// Put text in at the caret and leave the caret after it. A draft whose caret has never been
     /// moved stays "at the end", so appending still reads as appending.
     pub fn draft_insert(&mut self, text: &str) {
+        self.draft_delete_selection();
         let p = self.caret_pos();
         self.draft.insert_str(p, text);
         if self.caret.is_some() {
@@ -1815,6 +1820,7 @@ impl App {
 
     /// One character, the common case, without a `&str` for every keypress.
     pub fn draft_insert_char(&mut self, c: char) {
+        self.draft_delete_selection();
         let p = self.caret_pos();
         self.draft.insert(p, c);
         if self.caret.is_some() {
@@ -1825,6 +1831,10 @@ impl App {
     /// Take the character before the caret off. At the end of the draft this is the plain `pop`
     /// the composer did before there was a caret.
     pub fn draft_backspace(&mut self) {
+        if self.selection().is_some() {
+            self.draft_delete_selection();
+            return;
+        }
         let p = self.caret_pos();
         if p == 0 {
             return;
@@ -1874,6 +1884,55 @@ impl App {
     pub fn draft_set(&mut self, text: impl Into<String>) {
         self.draft = text.into();
         self.caret = None;
+        self.anchor = None;
+    }
+
+    /// The selected byte range, when one is live. An empty range is no selection: shift+left and
+    /// then shift+right comes back to nothing rather than to a zero-width highlight.
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        let a = self.anchor?;
+        let c = self.caret_pos();
+        if a == c {
+            None
+        } else {
+            Some((a.min(c), a.max(c)))
+        }
+    }
+
+    /// Take the selected range out and put the caret where it started.
+    pub fn draft_delete_selection(&mut self) {
+        if let Some((from, to)) = self.selection() {
+            self.draft.replace_range(from..to, "");
+            self.caret = if from >= self.draft.len() {
+                None
+            } else {
+                Some(from)
+            };
+        }
+        self.anchor = None;
+    }
+
+    /// Shift+left: the first press fixes the anchor where the caret is and every press after grows
+    /// the range. Coming back to the anchor drops the selection, so it is never empty and live.
+    pub fn caret_shift_left(&mut self) {
+        if self.anchor.is_none() {
+            self.anchor = Some(self.caret_pos());
+        }
+        self.caret_left();
+        if self.anchor == Some(self.caret_pos()) {
+            self.anchor = None;
+        }
+    }
+
+    /// The other direction, the same way round.
+    pub fn caret_shift_right(&mut self) {
+        if self.anchor.is_none() {
+            self.anchor = Some(self.caret_pos());
+        }
+        self.caret_right();
+        if self.anchor == Some(self.caret_pos()) {
+            self.anchor = None;
+        }
     }
 
     /// Put the accepted name in the draft in place of the `#` and what was typed after

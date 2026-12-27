@@ -591,19 +591,33 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // The caret. Until review-log 433 the draft was append-only and the arrows did nothing, so
         // a typo in the middle could only be fixed by retyping everything after it. 8.5's own
         // comment on `\u{2191}` already says a draft with lines in it needs the arrows for the cursor.
+        // Shift and an arrow grows a selection; a plain arrow drops it, which is what a person
+        // expects after they have stopped selecting (review-log 434).
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            app.caret_shift_left();
+            Action::None
+        }
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            app.caret_shift_right();
+            Action::None
+        }
         KeyCode::Left => {
+            app.anchor = None;
             app.caret_left();
             Action::None
         }
         KeyCode::Right => {
+            app.anchor = None;
             app.caret_right();
             Action::None
         }
         KeyCode::Home => {
+            app.anchor = None;
             app.caret = Some(0);
             Action::None
         }
         KeyCode::End => {
+            app.anchor = None;
             app.caret = None;
             Action::None
         }
@@ -2439,6 +2453,31 @@ mod tests {
         handle(&mut app, key(KeyCode::End));
         handle(&mut app, key(KeyCode::Char('!')));
         assert_eq!(app.draft, ">helo!", "and end is the back");
+    }
+
+    // A selection: shift+right twice takes two characters, and typing replaces them rather than
+    // landing beside them (review-log 434).
+    #[test]
+    fn a_selection_is_replaced_by_what_is_typed() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        for c in "abcd".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        handle(&mut app, key(KeyCode::Home));
+        for _ in 0..2 {
+            handle(&mut app, KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT));
+        }
+        assert_eq!(app.selection(), Some((0, 2)), "the first two are selected");
+        handle(&mut app, key(KeyCode::Char('X')));
+        assert_eq!(app.draft, "Xcd", "and typing replaces them");
+        assert_eq!(app.selection(), None, "the selection is gone");
+        // Shift+right then shift+left comes back to nothing, not to an empty highlight.
+        handle(&mut app, key(KeyCode::Home));
+        handle(&mut app, KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT));
+        assert_eq!(app.selection(), Some((0, 1)), "one character is selected");
+        handle(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
+        assert_eq!(app.selection(), None, "an empty range is no selection");
     }
 
     // Backspace takes a character off the picker's line before it walks up a directory: the

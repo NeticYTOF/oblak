@@ -3490,13 +3490,47 @@ fn stamp_at(secs: u64, offset_minutes: i32) -> String {
 /// With the caret moved it is the line the caret is on, and the caret is drawn as `\u{258f}` where
 /// the next character will land (review-log 433). `None` is the end of the draft, which is the one
 /// place the caret could be while the composer was append-only, so that case is the old one exactly.
-fn composer_line(draft: &str, caret: Option<usize>, room: usize) -> String {
+fn composer_line(
+    draft: &str,
+    caret: Option<usize>,
+    sel: Option<(usize, usize)>,
+    room: usize,
+) -> (String, Option<(usize, usize)>) {
+    // A selection is drawn on the line it starts on, cut from the right rather than the left: the
+    // beginning of the range is the part a person needs to see. The caret gives way to the range
+    // while there is one, because a marker inside a highlight is two things saying the same thing
+    // (review-log 434).
+    if let Some((from, to)) = sel {
+        let start = draft[..from].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let end = draft[to..]
+            .find('\n')
+            .map(|i| to + i)
+            .unwrap_or(draft.len());
+        let mark = if start > 0 { "\u{23ce} " } else { "" };
+        let text = fit(&format!("{}{}", mark, &draft[start..end]), room);
+        // The bytes before the range are the same bytes in the drawn line: `fit` only cuts the end.
+        let mut s = (mark.len() + (from - start)).min(text.len());
+        let mut e = (mark.len() + (to - start)).min(text.len());
+        while s > 0 && !text.is_char_boundary(s) {
+            s -= 1;
+        }
+        while e > 0 && !text.is_char_boundary(e) {
+            e -= 1;
+        }
+        let e = e.max(s);
+        return (text, if e > s { Some((s, e)) } else { None });
+    }
     let at = caret.map(|c| c.min(draft.len())).unwrap_or(draft.len());
     if at >= draft.len() {
-        return match draft.rsplit_once('\n') {
-            None => fit(draft, room),
-            Some((_, last)) => format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2))),
-        };
+        return (
+            match draft.rsplit_once('\n') {
+                None => fit(draft, room),
+                Some((_, last)) => {
+                    format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2)))
+                }
+            },
+            None,
+        );
     }
     let start = draft[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
     let end = draft[at..]
@@ -3508,7 +3542,10 @@ fn composer_line(draft: &str, caret: Option<usize>, room: usize) -> String {
     let mark = if start > 0 { "\u{23ce} " } else { "" };
     // The caret and the words after it are paid for first, so the cut lands on the words before.
     let room = room.saturating_sub(crate::text::width(mark) + crate::text::width(after) + 1);
-    format!("{}{}\u{258f}{}", mark, fit_tail(before, room), after)
+    (
+        format!("{}{}\u{258f}{}", mark, fit_tail(before, room), after),
+        None,
+    )
 }
 
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
@@ -3755,27 +3792,38 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     // Below 40 columns the composer says what enter does with a `↵` at the edge instead of a
     // help row (ui-spec 5.2 rule 5), so the marker has to be paid for out of the line.
     let room = (area.width as usize).saturating_sub(label_w + if narrow { 2 } else { 0 });
-    let (text, style) = if app.draft.is_empty() {
-        (pad("", room), Style::default().fg(palette::faint()))
+    // The draft is one span, except while a selection is live: then the selected bytes are their
+    // own span on `raised`, which is what makes the range visible (review-log 434).
+    let mut spans: Vec<Span> = vec![Span::styled(label, Style::default().fg(palette::accent()))];
+    if app.draft.is_empty() {
+        spans.push(Span::styled(
+            pad("", room),
+            Style::default().fg(palette::faint()),
+        ));
     } else {
         // A draft with lines in it shows the line being typed and says there are more above it: the
         // composer is one row, and a `\n` drawn into a one-row paragraph hides everything after it
         // (review-log 400).
-        (
-            composer_line(&app.draft, app.caret, room),
-            Style::default().fg(palette::text()),
-        )
-    };
+        let (text, sel) = composer_line(&app.draft, app.caret, app.selection(), room);
+        let body = Style::default().fg(palette::text());
+        match sel {
+            Some((from, to)) => {
+                spans.push(Span::styled(text[..from].to_string(), body));
+                spans.push(Span::styled(
+                    text[from..to].to_string(),
+                    body.bg(palette::raised()),
+                ));
+                spans.push(Span::styled(text[to..].to_string(), body));
+            }
+            None => spans.push(Span::styled(text, body)),
+        }
+    }
+    spans.push(Span::styled(
+        if narrow { "↵" } else { "" },
+        Style::default().fg(palette::faint()),
+    ));
     f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(label, Style::default().fg(palette::accent())),
-            Span::styled(text, style),
-            Span::styled(
-                if narrow { "↵" } else { "" },
-                Style::default().fg(palette::faint()),
-            ),
-        ]))
-        .style(Style::default().bg(palette::ground())),
+        Paragraph::new(Line::from(spans)).style(Style::default().bg(palette::ground())),
         input,
     );
 
@@ -5131,6 +5179,31 @@ mod tests {
             "and the line says there is one above it:\n{}",
             row
         );
+    }
+
+    // The selected range is the part of the row on `raised`, which is the whole of what makes a
+    // selection visible in a terminal (review-log 434).
+    #[test]
+    fn the_composer_draws_the_selection_on_raised() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft = "hello".to_string();
+        app.anchor = Some(0);
+        app.caret = Some(2);
+        let buf = frame_buffer_at(&app, 80, 20);
+        let row = (0..20u16)
+            .find(|y| {
+                (0..80u16)
+                    .map(|x| buf[(x, *y)].symbol())
+                    .collect::<String>()
+                    .contains("Message #")
+            })
+            .expect("no composer input line");
+        let lit: String = (0..80u16)
+            .filter(|x| buf[(*x, row)].bg == palette::raised())
+            .map(|x| buf[(x, row)].symbol().to_string())
+            .collect();
+        assert_eq!(lit, "he", "the selected characters are the ones lit");
     }
 
     // The upload line keeps its percent on the screen: a long file name is cut, the number is not.
