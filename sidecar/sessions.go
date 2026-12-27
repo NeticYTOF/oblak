@@ -401,8 +401,9 @@ func (m *manager) startSocket(teamID string) error {
 		for ctx.Err() == nil {
 			s, err := dial(ctx, l.rec.TeamID, l.rec.Token, l.rec.Cookie)
 			if err != nil {
-				l.setState("reconnecting")
-				m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
+				state := offlineState(err)
+				l.setState(state)
+				m.emit("session", map[string]interface{}{"team_id": teamID, "state": state, "error": err.Error()})
 				if !sleepCtx(ctx, backoff(attempt)) {
 					return
 				}
@@ -451,8 +452,9 @@ func (m *manager) startSocket(teamID string) error {
 				return
 			}
 
-			l.setState("reconnecting")
-			m.emit("session", map[string]interface{}{"team_id": teamID, "state": "reconnecting", "error": err.Error()})
+			state := offlineState(err)
+			l.setState(state)
+			m.emit("session", map[string]interface{}{"team_id": teamID, "state": state, "error": err.Error()})
 			if !sleepCtx(ctx, backoff(attempt)) {
 				return
 			}

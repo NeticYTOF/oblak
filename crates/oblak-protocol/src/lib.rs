@@ -93,6 +93,10 @@ pub enum SessionState {
     Connecting,
     Live,
     Reconnecting,
+    /// The network's side rather than Slack's: a DNS lookup, a dial, a refused connection or a
+    /// deadline reaching Slack. 6's offline row says a person reading "no network" needs it to
+    /// mean their side, so a Slack 5xx stays `Reconnecting` (review-log 519).
+    Offline,
     Expired,
     Dead,
 }

@@ -7723,6 +7723,38 @@ it fail, then put it back. `cargo fmt --all` clean; suite 394 tui, 52 bin. Not p
 fixture drives the expired state, and the coverage row says exactly that instead of pretending a
 picture exists.
 
+## 519: `no network` means the network, and nothing else
+
+**what it did.** The last row of 6's state table. The sidecar set only `connecting`, `live`,
+`reconnecting` and `expired`, so a socket that could not reach Slack at all - a name that did not
+resolve, a dial that was refused - arrived as `reconnecting`, the same word it uses for a Slack
+outage. The person reading it could not tell their own network from Slack's.
+
+**what he decided.** "`⚠ no network` for connection failures only - DNS, dial, refused, timeout
+reaching Slack - and keep `⚠ reconnecting` for everything else, including a Slack 5xx. A person
+reading 'no network' needs it to mean their side, and a Slack outage is not their side. If the
+sidecar's error strings cannot tell those apart cleanly, say so and keep the single reconnecting line
+rather than guessing at a substring."
+
+**what it does now.** They can be told apart without reading any text. `isNetworkFailure` asks the
+error's type: a `*net.DNSError`, a `*net.OpError` (which is what a dial failure is), a
+`context.DeadlineExceeded` or `os.ErrDeadlineExceeded`, or `ECONNREFUSED`/`ECONNRESET`/`EHOSTUNREACH`/
+`ENETUNREACH` through `errors.Is`. A Slack answer is none of those, and `offlineState` returns
+`offline` only for the ones that are. Both places the socket loop reports a failure - the dial and
+the dropped connection - now choose the state that way, and the client maps `offline` to a new
+`SessionState::Offline` whose status word is `no network`, beside the unchanged `reconnecting`.
+
+**how it is proved.** `TestNetworkFailuresAreToldApartFromSlacks` builds each error rather than
+trusting the reading: a DNS error, a refused dial and a deadline are `offline`; a plain Slack error
+and a rate limit are `reconnecting`; no error at all is `reconnecting`.
+`an_offline_session_says_no_network` takes the event through `apply_line` and checks the state;
+`an_offline_session_says_no_network_on_the_status_line` checks the words on the frame, and that
+`reconnecting` still says its own. Planted `offlineState` returning `reconnecting` always and watched
+three Go cases fail; planted the client's arm renamed and watched the Rust test fail with
+`left: Connecting`. Both reverted and re-run green. `cargo fmt --all` and `gofmt` clean (except the
+pre-existing `upload_cancel_test.go`), suite 396 tui / 52 bin, sidecar green. Not tried on the built
+exe: it needs the machine's own network to drop while the client runs.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -10,10 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -652,6 +655,43 @@ func (a *api) callRetrying(ctx context.Context, method string, form url.Values, 
 	case <-time.After(time.Duration(wait) * time.Second):
 	}
 	return a.call(ctx, method, form, out)
+}
+
+// offlineState is the session state for a failure that is the network's rather than Slack's.
+// 6's offline row says a person reading "no network" needs it to mean their side, and a Slack
+// outage is not their side, so anything that is not one of these stays "reconnecting"
+// (review-log 519).
+func offlineState(err error) string {
+	if isNetworkFailure(err) {
+		return "offline"
+	}
+	return "reconnecting"
+}
+
+// isNetworkFailure is true for the failures a person can act on: a name that did not resolve, a
+// dial that was refused or timed out, a socket that dropped. It reads the error's type and never
+// its text, because a Slack answer is never one of these.
+func isNetworkFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return true
+	}
+	var op *net.OpError
+	if errors.As(err, &op) {
+		return true
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
+		return true
+	}
+	for _, e := range []error{syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EHOSTUNREACH, syscall.ENETUNREACH} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // retryAfterSeconds reads the wait out of a rate-limit error.
