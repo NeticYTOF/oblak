@@ -34,6 +34,11 @@ written `Space`, because a table row cannot hold a blank one.
 | `left` | sidebar | close the section the cursor is in, remembered on this device | 8.4 | keep |
 | `right` | sidebar | open the section the cursor is in, or the one closed last when it took the last row | 8.4 | keep |
 | `right` | activity | expand the unread row under the cursor, the arrow 10.11 draws on the row (added 28 dec, review-log 484) | 10.11 | keep: a thread row is opened with Enter, not expanded |
+| `tab` | thread pane | move the keys into the open thread pane, with the cursor on its newest reply (added 28 dec, review-log 486) | 5.3, 10.4 | keep: 5.3 gives the pane a cursor of its own |
+| `esc` | thread pane | move the keys back to the main list and leave the thread open (added 28 dec, review-log 486) | 5.3, 10.4 | keep: `t` is the key that closes it |
+| `j` / `k` | thread pane | move the pane's own cursor over the replies, which never moves the message selection behind it (added 28 dec, review-log 486) | 5.3, 10.4 | keep |
+| `ctrl+d` / `ctrl+u` | thread pane | move the pane's cursor one page at a time (added 28 dec, review-log 486) | 5.3, 10.4 | keep |
+| `g g` / `G` | thread pane | the first or last message in the thread (added 28 dec, review-log 486) | 5.3, 10.4 | keep |
 | `/` | channel | the message list: filters the messages already loaded, offline; enter keeps the filter, esc clears it | 8.4 | keep |
 | `alt+m` | sidebar, channel | mute or unmute the open channel on this device; a muted channel stops counting in the unread total and the title | 10.13 | keep |
 | `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |
