@@ -566,6 +566,18 @@ fn run(
                             app.status = "no sidecar".into();
                         }
                     },
+                    Action::Join(channel_id) => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "join",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Logout(team) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("logout", serde_json::json!({ "team_id": team }));
