@@ -2170,6 +2170,27 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
             Action::None
         }
+        // `e` edits the reply under the cursor. The words go into the composer, so the keys go with
+        // them: editing from a pane that does not take typing would leave the composer focused and
+        // every keystroke still going to the pane (review-log 488).
+        KeyCode::Char('e') => match app.thread_messages.get(app.thread_cursor).cloned() {
+            Some(m) if !app.mine(&m) => {
+                app.status = "not your message".into();
+                Action::None
+            }
+            Some(m) => {
+                app.editing = Some(m.ts.clone());
+                app.draft_set(m.text.clone());
+                app.focus = Focus::Main;
+                app.composer_focus = true;
+                app.status = "editing · ⏎ saves · esc cancels".into();
+                Action::None
+            }
+            None => {
+                app.status = "no message to edit".into();
+                Action::None
+            }
+        },
         // `i` is the person card for the reply the cursor is on. 10.4's key list names it, and with
         // the pane focused that reply is the message the keys are about - asking for the card of
         // whatever is selected in the list behind the pane is answering about something else
@@ -4090,6 +4111,39 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // `e` in the thread pane edits the reply under its cursor, and the keys go to the composer with
+    // the words, because that is where they now belong (review-log 488).
+    #[test]
+    fn e_in_the_thread_pane_edits_the_reply_under_its_cursor() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(4).cloned().collect();
+        app.self_id = "U9".to_string();
+        app.thread_messages[2].user_id = Some("U9".to_string());
+        app.thread_messages[2].text = "mine to fix".to_string();
+        // Someone else's reply above it: the pane's cursor is on the one that is mine.
+        app.thread_messages[1].user_id = Some("U7".to_string());
+        app.thread_cursor = 1;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        handle(&mut app, key(KeyCode::Char('e')));
+        assert_eq!(
+            app.status, "not your message",
+            "someone else's reply is not mine"
+        );
+        assert!(app.editing.is_none());
+        app.thread_cursor = 2;
+        handle(&mut app, key(KeyCode::Char('e')));
+        assert_eq!(
+            app.editing.as_deref(),
+            Some(app.thread_messages[2].ts.as_str())
+        );
+        assert_eq!(app.draft, "mine to fix");
+        assert_eq!(app.focus, Focus::Main, "the keys go where the words are");
+        assert!(app.composer_focus);
     }
 
     // 10.4 lists `i` among the thread pane's keys, and with the pane focused it is the reply under
