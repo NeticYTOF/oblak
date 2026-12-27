@@ -2874,6 +2874,29 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
 /// message. Search used to live at the top of this function and take the pane; it is an overlay
 /// now, so the list is drawn whatever else is open.
 fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize>) {
+    // 6's state table: a channel this user is not in says so in the message area, with the key
+    // that joins it, rather than showing an empty conversation and no reason for it (review-log
+    // 509).
+    if !app.open_member() {
+        let [_, mid, _] = Layout::vertical([
+            Constraint::Min(0),
+            Constraint::Length(1),
+            Constraint::Min(0),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                fit(
+                    " you're not in this channel. press ↵ to join.",
+                    mid.width as usize,
+                ),
+                Style::default().fg(palette::faint()),
+            )))
+            .style(Style::default().bg(palette::panel())),
+            mid,
+        );
+        return;
+    }
     // 6's state table gives the list a `start of channel` line at its top once the channel's
     // beginning has been reached. It is a row of its own above the list rather than a line pushed
     // into the list's buffer: a line at the top of that buffer moves every row the cursor, the
@@ -4952,6 +4975,23 @@ mod tests {
             "and not that the channel is empty: {}",
             f
         );
+    }
+
+    // 6's state table: the message area says when this user is not in the channel, and says
+    // nothing about it when they are (review-log 509).
+    #[test]
+    fn the_message_area_says_when_you_are_not_in_the_channel() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.rows[0].member = true;
+        assert!(
+            !frame_text(&app).contains("not in this channel"),
+            "a channel you are in says nothing about joining it"
+        );
+        app.rows[0].member = false;
+        let frame = frame_text(&app);
+        assert!(frame.contains("not in this channel"), "{frame}");
+        assert!(frame.contains("press"), "and it names the key: {frame}");
     }
 
     // 6's state table: an answer with no hits names the query that found nothing, rather than

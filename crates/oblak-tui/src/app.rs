@@ -1135,6 +1135,17 @@ impl App {
         }
     }
 
+    /// The row on screen, when there is one.
+    pub fn open_row(&self) -> Option<&Row> {
+        self.open_channel.and_then(|i| self.rows.get(i))
+    }
+
+    /// Whether the channel on screen is one this user is in. A row that never said is treated as
+    /// a member, so an older payload cannot put a join prompt over a channel it just opened.
+    pub fn open_member(&self) -> bool {
+        self.open_row().map(|r| r.member).unwrap_or(true)
+    }
+
     pub fn empty_note(&self) -> String {
         let dm = self
             .open_channel

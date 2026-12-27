@@ -29,6 +29,9 @@ pub enum Action {
     OpenThread(String, String),
     /// An older page of the open thread: channel, root, cursor (review-log 504).
     ThreadOlder(String, String, String),
+    /// Join the channel on screen, which 6's state table offers when this user is not in it
+    /// (review-log 509).
+    Join(String),
     Upload(String),
     SaveFile(String, String),
     /// Stop an upload that is moving, by the file id the progress line carried (review-log 377).
@@ -2107,6 +2110,13 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
 /// root ts is the message's own `thread_ts` when it is a reply, so opening a reply
 /// lands in the thread it belongs to rather than in a thread rooted at itself.
 fn open_or_close_thread(app: &mut App) -> Action {
+    // 6's state table: in a channel this user is not in, the key offers to join it rather than
+    // opening a thread in a conversation they cannot take part in (review-log 509).
+    if !app.open_member() {
+        if let Some(id) = app.open_row().map(|r| r.id.clone()) {
+            return Action::Join(id);
+        }
+    }
     if app.thread_open {
         app.thread_open = false;
         app.thread_root = None;
@@ -4336,6 +4346,27 @@ mod tests {
             Action::FollowThread(_, follow) => assert!(!follow, "and to unfollow when it is"),
             other => panic!("f should unfollow the thread, got {other:?}"),
         }
+    }
+
+    // 6's state table: enter in a channel this user is not in asks to join it, and in one they are
+    // in it still opens the thread, which is what it has always done (review-log 509).
+    #[test]
+    fn enter_in_a_channel_you_are_not_in_asks_to_join() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let id = app.rows[0].id.clone();
+        app.rows[0].member = false;
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::Join(channel) => assert_eq!(channel, id),
+            other => panic!("expected a join, got {other:?}"),
+        }
+        // A row that says it is a member never asks to join. What the same key does then is the
+        // thread, which `t_opens_the_thread_a_message_belongs_to` already pins.
+        app.rows[0].member = true;
+        assert!(
+            !matches!(handle(&mut app, key(KeyCode::Enter)), Action::Join(_)),
+            "a channel you are in never asks to join"
+        );
     }
 
     // Walking up past the first loaded reply asks for the page before it, once, and carries what the

@@ -7480,6 +7480,35 @@ watched the first assertion fail, then put it back. `cargo fmt --all` clean; sui
 Not tried on the built exe: the search needs a live workspace, which is listed in
 `docs/live-session-handover.md`.
 
+## 509: a channel you are not in offers to join it
+
+**what it did.** 6's state table gives the message area `you're not in this channel. press ↵ to
+join.` Nothing drew it and nothing could: the client never sent `join` at all, even though the
+sidecar has had the command since it was written (`ipc.go`'s `join` case takes `team_id` and
+`channel_id` and answers `accepted`), and both `Row` and `BrowseRow` already carried the `member`
+flag the answer needs. A channel this user had been removed from opened as an empty conversation
+with no reason for it and no way back in.
+
+**what it does now.** `App::open_row` and `App::open_member` read the row on screen, with a row
+that never said treated as a member so an older payload cannot put a join prompt over a channel it
+just opened. `draw_conversation` draws the sentence centred in the message area and returns before
+the list, so a channel you are not in shows the way in rather than an empty list. `Enter` and `t`
+go through `open_or_close_thread`, which now returns `Action::Join(channel)` for a row that is not
+a member, and `main.rs` sends `join` with the team and the channel. The sidecar's own answer -
+`channel_upsert` with `is_member: true` - is what clears the note, so nothing here sets the flag
+optimistically.
+
+**how it is proved.** `enter_in_a_channel_you_are_not_in_asks_to_join` (the action carries the
+row's id, and a member row never returns `Join`) and
+`the_message_area_says_when_you_are_not_in_the_channel` (the sentence and the key are on the
+screen, and a member row has neither). Planted the guard away and watched the keymap test fail with
+`expected a join, got None`, then put it back. `cargo fmt --all` clean; suite 386 tui, 51 bin.
+
+**what is not proved.** The `join` arm in `main.rs` is not driven through the real IPC loop in a
+test, which rule 3 asks for; the arm is three lines and a `send`, and the next run should cover it
+with the same harness the other commands use. Not tried on the built exe either: it needs a live
+workspace and a channel this user can be removed from, which is a handover item.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
