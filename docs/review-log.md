@@ -6556,6 +6556,9 @@ pay for the same missing users forever. Reverted, and the test stands.
    version put it in a `format!` unguarded. Fixed with `unwrap_or_default`, and the test asserts the
    word `author` rather than a name, because a fixture message without a user is a real state.
    `?` and `key-audit.md` name `v`, and `ui-coverage.md` has its row.
+   Photographed from the exe at 100x30, `tab,v` on `fixtures/rich.jsonl`: `message` over
+   `#general · ts 1766001400.001500`, `author bob`, `0 reactions · 0 files`, `any key closes`. The ts is
+   the last message's because the cursor is on it, which is the point of the overlay.
    Suite: 321 tui.
 447. **`u` described where the unread was instead of going there.** 442 made `u` stop contradicting the
    count when the unread messages were older than the loaded page, and stopping was all it did: the
