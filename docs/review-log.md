@@ -6527,6 +6527,18 @@ pay for the same missing users forever. Reverted, and the test stands.
    reads the same value, and the test passed with the "bug" in. The second one - the remembered folder
    filtered to nothing - reds it, and that is the one that counts. Reverted, green again.
    Suite: 318 tui.
+445. **A restored draft appeared with no word about why.** 10.5 lists a `draft restored` state - "the
+   text is there and a `dim` line says `draft restored`" - and the text came back with the channel and
+   nothing said so, which leaves a person wondering whether they typed it.
+   The status is set in `apply_open` after the page's own line, because `beginning of the channel` is
+   what that reply sets otherwise and the draft is the more surprising of the two. Only when the
+   channel is not already on screen: a reopen of the channel being typed in must not announce the
+   person's own words back to them.
+   `a_restored_draft_says_so` puts a draft on C1, opens C1 and finds the words and the line. Plant
+   watched failing: the status short-circuited off. Reverted, green again.
+   Found while writing it: the first version set the status before the `reached_start` branch and was
+   silently overwritten, and the test caught it - which is the reason the line is where it is now.
+   Suite: 319 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
