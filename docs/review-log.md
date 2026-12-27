@@ -6778,6 +6778,16 @@ Slack has no channel-level unread command, so the next sidebar reply overwrites 
 said in the key audit too, because a key that looks like it tells the server something and does
 not is worse than one that says it is local.
 
+## 464: `n` does not walk into a muted channel
+
+453 gave the client a mute of its own, and the sidebar's `n`/`N` walk was written before it: it
+looked at `unread` and `mention` only, so the next unread row could be the one channel a person
+had said not to interrupt them about. The walk now skips a row that is muted either by Slack or
+with `alt+m`, which is the same rule 453 gave the unread total and the title.
+
+Not changed, and worth knowing: `M` marks every unread channel read on the server and cannot
+skip a muted one from here, because the command is one call for the whole workspace.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -2334,6 +2334,12 @@ impl App {
             } else {
                 (self.cursor + n - step) % n
             };
+            // 464: a muted channel is not where `n` takes you. 453 gave the client a mute of
+            // its own and this walk was written before it, so `n` kept landing on the one
+            // channel a person had said not to interrupt them about.
+            if self.is_muted(&self.rows[i].id) || self.rows[i].muted {
+                continue;
+            }
             if self.rows[i].unread > 0 || self.rows[i].mention > 0 {
                 self.cursor = i;
                 return;
