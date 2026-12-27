@@ -5939,6 +5939,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     Plants watched failing: removing the `m` arm reds `m_marks_the_activity_row_read`, and the old
     three-key footer reds `the_activity_footer_names_its_keys`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 276 tui.
+410. **The member list named two of its five keys.** With the member list open, `j`/`k` move, `x`
+    twice removes, `a` opens the invite picker and `m` closes the list - and the footer said `m
+    closes the list · esc closes`. The invite picker narrows as you type and moves with `j`/`k` and
+    said only `⏎ invite · esc closes the picker`. Both states name their keys now, on two lines
+    rather than one: the box is sized to its rows, and a single line holding five keys is cut by the
+    box's own width, which loses the last two - the first attempt did exactly that and the existing
+    `the_member_list_draws_names_not_ids` caught it.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `fixtures/answers.jsonl`, `esc,I,m` and
+    `esc,I,m,a`.
+    Plant watched failing: the old two-key footers red `the_member_list_footer_names_its_keys`.
+    The rest of 10.17 checked and found true as written: an empty topic or purpose draws `-`
+    (`apply_channel_info`'s `show`), a list longer than the space is cut with `and N more`, a page
+    boundary says `more members · j loads them`, and the rows draw names through `name_of` with the
+    id only as the fallback. Nothing changed for those.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 277 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

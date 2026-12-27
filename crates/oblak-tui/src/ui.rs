@@ -727,16 +727,33 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             )));
         }
     }
-    lines.push(Line::from(Span::styled(
-        if app.invite_open {
-            " ⏎ invite · esc closes the picker"
-        } else if app.members_open {
-            " m closes the list · esc closes"
-        } else {
-            " m members · esc closes"
-        },
-        Style::default().fg(palette::faint()),
-    )));
+    // Every key each state of this pane answers. The member list moves with `j`/`k`, removes with
+    // `x` and invites with `a`, and its footer named `m` and `esc` alone; the picker narrows with
+    // typing and moves with `j`/`k` and said only that enter invites (review-log 410).
+    // Two lines rather than one: the box is sized to its rows, and one line long enough to hold
+    // five keys is cut by the box's own width, which loses the last two (review-log 410).
+    let keys: [&str; 2] = if app.invite_open {
+        [
+            "⏎ invite · type to narrow",
+            "j/k move · esc closes the picker",
+        ]
+    } else if app.members_open {
+        [
+            "j/k move · x remove · a invite",
+            "m closes the list · esc closes",
+        ]
+    } else {
+        ["", " m members · esc closes"]
+    };
+    for line in keys {
+        if line.is_empty() {
+            continue;
+        }
+        lines.push(Line::from(Span::styled(
+            format!(" {}", fit(line, (area.width as usize).saturating_sub(1))),
+            Style::default().fg(palette::faint()),
+        )));
+    }
     // One row for the head above the facts; the box adds its own two.
     let area = overlay_sized(f, pane, Some("channel"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
@@ -4303,6 +4320,32 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The member list's footer names the keys it answers, in both of its states (review-log 410).
+    #[test]
+    fn the_member_list_footer_names_its_keys() {
+        let mut app = crate::fixture::app();
+        app.info = vec![("channel".to_string(), "general".to_string())];
+        app.info_open = true;
+        app.members = vec!["U1".to_string(), "U2".to_string()];
+        app.members_open = true;
+        let frame = frame_text(&app);
+        for key in ["x remove", "a invite", "j/k move"] {
+            assert!(
+                frame.contains(key),
+                "the footer names {:?}:\n{}",
+                key,
+                frame
+            );
+        }
+        app.invite_open = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("type to narrow"),
+            "the picker says typing narrows it:\n{}",
+            frame
+        );
     }
 
     // The activity footer names every key the pane answers, not just the cursor keys
