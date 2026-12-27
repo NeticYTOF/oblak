@@ -594,8 +594,10 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
     }
+    // `y` copies the report, so the footer says so: a pane that is copyable and does not say it is
+    // a pane nobody copies (review-log 412).
     lines.push(Line::from(Span::styled(
-        " esc closes",
+        " y copies · esc closes",
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the facts; the box adds its own two.
@@ -4334,6 +4336,16 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The diagnostics footer says the report can be copied, because it can (review-log 412).
+    #[test]
+    fn the_diagnostics_footer_says_y_copies() {
+        let mut app = crate::fixture::app();
+        app.diag_open = true;
+        app.diag = vec![("sidecar".to_string(), "0.1.0".to_string())];
+        let frame = frame_text(&app);
+        assert!(frame.contains("y copies"), "the footer says so:\n{}", frame);
     }
 
     // The member list's footer names the keys it answers, in both of its states (review-log 410).
