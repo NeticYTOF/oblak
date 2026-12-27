@@ -452,7 +452,8 @@ Shift+← / →   select, growing the range from where the caret was; a plain ar
               (review-log 434)
 Home / End    the start or the end of the draft
 ↑             edit the last message you sent (Slack's behaviour), and only while the draft is
-              empty - with words in it the arrow belongs to the cursor (review-log 397)
+              empty - with words in it the arrow belongs to the cursor (review-log 397), and `↑`
+              and `↓` move the caret a line at a time and keep the column (review-log 443)
 Esc           leave composer, keep the draft
 Tab           accept completion; with no completion open it leaves the composer like
               Esc, and the draft stays (review-log 402)
