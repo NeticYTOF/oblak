@@ -248,6 +248,16 @@ fn newer_first(app: &App, a: usize, b: usize) -> std::cmp::Ordering {
         .unwrap_or(std::cmp::Ordering::Equal)
 }
 
+/// One row of the drafts list: a draft Slack holds, or one only this device has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftRow {
+    pub channel: String,
+    pub text: String,
+    /// Only on this machine. 1.x says the list says `on this device` for those, because a draft
+    /// that lives here and not on Slack is a draft that goes when this machine does (review-log 427).
+    pub local: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Section {
     pub name: String,
@@ -1494,6 +1504,33 @@ impl App {
             return rows;
         }
         rows.retain(|(name, _)| name.trim_matches(':').to_lowercase().contains(&q));
+        rows
+    }
+
+    /// The drafts list: Slack's cloud drafts first, then the half-written messages this client is
+    /// holding for channels Slack has no draft for. A channel with a cloud draft is listed once -
+    /// the cloud copy is the one Slack keeps - and an empty local draft is not a draft
+    /// (review-log 427).
+    pub fn draft_rows(&self) -> Vec<DraftRow> {
+        let mut rows: Vec<DraftRow> = self
+            .cloud_drafts
+            .iter()
+            .map(|(_, channel, text)| DraftRow {
+                channel: channel.clone(),
+                text: text.clone(),
+                local: false,
+            })
+            .collect();
+        for (channel, text) in &self.drafts {
+            if text.trim().is_empty() || rows.iter().any(|r| &r.channel == channel) {
+                continue;
+            }
+            rows.push(DraftRow {
+                channel: channel.clone(),
+                text: text.clone(),
+                local: true,
+            });
+        }
         rows
     }
 
