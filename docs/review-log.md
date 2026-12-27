@@ -6905,6 +6905,13 @@ understand until I dumped the whole frame - the extra line moved the quote's row
 test's search for the last row holding the message's words landed on a different row. A heading
 above the first message of a channel was the wrong shape anyway: it separates nothing.
 
+## 478: the spec says what the day divider looks like
+
+10.3's sketch has drawn `Today` with a rule under it since the spec was written, and the client
+drew nothing. 476 built it as one line, `── Today ──`, which is the same thing in one row rather
+than two; the rules under 10.3 now say so, and say where it appears, so the sketch and the client
+do not disagree the next time someone reads the section.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

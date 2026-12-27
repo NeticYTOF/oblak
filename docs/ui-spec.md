@@ -724,6 +724,10 @@ thread` and a `✕` hint.
 
 Rules that matter:
 
+- **Day dividers.** The sketch above draws `Today` with a rule under it; the client draws
+  the same thing on one line, `── Today ──`, with `Today` and `Yesterday` spelled out and
+  older days dated by the same formatter the timestamps use. It appears only where the day
+  changes, never above the first message on the screen (review-log 476).
 - **Grouping.** Same sender within 5 minutes: one header, following lines aligned
   under the body. A different day, a different sender, or more than 5 minutes
   starts a new group with name and time.
