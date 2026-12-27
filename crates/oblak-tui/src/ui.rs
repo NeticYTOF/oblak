@@ -1114,8 +1114,11 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     for (name, people) in &app.reactions_detail {
+        // The glyph and the count, the same way the row under a message draws it: a pane listing
+        // `:tada: 2` beside a row showing the emoji reads as two different reactions (review-log
+        // 407).
         lines.push(Line::from(Span::styled(
-            format!(" :{}: {}", name, people.len()),
+            format!(" {} {}", reaction_glyph(name), people.len()),
             Style::default().fg(palette::text()).bg(palette::panel()),
         )));
         if people.is_empty() {
@@ -5129,6 +5132,28 @@ mod tests {
             !body.contains(&glyph),
             "and not on the message's own row: {:?}",
             body
+        );
+    }
+
+    // The reaction detail pane draws the same glyph the message row does, not the shortcode
+    // (review-log 407).
+    #[test]
+    fn the_reaction_detail_pane_draws_the_glyph() {
+        let mut app = crate::fixture::app();
+        app.reactions_detail = vec![("tada".to_string(), vec!["alice".to_string()])];
+        app.reactions_open = true;
+        app.reactions_asked = true;
+        let frame = frame_text(&app);
+        let glyph = reaction_glyph("tada");
+        assert!(
+            frame.lines().any(|l| l.contains(&glyph) && l.contains('1')),
+            "the detail pane draws the emoji and the count:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains(":tada:"),
+            "and not the shortcode:\n{}",
+            frame
         );
     }
 
