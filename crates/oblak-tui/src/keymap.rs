@@ -94,7 +94,52 @@ pub enum Action {
     Invite(String),
 }
 
+/// 10.12's menu: j/k or the arrows move, enter runs the row, esc closes. Running a row presses the
+/// key that row names, which is the same key the message list binds for that action - one body for
+/// both, so the menu cannot say one thing and do another (review-log 437).
+fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
+    let rows = app.menu_rows().len().max(1);
+    let cursor = app.menu.unwrap_or(0).min(rows - 1);
+    match key.code {
+        KeyCode::Esc => {
+            app.menu = None;
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            app.menu = Some((cursor + 1) % rows);
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.menu = Some((cursor + rows - 1) % rows);
+            Action::None
+        }
+        KeyCode::Enter => {
+            let row = app.menu_rows().get(cursor).map(|(_, k)| *k);
+            app.menu = None;
+            match row {
+                Some(k) => handle(app, KeyEvent::new(KeyCode::Char(k), KeyModifiers::NONE)),
+                None => Action::None,
+            }
+        }
+        _ => Action::None,
+    }
+}
+
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    // 10.12's action list takes the keys while it is open, the way every other overlay here does
+    // (review-log 437).
+    if app.menu.is_some() {
+        return menu_keys(app, key);
+    }
+    // 10.12: `Ctrl+Enter` on the selected message opens it. `⋯` is the glyph the spec draws beside
+    // the row, not a key a terminal reports.
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && key.code == KeyCode::Enter
+        && !app.composer_focus
+    {
+        app.menu = Some(0);
+        return Action::None;
+    }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
@@ -2498,6 +2543,40 @@ mod tests {
         }
         assert_eq!(app.draft, "", "and the composer is empty");
         assert_eq!(app.selection(), None, "with nothing selected");
+    }
+
+    // 10.12: `Ctrl+Enter` opens the action list, it lists only what the message under the cursor can
+    // do, and a row runs the same key the list binds (review-log 437).
+    #[test]
+    fn the_action_menu_lists_and_runs_the_keys() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        );
+        assert_eq!(app.menu, Some(0), "the menu is open on its first row");
+        let rows = app.menu_rows();
+        assert!(
+            rows.iter().any(|(l, _)| l == "react"),
+            "react is listed: {:?}",
+            rows
+        );
+        assert!(
+            rows.iter().any(|(l, k)| l == "react" && *k == 'r'),
+            "and says which key does it"
+        );
+        // The first row is `react`, and running it opens the picker, which is what `r` does.
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.menu, None, "running a row closes the menu");
+        assert!(app.reacting, "and react opened the picker");
+        // `esc` closes without running anything.
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        );
+        handle(&mut app, key(KeyCode::Esc));
+        assert_eq!(app.menu, None, "esc closes it");
     }
 
     // A selection: shift+right twice takes two characters, and typing replaces them rather than

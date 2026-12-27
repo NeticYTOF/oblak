@@ -6391,6 +6391,28 @@ pay for the same missing users forever. Reverted, and the test stands.
    All three were rows `functional-gaps.md` had carried since 26 dec. The two that were open
    questions are recorded there as decided rather than deleted, so the reasoning survives the fix.
    Suite: 308 tui, unchanged - this entry is documents only.
+437. **10.12's action menu was not built: `Ctrl+Enter` fell through to the do-nothing arm.** The
+   spec draws a compact list next to the selected message, opened by `\u22ef` or `Ctrl+Enter`, with a row
+   per action; nothing in `crates/` drew it and neither the key nor the glyph existed. Every action
+   in the list already worked as its own 8.4 key, so the missing thing was the list.
+   `MENU` is the list: label, the key that does it, and whether the row is only for your own
+   message. `menu_rows` filters the own-only rows by `App::mine`, because 10.12 says "only actions
+   the session can actually perform are listed". `Ctrl+Enter` opens it from the message list,
+   `menu_keys` moves with j/k or the arrows and closes on `esc`, and running a row presses the key
+   that row names through `handle` - one body for the menu and the keys, so the menu cannot say one
+   thing and do another. `draw_menu` is a box over the message pane with the key beside each label,
+   and the conversation stays behind it for the same reason the react grid keeps it (387).
+   `the_action_menu_lists_and_runs_the_keys` opens it, checks the rows and their keys, runs the
+   first row and finds the react picker open and the menu closed, then checks `esc` closes it.
+   `the_action_menu_draws_its_rows_and_keys` reads the frame. Plant watched failing: the enter arm
+   returning `Action::None` instead of pressing the row's key. Reverted, green again.
+   A mistake the suite caught before the commit: `draw_menu` was first called inside the
+   `if app.reacting` branch, so it drew whenever the react grid was open (menu `None` reads as row
+   0) and never drew when it was the menu that was open. Three react-picker tests went red and said
+   so. It has its own branch now, before `picking`, and returns early unless `app.menu` is `Some`.
+   Limit: the box sits over the pane rather than beside the message row, which is where the other
+   overlays sit; the spec's "next to it" is a position this client does not compute for any box.
+   Suite: 310 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -347,6 +347,14 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         draw_composer(f, composer, app, narrow);
         return;
     }
+    if app.menu.is_some() {
+        // 10.12's list acts on one message, so the conversation stays behind it for the same reason
+        // the react grid does (review-log 437).
+        draw_messages(f, list, app);
+        draw_menu(f, list, app);
+        draw_composer(f, composer, app, narrow);
+        return;
+    }
     if app.picking {
         draw_picker(f, list, app);
         draw_composer(f, composer, app, narrow);
@@ -2423,6 +2431,53 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     f.render_widget(
         Paragraph::new(line).style(Style::default().bg(palette::ground())),
         area,
+    );
+}
+
+/// 10.12's action list: a compact box over the message pane, a row per action with the key beside
+/// the label, so the menu teaches the keys it is a shortcut for instead of hiding them
+/// (review-log 437).
+fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
+    let rows = app.menu_rows();
+    if app.menu.is_none() || rows.is_empty() {
+        return;
+    }
+    let cursor = app.menu.unwrap_or(0).min(rows.len() - 1);
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, (label, key)) in rows.iter().enumerate() {
+        let picked = i == cursor;
+        lines.push(Line::from(Span::styled(
+            format!(
+                " {} {} {} ",
+                if picked { glyph::FOCUS } else { " " },
+                key,
+                label
+            ),
+            Style::default().fg(palette::text()).bg(if picked {
+                palette::raised()
+            } else {
+                palette::panel()
+            }),
+        )));
+    }
+    lines.push(Line::from(Span::styled(
+        " \u{23ce} runs it \u{b7} esc closes",
+        Style::default().fg(palette::faint()),
+    )));
+    let box_area = overlay_sized(f, area, None, (lines.len() + 1) as u16);
+    let [head, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " actions",
+            Style::default().fg(palette::text()).bg(palette::ground()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        head,
+    );
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        body,
     );
 }
 
@@ -5204,6 +5259,26 @@ mod tests {
             .map(|x| buf[(x, row)].symbol().to_string())
             .collect();
         assert_eq!(lit, "he", "the selected characters are the ones lit");
+    }
+
+    // 10.12's list is on the screen with its keys beside the labels (review-log 437).
+    #[test]
+    fn the_action_menu_draws_its_rows_and_keys() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        app.menu = Some(0);
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("actions"),
+            "the box says what it is:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("reply in thread"),
+            "and lists the rows:\n{}",
+            frame
+        );
+        assert!(frame.contains("esc closes"), "with a way out:\n{}", frame);
     }
 
     // The upload line keeps its percent on the screen: a long file name is cut, the number is not.
