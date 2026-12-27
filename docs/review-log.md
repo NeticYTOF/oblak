@@ -7815,10 +7815,14 @@ says why.
 `asking the sidecar`, `y copies · esc closes`. Planted the lowercase path back and watched the token
 test fail with `left: Char('d')`, `right: Char('D')`. `cargo fmt --all` clean; suite 398 tui, 52 bin.
 
-**what it says about the rest.** Any other dump or photograph in `docs/ui-coverage.md` that needed a
-shifted letter has the same doubt; the panes that need one are the ones whose keys are uppercase
-(`D` diagnostics, `I` channel info, `C` browser). Their photographs should be retaken with this
-build before they are believed.
+**what it says about the rest.** The other two panes whose keys are uppercase were checked the same
+day and are reachable: `--keys "tab,I"` prints `action: ChannelInfo` and draws the `channel` box, and
+`--keys "tab,C"` prints `action: Browse("")` and draws the browser. They need the `tab` first
+because the composer starts with the keys, which is the app working as 8.4 says. Diagnostics was the
+only one that could not be reached, because it needs two modifiers at once and the parser was
+dropping the case that carried the shift. Its photograph is reproducible again: `--keys
+"ctrl+shift+d"` on `fixtures/diagnostics.jsonl` at 80x20 draws `sidecar 0.1.0`, `protocol 1`,
+`state connected`, `socket yes`, `page messages 120` and `and 4 more`.
 
 ## process note, 24 dec
 
