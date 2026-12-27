@@ -667,7 +667,9 @@ fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
         // a bug report, and retyping nine rows is not copying (review-log 412).
         KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             let mut out = String::new();
-            for (label, value) in &app.diag {
+            // The same rows the pane draws, the image cache line included: a paste that leaves out
+            // a line the screen showed is a paste somebody has to correct (review-log 420).
+            for (label, value) in &app.diag_lines() {
                 out.push_str(&format!("{}: {}\n", label.trim(), value.trim()));
             }
             if out.is_empty() {
@@ -4664,6 +4666,23 @@ mod tests {
         assert!(app.help_open, "and the pane is still open");
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.help_open);
+    }
+
+    // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a
+    // line the screen showed is one somebody has to correct (review-log 420).
+    #[test]
+    fn the_diagnostics_copy_carries_the_image_cache_row() {
+        let mut app = fixture::app();
+        app.diag_open = true;
+        app.diag = vec![("version".to_string(), "0.1".to_string())];
+        match handle(&mut app, key(KeyCode::Char('y'))) {
+            Action::Copy(text) => {
+                assert!(text.contains("version: 0.1"), "{:?}", text);
+                assert!(text.contains("image cache:"), "{:?}", text);
+                assert!(text.contains("KB of"), "{:?}", text);
+            }
+            other => panic!("expected a copy, got {:?}", other),
+        }
     }
 
     // Esc closes an open result pane and leaves the focus where it was; the plain

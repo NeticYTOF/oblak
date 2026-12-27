@@ -6039,6 +6039,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+420. **The diagnostics pane had no image cache row.** 10.16 asks it for "image cache bytes", and the
+   sidecar has no way to answer: the cache belongs to this process, with its own budget and its own
+   count. The pane now draws one row of its own under the sidecar's - `image cache  812 KB of 8 MB,
+   6 pictures` - built by `App::diag_lines`, which the screen and `y` both read, so a paste says
+   what the pane showed rather than dropping a line somebody would have to add by hand. The row is
+   drawn only once the sidecar has answered, because a report of one local line and no sidecar facts
+   is not a report. Proved by `the_diagnostics_copy_carries_the_image_cache_row`, which failed on
+   purpose with the row dropped, and by `the_diagnostics_and_channel_info_size_their_boxes`, whose
+   expectation moved by one row - the pane is honestly one line taller now.
+   Three of the four fields in that gap are still the sidecar's to send: both RSS numbers, the event
+   queue depth and the last twenty errors with codes. `functional-gaps.md` says so now.
 419. **The help pane could not be searched.** 10.16: "the keymap in the same groups as section 8,
    paged, searchable with `/`". `help_keys` answered j/k and esc and nothing else, and the footer
    said `j/k pages \u00b7 esc closes`. `/` now opens a line over the list; letters narrow it by key or by
