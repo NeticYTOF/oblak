@@ -200,7 +200,8 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         (KeyCode::Char('b'), true) => {
             app.focus = match app.focus {
                 Focus::Sidebar => Focus::Main,
-                Focus::Main => Focus::Sidebar,
+                // From the thread pane, `Ctrl+B` is what it says: the sidebar, not one step back.
+                Focus::Main | Focus::Thread => Focus::Sidebar,
             };
             return Action::None;
         }
@@ -417,6 +418,7 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     match app.focus {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
+        Focus::Thread => thread_keys(app, key),
     }
 }
 
@@ -2098,6 +2100,12 @@ fn open_or_close_thread(app: &mut App) -> Action {
         app.thread_root = None;
         app.thread_messages.clear();
         app.thread_participants.clear();
+        app.thread_cursor = 0;
+        // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
+        // the thing the next keystroke goes to.
+        if app.focus == Focus::Thread {
+            app.focus = Focus::Main;
+        }
         return Action::None;
     }
     let m = match app.messages().get(app.msg_cursor) {
@@ -2111,8 +2119,62 @@ fn open_or_close_thread(app: &mut App) -> Action {
     app.thread_root = Some(root.clone());
     app.thread_messages.clear();
     app.thread_participants.clear();
+    app.thread_cursor = 0;
     app.thread_open = true;
     Action::OpenThread(channel, root)
+}
+
+/// The thread pane's own keys, once `Tab` has put the focus in it (5.3). It is a list, so it moves
+/// like the main list - `j`/`k`, the page keys, `g g` and `G` - over its own cursor, which is the
+/// whole point of giving it focus: a thread longer than the pane needs a cursor that is not the
+/// message selection behind it (review-log 486).
+fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
+    // `g g` is read from the same pending flag the main list uses. The two panes never have the
+    // keys at once, so one flag is enough and a second one would be a second thing to reset.
+    let pending_g = app.pending_g;
+    app.pending_g = false;
+    match key.code {
+        // Out of the pane, with the thread still open: 5.3's rule, and the reason `Esc` here is not
+        // the `Esc` that closes things.
+        KeyCode::Tab | KeyCode::Esc => {
+            app.focus = Focus::Main;
+            Action::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            app.thread_cursor = app.thread_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            let last = app.thread_messages.len().saturating_sub(1);
+            app.thread_cursor = (app.thread_cursor + 1).min(last);
+            Action::None
+        }
+        KeyCode::Char('g') => {
+            if pending_g {
+                app.thread_cursor = 0;
+            } else {
+                app.pending_g = true;
+            }
+            Action::None
+        }
+        KeyCode::Char('G') => {
+            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let last = app.thread_messages.len().saturating_sub(1);
+            app.thread_cursor = (app.thread_cursor + app.history_page()).min(last);
+            Action::None
+        }
+        KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
+            Action::None
+        }
+        // `t` closes the thread from inside it too, which is 10.4's key and the one a person
+        // presses when they are done reading.
+        KeyCode::Char('t') => open_or_close_thread(app),
+        _ => Action::None,
+    }
 }
 
 fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -2364,6 +2426,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         KeyCode::Esc if app.filter_on() => {
             app.filter.clear();
             app.filter_settle();
+            Action::None
+        }
+        // 5.3: while a thread is open, `Tab` moves the keys into it and the cursor starts on the
+        // newest reply, which is the one a person opened the pane to read. Only while a thread is
+        // open: with none, `Tab` keeps whatever it did before (review-log 486).
+        KeyCode::Tab if app.thread_open => {
+            app.focus = Focus::Thread;
+            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
             Action::None
         }
         // Esc from the message list goes back to the composer, which is where the keys
@@ -3951,6 +4021,53 @@ mod tests {
         }];
         app.activity_cursor = 0;
         assert_eq!(handle(&mut app, key(KeyCode::Right)), Action::None);
+    }
+
+    // 5.3: `Tab` puts the keys in the thread pane and the cursor starts on the newest reply, and
+    // walking the thread leaves the message selection behind it alone (review-log 486).
+    #[test]
+    fn tab_puts_the_keys_in_the_thread_pane() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(4).cloned().collect();
+        app.msg_cursor = 0;
+        app.composer_focus = false;
+        assert_eq!(handle(&mut app, key(KeyCode::Tab)), Action::None);
+        assert_eq!(app.focus, Focus::Thread);
+        assert_eq!(app.thread_cursor, 3, "the newest reply is where it starts");
+        handle(&mut app, key(KeyCode::Char('k')));
+        assert_eq!(app.thread_cursor, 2);
+        assert_eq!(app.msg_cursor, 0, "the message selection did not move");
+        handle(&mut app, key(KeyCode::Char('G')));
+        assert_eq!(app.thread_cursor, 3, "G is the last reply");
+        handle(&mut app, key(KeyCode::Char('g')));
+        handle(&mut app, key(KeyCode::Char('g')));
+        assert_eq!(app.thread_cursor, 0, "g g is the first");
+        // The page keys move by the page the main list uses, and stop at the ends.
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL),
+        );
+        assert!(app.thread_cursor > 0, "ctrl+d is a page down");
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+        );
+        assert_eq!(
+            app.thread_cursor, 0,
+            "ctrl+u is a page up, and stops at the top"
+        );
+        // Esc leaves the pane with the thread still open, which is 5.3's rule.
+        assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
+        assert_eq!(app.focus, Focus::Main);
+        assert!(app.thread_open, "the thread stays open");
+        // And closing it from inside the pane cannot leave the keys in a pane that is gone.
+        handle(&mut app, key(KeyCode::Tab));
+        assert_eq!(app.focus, Focus::Thread);
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(!app.thread_open);
+        assert_eq!(app.focus, Focus::Main);
     }
 
     // `Shift+Enter` is a newline and plain `Enter` still sends, which is 8.5's two lines

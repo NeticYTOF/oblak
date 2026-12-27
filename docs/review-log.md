@@ -7051,6 +7051,36 @@ keys, the focused edge on the pane, and the audit rows for the new bindings. The
 commit rather than landing with it, which is the order the brief asks for - the spec is what the
 code is checked against, so it cannot be written after the code to match it.
 
+## 486: the thread pane takes the keys
+
+485 wrote the spec; this is the build. `Focus::Thread` is a third variant, `Tab` on the main list
+moves the keys into the pane when a thread is open (and only then), and the pane's cursor starts on
+the newest reply - the one a person opened the pane to read. `thread_keys` moves that cursor with
+`j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G`, and `Esc` or `Tab` moves the keys back to the list with
+the thread still open. `t` closes the thread from inside the pane too, and closing it cannot leave
+the keys in a pane that is no longer on screen.
+
+The cursor is `App::thread_cursor`, a position in `thread_messages` and nothing to do with
+`msg_cursor`: the test presses `k` and checks that the message selection behind the pane did not
+move, which is the whole reason he rejected one scroll key for both panes. The pane's window now
+follows the cursor instead of always showing the newest replies, so a thread longer than the pane
+can be walked to its top; the root stays on the top line as before.
+
+`thread_row_picked` decides whether a row is the cursor, and it answers only while the pane has the
+keys: a highlight on a pane that is not listening promises the next keystroke goes there and it
+would not. It is a function rather than an expression inside the painter because the first version
+of the test searched the frame for `▌` and the main list draws that glyph for its own selection -
+the same whole-frame mistake review-log 484's neighbour was written about.
+
+Tests: `tab_puts_the_keys_in_the_thread_pane` (tab in, newest reply, k, G, g g, ctrl+d, ctrl+u, esc
+out with the thread open, tab back in, `t` closes and the keys return) and
+`the_thread_cursor_is_drawn_only_while_the_pane_has_the_keys` (the decision, then the R20 row lit on
+a 40-reply thread). Both seen failing: `thread_row_picked` ignoring the focus.
+
+Not built yet, and on functional-gaps: `r`, `e`, `⌫` and `i` inside the pane still act on the main
+list's selection rather than the reply under the cursor, and the focused pane's border edge is not
+`accent` yet because this pane draws no border of its own.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

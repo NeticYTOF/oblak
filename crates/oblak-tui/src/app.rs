@@ -7,6 +7,10 @@ use oblak_store::Message;
 pub enum Focus {
     Sidebar,
     Main,
+    /// The thread pane, while a thread is open and `Tab` has put the keys in it. 5.3 used to say
+    /// there were only two, and that a thread longer than the pane needed no cursor of its own;
+    /// that was overruled on 28 dec (review-log 485).
+    Thread,
 }
 
 /// One pinned message: enough to list it and jump to it, and nothing that has to be
@@ -402,6 +406,10 @@ pub struct App {
     /// replies reach Activity; the header says which it is.
     pub thread_following: bool,
     pub thread_messages: Vec<Message>,
+    /// The reply the thread pane's cursor is on, which is a position in `thread_messages` and
+    /// nothing to do with `msg_cursor`: walking a thread must not move the message selection
+    /// underneath it (review-log 486).
+    pub thread_cursor: usize,
     pub thread_participants: Vec<String>,
     /// Who is typing in the open channel, by id and name, in the order they started. The
     /// hint is built from this at draw time: the spec names two people, and a
@@ -1392,6 +1400,7 @@ impl App {
             thread_root: None,
             thread_following: false,
             thread_messages: Vec::new(),
+            thread_cursor: 0,
             thread_participants: Vec::new(),
             typing: Vec::new(),
             self_id: String::new(),

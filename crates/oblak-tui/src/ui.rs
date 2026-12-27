@@ -2338,6 +2338,14 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
 
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
 /// whole page including the root, so this draws what it was given in ts order.
+/// Whether a thread row is the pane's cursor. Only while the pane has the keys: a highlight on a
+/// pane that is not listening is a promise that the next keystroke goes there, and it would not
+/// (review-log 486). A function of its own so a test can ask it, instead of hunting the frame for a
+/// glyph the main list draws too.
+fn thread_row_picked(app: &App, idx: usize) -> bool {
+    app.focus == crate::app::Focus::Thread && idx == app.thread_cursor
+}
+
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let count = app.thread_messages.len().saturating_sub(1);
@@ -2381,12 +2389,22 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // The root stays on the top line and the replies scroll under it: a thread whose root has
     // scrolled away is a list of replies to nothing.
     let room = height.saturating_sub(1).max(1);
-    let first = 1 + (app.thread_messages.len().saturating_sub(1)).saturating_sub(room);
+    // The window follows the cursor now that the pane can take focus (5.3, review-log 486). It
+    // still shows the newest replies by default, because that is what a person opening a thread
+    // wants to read, and it moves up only when the cursor has walked above it.
+    let replies = app.thread_messages.len().saturating_sub(1);
+    // The same window the pane showed before it could take focus - the newest `room` replies - so
+    // the default view is unchanged; it moves up only when the cursor has walked above it.
+    let mut start = (replies + 1).saturating_sub(room.max(1)).max(1);
+    let cursor = app.thread_cursor.min(replies);
+    if cursor != 0 && cursor < start {
+        start = cursor;
+    }
     let mut order: Vec<usize> = Vec::new();
     if !app.thread_messages.is_empty() {
         order.push(0);
     }
-    for i in first.max(1)..app.thread_messages.len() {
+    for i in start..app.thread_messages.len() {
         order.push(i);
     }
     for idx in order {
@@ -2394,11 +2412,18 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
         let author = format!(" {} ", fit(&who, 10));
         let text_w = (body.width as usize).saturating_sub(crate::text::width(&author) + 2);
+        let picked = thread_row_picked(app, idx);
+        let bg = if picked {
+            palette::raised()
+        } else {
+            palette::panel()
+        };
         lines.push(Line::from(vec![
             Span::styled(
-                author,
-                Style::default().fg(palette::text()).bg(palette::panel()),
+                if picked { glyph::FOCUS } else { " " },
+                Style::default().fg(palette::accent()).bg(bg),
             ),
+            Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
             Span::styled(
                 pad(
                     &fit(
@@ -2407,7 +2432,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                     ),
                     text_w,
                 ),
-                Style::default().fg(palette::text()).bg(palette::panel()),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
         // The reaction line under the message, the same as in the list: ours in accent, the rest
@@ -5569,6 +5594,53 @@ mod tests {
             !row.contains("1970-01-01"),
             "and it has no timestamp: {:?}",
             row
+        );
+    }
+
+    // 5.3: the thread pane's cursor is drawn only while the pane has the keys, and the window
+    // moves so the cursor is on screen (review-log 486).
+    #[test]
+    fn the_thread_cursor_is_drawn_only_while_the_pane_has_the_keys() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        let base = app.messages_mut()[0].clone();
+        app.thread_messages = (0..40)
+            .map(|i| {
+                let mut m = base.clone();
+                m.ts = format!("{}.0", 100 + i);
+                m.text = format!("R{:02}", i);
+                m
+            })
+            .collect();
+        app.thread_messages[0].text = "ROOT".to_string();
+        // The decision itself: the cursor's row, and only while the pane has the keys.
+        app.thread_cursor = 20;
+        app.focus = crate::app::Focus::Main;
+        assert!(
+            !thread_row_picked(&app, 20),
+            "no cursor while the list has the keys"
+        );
+        app.focus = crate::app::Focus::Thread;
+        assert!(
+            thread_row_picked(&app, 20),
+            "the cursor's row while the pane has them"
+        );
+        assert!(!thread_row_picked(&app, 21), "and only that row");
+        // On the screen: the reply the cursor is on is lit, and the window has moved up to it,
+        // because 20 is above the newest window of replies. The row is found by its own text,
+        // because the main list draws the same glyph for its own selection.
+        let frame = frame_text_at(&app, 140, 30);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("R20"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            row.contains('\u{258c}'),
+            "the cursor's row is lit and on screen: {:?}\n{}",
+            row,
+            frame
         );
     }
 
