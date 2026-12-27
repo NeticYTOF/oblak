@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // ticketSlack hands out a new file id per ticket: F1, F2, F3 and so on.
@@ -98,5 +99,54 @@ func TestUploadCancelFreesASlot(t *testing.T) {
 		if r := got[uint64(10+i)]; r["ok"] != true {
 			t.Errorf("commit %s = %+v", id, r)
 		}
+	}
+}
+// A transfer that is already moving stops when it is cancelled. The ticket is not the only thing
+// worth cancelling: a big file a person changed their mind about must not run to the end
+// (review-log 377).
+func TestUploadCancelStopsATransferInFlight(t *testing.T) {
+	var n int32
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	defer close(release)
+	srv := muxServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("/api/files.getUploadURLExternal", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, fmt.Sprintf(`{"ok":true,"upload_url":"http://%s/upload","file_id":"F%d"}`, r.Host, atomic.AddInt32(&n, 1)))
+		})
+		mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-release
+			w.WriteHeader(http.StatusOK)
+		})
+		mux.HandleFunc("/api/files.completeUploadExternal", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"ok":true}`)
+		})
+	})
+	m := managerWithURL(t, srv.URL, "U1")
+	path := uploadFile(t)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.upload("T1", "C1", "text", "", []string{path})
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the bytes never started")
+	}
+	if err := m.uploadCancel("T1", "F1"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the upload finished after it was cancelled")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the transfer kept going after the cancel")
 	}
 }

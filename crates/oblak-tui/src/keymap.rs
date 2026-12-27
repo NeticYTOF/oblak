@@ -29,6 +29,8 @@ pub enum Action {
     OpenThread(String, String),
     Upload(String),
     SaveFile(String, String),
+    /// Stop an upload that is moving, by the file id the progress line carried (review-log 377).
+    CancelUpload(String),
     React(String, String),
     Typing,
     Unreact(String, String),
@@ -97,6 +99,16 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     // printable key would otherwise be a word.
     if app.emoji_picking {
         return emoji_keys(app, key);
+    }
+
+    // An upload that is moving stops on esc, before anything else takes the key: a transfer you
+    // cannot stop is the one thing about uploads that genuinely hurts, and the id is on the line
+    // the composer is already drawing (review-log 377).
+
+    if key.code == KeyCode::Esc && !app.upload_id.is_empty() {
+        let id = std::mem::take(&mut app.upload_id);
+        app.status = "stopping the upload".into();
+        return Action::CancelUpload(id);
     }
 
     // Global keys first.
@@ -2077,6 +2089,17 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 let text = std::mem::take(&mut app.draft);
                 app.status = String::new();
                 return Action::Edit(ts, text);
+            }
+            // A card on screen takes the key before the thread does: 10.7 says `Enter` on a card
+            // opens it, and a card is only on screen when the message is read in full, so this
+            // cannot take the thread key away from a message nobody opened (review-log 377).
+            let card = app
+                .messages()
+                .get(app.msg_cursor)
+                .filter(|m| app.expanded.as_deref() == Some(m.ts.as_str()))
+                .and_then(|m| m.files.first().cloned());
+            if let Some(file) = card {
+                return Action::SaveFile(file.id, file.name);
             }
             // In the list, enter opens the thread the selected message belongs to, which
             // is what the spec says and what Slack does. Sending is the composer's key.
@@ -4506,5 +4529,56 @@ mod tests {
             }
         );
         assert!(app.prefs[0].1, "and the row says on");
+    }
+    // 10.7 says `Enter` on a card opens it, and `o` opens the first attachment. Enter reaches the
+    // card only when the message is read in full: a message nobody opened still opens its thread,
+    // which is the key's other job (review-log 377).
+    #[test]
+    fn enter_on_a_card_saves_it_and_enter_on_a_row_opens_the_thread() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766700020.000100", "alice", "look");
+        m.files.push(oblak_store::FileRef {
+            id: "F9".into(),
+            name: "runbook.pdf".into(),
+            size: 412000,
+            mimetype: "application/pdf".into(),
+            ..Default::default()
+        });
+        app.set_messages(vec![m]);
+        app.msg_cursor = 0;
+        // Collapsed: the key belongs to the thread.
+        assert!(
+            !matches!(
+                handle(&mut app, key(KeyCode::Enter)),
+                Action::SaveFile(_, _)
+            ),
+            "a collapsed row does not save"
+        );
+        // Read in full: the card is on screen, so the key saves the first file.
+        app.expanded = Some("1766700020.000100".to_string());
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::SaveFile("F9".into(), "runbook.pdf".into())
+        );
+    }
+
+    // Esc while an upload is moving stops it, and esc with nothing going out is the key it was
+    // before: back to the composer (review-log 377).
+    #[test]
+    fn esc_stops_an_upload_and_is_otherwise_itself() {
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("big.iso".to_string());
+        app.upload_percent = 40;
+        app.upload_id = "F7".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Esc)),
+            Action::CancelUpload("F7".to_string())
+        );
+        assert!(app.upload_id.is_empty(), "the id is spent on the cancel");
+        assert_eq!(app.status, "stopping the upload");
+        // Nothing moving: esc goes back to the composer and says nothing.
+        app.status.clear();
+        assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
+        assert!(app.status.is_empty(), "no cancel was announced");
     }
 }
