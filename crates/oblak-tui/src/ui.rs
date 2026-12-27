@@ -2717,6 +2717,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // Where each message's lines begin, so the page step can count what actually reached the screen
     // rather than what the height could have held (review-log 396).
     let mut starts: Vec<usize> = Vec::new();
+    let mut prev_day: Option<String> = None;
 
     // 452: a filter that matches nothing says so. Falling back to the empty-channel note would
     // tell a person the channel has no messages when it has plenty and none of them match.
@@ -2764,6 +2765,25 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     Style::default().fg(palette::accent()),
                 )));
             }
+            // 476: a date divider when the day changes.
+            let label = day_label(&m.ts);
+            // Between days only: the first message on the screen has nothing above it to be
+            // separated from, and a divider as the first line of a channel is a heading for a
+            // list that already has one.
+            if prev_day.as_deref().is_some_and(|d| d != label) {
+                let text = format!(
+                    "── {} {}",
+                    label,
+                    "─".repeat((area.width as usize).saturating_sub(4 + label.len()))
+                );
+                lines.push(Line::from(Span::styled(
+                    fit(&text, area.width as usize),
+                    Style::default().fg(palette::faint()).bg(palette::panel()),
+                )));
+            }
+            // The label is remembered whether or not a divider was drawn: the first message on
+            // the screen sets it, so the second one can compare against it.
+            prev_day = Some(label);
             let selected = i == app.msg_cursor;
             let bg = if selected {
                 palette::raised()
@@ -3575,6 +3595,26 @@ fn reaction_line(list: &[oblak_store::Reaction], bg: ratatui::style::Color) -> V
         Style::default().fg(palette::dim()).bg(bg),
     ));
     spans
+}
+
+/// 476: the day a message belongs to, for the divider between one day and the next.
+fn day_label(ts: &str) -> String {
+    let secs: u64 = ts
+        .split('.')
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let off = local_offset_minutes();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(secs);
+    let day = |t: u64| (t as i64 + off as i64 * 60).div_euclid(86_400);
+    match day(now) - day(secs) {
+        0 => "Today".to_string(),
+        1 => "Yesterday".to_string(),
+        _ => date_at(secs, off, day(now)),
+    }
 }
 
 /// The clock time a Slack ts stands for, in the reader's own timezone. Slack sends unix
@@ -4573,6 +4613,41 @@ mod tests {
             "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
              was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
+        );
+    }
+
+    // 476: a date divider appears where the day changes, once, and not above the first message.
+    #[test]
+    fn a_date_divider_appears_where_the_day_changes() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        let base = app.messages()[0].clone();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut older = base.clone();
+        older.ts = format!("{}.0", now - 86_400);
+        older.text = "yesterday's message".to_string();
+        let mut newer = base.clone();
+        newer.ts = format!("{}.0", now);
+        newer.text = "today's message".to_string();
+        let mut third = newer.clone();
+        third.ts = format!("{}.0", now + 60);
+        third.text = "another one today".to_string();
+        app.set_messages(vec![older, newer, third]);
+        let f = frame_text(&app);
+        assert!(
+            !f.contains("── Yesterday"),
+            "the first message has nothing above it to be separated from: {}",
+            f
+        );
+        assert!(f.contains("── Today"), "the day change draws one: {}", f);
+        assert_eq!(
+            f.matches("── Today").count(),
+            1,
+            "one divider for the day, not one per message: {}",
+            f
         );
     }
 
