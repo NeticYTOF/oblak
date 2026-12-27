@@ -781,6 +781,9 @@ pub enum SettingKind {
     /// The keyword list: words that count as a mention, typed once as a comma-separated line
     /// and kept in `ui_state` (10.13, review-log 458).
     Keywords,
+    /// What is worth interrupting for: `mentions`, `dms`, `all` or `nothing` (10.15, review-log
+    /// 459). A value that changes in place, so it takes `< >` like the other enums.
+    Notify,
     /// A row that opens another pane instead of changing a value.
     Diagnostics,
     /// A preference of the workspace's own: the name and the value come off the wire, not from a
@@ -1178,6 +1181,13 @@ impl App {
                     self.keywords().join(", ")
                 },
                 kind: SettingKind::Keywords,
+            },
+            Setting {
+                pref: None,
+                group: "notifications",
+                label: "notify me".to_string(),
+                value: self.notify_mode(),
+                kind: SettingKind::Notify,
             },
             Setting {
                 pref: None,
@@ -2307,6 +2317,17 @@ impl App {
             }
         }
         self.status = "nothing unread".into();
+    }
+
+    /// What is worth interrupting for. `mentions` is the default, which is what the client did
+    /// before the setting existed; an unknown value falls back to it rather than to silence.
+    pub fn notify_mode(&self) -> String {
+        match self.ui.get("notify").unwrap_or_default() {
+            "dms" => "dms".to_string(),
+            "all" => "all".to_string(),
+            "nothing" => "nothing".to_string(),
+            _ => "mentions".to_string(),
+        }
     }
 
     /// The keywords that count as a mention, from the comma-separated line the settings row

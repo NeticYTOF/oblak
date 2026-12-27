@@ -6717,6 +6717,18 @@ the bell, the toast and the title all follow the keywords.
 Limit: the list is stored on this device with the rest of `ui_state`, not in Slack, and quiet
 hours and the rest of 10.15's notification settings are still unbuilt.
 
+## 459: `notify me`, and the mode that decides whether anything fires
+
+10.15's `notify me` row: `mentions`, `dms`, `all`, `nothing`, cycled with `< >` and stored in
+`ui_state`, defaulting to `mentions` because that is what the client did before the row
+existed. The live-message path asks it before the toast: `nothing` silences even a mention,
+`dms` answers a direct message without one, `all` takes both, `mentions` is the old behaviour.
+A direct message's toast says `in a direct message` rather than claiming a mention, because
+that would be a small lie about who spoke and how.
+
+Limit: quiet hours are still unbuilt, so the mode is the only switch; and like the keywords it
+is stored on this device with the rest of `ui_state`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

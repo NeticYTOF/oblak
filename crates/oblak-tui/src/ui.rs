@@ -837,6 +837,7 @@ fn setting_tail(kind: SettingKind) -> &'static str {
         | SettingKind::Density
         | SettingKind::Previews
         | SettingKind::CacheBudget
+        | SettingKind::Notify
         | SettingKind::Theme
         | SettingKind::Pref => "  < >",
     }

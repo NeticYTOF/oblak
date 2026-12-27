@@ -1040,6 +1040,16 @@ fn settings_change(app: &mut App) -> Action {
             app.settings_open = false;
             Action::None
         }
+        SettingKind::Notify => {
+            const MODES: [&str; 4] = ["mentions", "dms", "all", "nothing"];
+            let now = app.notify_mode();
+            let at = MODES.iter().position(|m| *m == now).unwrap_or(0);
+            let next = MODES[(at + 1) % MODES.len()];
+            app.ui.set("notify", next);
+            app.save_ui();
+            app.status = format!("notify: {}", next);
+            Action::None
+        }
         SettingKind::Keywords => {
             // The same one-line prompt the attach key and `save to` use, with the list that is
             // stored already in it: a person changing keywords is editing a list, not typing
