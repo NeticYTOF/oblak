@@ -5064,6 +5064,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     frame, before the fix - which is the plant for this one and better than a synthetic one.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 216 tui.
 
+368. **A message body drew Slack's wire syntax: `<@U123>`, `<#C9|general>`, `:tada:`.**
+    Found by building the rich fixture 10.3 has been claiming since 270 and looking at it:
+    `fake_rich.jsonl` is not in the tree, so the row's claims about deleted, edited, system, thread
+    and mention rows could not be re-checked at all. `fixtures/rich.jsonl` is that fixture now -
+    a long wrapped text, a file with a pixel size, a reaction, a deleted row carrying words that
+    must not show, a system row, an edited row, a thread root and a mention.
+    What it showed: the deleted row says `this message was deleted` and its words are gone, the
+    edited row says `(edited)` after the time, the thread root says `\u21b3 2 replies`, the system
+    row is indented with no time, and the mention drew as `<@aarav>` and the channel as `#pxl`
+    only because the fixture happened to spell it that way. `rendered()` turns all three into
+    words now - `<@id>` as `@name` from the same table the sidebar uses, `<#id|label>` as `#label`,
+    `:name:` as the emoji when the built-in table has it - in the conversation row, the expanded
+    body and the thread pane. An id nobody named still draws as the id, because an empty `@` would
+    be worse.
+    Plant: `if true { return text.to_string(); }` at the top of `rendered` turns
+    `wire_syntax_is_drawn_as_words` red; reverted, green.
+    Photographed at 80x20 and 180x50 from `fixtures/rich.jsonl`: `@Aarav Singh can you look at
+    #pxl?`, `this message was deleted`, `(edited)`, `\u21b3 2 replies`, `\U0001f4ce screen.png 20 KB`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 217 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
