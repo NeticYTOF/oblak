@@ -1758,6 +1758,13 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
     };
     app.thread_participants = payload.participants;
     app.thread_open = true;
+    // A page is the whole thread as the sidecar sees it, so nothing is waiting any more and the
+    // cursor has to be inside it: the page can be shorter than the one the cursor was placed in
+    // (review-log 503).
+    app.new_replies = 0;
+    app.thread_cursor = app
+        .thread_cursor
+        .min(app.thread_messages.len().saturating_sub(1));
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
@@ -2463,6 +2470,31 @@ mod tests {
             "the row says what the number is: {:?}",
             app.diag
         );
+    }
+
+    // A thread page is the whole thread, so it clears the waiting count and keeps the cursor inside
+    // the rows it just replaced (review-log 503).
+    #[test]
+    fn a_thread_page_clears_the_count_and_keeps_the_cursor_inside_it() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_messages = app.messages().iter().take(5).cloned().collect();
+        app.thread_cursor = 4;
+        app.new_replies = 2;
+        // A page with two replies, shorter than the five rows the cursor was on.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"replies":[{"ts":"100.0","text":"root"},{"ts":"101.0","text":"one"}]}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 2);
+        assert_eq!(
+            app.new_replies, 0,
+            "the page is everything, so nothing waits"
+        );
+        assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
     }
 
     // An edit or a delete of a reply reaches the open thread's own rows, which are a page rather than
