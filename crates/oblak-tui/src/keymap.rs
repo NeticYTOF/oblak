@@ -1177,6 +1177,11 @@ pub fn paste(app: &mut App, text: &str) {
         app.search_query.push_str(&flat);
         return;
     }
+    if app.filtering {
+        app.filter.push_str(&flat);
+        app.filter_settle();
+        return;
+    }
     if app.help_searching {
         app.help_query.push_str(&flat);
         app.help_page = 0;
@@ -2123,6 +2128,35 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             _ => {}
         }
     }
+    // 452: the filter line takes the keys while it is open, the way every other prompt in this
+    // client does. It filters what is already loaded and sends nothing, so enter only puts the
+    // keys back on the list.
+    if app.filtering {
+        return match key.code {
+            KeyCode::Esc => {
+                app.filtering = false;
+                app.filter.clear();
+                app.filter_settle();
+                Action::None
+            }
+            KeyCode::Enter => {
+                app.filtering = false;
+                app.filter_settle();
+                Action::None
+            }
+            KeyCode::Backspace => {
+                app.filter.pop();
+                app.filter_settle();
+                Action::None
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.filter.push(c);
+                app.filter_settle();
+                Action::None
+            }
+            _ => Action::None,
+        };
+    }
     match key.code {
         // Esc drops an edit or a pending delete before anything else.
         KeyCode::Esc if app.editing.is_some() => {
@@ -2141,10 +2175,24 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.search_open = false;
             Action::None
         }
+        // 452: esc takes a filter back before it moves the focus, the same way the help search
+        // gives up its query first. A filter left running is a list a person has to explain to
+        // themselves the next time they look at it.
+        KeyCode::Esc if app.filter_on() => {
+            app.filter.clear();
+            app.filter_settle();
+            Action::None
+        }
         // Esc from the message list goes back to the composer, which is where the keys
         // type; a second esc moves the focus to the sidebar.
         KeyCode::Esc => {
             app.composer_focus = true;
+            Action::None
+        }
+        // 452: `/` narrows what is already loaded, offline and instantly. `ctrl+f` asks the
+        // server; this one is the list on the screen.
+        KeyCode::Char('/') => {
+            app.filtering = true;
             Action::None
         }
         KeyCode::Up | KeyCode::Char('k') => {
@@ -2719,6 +2767,40 @@ mod tests {
             "it says why instead: {}",
             app.status
         );
+    }
+
+    // 452: `/` in the message list opens the filter line, the keys go to the query and not to
+    // the draft, enter keeps the filter and esc takes it back.
+    #[test]
+    fn slash_filters_the_loaded_messages() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        app.messages_mut()[0].text = "the deploy went out".to_string();
+        app.messages_mut()[1].text = "lunch at one".to_string();
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('/')));
+        assert!(app.filtering, "the filter line is open");
+        let mut action = Action::None;
+        for c in "lunch".chars() {
+            action = handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.filter, "lunch", "the letters went to the filter");
+        assert!(
+            matches!(action, Action::None),
+            "and nothing was sent: {:?}",
+            action
+        );
+        assert_eq!(app.filter_hits(), 1, "one message matches");
+        assert!(!app.filter_keeps(0), "the other one does not");
+        assert!(app.filter_keeps(1), "the match is kept");
+        assert_eq!(app.msg_cursor, 1, "the cursor settled on the match");
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.filtering, "enter puts the keys back on the list");
+        assert!(app.filter_on(), "and keeps the filter");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.filter_on(), "esc takes the filter back");
+        assert_eq!(app.filter_hits(), app.messages().len());
     }
 
     // The picker opens where the last attach happened, not in the sidecar's own directory, and falls
