@@ -6647,6 +6647,19 @@ the message above it on the screen.
 What it does not do: it does not search past what is loaded, it does not match the author, and
 it does not jump between hits. Those are `ctrl+f`'s job or nobody's yet.
 
+## 453: alt+m mutes the open channel
+
+`ui-spec.md` 10.13 said `m` on a channel mutes it, and `m` has been mark-read in both the
+sidebar and the message list since the first pass, so the spec line and the client disagreed
+about one key. Mute moves to `alt+m` and the spec says so now. A muted channel drops out of
+`unread_total`, which is what the terminal title reads, so the title stops changing for it, and
+the key says which way it went in the status line.
+
+What it does not do yet: it is the client's own list, not Slack's preference, so it does not
+survive a restart and no other device knows about it; the sidebar row does not draw the muted
+mark; and the bell and the toast are not written yet, so the half of 10.13 they would carry is
+still unbuilt rather than broken.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

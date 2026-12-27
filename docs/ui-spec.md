@@ -432,6 +432,8 @@ l             copy permalink
 o             open the first file/attachment
 y             copy message text
 m             mark this channel read, from the message list (review-log 442)
+Alt+m         mute or unmute the open channel on this device: a muted channel stops
+              counting in the unread total and the title (review-log 453)
 Space         expand a collapsed attachment or long message
 ```
 
