@@ -5084,6 +5084,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     #pxl?`, `this message was deleted`, `(edited)`, `\u21b3 2 replies`, `\U0001f4ce screen.png 20 KB`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 217 tui.
 
+369. **The other three places a message body is drawn.**
+    368 rendered the conversation row, the expanded body and the thread pane. Three sites still drew
+    `m.text` raw: a search result's text, the activity pane's message rows, and a system line - and
+    a system line is exactly where Slack writes `carol invited <@U2>`. All three go through
+    `rendered()` now.
+    `a_search_result_renders_its_mention` holds the search one, and it caught its own first
+    assertion being wrong: the result column is narrow enough to cut the name to `@Alice Me…`, so
+    the test asserts that what is there is a name and not `<@`, which is the claim that matters,
+    rather than the whole name, which the width does not owe anyone.
+    No plant beyond that: the test failed first on the width, and the code path it covers is the one
+    already planted in 368. Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 218 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
