@@ -1975,7 +1975,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             _ => "?".to_string(),
         };
         let author = format!(" {} ", fit(&who, 12));
-        let stamp = time_of(&hit.ts, app.timestamp_mode());
+        let mut stamp = time_of(&hit.ts, app.timestamp_mode());
         // The channel is context and the text is the answer: the name gets what is left
         // once the author, the time and a share of the row for the text are paid for, and
         // is cut with an ellipsis rather than eating the result. A long channel name used
@@ -1987,6 +1987,18 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             .saturating_sub(author_w + stamp_w + 3 + text_share)
             .max(6);
         let where_ = format!(" #{} ", fit(&hit.channel_name, name_room.saturating_sub(2)));
+        // The date is the last thing on the row and it gives way whole: `2025-12-1` is not a
+        // date, it is a wrong one. Same rule as the status line's count - drop it rather than cut
+        // it, and let the words of the answer have the room (review-log 367).
+        // The row is the edge, the author, the channel, the words, and ` stamp ` with a space
+        // either side. When that does not fit, the stamp goes and its two spaces with it.
+        let fixed = 3
+            + crate::text::width(&author)
+            + crate::text::width(&where_)
+            + crate::text::width(&stamp);
+        if fixed > area.width as usize {
+            stamp.clear();
+        }
         let text_w = (area.width as usize).saturating_sub(
             crate::text::width(&author)
                 + crate::text::width(&where_)
@@ -2002,7 +2014,11 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(bg),
             ),
             Span::styled(
-                format!(" {} ", stamp),
+                if stamp.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {} ", stamp)
+                },
                 Style::default().fg(palette::dim()).bg(bg),
             ),
         ]));
@@ -4994,5 +5010,37 @@ mod tests {
             "an unknown size says nothing: {:?}",
             card
         );
+    }
+
+    // At a narrow window a search result's date used to be cut to `2025-12-1`, which is not a
+    // date but reads like one. It gives way whole now, and the words of the answer keep the room
+    // (review-log 367).
+    #[test]
+    fn a_search_result_never_shows_half_a_date() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_query = "deploy".into();
+        app.search_hits = (0..3)
+            .map(|i| crate::app::SearchHit {
+                channel_id: "C2".into(),
+                channel_name: "general".into(),
+                user_id: Some("alice".into()),
+                ts: format!("17660001{:02}.000200", i),
+                text: "the deploy is green and the row is long".into(),
+            })
+            .collect();
+        for width in [40u16, 50, 60] {
+            let frame = frame_text_at(&app, width, 20);
+            for line in frame.lines() {
+                if line.contains("2025-12") {
+                    assert!(
+                        line.contains("2025-12-18"),
+                        "a date is whole or absent at {} columns: {:?}",
+                        width,
+                        line
+                    );
+                }
+            }
+        }
     }
 }
