@@ -3998,7 +3998,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         if app.composer_focus {
             "⏎ send · ⇧⏎ newline · tab to the list · ctrl+o attach".to_string()
         } else {
-            "⏎ thread · t thread · r react · i person · tab to type".to_string()
+            "⏎ thread · u unread · r react · i person · tab to type".to_string()
         }
     });
     if help.height > 0 {
@@ -5346,6 +5346,26 @@ mod tests {
             !other.contains("\u{270e}"),
             "and the one without a draft does not:\n{}",
             other
+        );
+    }
+
+    // The message list's own hint row names `u`, the first unread message, in the space `t thread`
+    // wasted on saying thread twice: a key only `?` names is a key most people never press
+    // (review-log 448).
+    #[test]
+    fn the_list_hint_names_the_unread_key() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        let frame = frame_text(&app);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("react"))
+            .unwrap_or_else(|| panic!("no hint row in:\n{}", frame));
+        assert!(row.contains("u unread"), "the row names u:\n{}", row);
+        assert!(
+            !row.contains("t thread"),
+            "and does not spend the space saying thread twice:\n{}",
+            row
         );
     }
 
