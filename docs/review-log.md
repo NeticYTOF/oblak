@@ -55,6 +55,15 @@ pass saw and did not fix, with the reason it was left.
   path that works. What makes it survivable either way is that `drafts` now carries
   Slack's error code instead of an unexplained empty list, so the first real sign-in
   settles it in one look.
+- **`ctrl+d` / `ctrl+u` step by a message count, not by a screen.** `msg_page` is set each frame from
+  the pane's height in rows (`ui.rs`, `draw_messages`), and the keys move the cursor by that many
+  messages. Since 394 the pane draws lines, and since 395 the window follows the cursor, so the two
+  agree in the common case of one line per message. They stop agreeing on a screen that carries extra
+  lines - an expanded message, a thread row, the file cards, the note under a message with app
+  buttons - where a "page" is a few lines short of a screen. Left alone because the drift is bounded
+  by the number of extra lines on one screen and because the honest fix is to count the messages the
+  pane actually drew, which means measuring rows during the draw and feeding that back; that is a
+  shape change worth doing on its own, not at the end of a pass.
 - `thread` orders replies by comparing Slack timestamps as strings. That is correct
   while the integer part is ten digits, which it has been since 2001 and stops being
   true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
