@@ -352,6 +352,10 @@ pub struct App {
     /// The message detail overlay: the exact ts, who wrote it, where it sits and what it carries.
     /// Open on `v`, closed by any key (review-log 446).
     pub detail_open: bool,
+    /// Set by `u` when the unread messages are older than the loaded page: the cursor goes to the
+    /// top, which is what makes the loop ask for a page, and the page that lands puts the cursor on
+    /// the divider (review-log 447).
+    pub jump_unread: bool,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1239,6 +1243,7 @@ impl App {
             menu: None,
             pick_last: None,
             detail_open: false,
+            jump_unread: false,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,

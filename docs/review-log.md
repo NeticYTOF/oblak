@@ -6554,6 +6554,21 @@ pay for the same missing users forever. Reverted, and the test stands.
    word `author` rather than a name, because a fixture message without a user is a real state.
    `?` and `key-audit.md` name `v`, and `ui-coverage.md` has its row.
    Suite: 321 tui.
+447. **`u` described where the unread was instead of going there.** 442 made `u` stop contradicting the
+   count when the unread messages were older than the loaded page, and stopping was all it did: the
+   line said `3 unread, further back than the page that is loaded` and the reader still had to page
+   back by hand until the divider appeared.
+   `App::jump_unread` is the intent. `u` sets it and puts the cursor at the top, which is exactly the
+   condition `history_step` watches for, so the loop asks for an older page; `apply_history` then
+   lands the cursor on the divider, clears the intent and says `first unread`. A page that reaches the
+   start without a divider clears it and says `nothing unread here`, so the intent cannot outlive the
+   channel it was set in.
+   `u_lands_on_the_divider_when_the_page_arrives`, plus the 442 test updated: it now checks the cursor
+   goes to the top and the intent is set, rather than only what the line says.
+   Plant watched failing: the landing short-circuited off. Reverted, green again.
+   A mistake the test caught: I asserted the cursor would be 0, and the divider is above the first
+   message *past* the read marker, which is not the same row. The test reads `divider_at` now.
+   Suite: 322 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
