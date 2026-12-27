@@ -271,6 +271,8 @@ fn run(
             // boot commands, not a reload.
             app.state = oblak_protocol::SessionState::Dead;
             app.status = side.died();
+            // 479: ids restart with the new process, so nothing from the old one may keep waiting.
+            app.connection_lost();
         }
         // The wait, and the spawn when it is over. A fresh process knows nothing about the team,
         // the sidebar or the channel that was open, so every boot question is asked again.

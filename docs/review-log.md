@@ -6912,6 +6912,14 @@ drew nothing. 476 built it as one line, `── Today ──`, which is the same
 than two; the rules under 10.3 now say so, and say where it appears, so the sketch and the client
 do not disagree the next time someone reads the section.
 
+## 479: a lost connection forgets the waiting send
+
+474 keeps a send's request id and text so a refusal can put the words back, and 475 clears it when
+the send lands. A third case had no answer: the sidecar dying with a send in flight. The new
+process numbers its requests from zero, so the stale pair could match a reply that has nothing to
+do with it and put an old message back over a newer draft. The dead-connection branch now calls
+`App::connection_lost`, which is where anything else tied to the old process belongs as well.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
