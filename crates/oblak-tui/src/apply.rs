@@ -1281,7 +1281,21 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         // for: the status line says where, and the loop rings once.
                         // 458: a mention is the user's own id or one of the keywords, which
                         // 10.13 treats as the same thing for the bell, the toast and the title.
-                        if app.mentions_me(&m.text) {
+                        let mentioned = app.mentions_me(&m.text);
+                        // 459: 10.15's `notify me` decides whether that interruption happens at
+                        // all: `nothing` silences it, `dms` only answers direct messages, `all`
+                        // takes both, and `mentions` is the default the client had before.
+                        let direct = matches!(
+                            app.rows.iter().find(|r| r.id == channel).map(|r| r.kind),
+                            Some(crate::app::RowKind::Dm) | Some(crate::app::RowKind::GroupDm)
+                        );
+                        let wanted = match app.notify_mode().as_str() {
+                            "nothing" => false,
+                            "dms" => direct,
+                            "all" => direct || mentioned,
+                            _ => mentioned,
+                        };
+                        if wanted {
                             let found = app.rows.iter().find(|r| r.id == channel);
                             let name = found
                                 .map(|r| r.name.clone())
@@ -1296,7 +1310,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
                                     Some(id) if !id.is_empty() => app.name_of(id),
                                     _ => "someone".to_string(),
                                 };
-                                app.raise_toast(format!("{} mentioned you in #{}", who, name));
+                                // The toast says which of the two it was: a direct message that
+                                // claimed to be a mention would be a small lie about who spoke.
+                                app.raise_toast(if mentioned {
+                                    format!("{} mentioned you in #{}", who, name)
+                                } else {
+                                    format!("{} in a direct message", who)
+                                });
                             }
                             app.status = format!("mentioned in #{}", name);
                             app.mention_notice = Some(name);
@@ -2967,6 +2987,58 @@ mod tests {
         );
         assert_eq!(app.messages().len(), 1);
         assert_eq!(app.messages_mut()[0].text, "from general");
+    }
+
+    // 459: 10.15's `notify me` decides whether the interruption happens at all, and `dms` counts
+    // a direct message without a mention.
+    #[test]
+    fn the_notify_mode_decides_whether_the_toast_fires() {
+        let mut app = App::new("x");
+        app.self_id = "U9".to_string();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"S","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general"},{"id":"C2","name":"pxl"}]}}"#,
+            ),
+        );
+        app.open_channel = Some(0);
+        app.ui.set("notify", "nothing");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","user_id":"U2","text":"<@U9> look"}}"#,
+            ),
+        );
+        assert!(app.toast.is_none(), "nothing means nothing, even a mention");
+        app.ui.set("notify", "mentions");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C2","ts":"6.0","user_id":"U2","text":"<@U9> look"}}"#,
+            ),
+        );
+        assert!(
+            app.toast_live().is_some(),
+            "mentions means mentions: {:?}",
+            app.toast
+        );
+        // A direct message counts in `dms` mode without a mention, and the toast says which it
+        // was rather than calling it a mention.
+        app.rows[1].kind = crate::app::RowKind::Dm;
+        app.ui.set("notify", "dms");
+        app.toast = None;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":3,"event":"message_new","data":{"channel_id":"C2","ts":"7.0","user_id":"U2","text":"hello"}}"#,
+            ),
+        );
+        let toast = app.toast_live().unwrap_or_default().to_string();
+        assert!(
+            toast.contains("direct message"),
+            "a DM says so: {:?}",
+            toast
+        );
     }
 
     // 455: a mention in another channel raises the toast, names who and where, and a muted
