@@ -7131,6 +7131,25 @@ learning 6 again, from the other direction.
 What is left on functional-gaps from this pane: `r` acting on the reply under the cursor, and the
 `accent` edge the pane has no border for.
 
+## 490: the reaction picker remembers the message it was opened for
+
+The last of the pane's actions. `r` in the thread pane now opens the picker for the reply under the
+pane's cursor - and that took a change on both sides, because the picker did not remember anything:
+its Enter arm read `messages()[msg_cursor]` at the moment the emoji was chosen. Opened from the
+pane, that is the message selected in the list behind it, so the emoji would have landed on the
+wrong message with nothing on screen to say so.
+
+`App::react_ts` is set when the picker opens, by both paths - the list's `r` arm and the pane's -
+and the Enter arm uses it, falling back to the list's cursor for the paths that open the overlay
+without a list. The overlay is over the composer and outlives the pane it was opened from, so the
+target belongs to the opening, not to whatever has the keys when the emoji is picked.
+
+Seen failing first with the Enter arm reading `msg_cursor` again. The plant's revert anchor matched
+only once this time, because it carried the `let remove` line below it.
+
+That closes the pane's action list from functional-gaps. What is left there for this pane is the
+`accent` edge: the pane draws no border of its own, so 5.3's rule has nowhere to land.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
