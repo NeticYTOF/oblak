@@ -6039,6 +6039,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+416. **The search answer named no keys.** 10.8's footer is `12 results · ⏎ open · ↑↓ move · esc close`.
+   The answer box drew its rows and nothing else, and the one line under it said `esc close ·
+   ctrl+f search again`: that enter opens the selected row and that j/k move through the list was
+   nowhere on the screen. The line under the answer now names both. The word on enter follows the
+   kind, because a files answer saves the file rather than opening a channel, and an answer with
+   no rows drops enter rather than promising a row that is not there. The count and the kind stay
+   on the header (`messages · 12 found`), where they already were, and are not repeated in the box.
+   One thing 10.8 draws differently: its footer sits inside the pane, and since 7.2 the answer is a
+   box over the conversation, so the key row is the composer row directly under it, which is where
+   this pane's footer already lived. Proved by `the_search_answer_names_its_keys`, which reads the
+   hint row out of a 100x30 frame in each of the three states, and failed twice on purpose: with the
+   kind ignored (a files answer said `open`) and with the empty state ignored (an empty answer said
+   `save`). Read on the drawn frame inside the test, not on the exe: a search answer comes from a
+   live sidecar and the fake one has no path to it.
 415. **The file picker ignored typing.** 10.19: "typing a path narrows the list". `pick_keys` had
     `esc`, `j`/`k`, `backspace` and `enter` and no arm for a character at all, so a person who typed
     a file name watched nothing happen and had to walk the cursor down a directory listing instead.
