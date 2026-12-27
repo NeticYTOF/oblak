@@ -4425,6 +4425,8 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
         SessionState::Connecting => (glyph::SYNCING, palette::warn(), "connecting".to_string()),
         SessionState::Reconnecting => (glyph::WARN, palette::warn(), "reconnecting".to_string()),
+        // 6's offline row, in the words he chose: the network's side, never a Slack outage.
+        SessionState::Offline => (glyph::WARN, palette::warn(), "no network".to_string()),
         SessionState::Expired => (
             glyph::WARN,
             palette::danger(),
@@ -5013,6 +5015,20 @@ mod tests {
             "and not that the channel is empty: {}",
             f
         );
+    }
+
+    // 6's offline row: the status line says it in his words, and Slack's side keeps its own
+    // (review-log 519).
+    #[test]
+    fn an_offline_session_says_no_network_on_the_status_line() {
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Offline;
+        let frame = frame_text(&app);
+        assert!(frame.contains("no network"), "{frame}");
+        app.state = oblak_protocol::SessionState::Reconnecting;
+        let frame = frame_text(&app);
+        assert!(frame.contains("reconnecting"), "{frame}");
+        assert!(!frame.contains("no network"), "{frame}");
     }
 
     // 6's state table: an expired session takes the pane and names the command that fixes it,

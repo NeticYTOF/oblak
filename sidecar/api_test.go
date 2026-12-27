@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -88,6 +92,30 @@ func TestCallRetryingTellsTheClientAboutARateLimit(t *testing.T) {
 	}
 	if got != 1 {
 		t.Fatalf("notify saw %d, want 1", got)
+	}
+}
+
+// A failure is the network's only when it is one of the network's: the client says "no network"
+// for these and "reconnecting" for everything else (review-log 519).
+func TestNetworkFailuresAreToldApartFromSlacks(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"dns", &net.DNSError{Err: "no such host", Name: "slack.com"}, "offline"},
+		{"dial refused", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "offline"},
+		{"deadline", context.DeadlineExceeded, "offline"},
+		{"slack 503", errors.New("slack said 503"), "reconnecting"},
+		{"rate limit", fmt.Errorf("%w retry_after=12", errRateLimited), "reconnecting"},
+	}
+	for _, c := range cases {
+		if got := offlineState(c.err); got != c.want {
+			t.Errorf("%s: offlineState = %q, want %q", c.name, got, c.want)
+		}
+	}
+	if offlineState(nil) != "reconnecting" {
+		t.Error("no error is not an offline state")
 	}
 }
 

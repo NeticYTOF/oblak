@@ -1413,6 +1413,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     app.state = match state {
                         "live" => oblak_protocol::SessionState::Live,
                         "reconnecting" => oblak_protocol::SessionState::Reconnecting,
+                        "offline" => oblak_protocol::SessionState::Offline,
                         "expired" => oblak_protocol::SessionState::Expired,
                         "dead" => oblak_protocol::SessionState::Dead,
                         _ => oblak_protocol::SessionState::Connecting,
@@ -2639,6 +2640,27 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // 6's offline row: the network's side says `no network`, Slack's side keeps `reconnecting`
+    // (review-log 519).
+    #[test]
+    fn an_offline_session_says_no_network() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"session","data":{"team_id":"T1","state":"offline"}}"#,
+            ),
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Offline);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"session","data":{"team_id":"T1","state":"reconnecting"}}"#,
+            ),
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Reconnecting);
     }
 
     // 6's state table: the status line says a rate limit is being waited out, and says nothing when
