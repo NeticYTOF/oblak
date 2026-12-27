@@ -333,15 +333,22 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     if app.thread_open {
-        // The list keeps the left two thirds: a thread is read beside the channel it
-        // came from, not instead of it.
-        let [left, right] = Layout::horizontal([
-            Constraint::Percentage(app.thread_pct()),
-            Constraint::Percentage(100 - app.thread_pct()),
-        ])
-        .areas(list);
-        draw_messages(f, left, app);
-        draw_thread(f, right, app);
+        // The list keeps the left two thirds: a thread is read beside the channel it came from, not
+        // instead of it. Below that width there is nothing to read beside: at 40 columns the split
+        // left the list with an author and a stamp and no words at all, and the thread with a
+        // header cut to `no replies y` (review-log 382). So a narrow window shows the thread and
+        // nothing else.
+        if list.width < 64 {
+            draw_thread(f, list, app);
+        } else {
+            let [left, right] = Layout::horizontal([
+                Constraint::Percentage(app.thread_pct()),
+                Constraint::Percentage(100 - app.thread_pct()),
+            ])
+            .areas(list);
+            draw_messages(f, left, app);
+            draw_thread(f, right, app);
+        }
     } else {
         draw_messages(f, list, app);
     }
@@ -1761,8 +1768,10 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.thread_messages.is_empty() {
+        // Cut to the pane like every other line here: a sentence clipped mid-word reads as a bug,
+        // which is what `no replies y` was (review-log 382).
         lines.push(Line::from(Span::styled(
-            "  no replies yet",
+            fit("  no replies yet", body.width as usize),
             Style::default().fg(palette::faint()),
         )));
     }
@@ -3539,12 +3548,15 @@ mod tests {
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
         app.thread_messages.clear();
-        let mut term = Terminal::new(TestBackend::new(60, 16)).expect("backend");
+        // Wide enough to split, narrow enough that the header cannot fit in its pane: below 64
+        // columns the thread takes the whole window instead of sitting beside the list
+        // (review-log 382).
+        let mut term = Terminal::new(TestBackend::new(70, 16)).expect("backend");
         term.draw(|f| draw(f, &app)).expect("draw");
         let buf = term.backend().buffer().clone();
         let mut out = String::new();
         for y in 0..16 {
-            for x in 0..60 {
+            for x in 0..70 {
                 out.push_str(buf[(x, y)].symbol());
             }
             out.push('\n');
@@ -6051,5 +6063,69 @@ mod tests {
         }
         crate::palette::set_depth(before);
         assert_eq!(rgb, 0, "the frame asked for 24-bit colour {} times", rgb);
+    }
+    // A thread opened on a narrow window takes the whole width: at 40 columns the split left the
+    // list with an author and a stamp and no words, and the thread's own line cut mid-word
+    // (review-log 382).
+    #[test]
+    fn a_thread_on_a_narrow_window_takes_the_width() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![
+            oblak_store::Message::text("C2", "1766700050.000100", "alice", "the root of it"),
+            oblak_store::Message::text("C2", "1766700051.000200", "bob", "another row here"),
+        ]);
+        app.thread_open = true;
+        app.thread_root = Some("1766700050.000100".into());
+        app.thread_messages = vec![oblak_store::Message::text(
+            "C2",
+            "1766700050.000100",
+            "alice",
+            "the root of it",
+        )];
+        let narrow = {
+            let mut term = Terminal::new(TestBackend::new(40, 24)).expect("backend");
+            term.draw(|f| draw(f, &app)).expect("draw");
+            let buf = term.backend().buffer().clone();
+            let mut text = String::new();
+            for y in 0..24u16 {
+                for x in 0..40u16 {
+                    text.push_str(buf[(x, y)].symbol());
+                }
+                text.push('\n');
+            }
+            text
+        };
+        assert!(
+            narrow.contains("the root of it"),
+            "the thread is drawn whole:\n{}",
+            narrow
+        );
+        assert!(
+            !narrow.contains("another row here"),
+            "and the list is not drawn beside it:\n{}",
+            narrow
+        );
+
+        // Wide enough to split: the list keeps its words and the thread sits beside it.
+        let mut term = Terminal::new(TestBackend::new(120, 24)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut wide = String::new();
+        for y in 0..24u16 {
+            for x in 0..120u16 {
+                wide.push_str(buf[(x, y)].symbol());
+            }
+            wide.push('\n');
+        }
+        assert!(
+            wide.contains("another row here"),
+            "the list is drawn:\n{}",
+            wide
+        );
+        assert!(
+            wide.contains("the root of it"),
+            "beside the thread:\n{}",
+            wide
+        );
     }
 }

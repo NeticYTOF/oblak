@@ -5359,6 +5359,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     something the app can find out later, and the choice has to be made before the first frame.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 250 tui. Sidecar unchanged.
 
+382. **a thread on a narrow window, found by reading the pane at 40 columns.**
+    The instruction was to read a pane at 40 and at 180 and look properly, and the thread pane at 40
+    was broken in two ways at once. The split gives the list 62% and the thread the rest, which at 40
+    columns is 24 and 15: the list was left with an author, a stamp and no words at all - every row
+    read `Alice Mehta  2025-12-` - and the thread's own line was clipped mid-word to `no replies y`.
+    A split that leaves neither pane readable is worse than no split, so below 64 columns the thread
+    takes the whole window and the list is not drawn beside it. `a_thread_on_a_narrow_window_takes_the_width`
+    holds both halves: at 40 the thread is drawn whole and the list is absent, at 120 both are there.
+    The clipped sentence was its own bug: every other line in that pane goes through `fit`, and the
+    empty-thread line did not.
+    That last part moved an existing test: `the_thread_header_is_cut_with_an_ellipsis` drew at 60
+    columns, which is now below the split threshold, so it was testing nothing. It draws at 70 now,
+    wide enough to split and narrow enough that its header still cannot fit, which is the thing it
+    was written to check.
+    Photographed at 40x24 from `fixtures/rich.jsonl` with `--keys "esc,tab,up,...,t"`: the header
+    `thread · 0 replies · not following`, then `no replies yet` whole, and no list beside it.
+    Plant watched failing: making the width guard impossible (`< 0`) turns the narrow test red.
+    What is left from that reading, and not fixed here: a code span in the middle of a sentence draws
+    with two spaces around it (`this is  code`), because the span is padded on both sides and the
+    text beside it already ends in a space. Next.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 251 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
