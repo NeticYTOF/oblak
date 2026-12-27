@@ -1281,12 +1281,22 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         // for: the status line says where, and the loop rings once.
                         let me = format!("<@{}>", app.self_id);
                         if !app.self_id.is_empty() && m.text.contains(&me) {
-                            let name = app
-                                .rows
-                                .iter()
-                                .find(|r| r.id == channel)
+                            let found = app.rows.iter().find(|r| r.id == channel);
+                            let name = found
                                 .map(|r| r.name.clone())
                                 .unwrap_or_else(|| channel.clone());
+                            // 455: 7.4's toast names who and where, and 10.13 says a muted
+                            // channel stays quiet. The bell and the title are the loop's, and
+                            // they read the same unread total this mute already removes.
+                            let quiet =
+                                found.map(|r| r.muted).unwrap_or(false) || app.is_muted(&channel);
+                            if !quiet {
+                                let who = match m.user_id.as_deref() {
+                                    Some(id) if !id.is_empty() => app.name_of(id),
+                                    _ => "someone".to_string(),
+                                };
+                                app.raise_toast(format!("{} mentioned you in #{}", who, name));
+                            }
                             app.status = format!("mentioned in #{}", name);
                             app.mention_notice = Some(name);
                         }
@@ -2956,6 +2966,49 @@ mod tests {
         );
         assert_eq!(app.messages().len(), 1);
         assert_eq!(app.messages_mut()[0].text, "from general");
+    }
+
+    // 455: a mention in another channel raises the toast, names who and where, and a muted
+    // channel stays quiet.
+    #[test]
+    fn a_mention_elsewhere_raises_the_toast_unless_the_channel_is_muted() {
+        let mut app = App::new("x");
+        app.self_id = "U9".to_string();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"S","channel_ids":["C1","C2"]}],"channels":[{"id":"C1","name":"general"},{"id":"C2","name":"pxl"}]}}"#,
+            ),
+        );
+        app.open_channel = Some(0);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","user_id":"U2","text":"<@U9> look"}}"#,
+            ),
+        );
+        let toast = app.toast_live().unwrap_or_default().to_string();
+        assert!(
+            toast.contains("mentioned you in #pxl"),
+            "the toast names the channel: {:?}",
+            toast
+        );
+        assert!(
+            !toast.is_empty() && toast.contains("U2"),
+            "and the author: {:?}",
+            toast
+        );
+        // The same mention in a muted channel says nothing: 10.13's promise.
+        app.raise_toast("");
+        app.toast = None;
+        app.toggle_mute("C2");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C2","ts":"6.0","user_id":"U2","text":"<@U9> again"}}"#,
+            ),
+        );
+        assert!(app.toast.is_none(), "a muted channel raises no toast");
     }
 
     // An edit lands on the row already on screen, and a delete marks it rather than
