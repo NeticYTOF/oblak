@@ -2413,13 +2413,26 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         format!("   \u{2514}{}\u{2518}", "\u{2500}".repeat(inner)),
                         edge,
                     )));
-                    // The key that saves it, once under the last card: the client saves the first
-                    // file, so it says which one rather than promising all of them.
+                    // What the card can say about itself, once, under the last card: where it went,
+                    // that it failed and that the key that failed tries again, or the two keys that
+                    // act on it (review-log 379). The client saves the first file, so it says which
+                    // one rather than promising all of them.
                     if at + 1 == m.files.len() {
-                        let hint = if m.files.len() == 1 {
-                            "o saves it".to_string()
+                        let first = m.files.first().map(|f| f.id.clone()).unwrap_or_default();
+                        let hint = if let Some((id, path)) = &app.saved {
+                            if *id == first {
+                                format!("\u{2713} {}", path)
+                            } else {
+                                "\u{23ce} open \u{b7} o saves it".to_string()
+                            }
+                        } else if let Some((id, why)) = &app.save_error {
+                            if *id == first {
+                                format!("\u{2715} failed: {} \u{b7} \u{23ce} retry", why)
+                            } else {
+                                "\u{23ce} open \u{b7} o saves it".to_string()
+                            }
                         } else {
-                            format!("o saves the first of {}", m.files.len())
+                            "\u{23ce} open \u{b7} o saves it".to_string()
                         };
                         lines.push(Line::from(Span::styled(
                             format!("   {}", hint),
@@ -5897,5 +5910,51 @@ mod tests {
             unknown
         );
         assert!(!unknown.contains("42%"), "and no leftover number");
+    }
+    // 10.7's `saved` and `failed` states live on the card, not only in the status line: the card is
+    // where the key was pressed, and the key that failed is the key that tries again
+    // (review-log 379).
+    #[test]
+    fn a_card_says_where_it_went_and_when_it_failed() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766700030.000100", "alice", "here");
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "runbook.pdf".into(),
+            size: 412000,
+            mimetype: "application/pdf".into(),
+            ..Default::default()
+        });
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700030.000100".into());
+
+        let plain = frame_text(&app);
+        assert!(
+            plain.contains("\u{23ce} open \u{b7} o saves it"),
+            "the card names both keys:\n{}",
+            plain
+        );
+
+        app.saved = Some(("F1".into(), "C:/Temp/runbook.pdf".into()));
+        let saved = frame_text(&app);
+        assert!(
+            saved.contains("\u{2713} C:/Temp/runbook.pdf"),
+            "a saved card says where it went:\n{}",
+            saved
+        );
+
+        app.saved = None;
+        app.save_error = Some(("F1".into(), "download failed with status 403".into()));
+        let failed = frame_text(&app);
+        assert!(
+            failed.contains("\u{2715} failed: download failed with status 403"),
+            "a failed card says what happened:\n{}",
+            failed
+        );
+        assert!(
+            failed.contains("\u{23ce} retry"),
+            "and that the same key tries again:\n{}",
+            failed
+        );
     }
 }

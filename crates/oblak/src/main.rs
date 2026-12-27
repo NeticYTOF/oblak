@@ -400,32 +400,34 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::SaveFile(file_id, name) => match side.ipc() {
-                        Some(c) => {
-                            // Where the settings say: Downloads\oblak unless the person
-                            // chose somewhere else. The sidecar answers the path it wrote,
-                            // and the loop hands that to the opener. The name came from the
-                            // other side of the wire, so it is reduced to one plain
-                            // component before it is joined onto the directory.
-                            let name = open::safe_name(&name);
-                            let mut dir = std::path::PathBuf::from(app.save_dir());
-                            let _ = std::fs::create_dir_all(&dir);
-                            dir.push(if name.is_empty() {
-                                file_id.clone()
-                            } else {
-                                name.clone()
-                            });
-                            let _ = c.send(
-                                "save_file",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "file_id": file_id,
-                                    "path": dir.to_string_lossy(),
-                                }),
-                            );
+                    Action::SaveFile(file_id, name) => {
+                        match side.ipc() {
+                            Some(c) => {
+                                // Where the settings say: Downloads\oblak unless the person
+                                // chose somewhere else. The sidecar answers the path it wrote,
+                                // and the loop hands that to the opener. The name came from the
+                                // other side of the wire, so it is reduced to one plain
+                                // component before it is joined onto the directory.
+                                let name = open::safe_name(&name);
+                                let mut dir = std::path::PathBuf::from(app.save_dir());
+                                let _ = std::fs::create_dir_all(&dir);
+                                dir.push(if name.is_empty() {
+                                    file_id.clone()
+                                } else {
+                                    name.clone()
+                                });
+                                let _ = c.send(
+                                    "save_file",
+                                    serde_json::json!({
+                                        "team_id": app.team_id,
+                                        "file_id": file_id,
+                                        "path": dir.to_string_lossy(),
+                                    }),
+                                );
+                            }
+                            None => app.status = "no sidecar".into(),
                         }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    }
                     Action::Upload(path) => {
                         let open = app
                             .open_channel

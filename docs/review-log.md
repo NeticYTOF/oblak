@@ -5288,6 +5288,31 @@ pay for the same missing users forever. Reverted, and the test stands.
     treating -1 as no length.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 241 tui. Sidecar `go test ./...` green.
 
+379. **10.7's `saved` and `failed` states live on the card, and the card names its own keys.**
+    A save's answer was a sentence at the bottom of the window - `saved to C:/...` - and the card
+    said nothing about what had happened to it. Now the card carries the state of its own file:
+    `✓ C:/Temp/oblak/screen.png` after a save, `✕ failed: <what Slack said> · ⏎ retry` after a
+    failure, and `⏎ open · o saves it` before either. The retry is not new machinery: the key that
+    failed is the key that tries again, so the card only had to say so.
+    Keying it took one non-obvious piece. `save_file` answers with a path and not a file id, so the
+    client has to remember which file it asked for. That lives in `save_action()` in the keymap, the
+    one place that builds a save from a file, so `o`, `Enter` on a card and `Enter` on a search hit
+    all remember it. `saved` and `save_error` are keyed by that id, which is why a card can tell
+    whether the answer is about it or about a different file.
+    It went in the wrong place first: the id was remembered in `main.rs` when the action was handled,
+    and the built exe showed `saved to C:/Temp/oblak/screen.png` in the status line while the card
+    still read `⏎ open · o saves it`. The reason is worth keeping: `--answers` applies a reply and
+    skips the action's own arm, so anything the arm remembers never happens under the harness. The
+    keymap is where an action is born, so the keymap is where this belongs.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--answers fixtures/answers.jsonl --keys
+    "esc,tab,up,...,space,o"`: the box, then `✓ C:/Temp/oblak/screen.png` under it, and the status
+    line saying the same thing. The `esc,tab` pair is the keys path's own detail: `esc` moves the
+    focus to the composer, where a letter is a word, so the list needs `tab` before `o` can save.
+    Plants watched failing: inverting the id comparison on the card turns
+    `a_card_says_where_it_went_and_when_it_failed` red, and not storing the answer turns
+    `a_save_answer_lands_on_the_card_that_asked` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 243 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

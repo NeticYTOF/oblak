@@ -1023,6 +1023,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
             ) {
                 app.state = oblak_protocol::SessionState::Expired;
             }
+            // A save that failed says so on its own card as well as in the status line: the card is
+            // where the person pressed the key, and `⏎ retry` there is the same key that failed
+            // (review-log 379).
+            if let Some((file_id, _)) = app.save_asked.take() {
+                app.save_error = Some((file_id, app.status.clone()));
+                app.saved = None;
+            }
             return;
         }
         Line::Reply(Reply {
@@ -1052,6 +1059,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.last_saved = Some(path.to_string());
                 app.save_name = None;
                 app.save_percent = None;
+                // The card that asked keeps the answer: a path in the status line at the bottom of
+                // the window is not where a person looks for the file they just saved
+                // (review-log 379).
+                if let Some((file_id, _)) = app.save_asked.take() {
+                    app.saved = Some((file_id, path.to_string()));
+                    app.save_error = None;
+                }
             } else if let Some(payload) = data
                 .get("replies")
                 .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
@@ -3174,5 +3188,39 @@ mod tests {
         assert!(app.save_name.is_none(), "the line is gone once it is saved");
         assert_eq!(app.save_percent, None);
         assert_eq!(app.last_saved.as_deref(), Some("C:/Temp/big.iso"));
+    }
+    // A save's answer belongs to the file that was asked for: the reply carries a path and not an
+    // id, so the id remembered on this side is what keys the card (review-log 379).
+    #[test]
+    fn a_save_answer_lands_on_the_card_that_asked() {
+        let mut app = crate::fixture::app();
+        app.save_asked = Some(("F1".into(), "runbook.pdf".into()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"path":"C:/Temp/runbook.pdf","bytes":412000}}"#,
+            ),
+        );
+        assert_eq!(
+            app.saved,
+            Some(("F1".to_string(), "C:/Temp/runbook.pdf".to_string()))
+        );
+        assert!(app.save_asked.is_none(), "the question is answered once");
+
+        app.save_asked = Some(("F2".into(), "big.iso".into()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"download_failed","message":"download failed with status 403"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.save_error,
+            Some((
+                "F2".to_string(),
+                "download failed with status 403".to_string()
+            ))
+        );
+        assert!(app.saved.is_none(), "a failure is not a save");
     }
 }
