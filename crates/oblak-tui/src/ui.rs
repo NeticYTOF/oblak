@@ -2404,7 +2404,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // button has no use for its label (ui-spec 3.2, review-log 393).
             if m.blocks > 0 {
                 lines.push(Line::from(Span::styled(
-                    "  app buttons can't be pressed from oblak",
+                    // Cut with an ellipsis at a narrow window rather than by the pane's edge: the
+                    // line has to say what it means, and half a sentence says nothing.
+                    format!(
+                        "  {}",
+                        fit(
+                            "app buttons can't be pressed from oblak",
+                            (area.width as usize).saturating_sub(3)
+                        )
+                    ),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
             }
@@ -2651,6 +2659,17 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         }
     }
 
+    // The list scrolls by line, not by message: the window is the last `height` lines of what was
+    // built, so the newest thing on the screen - the second line of an expanded message, a thread's
+    // row, the note under a message with app buttons - is the one that survives a short window.
+    // Choosing the first message by message count instead clipped exactly those extra lines off
+    // the bottom, which is how a message with buttons came to say nothing about them at 40x16
+    // (review-log 394). The cost is that a message taller than the window shows its tail, which is
+    // what a scroll does.
+    let overflow = lines.len().saturating_sub(height);
+    if overflow > 0 {
+        lines.drain(0..overflow);
+    }
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -4929,6 +4948,29 @@ mod tests {
                 last
             );
         }
+    }
+
+    // The list scrolls by line, so the newest extra line survives a short window: at 40x16 a
+    // message with app buttons used to lose its note off the bottom because the first message was
+    // chosen by message count (review-log 394).
+    #[test]
+    fn the_newest_extra_line_survives_a_short_window() {
+        let mut app = crate::fixture::app();
+        let mut rows: Vec<oblak_store::Message> = (0..12)
+            .map(|i| {
+                oblak_store::Message::text("C2", &format!("17660000{:02}.000100", i), "U1", "a row")
+            })
+            .collect();
+        let mut last = oblak_store::Message::text("C2", "1766000099.000100", "U1", "deploy?");
+        last.blocks = 1;
+        rows.push(last);
+        app.set_messages(rows);
+        let frame = frame_text_at(&app, 40, 16);
+        assert!(
+            frame.contains("app buttons can't be pressed"),
+            "the newest line is on screen:\n{}",
+            frame
+        );
     }
 
     // A message whose blocks are buttons says so on its own dim line: a terminal cannot press one,
