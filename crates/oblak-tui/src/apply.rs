@@ -1734,6 +1734,20 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         .map(|r| r.id == id)
         .unwrap_or(false);
     let reading = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
+    // Switching away remembers where the reader was in the channel they are leaving. `reading` only
+    // survives a reopen of the same channel; without this, coming back to a channel after looking at
+    // another one landed on the newest message every time, which is the one thing Slack keeps
+    // (review-log 441).
+    if !was_open {
+        if let (Some(prev), Some(ts)) = (
+            app.open_channel
+                .and_then(|i| app.rows.get(i))
+                .map(|r| r.id.clone()),
+            reading.clone(),
+        ) {
+            app.read_pos.insert(prev, ts);
+        }
+    }
     if let Some(channel) = payload.channel.as_ref() {
         app.head_pins = count_of(&channel.pins);
         app.head_bookmarks = count_of(&channel.bookmarks);
@@ -1796,7 +1810,14 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.history_cursor = None;
     // The row being read survives the page if the same message is in it; otherwise the newest
     // row is the only honest place to be.
-    let cursor = match reading.filter(|_| was_open) {
+    // Where to put the reader: the row they were on if this is the same channel, otherwise where
+    // they last were in this one, otherwise the newest message (review-log 441).
+    let kept = if was_open {
+        reading.clone()
+    } else {
+        app.read_pos.get(&id).cloned()
+    };
+    let cursor = match kept {
         Some(ts) => messages
             .iter()
             .position(|m| m.ts == ts)
@@ -2620,6 +2641,31 @@ mod tests {
         assert!(
             app.search_hits.is_empty(),
             "a file hit is not a message hit"
+        );
+    }
+
+    // Leaving a channel and coming back puts the reader where they were, not on the newest message:
+    // the one thing Slack keeps that this did not (review-log 441).
+    #[test]
+    fn a_channel_remembers_where_you_were_reading() {
+        let mut app = crate::fixture::app();
+        let page = |id: &str, name: &str| {
+            line(&format!(
+                r#"{{"kind":"reply","id":4,"ok":true,"data":{{"channel":{{"id":"{}","name":"{}"}},"messages":[{{"ts":"1766000000.000100","user_id":"alice","text":"one"}},{{"ts":"1766000100.000200","user_id":"bob","text":"two"}},{{"ts":"1766000200.000300","user_id":"alice","text":"three"}}],"reached_start":true}}}}"#,
+                id, name
+            ))
+        };
+        apply_line(&mut app, &page("C1", "pxl"));
+        app.msg_cursor = 0;
+        apply_line(&mut app, &page("C2", "general"));
+        assert_eq!(
+            app.msg_cursor, 2,
+            "a channel opened for the first time starts at the newest message"
+        );
+        apply_line(&mut app, &page("C1", "pxl"));
+        assert_eq!(
+            app.msg_cursor, 0,
+            "and coming back puts the reader on the row they left"
         );
     }
 

@@ -6467,6 +6467,22 @@ pay for the same missing users forever. Reverted, and the test stands.
    harness did not accept in the time I had, and a frame that shows nothing would have been a worse
    record than none. The buffer test is the proof.
    Suite: 313 tui.
+441. **A channel forgot where you were reading.** `apply_open` kept the cursor across a reopen of the
+   same channel and nothing else: `reading` was `filter(|_| was_open)`, so switching to another
+   channel and coming back landed on the newest message every time. Slack keeps your place and this
+   did not, which is the difference between reading a busy channel and re-reading it.
+   `App::read_pos` is the memory: channel id to the ts of the message the reader was on. A ts and not
+   an index, because the window moves under an index - `cap_rows` evicts, paging back inserts - and a
+   ts still names the same message afterwards. On a channel change the leaving channel's ts is stored;
+   on arrival the order is the row you were on if this is the same channel, then where you last were
+   in this one, then the newest message.
+   `a_channel_remembers_where_you_were_reading`: opens C1 with three messages, puts the cursor on the
+   first, opens C2 (which starts at the newest, because it has no memory), then opens C1 again and
+   finds the cursor on the first. Plant watched failing: the remember step short-circuited to false.
+   Reverted, green again.
+   Limit: the memory is per process. A restart forgets it, which is right for a client that holds
+   nothing but a token, and the store is where it would go if he ever wants it across restarts.
+   Suite: 314 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
