@@ -471,6 +471,9 @@ pub struct App {
     /// the shortcode into the draft instead of sending a reaction.
     pub emoji_picking: bool,
     pub react_cursor: usize,
+    /// What has been typed into the emoji overlay's query line. 10.6 filters the table by
+    /// substring as a name is typed, and the overlay had no line to type into (review-log 418).
+    pub emoji_query: String,
     /// Where the last file was saved, waiting for the loop to hand it to the opener.
     pub last_saved: Option<String>,
     pub upload_name: Option<String>,
@@ -1262,6 +1265,7 @@ impl App {
             reacting: false,
             emoji_picking: false,
             react_cursor: 0,
+            emoji_query: String::new(),
             last_saved: None,
             upload_name: None,
             upload_percent: 0,
@@ -1454,6 +1458,13 @@ impl App {
         for (name, _url) in &self.custom_emoji {
             rows.push((format!(":{}:", name), CUSTOM_EMOJI_GLYPH.to_string()));
         }
+        // 10.6: typing a name filters by substring. The colons come off both sides before the
+        // compare, so `:ship` and `ship` find the same row (review-log 418).
+        let q = self.emoji_query.trim().trim_matches(':').to_lowercase();
+        if q.is_empty() {
+            return rows;
+        }
+        rows.retain(|(name, _)| name.trim_matches(':').to_lowercase().contains(&q));
         rows
     }
 
