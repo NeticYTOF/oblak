@@ -45,6 +45,18 @@ pub fn draw(f: &mut Frame, app: &App) {
     draw_rail(f, rail, app);
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
+        // The sidebar's own last column is its edge: 5.3 says the focused pane's edge is `accent`
+        // and the others `faint`, and this is the edge that can show whether the sidebar has the
+        // keys (review-log 494). It is drawn inside the sidebar's width rather than in a column of
+        // its own, because a new column moves every column in the list beside it - and the tests
+        // that read a cell at a column are right to be reading a cell at a column.
+        let edge = Rect::new(
+            side.x + side.width.saturating_sub(1),
+            side.y,
+            1,
+            side.height,
+        );
+        draw_edge(f, edge, app.focus == Focus::Sidebar);
     }
     draw_main(f, main, app, area.width < 40);
     draw_status(f, status, app);
@@ -128,6 +140,29 @@ fn initial(s: &str) -> String {
         .next()
         .map(|c| c.to_uppercase().to_string())
         .unwrap_or_else(|| "?".to_string())
+}
+
+/// One column of edge between two panes, `accent` while the pane it belongs to has the keys and
+/// `faint` otherwise (5.3). A column rather than a box: 7.1 gives a pane no border of its own, and
+/// the rule is about an edge.
+/// 5.3's colour for a pane's edge: `accent` while that pane has the keys, `faint` otherwise. A
+/// function so a test can ask it, because a frame carries glyphs and not colours (review-log 494).
+fn edge_colour(focused: bool) -> ratatui::style::Color {
+    if focused {
+        palette::accent()
+    } else {
+        palette::faint()
+    }
+}
+
+fn draw_edge(f: &mut Frame, area: Rect, focused: bool) {
+    let style = Style::default()
+        .fg(edge_colour(focused))
+        .bg(palette::ground());
+    let lines: Vec<Line> = (0..area.height)
+        .map(|_| Line::from(Span::styled("│", style)))
+        .collect();
+    f.render_widget(Paragraph::new(lines).style(style), area);
 }
 
 fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
@@ -5619,6 +5654,19 @@ mod tests {
         );
     }
 
+    // 5.3: the focused pane's edge is `accent` and the others `faint`. The sidebar's last column is
+    // its edge, and it is the one that can show whether the sidebar has the keys (review-log 494).
+    #[test]
+    fn the_sidebar_edge_is_accent_only_while_it_has_the_keys() {
+        let mut app = crate::fixture::app();
+        assert_eq!(edge_colour(true), palette::accent());
+        assert_eq!(edge_colour(false), palette::faint());
+        app.focus = crate::app::Focus::Main;
+        let frame = frame_text(&app);
+        let rows = frame.lines().filter(|l| l.contains('│')).count();
+        assert!(rows > 3, "the edge is drawn down the sidebar:\n{}", frame);
+    }
+
     // 5.3: the focused pane's border edge is `accent` and the others `faint`. The thread pane had no
     // edge, so this is the edge that rule was about (review-log 491).
     #[test]
@@ -6034,8 +6082,11 @@ mod tests {
         app.search_open = false;
         app.searching = true;
         let frame = frame_text(&app);
+        // The pane's own text is right of the sidebar's edge, which is a glyph at the sidebar's last
+        // column: a row read whole would start with that column, not with the query (review-log 494).
         let typed = frame
             .lines()
+            .map(|l| l.split_once('\u{2502}').map(|(_, rest)| rest).unwrap_or(l))
             .find(|l| l.trim_start().starts_with("/ "))
             .unwrap_or_default()
             .to_string();
@@ -8193,14 +8244,28 @@ mod tests {
             "the quote sits behind its edge: {}",
             row
         );
-        let x = row.find('│').expect("the edge is in the row") as u16;
+        // The edge this test is about is the one in front of the quoted words, not the sidebar's own
+        // edge earlier in the row (review-log 494).
+        // `find` answers a byte offset and this row now carries a `│` earlier in it, which is three
+        // bytes: the column is the number of characters before the match, not the byte count
+        // (review-log 494).
+        let byte = row
+            .find("│ the deploy went out at five")
+            .expect("the edge is in the row");
+        let x = row[..byte].chars().count() as u16;
         assert_eq!(buf[(x, y)].fg, palette::dim(), "the edge is the dim colour");
         let after = rows
             .iter()
             .rposition(|r| r.contains("checking the queue now"))
             .expect("the line after the quote");
+        // The pane's own text, right of the sidebar's edge: that edge is a `│` in every row and is
+        // not part of the quote (review-log 494).
+        let after_text = rows[after]
+            .split_once('│')
+            .map(|(_, rest)| rest)
+            .unwrap_or(&rows[after]);
         assert!(
-            !rows[after].contains('│'),
+            !after_text.contains('│'),
             "the line after the quote is not part of it: {}",
             rows[after]
         );

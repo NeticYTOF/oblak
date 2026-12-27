@@ -7193,6 +7193,37 @@ Said plainly: the flake was not reproduced. What this removes is one mechanism t
 evidence, and what it adds is a failure that distinguishes the two halves next time. If it comes back
 with the file proven present, the next suspect is Defender holding a freshly written `.cmd`.
 
+## 494: the sidebar's edge, and the columns the tests were reading
+
+The gap 491 found: 5.3 says the focused pane's edge is `accent` and the others `faint`, and the
+sidebar and the list had no edge at all, so focus on either was the selection row alone.
+
+The sidebar's own last column is its edge now, drawn `accent` while it has the keys and `faint`
+otherwise. Inside the sidebar's width and not in a column of its own, and that is the interesting
+part: a new column moves every column in the list beside it, and three tests read a cell at a
+column - the search dimming test names its arithmetic in a comment (sidebar 18, list from column
+21), the quote test finds the quote's edge and checks its colour, and the typed-query test finds the
+line that starts with `/ `. All three failed, and all three were right to: the layout really had
+moved. Drawing the edge in the sidebar's last column keeps the list's columns where they were, which
+is the smaller change to everything else.
+
+The three failures still had to be fixed, and two of them were teaching the same lesson as 484 and
+486: a glyph that now appears earlier in the row. The typed-query test looked for a line whose
+`trim_start()` begins `/ `, and the sidebar's edge is the first non-space character in that row now,
+so the pane's text is read to the right of the edge. The quote test found the *first* `│` in the row
+and read its colour - that is the sidebar's edge now - and, once it looked for the quote's own edge,
+it found the wrong cell because `find` answers a byte offset and the edge glyph is three bytes: the
+column is the number of characters before the match. Both fixes are in the tests, and both keep the
+assertions they had.
+
+`edge_colour` is the decision on its own for the same reason as `thread_edge_colour`: a frame
+carries glyphs and not colours.
+
+Photographed with the built exe at 100x20: `--keys "ctrl+b"` puts the keys in the sidebar, and the
+frame shows the edge as a full-height column at the sidebar's right, with the list starting in the
+column it always started in and nothing clipped. What the photograph cannot show is the colour, which
+is `edge_colour`'s half.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
