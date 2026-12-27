@@ -363,6 +363,9 @@ pub struct App {
     /// The ts to land on when the next channel opens, set by choosing a message in an activity row.
     /// Cleared by the open that uses it, so it cannot outlive the press that set it.
     pub land_ts: Option<String>,
+    /// The title the terminal was last given, so the escape is written when it changes and not once
+    /// per frame (review-log 450).
+    pub title_sent: String,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1253,6 +1256,7 @@ impl App {
             jump_unread: false,
             activity_msg: None,
             land_ts: None,
+            title_sent: String::new(),
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
@@ -1651,6 +1655,28 @@ impl App {
             m.files.len()
         ));
         out
+    }
+
+    /// What the terminal's own title says: where the reader is and what is unread, so a tab bar in
+    /// another window answers "did anything happen" without switching back. Parts the client does
+    /// not have are left out rather than shown empty (review-log 450).
+    pub fn title(&self) -> String {
+        let mut parts = vec!["oblak".to_string()];
+        if !self.team.is_empty() {
+            parts.push(self.team.clone());
+        }
+        if let Some(name) = self
+            .open_channel
+            .and_then(|i| self.rows.get(i))
+            .map(|r| r.name.clone())
+        {
+            parts.push(format!("#{}", name));
+        }
+        let unread = self.unread_total();
+        if unread > 0 {
+            parts.push(format!("{} unread", unread));
+        }
+        parts.join(" · ")
     }
 
     /// Whether this channel has a half-written message on this device. The sidebar draws a mark

@@ -221,6 +221,9 @@ Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `li
 - **Status line** (one line, `ground`): left is mode and connection; centre is
   what is happening (typing, syncing, rate limit); right is unread totals.
 
+**The terminal's title** says `oblak \u00b7 <team> \u00b7 #<channel> \u00b7 <n> unread`, leaving out the parts the client
+does not have, and it is written only when it changes (review-log 450).
+
 ### 5.2 What collapses, in order
 
 At narrow widths the frame gives up things in this order, and never in another
