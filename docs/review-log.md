@@ -7435,9 +7435,11 @@ is why the condition asks for messages as well as the flag.
 **how it is proved.** `the_top_of_the_list_says_when_the_channel_began`: nothing before the flag,
 the line once it is set, and nothing on an empty channel even with the flag set. Planted the
 missing flag test (the line drawn unconditionally) and watched the first assertion fail, then put
-it back and watched it pass. `cargo fmt --all` clean; suite 382 tui, 51 bin. Not tried on the built
-exe: it needs a channel paged back to its first message, which is a live session and is listed in
-`docs/live-session-handover.md`. The `↑ loading older…` half of the same table row is still missing and stays on
+it back and watched it pass. `cargo fmt --all` clean; suite 382 tui, 51 bin. **Tried on the built
+exe, 28 dec:** `target\debug\oblak.exe --fake fixtures\rich.jsonl --keys "tab,k,k,k"
+--dump-frame 100x24` draws ` start of channel` on the line above the first message, so the row is on
+the screen and not only in a test. What a live workspace adds is a channel reached by paging rather
+than a fixture that starts at its beginning. The `↑ loading older…` half of the same table row is still missing and stays on
 `docs/functional-gaps.md`.
 
 ## 507: the list says while an older page is coming
