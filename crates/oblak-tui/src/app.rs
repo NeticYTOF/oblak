@@ -61,6 +61,10 @@ pub const KEYS: &[(&str, &str)] = &[
     ("up / down / k / j", "move"),
     ("enter", "open the channel"),
     ("m", "mark this channel read"),
+    (
+        "alt+m",
+        "mute or unmute this channel: no count, no title change",
+    ),
     ("n / N", "next / previous row with something unread"),
     ("x", "leave this channel, with a confirm"),
     ("T", "set the topic of this channel"),
@@ -369,6 +373,11 @@ pub struct App {
     /// The title the terminal was last given, so the escape is written when it changes and not once
     /// per frame (review-log 450).
     pub title_sent: String,
+    /// 453: channels muted on this device. Slack keeps mute as a preference on its own side;
+    /// until a live session can be asked to store it, this is the client's own list, it does
+    /// not survive a restart, and the spec's "no bell, no title change" holds here because the
+    /// unread total and the title both skip these channels.
+    pub muted_local: Vec<String>,
     /// How long the last frame took to draw and flush, in milliseconds. The project's own promise is
     /// key to paint under 16 ms at 200x60, and nothing measured it: the diagnostics pane showed the
     /// sidecar's numbers and none of this side's (review-log 451).
@@ -1314,6 +1323,7 @@ impl App {
             activity_msg: None,
             land_ts: None,
             title_sent: String::new(),
+            muted_local: Vec::new(),
             frame_ms: 0.0,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
@@ -2273,7 +2283,43 @@ impl App {
         self.status = "nothing unread".into();
     }
 
+    /// A muted channel stops counting towards the total, which is what the title reads.
     pub fn unread_total(&self) -> u32 {
-        self.rows.iter().map(|r| r.unread + r.mention).sum()
+        self.rows
+            .iter()
+            .filter(|r| !self.is_muted(&r.id))
+            .map(|r| r.unread + r.mention)
+            .sum()
+    }
+
+    /// Whether this channel is muted on this device (review-log 453).
+    pub fn is_muted(&self, channel_id: &str) -> bool {
+        !channel_id.is_empty() && self.muted_local.iter().any(|c| c == channel_id)
+    }
+
+    /// Mute or unmute a channel, and say which way it went: a key that changes the count
+    /// without a word leaves a person wondering where their unread went.
+    pub fn toggle_mute(&mut self, channel_id: &str) {
+        if channel_id.is_empty() {
+            return;
+        }
+        if let Some(i) = self.muted_local.iter().position(|c| c == channel_id) {
+            self.muted_local.remove(i);
+            self.status = "unmuted: it counts again".into();
+        } else {
+            self.muted_local.push(channel_id.to_string());
+            self.status = "muted: no count, no title change".into();
+        }
+    }
+
+    /// The open channel, for the keys that act on what is on the screen.
+    pub fn toggle_mute_open(&mut self) {
+        if let Some(id) = self
+            .open_channel
+            .and_then(|i| self.rows.get(i))
+            .map(|r| r.id.clone())
+        {
+            self.toggle_mute(&id);
+        }
     }
 }

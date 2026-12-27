@@ -2189,6 +2189,13 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.composer_focus = true;
             Action::None
         }
+        // 453: alt+m mutes the open channel. The spec puts mute on `m`, but `m` is mark-read
+        // in both the sidebar and this list, so the mnemonic moves and the spec line follows
+        // (review-log 453).
+        KeyCode::Char('m') if key.modifiers.contains(KeyModifiers::ALT) => {
+            app.toggle_mute_open();
+            Action::None
+        }
         // 452: `/` narrows what is already loaded, offline and instantly. `ctrl+f` asks the
         // server; this one is the list on the screen.
         KeyCode::Char('/') => {
@@ -2767,6 +2774,38 @@ mod tests {
             "it says why instead: {}",
             app.status
         );
+    }
+
+    // 453: alt+m mutes the open channel, and a muted channel stops counting towards the total
+    // the title reads. It is alt+m because `m` is mark-read in both places.
+    #[test]
+    fn alt_m_mutes_the_open_channel() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        let open = app.open_channel.expect("a channel is open");
+        app.rows[open].unread = 5;
+        app.rows[open].mention = 0;
+        let before = app.unread_total();
+        assert!(before >= 5, "the fixture channel counts: {}", before);
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('m'), KeyModifiers::ALT),
+        );
+        let id = app.rows[open].id.clone();
+        assert!(app.is_muted(&id), "the open channel is muted");
+        assert!(
+            app.unread_total() < before,
+            "and it stops counting: {} was {}",
+            app.unread_total(),
+            before
+        );
+        assert!(!app.title().contains("5 unread"), "the title drops it too");
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('m'), KeyModifiers::ALT),
+        );
+        assert!(!app.is_muted(&id), "and alt+m again unmutes it");
+        assert_eq!(app.unread_total(), before, "the count comes back");
     }
 
     // 452: `/` in the message list opens the filter line, the keys go to the query and not to
