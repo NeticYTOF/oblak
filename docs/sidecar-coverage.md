@@ -61,7 +61,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
 | `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
 | `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed; `channel` carries the same `pins` / `bookmarks` counts as `channel_info` | `conversations.info`, `pins.list`, `bookmarks.list`, `conversations.history` | - |
-| `save_file` | download one file to a path you name | `files.info` | - |
+| `save_file` | download one file to a path you name | `files.info` | `save_progress` per whole percent, counted from the length the file host sends, and nothing at all when it sends none (review-log 378) |
 | `pins` | pinned messages in a channel | `pins.list` | - |
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |
 | `bookmarks` | channel bookmarks | `bookmarks.list` | - |
@@ -234,9 +234,10 @@ watches for `session` events from `connect`/`connect_all`.
 - **Uploads can show a real bar.** `upload` is one call (ticket, bytes, complete,
   post) and stays that way for anyone already using it. It takes a ticket and moves
   the bytes for each file, then completes every file in one call with one message,
-  so two screenshots and a caption are one message and not two. Its progress is
-  quiet: no `upload_progress` events, because a caller that wants a bar uses the
-  pair below. Begin takes the ticket and returns; commit streams the file and emits
+  so two screenshots and a caption are one message and not two. Its progress is not
+  quiet: it emits `upload_progress` too, because the client sends this call and its
+  composer draws a bar (review-log 376). Begin takes the ticket and returns; commit
+  streams the file and emits
   `upload_progress` with `sent`, `total` and `percent` as the bytes actually leave,
   so a 40 MiB file is a bar and not a spinner. A ticket is single use, four are held
   at a time, and they expire after 30 minutes so a UI that begins and never commits

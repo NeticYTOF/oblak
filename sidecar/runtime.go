@@ -2124,7 +2124,23 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 	}
 	tmpName := tmp.Name()
 	defer func() { _ = os.Remove(tmpName) }()
-	n, err := l.api.downloadTo(ctx, info.URLPrivate, tmp, maxDownloadBytes)
+	// Progress is throttled to whole percents for the same reason an upload's is: a 200 MiB file
+	// would otherwise emit thousands of events the composer cannot draw (review-log 378).
+	last := int64(-1)
+	n, err := l.api.downloadTo(ctx, info.URLPrivate, tmp, maxDownloadBytes, func(sent, total int64) {
+		if total <= 0 {
+			return
+		}
+		pct := sent * 100 / total
+		if pct == last {
+			return
+		}
+		last = pct
+		m.emit("save_progress", map[string]interface{}{
+			"file_id": fileID, "name": info.Name,
+			"sent": sent, "total": total, "percent": pct,
+		})
+	})
 	if cerr := tmp.Close(); cerr != nil && err == nil {
 		err = cerr
 	}

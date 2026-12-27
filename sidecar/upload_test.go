@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,5 +205,66 @@ func TestAnEmptyFileIsRefusedBeforeTheTicket(t *testing.T) {
 	}
 	if f.posted["uploaded_bytes"] != "" {
 		t.Error("an empty file moved bytes")
+	}
+}
+
+// A save reports how far it has got, from the length the file host sends, and says nothing when the
+// host sends none: a percent with no denominator is a guess (review-log 378).
+func TestSaveReportsProgressOnlyWhenTheLengthIsKnown(t *testing.T) {
+	body := strings.Repeat("x", 200)
+	sized := true
+	srv := muxServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("/api/files.info", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, fmt.Sprintf(`{"ok":true,"file":{"id":"F1","name":"big.iso","size":200,"url_private_download":"http://%s/dl"}}`, r.Host))
+		})
+		mux.HandleFunc("/dl", func(w http.ResponseWriter, r *http.Request) {
+			if sized {
+				w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+			} else {
+				// A chunked response has no length, which is the case the percent must stay silent
+				// for: flushing first stops Go filling one in for a small body.
+				w.(http.Flusher).Flush()
+			}
+			_, _ = w.Write([]byte(body))
+		})
+	})
+	buf := newSafeBuf()
+	m := newManager(newConn(buf))
+	m.sessions["T1"] = &live{
+		rec:   session{TeamID: "T1", Token: "xoxc-t", Cookie: "d=c", UserID: "U1"},
+		api:   newAPI(srv.URL+"/api", "xoxc-t", "d=c"),
+		cache: newCache(),
+		pages: newPageCache(),
+		state: "live",
+	}
+
+	countProgress := func() int {
+		n := 0
+		for _, e := range events(t, buf) {
+			if e["event"] == "save_progress" {
+				n++
+			}
+		}
+		return n
+	}
+
+	dest := filepath.Join(t.TempDir(), "out.iso")
+	if _, err := m.saveFile("T1", "F1", dest); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if countProgress() == 0 {
+		t.Error("a save with a known length emitted no progress")
+	}
+	if got, err := os.ReadFile(dest); err != nil || len(got) != len(body) {
+		t.Fatalf("saved %d bytes, err %v", len(got), err)
+	}
+
+	before := countProgress()
+	sized = false
+	if _, err := m.saveFile("T1", "F1", filepath.Join(t.TempDir(), "out2.iso")); err != nil {
+		t.Fatalf("save without a length: %v", err)
+	}
+	if after := countProgress(); after != before {
+		t.Errorf("a save with no length reported a percent: %d then %d", before, after)
 	}
 }

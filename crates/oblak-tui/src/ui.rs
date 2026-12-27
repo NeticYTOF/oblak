@@ -2901,7 +2901,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     // The path prompt for ctrl+o, and the upload it started.
-    if app.path_prompt || app.upload_name.is_some() {
+    if app.path_prompt || app.upload_name.is_some() || app.save_name.is_some() {
         let [rule, input, help] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
@@ -2921,36 +2921,51 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             .upload_name
             .as_ref()
             .map(|n| fit(n, (area.width as usize).saturating_sub(8)));
-        let (line, help_text) = match (&upload_name, app.path_prompt) {
-            (Some(name), _) => (
-                format!(" ⇡ {}  {}%", name, app.upload_percent),
-                " uploading",
-            ),
-            (None, true) => (
-                format!(
-                    " {}: {}▏",
-                    if app.topic_prompt {
-                        "topic"
-                    } else if app.name_prompt {
-                        "name"
-                    } else if app.create_prompt {
-                        "new channel"
-                    } else {
-                        "path"
-                    },
-                    fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
+        let save_name = app
+            .save_name
+            .as_ref()
+            .map(|n| fit(n, (area.width as usize).saturating_sub(8)));
+        let (line, help_text) = if let Some(name) = &save_name {
+            // A save is the same wait as an upload, in the other direction: `⇣` and the percent the
+            // sidecar counts as the bytes land. A file host that did not say how big the file is
+            // gets no number rather than `0%` (review-log 378).
+            let line = match app.save_percent {
+                Some(p) => format!(" ⇣ {}  {}%", name, p),
+                None => format!(" ⇣ {}…", name),
+            };
+            (line, " saving")
+        } else {
+            match (&upload_name, app.path_prompt) {
+                (Some(name), _) => (
+                    format!(" ⇡ {}  {}%", name, app.upload_percent),
+                    " uploading",
                 ),
-                if app.topic_prompt {
-                    " ⏎ set · esc cancel"
-                } else if app.name_prompt {
-                    " ⏎ rename · esc cancel"
-                } else if app.create_prompt {
-                    " ⏎ create · esc cancel"
-                } else {
-                    " ⏎ attach · esc cancel"
-                },
-            ),
-            _ => (String::new(), ""),
+                (None, true) => (
+                    format!(
+                        " {}: {}▏",
+                        if app.topic_prompt {
+                            "topic"
+                        } else if app.name_prompt {
+                            "name"
+                        } else if app.create_prompt {
+                            "new channel"
+                        } else {
+                            "path"
+                        },
+                        fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
+                    ),
+                    if app.topic_prompt {
+                        " ⏎ set · esc cancel"
+                    } else if app.name_prompt {
+                        " ⏎ rename · esc cancel"
+                    } else if app.create_prompt {
+                        " ⏎ create · esc cancel"
+                    } else {
+                        " ⏎ attach · esc cancel"
+                    },
+                ),
+                _ => (String::new(), ""),
+            }
         };
         f.render_widget(
             Paragraph::new(Line::from(vec![
@@ -5863,5 +5878,24 @@ mod tests {
         }
         assert!(!text.contains('\u{250c}'), "no card box:\n{}", text);
         assert!(!text.contains("o saves it"), "and no save hint");
+    }
+    // A file being saved says how far it has got, and a host that did not say how big the file is
+    // gets no number rather than `0%` (review-log 378).
+    #[test]
+    fn a_save_says_how_far_it_has_got() {
+        let mut app = crate::fixture::app();
+        app.save_name = Some("big.iso".to_string());
+        app.save_percent = Some(42);
+        let text = frame_text(&app);
+        assert!(text.contains("⇣ big.iso  42%"), "the save line:\n{}", text);
+        assert!(text.contains("saving"), "and it says what it is doing");
+        app.save_percent = None;
+        let unknown = frame_text(&app);
+        assert!(
+            unknown.contains("⇣ big.iso…"),
+            "no percent without a length:\n{}",
+            unknown
+        );
+        assert!(!unknown.contains("42%"), "and no leftover number");
     }
 }

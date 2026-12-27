@@ -5264,6 +5264,30 @@ pay for the same missing users forever. Reverted, and the test stands.
     was never sent.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 239 tui. Sidecar `go test ./...` green.
 
+378. **10.7's `downloading` state: a save says how far it has got, and says nothing when it cannot.**
+    A save was a key that did nothing visible until the path appeared, which for a big file is
+    indistinguishable from a key that did not register. The sidecar streams the download to a temp
+    file already (`downloadTo`), so it now counts the bytes as they land and emits `save_progress`
+    with `sent`, `total` and `percent`, throttled to whole percents, the same shape as an upload's.
+    The denominator is the length the file host sends, and when it sends none there is no percent:
+    Go reports a chunked body as -1, the sidecar reports nothing, and the composer draws
+    `⇣ big.iso…` instead of inventing a number. The client keeps `save_name` and `save_percent` -
+    `None` means nobody said how big it is - draws `⇣ name 42%` in the composer's line, and clears
+    both when the reply carrying the path arrives, which is also where `saved to ...` is said.
+    The frame here is the test's own: `a_save_says_how_far_it_has_got` draws 100x30 into a
+    TestBackend and asserts the line reads `⇣ big.iso  42%`, then asserts `⇣ big.iso…` and no
+    percent once the length is unknown. The exe cannot be driven into this state, because a save's
+    progress is an event and `--answers` answers actions, not events; saying so is cheaper than
+    pretending the frame came from the built binary.
+    Three guards fired on the way and all three were right: `TestTheFramesTableNamesOnlyRealEvents`
+    demanded `save_progress` in `docs/sidecar-coverage.md`, the coverage row for `save_file` had no
+    event column entry, and that page still said the one-shot upload was quiet, which stopped being
+    true in 376.
+    Plants watched failing: the client's line test goes red when the save line is not drawn, and the
+    sidecar's test goes red - "a save with no length reported a percent" - when the guard stops
+    treating -1 as no length.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 241 tui. Sidecar `go test ./...` green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

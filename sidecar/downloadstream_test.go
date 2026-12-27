@@ -21,7 +21,7 @@ func TestDownloadStreamsToTheWriter(t *testing.T) {
 
 	a := newAPI("http://example.invalid/api", "xoxc-t", "d=c")
 	var buf bytes.Buffer
-	n, err := a.downloadTo(context.Background(), srv.URL, &buf, maxDownloadBytes)
+	n, err := a.downloadTo(context.Background(), srv.URL, &buf, maxDownloadBytes, nil)
 	if err != nil {
 		t.Fatalf("downloadTo: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestDownloadStopsAtTheLimit(t *testing.T) {
 
 	a := newAPI("http://example.invalid/api", "xoxc-t", "d=c")
 	var buf bytes.Buffer
-	if _, err := a.downloadTo(context.Background(), srv.URL, &buf, 1024); err == nil {
+	if _, err := a.downloadTo(context.Background(), srv.URL, &buf, 1024, nil); err == nil {
 		t.Fatal("a body over the limit was accepted")
 	}
 	if buf.Len() > 1025 {
