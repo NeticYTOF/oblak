@@ -6432,6 +6432,24 @@ pay for the same missing users forever. Reverted, and the test stands.
    cannot without changing what the audit reads. Written down because "no row" looked like "not
    audited" for two entries running.
    Suite: 311 tui.
+439. **`u` is the first unread message, and `divider_at` had no documentation because its comment was
+   left behind.** The unread divider has been drawn above the first message past the read marker
+   since the window work, and no key reached it: opening a busy channel meant paging up and looking
+   for a line you may already have scrolled past. `u` puts the cursor on the first unread message and
+   says `first unread`; with nothing new it says `nothing unread here` and does not move, because a
+   cursor that jumps somewhere that is not unread is worse than one that stays put.
+   `u` was `Ctrl+U` only before this - one screen up - and that is unchanged: the audit row says both
+   now, and `?` gains `u  the first unread message`.
+   Found on the way: `divider_at`'s doc comment had been left above `emoji_rows` when the function
+   moved, so the divider's own rules (the numeric ts compare, `marker > 0.0`) were documented nowhere
+   and `emoji_rows` looked like a function with two doc comments. Moved back.
+   `u_jumps_to_the_first_unread_message`: sets the read marker to the first message's ts, finds the
+   divider at index 1, presses `u` and lands on 1; then clears the marker and checks the cursor stays
+   where it is and the status says why. Plant watched failing: the arm that sets the status and not
+   the cursor. Reverted, green again.
+   No frame for this one: no fixture carries a read marker for the open channel, so `rich.jsonl` has
+   no divider for `u` to find. `fixtures/unread.jsonl` is the next thing to add.
+   Suite: 312 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

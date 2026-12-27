@@ -2216,6 +2216,19 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // `p` pins the selected message, or unpins it when the client already holds it as
         // pinned. The spec's 8.4 has said pin/unpin all along; the list of pins moved to `P`,
         // because the spec never named a key for the list and the code had taken this one.
+        // `u` is the first unread message. The divider was drawn above it and nothing could reach
+        // it, so the one thing a person wants on opening a busy channel - where I left off - was
+        // the one thing the keys could not get to (review-log 439).
+        KeyCode::Char('u') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.divider_at() {
+                Some(i) => {
+                    app.msg_cursor = i;
+                    app.status = "first unread".into();
+                }
+                None => app.status = "nothing unread here".into(),
+            }
+            Action::None
+        }
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             let Some(ts) = app.messages().get(app.msg_cursor).map(|m| m.ts.clone()) else {
                 app.status = "nothing selected".into();
@@ -2577,6 +2590,37 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Esc));
         assert_eq!(app.menu, None, "esc closes it");
+    }
+
+    // `u` goes to the first unread message, the one under the `new` divider. The divider was drawn
+    // and no key reached it (review-log 439).
+    #[test]
+    fn u_jumps_to_the_first_unread_message() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let first = app.messages()[0].ts.clone();
+        app.rows[open].last_read = first;
+        app.msg_cursor = 0;
+        assert_eq!(
+            app.divider_at(),
+            Some(1),
+            "the divider is above the second message"
+        );
+        handle(&mut app, key(KeyCode::Char('u')));
+        assert_eq!(app.msg_cursor, 1, "u lands on the first unread");
+        // Nothing new: it says so rather than moving the cursor somewhere that is not unread.
+        app.rows[open].last_read = String::new();
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('u')));
+        assert_eq!(
+            app.msg_cursor, 0,
+            "and it does not move when nothing is new"
+        );
+        assert!(
+            app.status.contains("nothing unread"),
+            "it says why instead: {}",
+            app.status
+        );
     }
 
     // A selection: shift+right twice takes two characters, and typing replaces them rather than

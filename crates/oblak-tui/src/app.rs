@@ -92,6 +92,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("y", "copy the message text"),
     ("l", "copy the permalink"),
     ("space", "read the message in full"),
+    ("u", "the first unread message"),
     ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
     ("", "composer: the keys are here by default"),
@@ -1526,10 +1527,6 @@ impl App {
         out
     }
 
-    /// Where the unread divider goes in the open channel's page: the index of the
-    /// first message newer than the read marker, or None when there is nothing new or
-    /// no marker to compare against. Slack ts are "seconds.micros", so the numeric
-    /// compare is the one that is right.
     /// The picker's rows: the built-in table first, then this workspace's own emoji marked
     /// `⌗ :name:` (ui-spec 10.6). A workspace whose list did not come back simply has none, with
     /// no error, which is the state the spec asks for.
@@ -1741,6 +1738,11 @@ impl App {
         rows
     }
 
+    /// Where the unread divider goes in the open channel's page: the index of the first message
+    /// newer than the read marker, or `None` when there is nothing new or no marker to compare
+    /// against. Slack ts are "seconds.micros", so the numeric compare is the one that is right.
+    /// The comment sat above `emoji_rows` for a while after the function moved, which is why it
+    /// looked like a function with no documentation and a function with two (review-log 439).
     pub fn divider_at(&self) -> Option<usize> {
         let row = self.open_channel.and_then(|i| self.rows.get(i))?;
         let marker: f64 = row.last_read.trim().parse().ok()?;
