@@ -1911,7 +1911,9 @@ func (m *manager) uploadBegin(teamID, path, name string) (map[string]interface{}
 		return nil, fmt.Errorf("%s is empty", path)
 	}
 	if st.Size() > maxUploadBytes {
-		return nil, fmt.Errorf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024))
+		return nil, tooLarge{
+			fmt.Sprintf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024)),
+		}
 	}
 	if name == "" {
 		name = st.Name()

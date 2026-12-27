@@ -480,9 +480,10 @@ pub struct App {
     /// Where a file was saved, by file id, so its card can say `✓ path` rather than leaving the
     /// answer in the status line at the bottom of the window (review-log 379).
     pub saved: Option<(String, String)>,
-    /// A save that failed, by file id, with what the sidecar said. The card says `✕ failed` and
-    /// `⏎ retry`, because the key that failed is the key that tries again (review-log 379).
-    pub save_error: Option<(String, String)>,
+    /// A save that failed, by file id, with what the sidecar said and whether asking again could
+    /// help. `too big` cannot: the answer will be the same, so the card offers no key
+    /// (review-log 379, 380).
+    pub save_error: Option<(String, String, bool)>,
     pub searching: bool,
     pub search_query: String,
     /// The last answer: `search_open` says the pane is showing it, `search_total` is

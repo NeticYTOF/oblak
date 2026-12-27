@@ -1027,7 +1027,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // where the person pressed the key, and `⏎ retry` there is the same key that failed
             // (review-log 379).
             if let Some((file_id, _)) = app.save_asked.take() {
-                app.save_error = Some((file_id, app.status.clone()));
+                // A file over the limit is not something a second press can fix, so the card says
+                // `too big` and offers no key (review-log 380).
+                let retry = code != "too_large";
+                // A file over the limit is said in the client's own words: the sidecar's sentence
+                // is about a byte count, and the thing a person needs is `too big` and no key to
+                // press (review-log 380).
+                let why = if retry {
+                    app.status.clone()
+                } else {
+                    "too big for Slack".to_string()
+                };
+                app.save_error = Some((file_id, why, retry));
                 app.saved = None;
             }
             return;
@@ -3218,9 +3229,27 @@ mod tests {
             app.save_error,
             Some((
                 "F2".to_string(),
-                "download failed with status 403".to_string()
+                "download failed with status 403".to_string(),
+                true
             ))
         );
         assert!(app.saved.is_none(), "a failure is not a save");
+    }
+    // A `too_large` answer is not a failure to retry, and it is said in the client's own words
+    // rather than as the sidecar's sentence about a byte count (review-log 380).
+    #[test]
+    fn a_too_large_answer_is_said_plainly_and_offers_no_retry() {
+        let mut app = crate::fixture::app();
+        app.save_asked = Some(("F3".into(), "huge.iso".into()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":false,"error":{"code":"too_large","message":"huge.iso is over the 100 MiB upload limit"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.save_error,
+            Some(("F3".to_string(), "too big for Slack".to_string(), false))
+        );
     }
 }

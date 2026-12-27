@@ -816,6 +816,7 @@ func (s *server) handle(cmd command) {
 // we have one, so the message in the UI is the one Slack would have given.
 func errorCode(err error) string {
 	var ae *apiError
+	var tl tooLarge
 	switch {
 	case errors.As(err, &ae):
 		return ae.Code
@@ -839,6 +840,10 @@ func errorCode(err error) string {
 		return "no_such_workspace"
 	case errors.Is(err, errUnknownUpload):
 		return "unknown_upload"
+	case errors.As(err, &tl):
+		// A file over the limit is not a failure to retry: the answer will be the same however
+		// many times it is asked, so the UI says `too big` and offers no key (review-log 380).
+		return "too_large"
 	default:
 		return "failed"
 	}

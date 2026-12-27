@@ -2419,20 +2419,34 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     // one rather than promising all of them.
                     if at + 1 == m.files.len() {
                         let first = m.files.first().map(|f| f.id.clone()).unwrap_or_default();
+                        // A picture the terminal cannot draw says so instead of looking like a
+                        // file that simply has no preview yet (ui-spec 10.7, review-log 380).
+                        let undrawable = m.files.first().is_some_and(|f| {
+                            f.mimetype.starts_with("image/") && !crate::app::is_image_name(&f.name)
+                        });
+                        let plain = if undrawable {
+                            "no preview in a terminal \u{b7} \u{23ce} open"
+                        } else {
+                            "\u{23ce} open \u{b7} o saves it"
+                        };
                         let hint = if let Some((id, path)) = &app.saved {
                             if *id == first {
                                 format!("\u{2713} {}", path)
                             } else {
-                                "\u{23ce} open \u{b7} o saves it".to_string()
+                                plain.to_string()
                             }
-                        } else if let Some((id, why)) = &app.save_error {
+                        } else if let Some((id, why, retry)) = &app.save_error {
                             if *id == first {
-                                format!("\u{2715} failed: {} \u{b7} \u{23ce} retry", why)
+                                if *retry {
+                                    format!("\u{2715} failed: {} \u{b7} \u{23ce} retry", why)
+                                } else {
+                                    format!("\u{2715} {}", why)
+                                }
                             } else {
-                                "\u{23ce} open \u{b7} o saves it".to_string()
+                                plain.to_string()
                             }
                         } else {
-                            "\u{23ce} open \u{b7} o saves it".to_string()
+                            plain.to_string()
                         };
                         lines.push(Line::from(Span::styled(
                             format!("   {}", hint),
@@ -5944,7 +5958,7 @@ mod tests {
         );
 
         app.saved = None;
-        app.save_error = Some(("F1".into(), "download failed with status 403".into()));
+        app.save_error = Some(("F1".into(), "download failed with status 403".into(), true));
         let failed = frame_text(&app);
         assert!(
             failed.contains("\u{2715} failed: download failed with status 403"),
@@ -5955,6 +5969,61 @@ mod tests {
             failed.contains("\u{23ce} retry"),
             "and that the same key tries again:\n{}",
             failed
+        );
+    }
+    // A picture the terminal cannot draw says so on its card, instead of looking like a file whose
+    // preview has not arrived yet (ui-spec 10.7, review-log 380).
+    #[test]
+    fn a_picture_that_cannot_be_drawn_says_so() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766700040.000100", "alice", "look");
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "loop.gif".into(),
+            size: 20480,
+            mimetype: "image/gif".into(),
+            ..Default::default()
+        });
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700040.000100".into());
+        let text = frame_text(&app);
+        assert!(
+            text.contains("no preview in a terminal"),
+            "the card says why there is no picture:\n{}",
+            text
+        );
+        assert!(
+            text.contains("\u{23ce} open"),
+            "and keeps the key that opens it"
+        );
+    }
+
+    // A file that is too big is said in the client's own words and offers no key, because the
+    // answer will be the same however many times it is asked (review-log 380).
+    #[test]
+    fn a_file_that_is_too_big_offers_no_retry() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766700041.000100", "alice", "look");
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "huge.iso".into(),
+            size: 900_000_000,
+            mimetype: "application/octet-stream".into(),
+            ..Default::default()
+        });
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700041.000100".into());
+        app.save_error = Some(("F1".into(), "too big for Slack".into(), false));
+        let text = frame_text(&app);
+        assert!(
+            text.contains("\u{2715} too big for Slack"),
+            "the card says it plainly:\n{}",
+            text
+        );
+        assert!(
+            !text.contains("retry"),
+            "and offers no key that cannot help:\n{}",
+            text
         );
     }
 }
