@@ -6311,6 +6311,32 @@ pay for the same missing users forever. Reverted, and the test stands.
    which is what the binding is with shift held. The guard did its job: it failed on the row before
    the arm existed.
    Suite: 303 tui.
+433. **The composer had no caret: the draft was append-only.** 8.5's own comment on `\u{2191}` says "a
+   draft with lines in it needs the arrows for the cursor", and there was no cursor - `composer_keys`
+   bound no `Left`, `Right`, `Home` or `End`, and every write to `app.draft` was `push`, `push_str`
+   or `pop` at the end, so a typo in the middle of a message could only be fixed by retyping
+   everything after it. This is step 1 of the quoting work (`functional-gaps.md`): a selection needs
+   a caret before it can need an anchor.
+   `App::caret` is `Option<usize>` where `None` is the end, deliberately: every write site and every
+   test that sets `app.draft` by hand keeps working unchanged, because a draft nobody has moved in
+   appends exactly as it did. `caret_pos` clamps to the draft and walks back to a character boundary,
+   and `draft_insert`, `draft_insert_char`, `draft_backspace`, `caret_left`, `caret_right` and
+   `draft_set` are the only writers left. All thirteen production sites go through them: the
+   printable and backspace arms, both newline keys, the paste path, the mention insert, the emoji
+   shortcode, `accept_completion` - which now splices at the caret and keeps the words typed after it
+   - and the two places that seed the draft for an edit.
+   `composer_line` takes the caret, draws `\u{258f}` where the next character lands, shows the line the
+   caret is on, and cuts the words before it rather than after so the caret stays in view.
+   Photographed from the exe: `--fake fixtures\rich.jsonl --keys "a,b,c,left,left,X" --dump-frame
+   100x30` reads `\u258c Message #general  aX\u258fbc`.
+   Plant watched failing: `draft_insert_char` taking `self.draft.len()` for its position instead of
+   `caret_pos()` reds `the_caret_moves_and_typing_lands_where_it_is`, which is the whole point of the
+   test. Reverted, green again.
+   `?` gains `left / right` and `home / end` under the composer, and
+   `every_key_in_the_help_list_is_bound` needed four arms for them: it reads an unknown key as its
+   first character, so `left` was being checked as `KeyCode::Char('l')` and would have passed on a
+   key nothing binds.
+   Suite: 305 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

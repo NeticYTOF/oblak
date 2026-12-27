@@ -89,6 +89,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ),
     ("tab", "hand the keys to the message list"),
     ("ctrl+o", "attach a file"),
+    ("left / right", "move the caret in the draft"),
+    ("home / end", "the start or the end of the draft"),
     ("ctrl+e", "edit your last message"),
     (":", "the emoji picker"),
     ("#", "channel completion"),
@@ -313,6 +315,11 @@ pub struct App {
     pub history_cursor: Option<String>,
     pub history_asked: bool,
     pub draft: String,
+    /// Where the caret sits in the draft, in bytes, or `None` for the end of it. `None` is what a
+    /// draft has before an arrow key touches it and what every whole-draft write leaves behind, so
+    /// a composer nobody has moved in behaves exactly as it did while the draft was append-only
+    /// (review-log 433).
+    pub caret: Option<usize>,
     pub status: String,
     pub thread_open: bool,
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
@@ -1191,6 +1198,7 @@ impl App {
             history_cursor: None,
             history_asked: false,
             draft: String::new(),
+            caret: None,
             status: String::new(),
             thread_open: false,
             thread_root: None,
@@ -1786,18 +1794,110 @@ impl App {
         }
     }
 
+    /// The caret's byte offset, on a character boundary and never past the end. `None` is the end.
+    pub fn caret_pos(&self) -> usize {
+        let mut p = self.caret.unwrap_or(self.draft.len()).min(self.draft.len());
+        while p > 0 && !self.draft.is_char_boundary(p) {
+            p -= 1;
+        }
+        p
+    }
+
+    /// Put text in at the caret and leave the caret after it. A draft whose caret has never been
+    /// moved stays "at the end", so appending still reads as appending.
+    pub fn draft_insert(&mut self, text: &str) {
+        let p = self.caret_pos();
+        self.draft.insert_str(p, text);
+        if self.caret.is_some() {
+            self.caret = Some(p + text.len());
+        }
+    }
+
+    /// One character, the common case, without a `&str` for every keypress.
+    pub fn draft_insert_char(&mut self, c: char) {
+        let p = self.caret_pos();
+        self.draft.insert(p, c);
+        if self.caret.is_some() {
+            self.caret = Some(p + c.len_utf8());
+        }
+    }
+
+    /// Take the character before the caret off. At the end of the draft this is the plain `pop`
+    /// the composer did before there was a caret.
+    pub fn draft_backspace(&mut self) {
+        let p = self.caret_pos();
+        if p == 0 {
+            return;
+        }
+        let start = self.draft[..p]
+            .char_indices()
+            .next_back()
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        self.draft.replace_range(start..p, "");
+        self.caret = if start >= self.draft.len() {
+            None
+        } else {
+            Some(start)
+        };
+    }
+
+    /// One character left. From the end of the draft that is the character before the last one.
+    pub fn caret_left(&mut self) {
+        let p = self.caret_pos();
+        let start = self.draft[..p]
+            .char_indices()
+            .next_back()
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        self.caret = Some(start);
+    }
+
+    /// One character right, and the end of the draft is `None` again rather than an offset that
+    /// says the same thing in a second way.
+    pub fn caret_right(&mut self) {
+        let p = self.caret_pos();
+        let next = self.draft[p..]
+            .chars()
+            .next()
+            .map(|c| p + c.len_utf8())
+            .unwrap_or(p);
+        self.caret = if next >= self.draft.len() {
+            None
+        } else {
+            Some(next)
+        };
+    }
+
+    /// Replace the draft whole, with the caret at the end of it, so no site can leave a caret
+    /// pointing into text that is gone.
+    pub fn draft_set(&mut self, text: impl Into<String>) {
+        self.draft = text.into();
+        self.caret = None;
+    }
+
     /// Put the accepted name in the draft in place of the `#` and what was typed after
     /// it, so the words read the way a person would have typed them.
     pub fn accept_completion(&mut self, name: &str) {
         if let Some(mark) = self.completing {
             let tail = format!("{}{}", mark, self.complete_query);
-            if self.draft.ends_with(&tail) {
-                let keep = self.draft.len() - tail.len();
-                self.draft.truncate(keep);
-            }
-            self.draft.push(mark);
-            self.draft.push_str(name);
-            self.draft.push(' ');
+            // The `#` and its letters sit at the caret, so what is replaced ends there and the
+            // words typed after the caret stay after the name (review-log 433). At the end of the
+            // draft this is exactly what it did before there was a caret.
+            let at = self.caret_pos();
+            let keep = if self.draft[..at].ends_with(&tail) {
+                at - tail.len()
+            } else {
+                at
+            };
+            let insert = format!("{}{} ", mark, name);
+            self.draft.replace_range(keep..at, &insert);
+            let after = keep + insert.len();
+            self.caret = if after >= self.draft.len() {
+                None
+            } else {
+                Some(after)
+            };
         }
         self.completing = None;
         self.complete_query.clear();

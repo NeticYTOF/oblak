@@ -3486,11 +3486,29 @@ fn stamp_at(secs: u64, offset_minutes: i32) -> String {
 /// typed stay in view, with a `\u{23ce}` in front when there are earlier lines. A draft with a `\n` in it
 /// drawn into a one-row paragraph hides everything after the break, which is why this exists
 /// (review-log 400).
-fn composer_line(draft: &str, room: usize) -> String {
-    match draft.rsplit_once('\n') {
-        None => fit(draft, room),
-        Some((_, last)) => format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2))),
+///
+/// With the caret moved it is the line the caret is on, and the caret is drawn as `\u{258f}` where
+/// the next character will land (review-log 433). `None` is the end of the draft, which is the one
+/// place the caret could be while the composer was append-only, so that case is the old one exactly.
+fn composer_line(draft: &str, caret: Option<usize>, room: usize) -> String {
+    let at = caret.map(|c| c.min(draft.len())).unwrap_or(draft.len());
+    if at >= draft.len() {
+        return match draft.rsplit_once('\n') {
+            None => fit(draft, room),
+            Some((_, last)) => format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2))),
+        };
     }
+    let start = draft[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let end = draft[at..]
+        .find('\n')
+        .map(|i| at + i)
+        .unwrap_or(draft.len());
+    let before = &draft[start..at];
+    let after = &draft[at..end];
+    let mark = if start > 0 { "\u{23ce} " } else { "" };
+    // The caret and the words after it are paid for first, so the cut lands on the words before.
+    let room = room.saturating_sub(crate::text::width(mark) + crate::text::width(after) + 1);
+    format!("{}{}\u{258f}{}", mark, fit_tail(before, room), after)
 }
 
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
@@ -3744,7 +3762,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         // composer is one row, and a `\n` drawn into a one-row paragraph hides everything after it
         // (review-log 400).
         (
-            composer_line(&app.draft, room),
+            composer_line(&app.draft, app.caret, room),
             Style::default().fg(palette::text()),
         )
     };
@@ -5084,6 +5102,34 @@ mod tests {
         assert!(
             crate::app::KEYS.iter().any(|(k, _)| *k == "shift+enter"),
             "and the keymap behind `?` names it too"
+        );
+    }
+
+    // The caret is drawn where the next character will land, on the line it is on: a caret nobody
+    // can see is the same as no caret (review-log 433).
+    #[test]
+    fn the_composer_draws_the_caret_where_it_is() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft = "first line\nsecond".to_string();
+        app.caret = Some("first line\nsec".len());
+        let frame = frame_text(&app);
+        let lines: Vec<&str> = frame.lines().collect();
+        let input = lines
+            .iter()
+            .position(|l| l.contains("Message #"))
+            .unwrap_or_else(|| panic!("no composer input line in:\n{}", frame));
+        // The draft is drawn on the input line itself, after the channel it is going to.
+        let row = lines[input];
+        assert!(
+            row.contains("sec\u{258f}ond"),
+            "the caret sits between the c and the o of second:\n{}",
+            row
+        );
+        assert!(
+            row.contains("\u{23ce} "),
+            "and the line says there is one above it:\n{}",
+            row
         );
     }
 
