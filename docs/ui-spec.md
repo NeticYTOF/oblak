@@ -263,7 +263,14 @@ never a separate focus.)
 - Inside the thread pane, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G` move its own
   cursor over the replies; `r`, `e`, `⌫` and `i` act on the reply it is on; `Esc`
   takes focus back to the main list and leaves the thread open.
-- The focused pane's border edge is `accent`; the others are `faint`.
+- Two panes draw an edge, and it is `accent` while that pane has the keys and `faint`
+  otherwise: the sidebar's last column, and the thread pane's left column. Both sit
+  inside the pane they belong to, so neither moves a column of anything beside it.
+  The main list draws no edge: an edge there would cost a column of every message,
+  and its focus already has a signal the other panes do not - the selection, a
+  `raised` row with a `▌` edge, which is what `r`, `e`, `⌫` and `t` act on. Said
+  here because "the focused pane's border edge" used to promise an edge on a pane
+  that has no border (review-log 495).
 
 ### 5.4 Resizing
 

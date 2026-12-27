@@ -7224,6 +7224,25 @@ frame shows the edge as a full-height column at the sidebar's right, with the li
 column it always started in and nothing clipped. What the photograph cannot show is the colour, which
 is `edge_colour`'s half.
 
+## 495: 5.3 says which panes draw an edge, and why the list does not
+
+491 gave the thread pane an edge and 494 the sidebar's, both inside their own width so nothing
+beside them moved. The list still has none, and 5.3's sentence - "the focused pane's border edge is
+`accent`; the others are `faint`" - reads as a promise that it should.
+
+It is not, and the spec says so now: two panes draw an edge, and the list's focus has a signal the
+others do not - the selection, a `raised` row with a `▌` edge, which is what `r`, `e`, `⌫` and `t`
+act on. An edge on the list would have to sit inside its own first column, because a column of its
+own is exactly what 494 was arranged to avoid, and that costs a character of every message in the
+pane where characters are scarcest.
+
+This is a spec change rather than a build, and it is worth saying why that is the honest move: the
+rule was written for panes with borders, one pane grew an edge because it needed one, and the list
+did not. Making the sentence name the two panes and the reason keeps the tree and the spec saying the
+same thing, which is the only state this project's docs are allowed to be in.
+
+The functional-gaps row for the list's edge is gone with it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
