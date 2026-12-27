@@ -17,6 +17,8 @@ have been fixed under it (review-log 364 and 365).
 | --- | --- | --- |
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 | **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
+| **quoting a selection** | `ui-spec.md` 8.5 says `Alt+Enter` sends to a thread and "quotes the selection". The send half is built (398); nothing quotes anything into the draft, and the composer has no selection to quote - the draft is a plain string with no cursor. | a selection model in the draft first (a caret and an anchor), then the quote format, then `Alt+Enter` puts it above the words being sent. |
+
 **app blocks left this list on 27 dec** (review-log 393). The row said nothing in `crates/` read `blocks`; the sidecar now counts the interactive ones and sends the count, and the row draws `app buttons can't be pressed from oblak` under a message that carries one. What it does not do is answer a button, which is the spec's own decision, not a gap.
 
 **Sign out left this list on 27 dec.** It said the sidecar had no `logout` arm; it has had one

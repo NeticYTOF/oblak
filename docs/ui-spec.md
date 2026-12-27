@@ -434,7 +434,9 @@ Space         expand a collapsed attachment or long message
 ```
 Enter         send
 Shift+Enter   newline
-Alt+Enter     send to thread (when in main, quotes the selection)
+Alt+Enter     send to thread: the thread of the message under the cursor, without opening
+              the pane. The quote half of this line is not built - nothing quotes the
+              selection into the draft yet (review-log 398)
 Ctrl+E        edit last message
 :             emoji picker
 @             mention completion
