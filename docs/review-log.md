@@ -5023,6 +5023,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     (the parity page, and a fixture with no team id to sign out of). Suite: 51 bin, 2 protocol,
     15 store, 3 store-scale, 215 tui.
 
+365. **Three rows of the gaps page that had been fixed under it.**
+    `functional-gaps.md` said sign-out was missing because the sidecar had no `logout` arm. The arm
+    has been there since 333 and the client's row landed in 364, so the entry was wrong for a day.
+    It also still listed 10.4, 10.12 and 7.3 as unphotographed, all three of which were photographed
+    earlier tonight, and it called the sidecar's fixed-size caches "a reading of the Go source, not a
+    test" because `test_sidecar_cache_cap` and `test_queue_overflow` were unwritten. They were not
+    unwritten, they were called something else: eight test files hold the caps (`cache_test.go`,
+    `caps_test.go`, `capstable_test.go`, `kindscap_test.go`, `pagelru_test.go`, `peopleorder_test.go`,
+    `presence_test.go`, `scale_test.go`) and `emitstall_test.go` holds the queue's behaviour under a
+    stuck writer. So the claim is tested, not read, and the page says so now.
+    What stays on the list: notification settings and activity mentions, both waiting on a live
+    session, and `disconnect`, which is answered and deliberately never sent.
+    No code changed, so the suite is where 364 left it: 51 bin, 2 protocol, 15 store, 3 store-scale,
+    215 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

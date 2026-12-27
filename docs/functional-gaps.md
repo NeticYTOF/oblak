@@ -8,17 +8,24 @@ with the evidence, and what closing it would take. It is a list of work, not a l
 wishes: each row names the command or the file that would change.
 
 Checked 26 dec by grepping the tree and reading the coverage page, not by reading the spec's
-own claims about itself.
+own claims about itself, and checked again on 27 dec, which is when three rows below turned out to
+have been fixed under it (review-log 364 and 365).
 
 ## the gaps, worst first
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
 | **Notification settings** | `set_pref` and `prefs` are never sent (`findstr "set_pref" crates\oblak\src\main.rs` finds nothing); the settings list has no notification rows. | the real pref names, which only a live session can give: `prefs` answers with them and the rows are built from that answer. This is handover item 1. |
-| **Sign out** | `findstr "logout" sidecar\ipc.go` finds nothing: the sidecar has no arm for it. | a `logout` arm in the sidecar first (a Go change and a protocol row), then a key and a confirm. Handover item 3. |
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 | **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
 
+**Sign out left this list on 27 dec.** It said the sidecar had no `logout` arm; it has had one
+since review-log 333, and the client's settings row - `sign out <team>`, press twice - landed in
+364. The row was stale for a day, which is the drift this page exists to catch and did not.
+
+**Notification settings and activity mentions stay.** Both still need a live session: `prefs` has
+to come back with Slack's own names before a row is drawn from one, and the mention search modifier
+has to be seen against the real team. Handover items 1 and 2.
 ## the store wiring, in the order it has to happen
 
 `Store` bounds rows per channel (200 default, 2000 hard cap) and channels per process (eight), and
@@ -70,9 +77,13 @@ mechanically today and hold:
 - **The store is the only source of truth for the screen.** Every draw reads `App`; nothing
   in the draw path sends a command. The one exception is a draw-time ask that sets a flag
   the loop turns into a request, which is the pattern the spec asks for.
-- **The sidecar's caches are fixed-size.** `test_sidecar_cache_cap` and
-  `test_queue_overflow` are still unwritten, so this one is a reading of the Go source, not
-  a test: the caps are named constants and the maps evict.
+- **The sidecar's caches are fixed-size.** This used to be a reading of the Go source because
+  `test_sidecar_cache_cap` and `test_queue_overflow` were unwritten. They were never unwritten;
+  they were called something else. The caps are held by `cache_test.go`, `caps_test.go`,
+  `capstable_test.go`, `kindscap_test.go`, `pagelru_test.go`, `peopleorder_test.go`,
+  `presence_test.go` and `scale_test.go`, and the queue's behaviour under a stuck writer - it must
+  not block and must start dropping - by `emitstall_test.go`. That is now a tested claim, not a
+  reading.
 
 Three are not checkable from here: render-only-visible-rows and decode-only-visible-images
 are true by construction in the list and image cache but have no test that fails when broken,
@@ -83,10 +94,10 @@ gap above, which is the other side of the same coin.
 
 - **The look.** Every pane, spacing and glyph is the interim drawing and is expected to be
   replaced. A gap that is only visual is not a gap in what the client can do.
-- **Unphotographed panes** (10.2 rail/sidebar/header, 10.4 thread pane, 10.12 message
-  actions, 7.3 confirmations). These are evidence gaps in `ui-coverage.md`, not missing
-  function: each is built and each has a test, and the coverage page says which are seen and
-  which are only read.
+- **Unphotographed panes.** There are none left of the ones this page used to name: 10.4's thread
+  pane was photographed in 354, 10.12's edit, delete and reactions box in 360 and 361, and 7.3's
+  confirmations in 359. What is still unphotographed is listed on `ui-coverage.md` itself, row by
+  row, rather than summarised here where it can go stale.
 - **Anything needing a live login.** Six items are in `docs/live-session-handover.md` with
   what each needs and what to check the moment a session exists. They are not repeated here
   except where they are also functional gaps, which is why login, notifications, sign-out and
