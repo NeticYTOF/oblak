@@ -5685,6 +5685,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `the_newest_extra_line_survives_a_short_window` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 260 tui. Sidecar unchanged.
 
+395. **the message window follows the cursor.** 394 made the list cut itself to the pane by line;
+    this is the same accounting one level up, and it was broken: `draw_conversation` chose its first
+    message as `messages.len() - height`, so the pane always drew the tail and the cursor could walk
+    off the top of it. With `fixtures/perf_200.jsonl` at 100x20, `g g` moved the cursor to message 0
+    and the screen went on showing 175 to 199, with no row marked - the key looked broken, and `k`
+    past the top of the view did the same.
+    The window is `cursor.saturating_sub(height - 1)`, capped so it never scrolls past the end. And
+    because 394's cut was unconditional, it undid the cursor again - it drained from the front, which
+    is right only for a reader at the bottom. The cut now follows the cursor too: at the bottom the
+    newest lines are kept (394's case, the note under a message with app buttons), and higher up the
+    rows below the cursor are the ones that fall off.
+    Photographed at 100x20 from `fixtures/perf_200.jsonl` with `--keys "esc,tab,g,g"`: `▌ bob message
+    0` at the top with 0 to 14 under it, where the same keys used to leave 175 to 199 on screen.
+    Tests: `the_window_follows_the_cursor` (cursor 0 shows row 0 and not row 39; cursor 39 shows row
+    39), plant watched failing by putting `len - height` back. `the_newest_extra_line_survives_a_short_window`
+    now sets the cursor to the last row, because that is the case it is about - a reader at the
+    bottom of a live channel - and it went red without that, which is the cut telling me the two
+    rules meet exactly there.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 261 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
