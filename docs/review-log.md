@@ -38,16 +38,6 @@ laptop, by this sidecar's own review pass.
 Not bugs, just the places the next pass should start. Each one is something this
 pass saw and did not fix, with the reason it was left.
 
-- **The reaction line under a message does not match 10.3.** The spec says each
-  reaction is drawn `emoji count`, ours in `accent`, others `dim`, with a `+` after
-  them. `reactions_summary()` draws `:name:count ` instead: colons around the
-  shortcode, no space before the count, no `+`, and one style for all of them, because
-  it returns a plain `String`. The emoji glyph is available (`emoji_cell`), so the
-  drawing is a small change; the accent half is not, because `reactions_of()` throws the
-  reactions down to `(String, u32)` and the "mine" bit is dropped on the way in. Fixing
-  it properly means one field on `oblak_store::Message`'s reaction list, kept through
-  `apply.rs`'s three call sites, then a test that reads the row and checks both styles.
-  Left for the next pass rather than half-done.
 - `login.go` reads the workspace tokens from `localStorage.localConfig_v2`. The key
   is now corroborated rather than assumed: mautrix-bridges documents the same path
   for its Slack bridge (`JSON.parse(localStorage.localConfig_v2).teams.<team>.token`,
@@ -5848,6 +5838,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     `p` pins, `T` sets the topic from a prompt seeded with the current one, `o` opens the first
     attachment, `Ctrl+O` opens the picker. Nothing changed for those.
     Suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 268 tui - docs only.
+
+403. **The reaction line was the shortcode and one style, and 10.3 asks for the glyph and two.**
+    The spec has said since it was written: each reaction as `emoji count`, ours in `accent`,
+    others `dim`, then a `+`. The row drew `:name:count ` - colons around the shortcode, no space
+    before the count, no `+`, and one style for all of them, because the line was a `String` glued
+    onto the message text.
+    The "ours" bit never reached the client: the wire has carried `users` on every reaction all
+    along (`protocol.md`, `wireReaction`), and `reactions_of()` threw it away on the way in. So
+    this is a store change first: `oblak_store::Reaction { name, count, mine }` in place of
+    `(String, u32)`, `mine` read from the wire's `users` against our own id at all four places a
+    page becomes messages, and the local react helper keeping it as the picker adds and removes.
+    Then the drawing: `reaction_glyph()` puts the emoji where the table knows the shortcode and the
+    shortcode where it does not, and `reaction_line()` draws each one as its own span, accent for
+    ours and dim for the rest, ending in `+`. It is a line of its own under the message - which is
+    where 10.3 puts it - because one string cannot carry two styles. The thread pane gets the same
+    line under its message, on the panel background.
+    Photographed from `fixtures/rich.jsonl` at 40x24 and 180x40, the frame reading `🎉  2 +`
+    under `Carol Diaz nice work`; that reaction is alice's and bob's, so the frame shows the dim
+    style and the accent is held by `the_reaction_line_is_the_glyph_its_count_and_a_plus`.
+    Plants watched failing: forcing every reaction to `dim` reds the accent assertion, and removing
+    the drawn line reds `the_reaction_line_is_its_own_row_under_the_message`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 271 tui. Sidecar unchanged.
 
 ## process note, 24 dec
 

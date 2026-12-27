@@ -22,6 +22,15 @@ pub struct FileRef {
     pub height: u32,
 }
 
+/// One reaction on a message: the shortcode, how many people used it, and whether one of them
+/// is the reader. The third is what lets the row draw our own in `accent` (ui-spec 10.3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reaction {
+    pub name: String,
+    pub count: u32,
+    pub mine: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub channel_id: String,
@@ -34,10 +43,11 @@ pub struct Message {
     pub is_deleted: bool,
     pub is_system: bool,
     pub edited_ts: Option<String>,
-    /// Reactions as the sidecar sends them: name and count, names already resolved.
-    /// Empty is the common case, and a row with none draws nothing extra.
+    /// Reactions as the sidecar sends them: name, count, and whether one of the people who
+    /// reacted is the reader, which the row draws differently. Empty is the common case, and a
+    /// row with none draws nothing extra.
     #[serde(default)]
-    pub reactions: Vec<(String, u32)>,
+    pub reactions: Vec<Reaction>,
     /// Files on the message: what the row draws and what `save_file` needs. The bytes
     /// are never here.
     #[serde(default)]

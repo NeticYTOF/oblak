@@ -64,6 +64,10 @@ struct WireReaction {
     name: String,
     #[serde(default, deserialize_with = "lenient_u32")]
     count: u32,
+    /// Who reacted. The row draws the reader's own reactions in `accent`, so this list is read
+    /// for our own id rather than thrown away (ui-spec 10.3, review-log 403).
+    #[serde(default)]
+    users: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -1282,6 +1286,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         return;
                     }
                     if !m.ts.is_empty() && !channel.is_empty() {
+                        let me = app.self_id.clone();
                         app.push_message(oblak_store::Message {
                             channel_id: channel,
                             ts: m.ts,
@@ -1292,7 +1297,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             is_deleted: m.is_deleted,
                             is_system: m.is_system,
                             edited_ts: m.edited_ts,
-                            reactions: reactions_of(m.reactions),
+                            reactions: reactions_of(m.reactions, &me),
                             files: files_of(m.files),
                             blocks: m.blocks,
                         });
@@ -1460,19 +1465,25 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // One rule, two places: the channel's window in the store, and the thread's own
                 // rows, which are a page the sidecar sent rather than a window (review-log 352).
                 fn react(m: &mut oblak_store::Message, emoji: &str, added: bool) {
-                    match m.reactions.iter_mut().find(|(n, _)| n == emoji) {
-                        Some((_, count)) => {
+                    match m.reactions.iter_mut().find(|r| r.name == emoji) {
+                        Some(r) => {
                             if added {
-                                *count += 1;
-                            } else if *count > 1 {
-                                *count -= 1;
+                                r.count += 1;
+                                r.mine = true;
+                            } else if r.count > 1 {
+                                r.count -= 1;
+                                r.mine = false;
                             } else {
-                                m.reactions.retain(|(n, _)| n != emoji);
+                                m.reactions.retain(|r| r.name != emoji);
                             }
                         }
                         None => {
                             if added {
-                                m.reactions.push((emoji.to_string(), 1));
+                                m.reactions.push(oblak_store::Reaction {
+                                    name: emoji.to_string(),
+                                    count: 1,
+                                    mine: true,
+                                });
                             }
                         }
                     }
@@ -1581,15 +1592,20 @@ fn files_of(list: Vec<WireFile>) -> Vec<oblak_store::FileRef> {
 }
 
 /// A reaction as the row stores it: the name and how many people used it.
-fn reactions_of(list: Vec<WireReaction>) -> Vec<(String, u32)> {
+fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction> {
     list.into_iter()
         .filter(|r| !r.name.is_empty())
-        .map(|r| (r.name, r.count))
+        .map(|r| oblak_store::Reaction {
+            mine: !me.is_empty() && r.users.iter().any(|u| u == me),
+            name: r.name,
+            count: r.count,
+        })
         .collect()
 }
 
 fn apply_thread(app: &mut App, payload: ThreadPayload) {
     let channel = payload.channel_id.clone();
+    let me = app.self_id.clone();
     app.thread_messages = payload
         .replies
         .into_iter()
@@ -1603,7 +1619,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
             is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
-            reactions: reactions_of(m.reactions),
+            reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
         })
@@ -1722,6 +1738,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             .unwrap_or_default()
             .to_string();
     }
+    let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
         .into_iter()
@@ -1735,7 +1752,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
-            reactions: reactions_of(m.reactions),
+            reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
         })
@@ -1785,6 +1802,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
 }
 
 fn apply_history(app: &mut App, payload: HistoryPayload) {
+    let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
         .into_iter()
@@ -1798,7 +1816,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             is_deleted: false,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
-            reactions: reactions_of(m.reactions),
+            reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
         })
@@ -2913,36 +2931,32 @@ mod tests {
             member: true,
         });
         app.open_channel = Some(0);
+        let rea = |name: &str, count: u32, mine: bool| oblak_store::Reaction {
+            name: name.to_string(),
+            count,
+            mine,
+        };
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":2,"users":["U1","U2"]}]}],"reached_start":true}}"#,
             ),
         );
-        assert_eq!(
-            app.messages_mut()[0].reactions,
-            vec![("tada".to_string(), 2)]
-        );
+        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
             ),
         );
-        assert_eq!(
-            app.messages_mut()[0].reactions,
-            vec![("tada".to_string(), 3)]
-        );
+        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 3, true)]);
         apply_line(
             &mut app,
             &line(
                 r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#,
             ),
         );
-        assert_eq!(
-            app.messages_mut()[0].reactions,
-            vec![("tada".to_string(), 2)]
-        );
+        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
         apply_line(
             &mut app,
             &line(
