@@ -1167,16 +1167,16 @@ fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
-            if app.draft_cursor + 1 < app.cloud_drafts.len() {
+            if app.draft_cursor + 1 < app.draft_rows().len() {
                 app.draft_cursor += 1;
             }
             Action::None
         }
         KeyCode::Enter => {
             let channel = app
-                .cloud_drafts
+                .draft_rows()
                 .get(app.draft_cursor)
-                .map(|(_, channel, _)| channel.clone());
+                .map(|row| row.channel.clone());
             app.drafts_open = false;
             app.drafts_pane_wanted = false;
             match channel {
@@ -4784,6 +4784,23 @@ mod tests {
             Action::Send(text) => assert!(text.contains("one\ntwo\nthree"), "{:?}", text),
             other => panic!("expected a send, got {:?}", other),
         }
+    }
+
+    // The drafts cursor walks both halves of the list, and Enter on a local draft opens its
+    // channel, which is what puts the words back in the composer (review-log 427).
+    #[test]
+    fn the_drafts_cursor_walks_both_halves() {
+        let mut app = fixture::app();
+        app.drafts_open = true;
+        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "a".to_string())];
+        app.drafts = vec![("C2".to_string(), "b".to_string())];
+        handle(&mut app, key(KeyCode::Down));
+        assert_eq!(app.draft_cursor, 1, "the local draft is a row too");
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, "C2"),
+            other => panic!("expected an open, got {:?}", other),
+        }
+        assert!(!app.drafts_open);
     }
 
     // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a

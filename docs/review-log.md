@@ -6039,6 +6039,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+427. **The drafts list had no local half.** 1.x says drafts sync to Slack's cloud drafts "only if the
+   workspace has them; otherwise local, and the draft list says `on this device`". `draw_drafts` read
+   `app.cloud_drafts` and nothing else, so a workspace without cloud drafts said `no drafts` while
+   half-written messages sat in `app.drafts`, one per channel, unlisted - and the head counted the
+   cloud half even when it had rows under it. `App::draft_rows` is the list now: Slack's cloud
+   drafts first, then this device's own, a channel with a cloud draft listed once because the cloud
+   copy is the one Slack keeps, and an empty local draft is not a draft. The local rows carry
+   `on this device` at the end, in `faint`, because a draft that lives here and not on Slack is a
+   draft that goes when this machine does. The head counts the rows under it, and the cursor and
+   Enter walk both halves - Enter on a local row opens its channel, which is what puts the words
+   back in the composer.
+   Proved by `the_drafts_list_names_the_ones_only_on_this_device`, which reads a drawn 100x30 frame
+   for both rows, the note and the count, then checks the two dedupe rules directly, and by
+   `the_drafts_cursor_walks_both_halves`; it failed twice on purpose - with the local half dropped,
+   and with the note dropped.
 426. **Bracketed paste is on.** 425 built the arm and left it dormant, because asking the terminal for
    bracketed paste changes what every paste does. He asked for it on, so it is on: `ratatui::init` is
    followed by `EnableBracketedPaste`, and the way out disables it before `ratatui::restore` so a

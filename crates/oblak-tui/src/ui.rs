@@ -1320,7 +1320,9 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
                 " drafts · {}",
                 // Same rule as the browser (230): no count before the answer that carries it.
                 if app.drafts_open {
-                    app.cloud_drafts.len().to_string()
+                    // The list's own length, cloud and local together: a count that leaves out the
+                    // rows under it is a count arguing with its own pane (review-log 427).
+                    app.draft_rows().len().to_string()
                 } else {
                     "?".to_string()
                 }
@@ -1332,19 +1334,20 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     );
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
+    let rows = app.draft_rows();
     if !app.drafts_open {
         lines.push(Line::from(Span::styled(
             "  loading",
             Style::default().fg(palette::faint()),
         )));
-    } else if app.cloud_drafts.is_empty() {
+    } else if rows.is_empty() {
         lines.push(Line::from(Span::styled(
             "  no drafts",
             Style::default().fg(palette::faint()),
         )));
     }
     let first = app.draft_cursor.saturating_sub(height.saturating_sub(2));
-    for (i, (_, channel, text)) in app.cloud_drafts.iter().enumerate().skip(first) {
+    for (i, row) in rows.iter().enumerate().skip(first) {
         let selected = i == app.draft_cursor;
         let bg = if selected {
             palette::raised()
@@ -1359,16 +1362,22 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         let name = app
             .rows
             .iter()
-            .find(|r| &r.id == channel)
+            .find(|r| r.id == row.channel)
             .map(|r| r.name.clone())
-            .unwrap_or_else(|| channel.clone());
-        let words = text.replace('\n', " ");
-        let width = (area.width as usize).saturating_sub(4 + name.len());
+            .unwrap_or_else(|| row.channel.clone());
+        // 1.x: the list says which drafts are only on this device.
+        let note = if row.local { " on this device" } else { "" };
+        let words = row.text.replace('\n', " ");
+        let width = (area.width as usize).saturating_sub(4 + name.len() + note.len());
         lines.push(Line::from(vec![
             edge,
             Span::styled(
                 format!(" {} {}", fit(&name, 20), fit(&words, width)),
                 Style::default().fg(palette::text()).bg(bg),
+            ),
+            Span::styled(
+                note.to_string(),
+                Style::default().fg(palette::faint()).bg(bg),
             ),
         ]));
         if lines.len() + 1 >= height {
@@ -6613,6 +6622,49 @@ mod tests {
             "the pane says the key:\n{}",
             frame
         );
+    }
+
+    // 1.x: the drafts list lists the half-written messages this device is holding and says which
+    // ones are only here, and the head counts the rows under it (review-log 427).
+    #[test]
+    fn the_drafts_list_names_the_ones_only_on_this_device() {
+        let mut app = crate::fixture::app();
+        app.drafts_open = true;
+        app.cloud_drafts = vec![(
+            "D1".to_string(),
+            "C1".to_string(),
+            "cloud words".to_string(),
+        )];
+        app.drafts = vec![("C2".to_string(), "half written".to_string())];
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("cloud words"),
+            "the cloud draft is listed:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("half written"),
+            "and the local one:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("on this device"),
+            "and it says so:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("drafts · 2"),
+            "the head counts both:\n{}",
+            frame
+        );
+        // A channel with a cloud draft is listed once: the cloud copy is the one Slack keeps.
+        app.drafts = vec![("C1".to_string(), "also here".to_string())];
+        assert_eq!(app.draft_rows().len(), 1);
+        assert!(!app.draft_rows()[0].local, "the cloud copy wins");
+        // An empty local draft is not a draft.
+        app.cloud_drafts.clear();
+        app.drafts = vec![("C3".to_string(), "   ".to_string())];
+        assert!(app.draft_rows().is_empty(), "{:?}", app.draft_rows());
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not
