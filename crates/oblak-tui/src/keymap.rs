@@ -2118,6 +2118,12 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             KeyCode::Enter => {
                 if let Some(hit) = app.search_hits.get(app.search_cursor) {
                     let id = hit.channel_id.clone();
+                    // 454: the hit is a message, so entering on it lands there. Opening the
+                    // channel and leaving the cursor wherever it was meant searching again by
+                    // eye for the line the search had just found.
+                    if !hit.ts.is_empty() {
+                        app.land_ts = Some(hit.ts.clone());
+                    }
                     app.search_open = false;
                     if !id.is_empty() {
                         return Action::OpenChannel(id);
@@ -2773,6 +2779,33 @@ mod tests {
             app.status.contains("nothing unread"),
             "it says why instead: {}",
             app.status
+        );
+    }
+
+    // 454: enter on a search hit lands on the message, not just in the channel.
+    #[test]
+    fn a_search_hit_opens_its_message() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        app.search_open = true;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C9".to_string(),
+            channel_name: "random".to_string(),
+            user_id: Some("U2".to_string()),
+            ts: "1700000000.000100".to_string(),
+            text: "the deploy went out".to_string(),
+        }];
+        app.search_cursor = 0;
+        let action = handle(&mut app, key(KeyCode::Enter));
+        assert!(
+            matches!(action, Action::OpenChannel(ref id) if id == "C9"),
+            "it opens the channel: {:?}",
+            action
+        );
+        assert_eq!(
+            app.land_ts.as_deref(),
+            Some("1700000000.000100"),
+            "and lands on the message the hit names"
         );
     }
 
