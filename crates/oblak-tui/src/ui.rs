@@ -2428,6 +2428,14 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             if app.head_bookmarks >= 0 {
                 parts.push(format!("{} bookmarks", app.head_bookmarks));
             }
+            // 467: how much is below the cursor. The list only ever drew the window around the
+            // cursor, so being halfway up a busy channel looked exactly like being at the bottom.
+            // The header is where the other counts live, and at a narrow width it gives way like
+            // the topic does.
+            let below = app.messages().len().saturating_sub(app.msg_cursor + 1);
+            if below > 0 && !narrow {
+                parts.push(format!("{} below", below));
+            }
             // 452: a running filter says so in the header, where the counts live: the list on
             // the screen is not the whole channel and the header is what says which it is.
             if app.filter_on() {
@@ -4554,6 +4562,26 @@ mod tests {
             "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
              was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
+        );
+    }
+
+    // 467: the header says how much of the channel is below the cursor, and stops saying it at
+    // the bottom.
+    #[test]
+    fn the_header_says_how_much_is_below_the_cursor() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        app.msg_cursor = 0;
+        let count = format!("{} below", app.messages().len() - 1);
+        let f = frame_text(&app);
+        assert!(f.contains(&count), "the header counts what is below: {}", f);
+        app.msg_cursor = app.messages().len() - 1;
+        let f = frame_text(&app);
+        assert!(
+            !f.contains("below"),
+            "and says nothing at the bottom: {}",
+            f
         );
     }
 
