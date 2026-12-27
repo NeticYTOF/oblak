@@ -2337,14 +2337,30 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         KeyCode::Char('g') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             if app.pending_g {
                 app.pending_g = false;
-                app.msg_cursor = 0;
+                // 465: with a filter running, `g g` is the first match and `G` the last, not the
+                // first and last loaded message. Landing on a row the filter hides is the same
+                // fault `n` and `N` were fixed for: the cursor goes somewhere nobody can see.
+                app.msg_cursor = if app.filter_on() {
+                    (0..app.messages().len())
+                        .find(|i| app.filter_keeps(*i))
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
             } else {
                 app.pending_g = true;
             }
             Action::None
         }
         KeyCode::Char('G') => {
-            app.msg_cursor = app.messages().len().saturating_sub(1);
+            app.msg_cursor = if app.filter_on() {
+                (0..app.messages().len())
+                    .rev()
+                    .find(|i| app.filter_keeps(*i))
+                    .unwrap_or_else(|| app.messages().len().saturating_sub(1))
+            } else {
+                app.messages().len().saturating_sub(1)
+            };
             Action::None
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -2947,6 +2963,40 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 465: with a filter running, `g g` and `G` are the first and last match, not the first and
+    // last loaded message.
+    #[test]
+    fn g_and_G_are_the_first_and_last_match_under_a_filter() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        app.messages_mut()[0].text = "lunch at one".to_string();
+        app.messages_mut()[1].text = "the deploy went out".to_string();
+        app.filter = "deploy".to_string();
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('g')));
+        handle(&mut app, key(KeyCode::Char('g')));
+        assert_eq!(
+            app.msg_cursor, 1,
+            "g g lands on the match, not on message 0"
+        );
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('G')));
+        assert_eq!(app.msg_cursor, 1, "and G lands on the last match");
+        // Without a filter they are still the ends of what is loaded.
+        app.filter.clear();
+        app.msg_cursor = 1;
+        handle(&mut app, key(KeyCode::Char('g')));
+        handle(&mut app, key(KeyCode::Char('g')));
+        assert_eq!(app.msg_cursor, 0, "no filter, the first loaded message");
+        handle(&mut app, key(KeyCode::Char('G')));
+        assert_eq!(
+            app.msg_cursor,
+            app.messages().len() - 1,
+            "and the last loaded message"
         );
     }
 

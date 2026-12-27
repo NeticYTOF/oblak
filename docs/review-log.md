@@ -6788,6 +6788,13 @@ with `alt+m`, which is the same rule 453 gave the unread total and the title.
 Not changed, and worth knowing: `M` marks every unread channel read on the server and cannot
 skip a muted one from here, because the command is one call for the whole workspace.
 
+## 465: `g g` and `G` follow a running filter
+
+`n` and `N` learned to walk the matches; `g g` and `G` still went to the first and last loaded
+message, which with a filter running is usually a row the filter hides, so the cursor went
+somewhere nobody could see it. They are the first and last match while a filter runs and the
+ends of what is loaded when it does not.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
