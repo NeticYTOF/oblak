@@ -1849,7 +1849,12 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
         // when the reaction is already there and the user wants it gone.
         KeyCode::Enter | KeyCode::Backspace => {
             let name = rows.get(app.react_cursor).map(|(n, _)| n.clone());
-            let ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
+            // The message the picker was opened for. The fallback is for the paths that open the
+            // overlay without going through a list, and keeps them working (review-log 490).
+            let ts = app
+                .react_ts
+                .clone()
+                .or_else(|| app.messages().get(app.msg_cursor).map(|m| m.ts.clone()));
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
@@ -2207,6 +2212,27 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                     app.status = "press d again to delete this message".into();
                 }
                 (None, _) => app.status = "no message to delete".into(),
+            }
+            Action::None
+        }
+        // `r` reacts to the reply under the cursor: 10.4 names it, and the picker remembers which
+        // message it was opened for, so choosing an emoji cannot land on the list behind the pane
+        // (review-log 490).
+        KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let ts = app
+                .thread_messages
+                .get(app.thread_cursor)
+                .map(|m| m.ts.clone());
+            if ts.is_none() {
+                app.status = "no message to react to".into();
+                return Action::None;
+            }
+            app.reacting = true;
+            app.react_ts = ts;
+            app.react_cursor = 0;
+            app.emoji_query.clear();
+            if !app.emoji_asked {
+                app.emoji_wanted = true;
             }
             Action::None
         }
@@ -2935,6 +2961,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 return Action::None;
             }
             app.reacting = true;
+            app.react_ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
             app.react_cursor = 0;
             app.emoji_query.clear();
             if !app.emoji_asked {
@@ -4151,6 +4178,33 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // `r` in the thread pane reacts to the reply under its cursor, and the picker remembers that
+    // message rather than asking the list behind the pane (review-log 490).
+    #[test]
+    fn r_in_the_thread_pane_reacts_to_the_reply_under_its_cursor() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(4).cloned().collect();
+        app.msg_cursor = 0;
+        app.thread_cursor = 2;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        let want = app.thread_messages[2].ts.clone();
+        assert_eq!(handle(&mut app, key(KeyCode::Char('r'))), Action::None);
+        assert!(app.reacting, "the picker is open");
+        assert_eq!(
+            app.react_ts.as_deref(),
+            Some(want.as_str()),
+            "on the pane's reply"
+        );
+        // Choosing an emoji reacts to that reply, not to the list's selection.
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::React(ts, _) => assert_eq!(ts, want),
+            other => panic!("enter should react, got {other:?}"),
+        }
     }
 
     // `d` in the thread pane deletes the reply under its cursor on a second press, and `esc` cancels

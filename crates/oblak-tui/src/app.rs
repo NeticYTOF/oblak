@@ -613,6 +613,11 @@ pub struct App {
     pub pick_query: String,
     pub pick_cursor: usize,
     pub reacting: bool,
+    /// The message the reaction picker was opened for. The picker outlives the pane it was opened
+    /// from - it is an overlay over the composer - so the target is remembered when it opens rather
+    /// than read from whichever list happens to have the cursor when the emoji is chosen
+    /// (review-log 490).
+    pub react_ts: Option<String>,
     /// The composer's emoji picker: the same grid the reaction picker uses, with enter putting
     /// the shortcode into the draft instead of sending a reaction.
     pub emoji_picking: bool,
@@ -1525,6 +1530,7 @@ impl App {
             pick_query: String::new(),
             pick_cursor: 0,
             reacting: false,
+            react_ts: None,
             emoji_picking: false,
             react_cursor: 0,
             emoji_query: String::new(),
