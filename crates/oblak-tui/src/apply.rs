@@ -1077,6 +1077,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
             data: Some(data),
             ..
         }) => {
+            // 475: the send that was waiting has landed. Forgetting it here is what stops a
+            // later refusal from putting these words back over a draft that has moved on.
+            if matches!(&app.send_wait, Some((want, _)) if want == id) {
+                app.send_wait = None;
+            }
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
             // with no path is a file Slack has no thumbnail for, which is not an error and
@@ -3058,6 +3063,26 @@ mod tests {
             "a DM says so: {:?}",
             toast
         );
+    }
+
+    // 475: a send that landed is forgotten, so its words cannot come back later.
+    #[test]
+    fn a_send_that_landed_is_forgotten() {
+        let mut app = App::new("x");
+        app.send_wait = Some((7, "the words I wrote".to_string()));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":7,"ok":true,"data":{"ts":"100.0"}}"#),
+        );
+        assert!(app.send_wait.is_none(), "the waiting send is forgotten");
+        // And a refusal afterwards has nothing to put back.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"msg_too_long","message":"too long"}}"#,
+            ),
+        );
+        assert_eq!(app.draft, "", "so the composer stays empty");
     }
 
     // 474: a send Slack refuses is not a sent message: the words come back and the status keeps

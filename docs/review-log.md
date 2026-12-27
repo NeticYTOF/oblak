@@ -6876,6 +6876,13 @@ line. A refusal for any other request leaves the composer alone and the send sti
 Limit: one send in flight at a time is what is tracked; two sends racing would keep only the
 last id, which is the same order the composer sends them in.
 
+## 475: a send that landed is forgotten
+
+474 keeps a send's request id and text so a refusal can put the words back. Nothing cleared that
+on success, so the pair sat there for the rest of the session; a later refusal carrying the same
+id - which only happens if ids ever repeat - would have put old words back over a newer draft.
+The ok reply with the matching id clears it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
