@@ -55,6 +55,7 @@ pub const KEYS: &[(&str, &str)] = &[
         "/",
         "in this list: search the keymap; in a channel: filter what is loaded",
     ),
+    ("n / N", "with a filter running: the next / previous match"),
     ("ctrl+,", "settings"),
     ("ctrl+shift+d", "diagnostics"),
     ("", "sidebar"),
