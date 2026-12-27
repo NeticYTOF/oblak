@@ -45,11 +45,12 @@ reading during the compiler pause: none of it has been run since.
 
 ## What the sidecar answers and the client never asks
 
-73 commands are wired on the sidecar side. 26 of them are never sent by this client, counted on
-26 dec by pulling every `case` label out of `sidecar/ipc.go` and grepping all of `crates/` for it -
-the grep has to cover the binary crate as well as `oblak-tui`, because the send mapping lives
-there. They are not all gaps - most are surfaces v1 does not have - so here they are sorted by
-that.
+74 commands are wired on the sidecar side. 14 of them are never sent by this client, counted on
+27 dec by pulling every `case` label out of `sidecar/ipc.go` and looking for each name as a string
+literal in `crates/oblak/src/main.rs` - the same rule `the_parity_page_lists_what_the_client_never_sends`
+applies, because the send mapping lives in that file. The count was 73 and 26 before this pass:
+`upload_cancel` and `workspaces` are sent now, and the old figure was taken before the sweep. They
+are not all gaps - most are surfaces v1 does not have - so here they are sorted by that.
 
 Needed, and missing:
 

@@ -5591,6 +5591,34 @@ pay for the same missing users forever. Reverted, and the test stands.
     No code changed, so the suite is unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui.
     Sidecar unchanged.
 
+391. **the doc audit over the parity page, the sidecar page and the key audit.** Same method as
+    390: take each claim and check it against the tree, never against the doc's own summary.
+    - **the counts were stale.** `ui-coverage.md` said "73 commands are wired on the sidecar side.
+      26 of them are never sent". Measured today with the rule the guard itself uses - every `case`
+      label in `sidecar/ipc.go`, then the name as a string literal in `crates/oblak/src/main.rs` -
+      it is **74 and 14**. `upload_cancel` and `workspaces` are sent now, and the old figure was
+      taken before the sweep. The parity page quoted the same 26 and quotes 14 now.
+    - **`own_profile` was prose, not a row.** The page explained in a sentence that it is never
+      sent, and `the_parity_page_lists_what_the_client_never_sends` only reads table rows - so the
+      one command on that page the guard could not see was the one written as a paragraph. It is a
+      row in "covered another way" now and the guard covers it. 14 never sent, 13 rows before this,
+      and the difference was exactly that sentence.
+    - **`upload_cancel` was described as unable to stop a transfer.** `sidecar-coverage.md` said
+      "commands run one at a time, so it cannot stop a commit already streaming". 377 made that
+      false: `manager.uploadCancel` looks the id up in `inflight` and calls the stop function behind
+      the byte POST (`runtime.go:2012`), which is why a big file stops going out instead of only
+      losing its ticket. The row says that now, and the parity page and the sidecar page no longer
+      disagree about the same behaviour.
+    - **`⏎` on a card is wired.** The parity page said the one thing the attachment card does
+      not do is `⏎ open` on a non-image and that `Enter` on a card was not wired. 377 wired it:
+      `enter_on_a_card_saves_it_and_enter_on_a_row_opens_the_thread` holds it. The bullet says so
+      and names the entry.
+    - **`key-audit.md` needed nothing.** Its table is held by
+      `every_bound_key_has_an_audit_row`, and the one prose claim in it - that `Ctrl+E` is bound to
+      `edit your last message` - is at `keymap.rs:1797`. Checked, not changed.
+    Docs only, no code: suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui, and
+    the parity guard green with the new row. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
