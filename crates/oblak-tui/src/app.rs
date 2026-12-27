@@ -469,6 +469,11 @@ pub struct App {
     pub last_saved: Option<String>,
     pub upload_name: Option<String>,
     pub upload_percent: u32,
+    /// A file being saved: its name, and how far the bytes have got. `None` for the percent means
+    /// the file host did not say how big the file is, and the line says so instead of `0%`
+    /// (review-log 378).
+    pub save_name: Option<String>,
+    pub save_percent: Option<u32>,
     pub searching: bool,
     pub search_query: String,
     /// The last answer: `search_open` says the pane is showing it, `search_total` is
@@ -1084,6 +1089,8 @@ impl App {
             team_id: String::new(),
             prefs: Vec::new(),
             upload_id: String::new(),
+            save_name: None,
+            save_percent: None,
             state: SessionState::Connecting,
             sections: Vec::new(),
             rows: Vec::new(),

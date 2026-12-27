@@ -1218,7 +1218,7 @@ func (a *api) downloadFile(ctx context.Context, target string, limit int64) ([]b
 // bigger than the in-memory cap was impossible even though nothing about writing
 // it to disk needs the whole thing. Slack's file urls need the session cookie,
 // which is why this lives next to the API client.
-func (a *api) downloadTo(ctx context.Context, target string, w io.Writer, limit int64) (int64, error) {
+func (a *api) downloadTo(ctx context.Context, target string, w io.Writer, limit int64, progress func(sent, total int64)) (int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return 0, err
@@ -1232,7 +1232,15 @@ func (a *api) downloadTo(ctx context.Context, target string, w io.Writer, limit 
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("download failed with status %d", resp.StatusCode)
 	}
-	n, err := io.Copy(w, io.LimitReader(resp.Body, limit+1))
+	// The length Slack's file host sends is what makes a percent possible at all. When it does not
+	// send one the total is zero and the sidecar reports nothing rather than inventing a
+	// denominator (review-log 378).
+	total := resp.ContentLength
+	var src io.Reader = io.LimitReader(resp.Body, limit+1)
+	if progress != nil {
+		src = &countingReader{r: src, size: total, onRead: progress}
+	}
+	n, err := io.Copy(w, src)
 	if err != nil {
 		return n, err
 	}

@@ -1050,6 +1050,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // went and hands it to the opener.
                 app.status = format!("saved to {}", path);
                 app.last_saved = Some(path.to_string());
+                app.save_name = None;
+                app.save_percent = None;
             } else if let Some(payload) = data
                 .get("replies")
                 .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
@@ -1320,6 +1322,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 }
                 if let Some(n) = data.get("name").and_then(|v| v.as_str()) {
                     app.upload_name = Some(n.to_string());
+                }
+            }
+            // A save is the same wait in the other direction: a big file with nothing on screen
+            // looks like a key that did nothing (review-log 378).
+            "save_progress" => {
+                if let Some(n) = data.get("name").and_then(|v| v.as_str()) {
+                    app.save_name = Some(n.to_string());
+                }
+                if let Some(p) = data.get("percent").and_then(|v| v.as_u64()) {
+                    app.save_percent = Some(p as u32);
                 }
             }
             "upload_failed" => {
@@ -3141,5 +3153,26 @@ mod tests {
             rows[1].pref.as_deref(),
             Some("notifications.thread_replies")
         );
+    }
+    // A save's progress lands in the composer's line, and the answer that carries the path takes it
+    // away: a line that stayed after the file was saved would be a lie (review-log 378).
+    #[test]
+    fn a_save_progress_event_is_shown_and_cleared_by_the_path() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"save_progress","data":{"file_id":"F1","name":"big.iso","sent":42,"total":100,"percent":42}}"#,
+            ),
+        );
+        assert_eq!(app.save_name.as_deref(), Some("big.iso"));
+        assert_eq!(app.save_percent, Some(42));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"path":"C:/Temp/big.iso"}}"#),
+        );
+        assert!(app.save_name.is_none(), "the line is gone once it is saved");
+        assert_eq!(app.save_percent, None);
+        assert_eq!(app.last_saved.as_deref(), Some("C:/Temp/big.iso"));
     }
 }
