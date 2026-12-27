@@ -6991,6 +6991,29 @@ seen failing: the OS call answering `0, true`, and the pane printing the bare nu
 What this does not do is the client's own RSS. That is the Rust process, and this package cannot
 see into it; 10.16's row for it stays open until the client reads its own working set.
 
+## 483: the client reads its own resident set, and 10.16's list is complete
+
+482 gave the diagnostics screen the sidecar's working set. The other half of 10.16's row is this
+process's, and no other process can read it for us.
+
+`crates/oblak-tui/src/rss.rs` declares psapi's `GetProcessMemoryInfo` and its struct directly,
+with `#[link(name = "psapi")]`, rather than taking a dependency for one call on one struct: a crate
+here would be a crate to keep current, and the ABI is four lines. The struct uses `usize` for its
+pointer-sized fields so the layout is right on both widths, and `cb` is set from `size_of` rather
+than written out, because a `cb` that disagrees with the struct is how this call fails silently.
+Off Windows there is no answer and the row is left out, the same rule the sidecar follows: a screen
+that says `rss 0 KB` is making a claim it cannot keep. `App::diag_lines` pushes the row after the
+image cache, so the pane's own numbers sit together.
+
+Tests: `the_process_knows_its_own_working_set` (at least a megabyte, under 8 GB, and `None` off
+Windows - the number itself is not predictable, so the test says what must be true of any real
+answer) and the box-size test now counts three rows this side draws instead of two. Seen failing:
+`kb()` returning `Some(0)`.
+
+With this, every row 10.16 asks for is sent and drawn: version, protocol, state, socket, the last
+20 errors with codes, the queue depth, the RSS of both processes, the image cache's bytes and the
+store's row counts.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

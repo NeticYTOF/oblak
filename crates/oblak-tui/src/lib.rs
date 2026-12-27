@@ -13,6 +13,7 @@ pub mod keymap;
 pub mod mrkdwn;
 pub mod palette;
 pub mod preview;
+pub mod rss;
 pub mod text;
 pub mod ui;
 

@@ -1990,6 +1990,11 @@ impl App {
             "frame".to_string(),
             format!("{:.1} ms to draw (the promise is under 16)", self.frame_ms),
         ));
+        // 10.16 asks for the RSS of both processes. The sidecar reports its own (review-log 482);
+        // this is this process's, and only this side can read it (review-log 483).
+        if let Some(kb) = crate::rss::kb() {
+            rows.push(("rss".to_string(), format!("{} KB", kb)));
+        }
         let held = self.previews.bytes();
         let budget = self.previews.budget();
         rows.push((
