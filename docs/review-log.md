@@ -5954,6 +5954,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     boundary says `more members · j loads them`, and the rows draw names through `name_of` with the
     id only as the fallback. Nothing changed for those.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 277 tui.
+411. **The settings footer named neither key that changes a value.** It read `j/k moves · enter
+    changes · esc closes`; 10.16 says the list takes `j`/`k` to move and `h`/`l` (or the arrows) to
+    change the value under the cursor, and the footer never named `h` or `l` - the two keys a person
+    reaches for on a row whose tail says `  < >`. `enter changes` also described the rows that open a
+    pane not at all.
+    It reads `j/k move · h/l change · esc closes`. `enter` is deliberately not in that line: the
+    row's own tail already says whether enter opens something (`  ⏎`) or the row is changed with
+    arrows (`  < >`), and my first version - `j/k move · h/l change · ⏎ opens · esc closes` - was long
+    enough that the box dropped every key for the count: measured at 100x34, the footer drew
+    `8 below` and nothing else. The count-before-keys priority is 385's rule and stays; the keys
+    had to get shorter to survive it.
+    Photographed at 100x34 (` j/k move · h/l change · esc closes · 8 below`) and 40x24, where the
+    narrow box drops the keys and keeps `16 below`, which is that priority working.
+    Plant watched failing: `j/k moves · enter changes` again reds
+    `the_settings_hint_counts_what_is_out_of_sight`, which now also asserts that the change keys
+    survive beside the count at the width the box actually gets.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 277 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
