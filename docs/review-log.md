@@ -5471,6 +5471,30 @@ pay for the same missing users forever. Reverted, and the test stands.
     the full composer hint.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 255 tui. Sidecar unchanged.
 
+387. **the small boxes draw over the conversation instead of blanking it.**
+    Found by reading the reaction grid at 40 and 180, the way 386 read the search overlay. The grid
+    itself is fine at both widths: at 40x20 the box is 27 wide, `reactions · 3`, `:tada: 2` over
+    `alice, bob`, `:eyes: 0` with no people and still listed, `esc closes` last; at 180x24 the same
+    rows in a wide box. What was wrong was the screen behind it: nothing. The message list, and at
+    40 the sidebar with it, were blank, so a person reading who reacted to what could not see the
+    what, and a person picking an emoji could not see the message they were reacting to.
+    `draw` gave each of these panes the whole list area and returned before the conversation was
+    drawn. Three of them are small boxes rather than panes - the reactions box (7 rows), the react
+    picker and the emoji picker (4 rows each) - and those three now draw the messages first and the
+    box over them, the way the search answer keeps the conversation behind it (338). The box itself
+    is opaque: `box_draw` clears its own rect, so only the area around it shows the conversation.
+    Full panes (help, person, activity, drafts, browse, channel info, workspaces, bookmarks, pins,
+    the file picker) still take the screen, which is right: they are lists that need the room.
+    Photographed at 40x20 and 100x30 from `fixtures/rich.jsonl` with `--answers
+    fixtures/answers.jsonl --keys "esc,tab,R"`: the message rows are back around the reactions box,
+    and at 40 the box sits over `Alice Mehta a long on…` and `Bob Chen here is the …` instead of over
+    nothing. Same at 40x20 and 100x30 for the react picker (`esc,tab,r`) and the emoji picker (`:`).
+    Plants watched failing, one per branch, each at a different assertion of the same test: removing
+    the `draw_messages` call before `draw_reactions` turns
+    `the_small_boxes_draw_over_the_conversation` red, and so does removing it before `draw_react`
+    and before `draw_emoji`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 256 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
