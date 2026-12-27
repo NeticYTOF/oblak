@@ -7697,6 +7697,32 @@ Planted the count away and watched it fail, then put it back. `cargo fmt --all` 
 the fake never answers), but the count itself needs a thread reply from a live workspace, so that
 half is tests only and is named here.
 
+## 518: an expired session says which command fixes it
+
+**what it did.** 6's state table gave the expired session `session expired. press ↵ to sign in
+again.`, a full pane rather than a toast. The client drew the bare words `session expired` in the
+status line and had nothing behind the key: login is the sidecar's own command, the client never
+sends it, and every other path that mentions login tells the person to run
+`oblak-sidecar.exe login` themselves. The row promised a key that could not work.
+
+**what he decided.** "The TUI does not send `login` and does not pretend a key can start a browser
+flow. Login stays the sidecar's own command, as it is today. So change the line to what is actually
+true and actionable: `session expired. run oblak-sidecar login in a terminal.` No key hint, because
+there is no key. Spec it that way and build it."
+
+**what it does now.** The spec says it in both places it was written - 6's state table and 10.1's
+sign-in list - with the decision and its date on the second. `draw_expired` takes the whole main
+pane with that sentence in `danger`, and `draw` returns after it, so no list, composer or overlay is
+drawn behind a session that cannot answer; the status line keeps its own `session expired` marker,
+which is the state rather than the instruction. `docs/ui-coverage.md` gains the row for the new
+`fn draw_`, which `every_surface_has_a_coverage_row` requires.
+
+**how it is proved.** `the_expired_session_takes_the_pane`: the sentence is on the screen, the
+message list is not behind it, and a live session draws neither. Planted the branch away and watched
+it fail, then put it back. `cargo fmt --all` clean; suite 394 tui, 52 bin. Not photographed: no
+fixture drives the expired state, and the coverage row says exactly that instead of pretending a
+picture exists.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

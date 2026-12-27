@@ -287,7 +287,7 @@ One vocabulary, used everywhere, so the user learns it once.
 | connecting | status line left | `connecting to <team>…` |
 | live | status line left | `● <team>` in `ok` |
 | reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` |
-| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` |
+| session expired | full-pane, not a toast | `session expired. run oblak-sidecar login in a terminal.` |
 | rate limited | status line centre | `slack is rate limiting us, retrying in 12s` |
 | syncing a channel | channel header right | `⟳` |
 | loading older | top of message list | `↑ loading older…` then nothing |
@@ -641,8 +641,10 @@ After login, a workspace picker, because a person can be in several:
   sidecar opens the window; the UI never draws a login form and never sees a
   password.
 - `validating`: `checking session…` per workspace, one line each.
-- `expired`: `session expired. press ↵ to sign in again.` A full pane, not a
-  toast, because nothing else works.
+- `expired`: `session expired. run oblak-sidecar login in a terminal.` A full
+  pane, not a toast, because nothing else works. There is no key hint: the client
+  has no login of its own, and login stays the sidecar's command. **Decided 28 dec**
+  by him, in those words, after the row was found promising a key that cannot work.
 - `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`.
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
   again.`
