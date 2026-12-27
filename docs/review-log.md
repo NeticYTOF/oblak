@@ -6039,6 +6039,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+421. **Three settings rows promised arrows and opened something.** 10.16: "A row that only reads
+   has no arrows, so the list never looks like it is hiding a control." The draw already gave
+   `Diagnostics` and `SignOut` a `\u{23ce}` and `ReadOnly` nothing, and every other kind got `  < >` -
+   but `status` and `save to` open a one-line prompt and `workspaces` opens the picker, so the three
+   rows whose value is not chosen where it sits were promising a key that does something else. The
+   tail is now `setting_tail`, an exhaustive match over every kind, so a new kind cannot arrive
+   without someone choosing what it promises; those three say `\u{23ce}`. Proved by
+   `a_settings_row_promises_only_what_it_does`, which asserts the mapping for nine kinds and then
+   reads a drawn 100x30 frame for the two directions - the `status` row carries `\u{23ce}` and not the
+   arrows, the `density` row carries the arrows and not the key - and failed twice on purpose: with
+   the opening kinds back on `< >`, and with the read-only kind given arrows.
+   One note on the frame assertion: the tail sits before the box's own border, so the test asks
+   which promise the row carries rather than what the line ends with; an `ends_with` there would
+   have been a test of the border character.
 420. **The diagnostics pane had no image cache row.** 10.16 asks it for "image cache bytes", and the
    sidecar has no way to answer: the cache belongs to this process, with its own budget and its own
    count. The pane now draws one row of its own under the sidecar's - `image cache  812 KB of 8 MB,

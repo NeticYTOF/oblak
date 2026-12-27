@@ -778,6 +778,35 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
 /// The settings list: one list, grouped, the row under the cursor lit. A changeable row
 /// ends in the two arrows that change it; a row that only reads has no arrows, so the
 /// list never looks like it is hiding a control.
+/// What a settings row's tail promises, and nothing more: nothing for a row that only reads, the
+/// key that opens it for a row that opens a prompt or a picker, the arrows for a value that changes
+/// where it sits. 10.16 asks that a row that only reads has no arrows, so the list never looks like
+/// it is hiding a control; the same rule runs the other way, and `status`, `save to` and
+/// `workspaces` all drew `< >` while opening something (review-log 421). Exhaustive on purpose: a
+/// new kind cannot arrive without someone choosing its promise.
+fn setting_tail(kind: SettingKind) -> &'static str {
+    match kind {
+        SettingKind::ReadOnly => "",
+        SettingKind::Diagnostics
+        | SettingKind::SignOut
+        | SettingKind::Status
+        | SettingKind::SaveTo
+        | SettingKind::Workspaces => "  \u{23ce}",
+        SettingKind::Presence
+        | SettingKind::Dnd
+        | SettingKind::ThreadWidth
+        | SettingKind::HistoryPage
+        | SettingKind::ShowPresence
+        | SettingKind::CollapseLines
+        | SettingKind::Timestamps
+        | SettingKind::Density
+        | SettingKind::Previews
+        | SettingKind::CacheBudget
+        | SettingKind::Theme
+        | SettingKind::Pref => "  < >",
+    }
+}
+
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 347).
     let pane = area;
@@ -822,13 +851,9 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             palette::panel()
         };
         let label = format!("   {:<label_w$}", row.label, label_w = label_w);
-        let tail = match row.kind {
-            SettingKind::ReadOnly => String::new(),
-            // A row that opens something says so with the key that opens it, not with the
-            // arrows that change a value: two different promises must not look the same.
-            SettingKind::Diagnostics | SettingKind::SignOut => "  ⏎".to_string(),
-            _ => "  < >".to_string(),
-        };
+        // A row that opens something says so with the key that opens it, not with the arrows that
+        // change a value: two different promises must not look the same (review-log 421).
+        let tail = setting_tail(row.kind).to_string();
         let room = width.saturating_sub(label.len() + tail.len() + 1);
         lines.push(Line::from(vec![
             Span::styled(
@@ -6451,6 +6476,56 @@ mod tests {
             frame.contains("nothing in the keymap matches"),
             "an empty answer says so:\n{}",
             frame
+        );
+    }
+
+    // The settings list promises only what a row does: the three rows that open a prompt or the
+    // picker say `\u{23ce}`, a value that changes in place says `< >`, and a read-only row says nothing
+    // (review-log 421).
+    #[test]
+    fn a_settings_row_promises_only_what_it_does() {
+        use crate::app::SettingKind;
+        assert_eq!(setting_tail(SettingKind::ReadOnly), "");
+        for kind in [
+            SettingKind::Status,
+            SettingKind::SaveTo,
+            SettingKind::Workspaces,
+            SettingKind::Diagnostics,
+            SettingKind::SignOut,
+        ] {
+            assert_eq!(setting_tail(kind), "  \u{23ce}", "{:?}", kind);
+        }
+        for kind in [
+            SettingKind::Theme,
+            SettingKind::Density,
+            SettingKind::Timestamps,
+            SettingKind::Pref,
+        ] {
+            assert_eq!(setting_tail(kind), "  < >", "{:?}", kind);
+        }
+        let mut app = crate::fixture::app();
+        app.settings_open = true;
+        let frame = frame_text(&app);
+        // `not set` is the empty status's value and the density row cycles where it sits. The row
+        // is found by a marker in its own value, and the assertion is that it carries one promise
+        // and not the other: the tail sits before the box's own border, so an `ends_with` would be
+        // a test of the border.
+        let row = |needle: &str| {
+            frame
+                .lines()
+                .find(|l| l.contains(needle))
+                .unwrap_or_default()
+                .to_string()
+        };
+        let status = row("not set");
+        assert!(status.contains("\u{23ce}"), "{:?}", status);
+        assert!(!status.contains("< >"), "and not the arrows: {:?}", status);
+        let density = row(" density ");
+        assert!(density.contains("< >"), "{:?}", density);
+        assert!(
+            !density.contains("\u{23ce}"),
+            "and not the enter key: {:?}",
+            density
         );
     }
 
