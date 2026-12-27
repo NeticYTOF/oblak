@@ -6039,6 +6039,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+423. **The quick switcher did not rank.** 10.18: "channels and DMs fuzzy-matched, most recent first".
+   `switch_hits` filtered by substring and returned sidebar order, so the list read alphabetically -
+   `gen` put `general` above the channel that moved a minute ago - and a name typed with letters
+   missing found nothing at all. Hits now score: a name starting with the query, then one holding
+   it, then one holding its letters in order (`gnrl` finds `general`). Equal scores sort by the
+   row's newest ts, then by sidebar order, so the list does not wobble between keystrokes. An empty
+   query is the whole list most recent first, which is the "where was that channel" case the
+   switcher exists for; a row whose ts never arrived sorts last rather than first.
+   Proved by `the_switcher_ranks_by_match_then_recency`: three rows where the newest has the weakest
+   match, so the ordering shows score beating recency and recency ordering inside a score; then the
+   empty query, then `gnrl`. Failed twice on purpose - with the ranking dropped back to sidebar
+   order (`[0, 1, 2]` instead of `[1, 0, 2]`) and with the fuzzy branch removed (`[]` instead of
+   `[1]`).
 422. **The channel browser said there was another page and never said which key fetched it.** 10.20:
    "Every channel in the workspace, paged". The head said `channels \u00b7 3 \u00b7 more below` and the
    footer said `\u23ce open or join \u00b7 j/k move \u00b7 esc close`, so the one key that loads the rest was
