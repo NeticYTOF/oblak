@@ -89,9 +89,12 @@ func sectionKind(t string) string {
 }
 
 type sidebarChannel struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// User is the person a DM row stands for, empty on a channel. Without it the client cannot
+	// match a `presence_changed` event to the row it belongs to (review-log 515).
+	User     string `json:"user"`
 	Unread   int    `json:"unread"`
 	Mention  int    `json:"mention"`
 	Muted    bool   `json:"muted"`
@@ -278,6 +281,7 @@ func (m *manager) sidebar(teamID string) (sidebarPayload, error) {
 			ID:       c.ID,
 			Name:     name,
 			Kind:     kind,
+			User:     c.User,
 			Unread:   boolToInt(un.HasUnreads),
 			Mention:  un.MentionCount,
 			Muted:    un.Muted,

@@ -119,6 +119,7 @@ fn row(
         latest: String::new(),
         id: id.into(),
         name: name.into(),
+        user: String::new(),
         kind,
         unread,
         mention,
