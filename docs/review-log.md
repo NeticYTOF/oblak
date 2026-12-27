@@ -5493,6 +5493,12 @@ pay for the same missing users forever. Reverted, and the test stands.
     the `draw_messages` call before `draw_reactions` turns
     `the_small_boxes_draw_over_the_conversation` red, and so does removing it before `draw_react`
     and before `draw_emoji`.
+    The file picker and the pins pane were read next at 40, from `fixtures/rich.jsonl` with
+    `--keys "ctrl+o"` and `esc,tab,P`, and neither has a defect at that width: the picker's head is
+    tail-fitted (`pick a file …instinct` at 40, the whole path at 180), its rows and the
+    `⏎ take · backspace up · esc cancel` key line fit, and the pins pane draws
+    `pinned · 0` over `loading` because `--answers` carries no pins reply - a fixture gap, not
+    a width one, so the pane still needs a reading at 40 with rows in it.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 256 tui. Sidecar unchanged.
 
 ## process note, 24 dec
