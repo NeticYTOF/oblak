@@ -7440,6 +7440,28 @@ exe: it needs a channel paged back to its first message, which is a live session
 `docs/live-session-handover.md`. The `↑ loading older…` half of the same table row is still missing and stays on
 `docs/functional-gaps.md`.
 
+## 507: the list says while an older page is coming
+
+**what it did.** The other half of the same table row: while a history page is on its way, the top
+of the list should read `↑ loading older…`, then nothing. Nothing drew it, and the state behind
+it was already there - `history_step` sets `App::history_asked` when it asks and the event loop
+clears it when the page lands. As with 506, the fact existed and only the line was missing.
+
+**what it does now.** The row 506 splits off the top of the list is chosen rather than fixed: it
+reads ` start of channel` when `app.reached_start`, and ` ↑ loading older…` when
+`app.history_asked` and the start has not been reached. The start wins when both are true, because
+a channel whose beginning is on the screen has nothing older to load and saying both would be two
+claims about one line. Both are `faint`, and both are rows above the list rather than lines in its
+buffer, for 506's reason.
+
+**how it is proved.** `the_top_of_the_list_says_while_an_older_page_is_coming`: nothing before the
+ask, the line while `history_asked`, nothing once it is cleared, and the start's line rather than
+the loading one when both flags are set. Planted the missing flag (the row drawn only for
+`reached_start`) and watched it fail on "the ask is on the screen, not only in the app", then put it
+back. `cargo fmt --all` clean; suite 383 tui, 51 bin. Not tried on the built exe: it needs a
+channel with an older page to ask for, which is a live session and is listed in
+`docs/live-session-handover.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
