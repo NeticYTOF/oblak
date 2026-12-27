@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -167,10 +168,40 @@ func TestOldUploadStillWorks(t *testing.T) {
 	if f.posted["complete_channel"] != "C1" {
 		t.Errorf("posted = %+v", f.posted)
 	}
-	// the one-shot path is quiet: no progress spam for a call that has no bar
+	// The one-shot reports progress now. It is the path the client sends and the composer draws a
+	// bar for it, so suppressing the events left that bar empty for the whole upload
+	// (review-log 376).
+	progress := 0
 	for _, e := range events(t, buf) {
 		if e["event"] == "upload_progress" {
-			t.Error("the one-shot upload emitted progress")
+			progress++
 		}
+	}
+	if progress == 0 {
+		t.Error("the one-shot upload emitted no progress")
+	}
+}
+
+// Slack's upload ticket takes a length of at least one byte, so an empty file is refused here,
+// with a sentence, rather than being asked for and rejected there (review-log 376).
+func TestAnEmptyFileIsRefusedBeforeTheTicket(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "empty.txt")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.uploadBegin("T1", path, "")
+	if err == nil {
+		t.Fatal("an empty file was accepted")
+	}
+	if !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("err = %v", err)
+	}
+	if f.posted["uploaded_bytes"] != "" {
+		t.Error("an empty file moved bytes")
 	}
 }

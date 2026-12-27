@@ -672,9 +672,17 @@ func TestUploadSendsBytesThenCompletes(t *testing.T) {
 	if f.posted["complete_comment"] != "here it is" {
 		t.Errorf("comment = %q", f.posted["complete_comment"])
 	}
+	// One progress event per whole percent, then the send result: the bytes going out are the
+	// only thing that can say how far a big file has got (review-log 376).
 	evs := events(t, buf)
-	if len(evs) != 1 || evs[0]["event"] != "send_result" {
+	if len(evs) < 2 {
 		t.Fatalf("events = %+v", evs)
+	}
+	if evs[0]["event"] != "upload_progress" {
+		t.Errorf("first event = %+v", evs[0])
+	}
+	if last := evs[len(evs)-1]; last["event"] != "send_result" {
+		t.Errorf("last event = %+v", last)
 	}
 }
 
