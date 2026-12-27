@@ -553,6 +553,9 @@ fn edit_last_message(app: &mut App) -> Action {
     Action::None
 }
 
+/// Slack's own limit on a message, in characters. 471.
+const MAX_MESSAGE_CHARS: usize = 4000;
+
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
     // which is 8.5's "send to thread". The other half of that line - quoting the selection - is not
@@ -584,6 +587,14 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         let text = text.trim_end().to_string();
         if text.trim().is_empty() {
+            return Action::None;
+        }
+        // 471: the same limit as the channel send, and the same refusal: a reply that Slack
+        // rejects took the words with it.
+        let n = text.chars().count();
+        if n > MAX_MESSAGE_CHARS {
+            app.draft = text;
+            app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
             return Action::None;
         }
         app.draft_dirty = true;
@@ -655,6 +666,15 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             let text = std::mem::take(&mut app.draft);
             if text.trim().is_empty() {
+                return Action::None;
+            }
+            // 471: Slack refuses anything over 4000 characters, and the client sent it anyway:
+            // the refusal came back as an error and the words were gone with the draft. The
+            // send is refused here instead, with the count, and the draft stays where it is.
+            let n = text.chars().count();
+            if n > MAX_MESSAGE_CHARS {
+                app.draft = text;
+                app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
                 return Action::None;
             }
             // Sending empties the composer, which is the loop's cue to delete the cloud
@@ -3000,6 +3020,38 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 471: a message over the limit is not sent, the draft keeps the words, and the status says
+    // how many characters there are. At the limit it sends.
+    #[test]
+    fn a_message_over_the_limit_is_not_sent() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft_set(&"x".repeat(4001));
+        let action = handle(&mut app, key(KeyCode::Enter));
+        assert!(
+            matches!(action, Action::None),
+            "nothing was sent: {:?}",
+            action
+        );
+        assert_eq!(
+            app.draft.chars().count(),
+            4001,
+            "and the words are still in the composer"
+        );
+        assert!(
+            app.status.contains("4001"),
+            "with the count: {}",
+            app.status
+        );
+        app.draft_set(&"x".repeat(4000));
+        let action = handle(&mut app, key(KeyCode::Enter));
+        assert!(
+            matches!(action, Action::Send(_)),
+            "the limit itself is allowed: {:?}",
+            action
         );
     }
 
