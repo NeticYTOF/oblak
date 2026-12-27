@@ -1048,6 +1048,42 @@ fn settings_change(app: &mut App) -> Action {
     }
 }
 
+/// A paste, as text rather than as keys. The event loop answered key presses only, so a terminal
+/// that reports a paste as `Event::Paste` had its text dropped on the floor; this puts it where the
+/// keys would have put it. One-line fields take the paste with its breaks flattened, because a path
+/// or a query with a newline in it is not a path or a query; the composer keeps them, because a
+/// pasted list is a list. It sends nothing: a paste is not an Enter, which is the whole point
+/// (review-log 424, 425). Dormant until the terminal is asked for bracketed paste, which is a change
+/// to every paste on the machine and not this item's to make.
+pub fn paste(app: &mut App, text: &str) {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let flat = text.replace('\n', " ");
+    if app.searching {
+        app.search_query.push_str(&flat);
+        return;
+    }
+    if app.help_searching {
+        app.help_query.push_str(&flat);
+        app.help_page = 0;
+        return;
+    }
+    if app.path_prompt {
+        app.path_input.push_str(&flat);
+        return;
+    }
+    if app.picking {
+        app.pick_query.push_str(&flat);
+        app.pick_cursor = 0;
+        return;
+    }
+    if app.emoji_picking || app.reacting {
+        app.emoji_query.push_str(&flat);
+        app.react_cursor = 0;
+        return;
+    }
+    app.draft.push_str(&text);
+}
+
 /// The keymap: j/k or the arrows page it, `/` searches it, esc or `?` closes.
 fn help_keys(app: &mut App, key: KeyEvent) -> Action {
     let pages = app.help_lines().len().div_ceil(app.help_rows.get().max(1));
@@ -4696,6 +4732,37 @@ mod tests {
         // Letters with a gap still find the name: `gnrl` is `general`.
         app.switch_query = "gnrl".to_string();
         assert_eq!(app.switch_hits(), vec![1]);
+    }
+
+    // A paste lands as text in whatever line has the keys, and sends nothing: the loop dropped
+    // `Event::Paste` on the floor before (review-log 425).
+    #[test]
+    fn a_paste_lands_where_the_keys_would() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        paste(&mut app, "one\ntwo\nthree");
+        assert_eq!(
+            app.draft, "one\ntwo\nthree",
+            "the composer keeps the breaks"
+        );
+        app.draft.clear();
+        app.path_prompt = true;
+        paste(&mut app, "C:\\a\\b.txt\r\n");
+        assert_eq!(app.path_input, "C:\\a\\b.txt ", "a path is one line");
+        app.path_prompt = false;
+        app.searching = true;
+        paste(&mut app, "deploy\n");
+        assert_eq!(app.search_query, "deploy ");
+        app.searching = false;
+        app.picking = true;
+        paste(&mut app, "car");
+        assert_eq!(app.pick_query, "car");
+        assert_eq!(app.pick_cursor, 0);
+        app.picking = false;
+        app.emoji_picking = true;
+        paste(&mut app, "heart");
+        assert_eq!(app.emoji_query, "heart");
+        assert_eq!(app.react_cursor, 0);
     }
 
     // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a

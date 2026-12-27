@@ -6039,6 +6039,19 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+425. **A paste was dropped.** 424 recorded it; this is the half that belongs to this side. The event
+   loop matched key presses only, so a terminal reporting a paste as `Event::Paste` had the text
+   thrown away. There is an arm for it now, and `keymap::paste` puts the text where the keys would
+   have put it: the composer keeps the line breaks, because a pasted list is a list, and every
+   one-line field - the search line, the help search, the path prompt, the file picker's query, the
+   emoji query - takes it with the breaks flattened, because a path with a newline in it is not a
+   path. Nothing is sent: a paste is not an Enter, which is the failure 424 named.
+   What this does not do, and says so in the code: nothing here asks the terminal for bracketed
+   paste. Until something does, most terminals keep sending a paste as keystrokes and today's
+   behaviour stands. Turning it on changes what every paste does on his laptop, so it stays his
+   call - the arm means that decision is now a one-line change rather than a build.
+   Proved by `a_paste_lands_where_the_keys_would`, which pastes into all five kinds of line, and
+   failed on purpose with the composer flattening its breaks like the others.
 424. **A paste is not a paste.** 10.19 says "Paths can be pasted or typed", and 10.7 says a path pasted
    as an image is read and uploaded as-is. The event loop matches `Event::Key(key) if key.kind ==
    KeyEventKind::Press` and nothing else, so a terminal that reports a paste as `Event::Paste` has its

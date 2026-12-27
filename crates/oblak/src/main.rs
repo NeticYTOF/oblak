@@ -374,6 +374,10 @@ fn run(
         terminal.draw(|f| ui::draw(f, app))?;
         if event::poll(Duration::from_millis(16))? {
             match event::read()? {
+                // A paste arrives as text, and used to be dropped: the loop answered key presses
+                // only (review-log 424, 425). It goes to whichever line has the keys and sends
+                // nothing.
+                Event::Paste(text) => oblak_tui::keymap::paste(app, &text),
                 Event::Key(key) if key.kind == KeyEventKind::Press => match handle(app, key) {
                     Action::Quit => break,
                     Action::Send(text) => {
