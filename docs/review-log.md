@@ -5463,6 +5463,12 @@ pay for the same missing users forever. Reverted, and the test stands.
     for the text turns `a_narrow_search_row_spends_its_width_on_the_answer` red; making
     `search_hint()` always return the full line turns
     `the_search_hint_keeps_the_action_and_the_way_out` red.
+    The activity pane was the next one read at both widths, from `fixtures/rich.jsonl` with
+    `--answers fixtures/answers.jsonl --keys "tab,A"`, and it has no defect to fix: at 40x16 the
+    header `activity · 2 unread · filter all` fits in the pane, the rows read `▌ general ⊙ 2` and
+    `C3 muted`, the footer `⏎ open · j/k move · esc close` fits, and the composer's own hint is cut
+    with an ellipsis (`i p…`) rather than mid-word. At 180x20 the same rows sit in a wide pane with
+    the full composer hint.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 255 tui. Sidecar unchanged.
 
 ## process note, 24 dec
