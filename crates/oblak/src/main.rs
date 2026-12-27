@@ -1783,7 +1783,9 @@ mod tests {
     #[test]
     fn a_key_token_can_carry_two_modifiers() {
         let k = key_event("ctrl+shift+d").expect("a token");
-        assert_eq!(k.code, KeyCode::Char('d'));
+        // Uppercase, because that is what a terminal sends for shift+d, and the diagnostics arm
+        // reads `Char('D')` (review-log 522).
+        assert_eq!(k.code, KeyCode::Char('D'));
         assert!(k.modifiers.contains(KeyModifiers::CONTROL));
         assert!(k.modifiers.contains(KeyModifiers::SHIFT));
         let k = key_event("alt+up").expect("a token");
@@ -3090,7 +3092,18 @@ fn key_event(tok: &str) -> Option<KeyEvent> {
         other => {
             let mut it = other.chars();
             match (it.next(), it.next()) {
-                (Some(c), None) => KeyCode::Char(c),
+                (Some(c), None) => {
+                    // A terminal sends shift+d as `D`, so a shift token has to as well: `--keys
+                    // "ctrl+shift+d"` used to arrive as a lowercase `d`, which no arm matched, so
+                    // the diagnostics pane the coverage page says was photographed could not be
+                    // opened from the exe at all (review-log 522).
+                    let c = if mods.contains(KeyModifiers::SHIFT) && c.is_ascii_lowercase() {
+                        c.to_ascii_uppercase()
+                    } else {
+                        c
+                    };
+                    KeyCode::Char(c)
+                }
                 _ => return None,
             }
         }
