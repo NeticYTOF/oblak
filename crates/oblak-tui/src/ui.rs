@@ -2799,8 +2799,19 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     }
     if app.search_hits.is_empty() && app.search_kind != "files" {
         lines.push(Line::from(""));
+        // 6's state table asks for `no results for "<query>"`: the empty answer names what was
+        // asked, so a person can see the query that found nothing rather than wondering whether
+        // the search ran at all (review-log 508).
+        let note = if app.search_query.is_empty() {
+            "  no results. esc closes this.".to_string()
+        } else {
+            format!(
+                "  no results for \"{}\". esc closes this.",
+                app.search_query
+            )
+        };
         lines.push(Line::from(Span::styled(
-            "  nothing matched. esc closes this.",
+            fit(&note, area.width as usize),
             Style::default().fg(palette::faint()),
         )));
     }
@@ -4941,6 +4952,26 @@ mod tests {
             "and not that the channel is empty: {}",
             f
         );
+    }
+
+    // 6's state table: an answer with no hits names the query that found nothing, rather than
+    // leaving a person to wonder whether the search ran (review-log 508).
+    #[test]
+    fn a_search_that_finds_nothing_names_the_query() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_query = "deploy".to_string();
+        app.search_hits.clear();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("no results for \"deploy\""),
+            "the query is on the screen: {frame}"
+        );
+        // With nothing typed there is no query to name, and the line says so plainly.
+        app.search_query.clear();
+        let frame = frame_text(&app);
+        assert!(frame.contains("no results."), "{frame}");
+        assert!(!frame.contains("for \"\""), "no empty quotes: {frame}");
     }
 
     // 6's state table: once the channel's beginning has been reached the list says so at its top,
