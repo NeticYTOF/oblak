@@ -6687,6 +6687,14 @@ quiet hours and the settings that 10.15 lists for this are unbuilt too; and the 
 whether or not the window is focused, because the client cannot tell - the spec's "while the
 window is not focused" is a fact about the terminal that a sidecar does not get.
 
+## 456: the title leads with the mention count
+
+10.13 asks for `(3) oblak · #general` in the terminal title. 450 built the title from the unread
+total and left the mentions out. The mention count now leads the title and a muted channel does
+not add to it, which is the same rule 453 gave the unread total. The unread count stays at the
+end rather than being replaced: mentions alone would leave a busy channel's title silent, and
+450's promise was that the tab answers "did anything happen".
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

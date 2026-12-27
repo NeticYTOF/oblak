@@ -1732,6 +1732,14 @@ impl App {
     /// not have are left out rather than shown empty (review-log 450).
     pub fn title(&self) -> String {
         let mut parts = vec!["oblak".to_string()];
+        // 456: 10.13 asks for `(3) oblak · #general`, the mention count in front, which is the
+        // part a tab bar has room for and the part worth interrupting a glance for. The unread
+        // count stays at the end: 450's promise was that the tab answers "did anything happen",
+        // and mentions alone would go quiet on a busy channel.
+        let mentions = self.mention_total();
+        if mentions > 0 {
+            parts[0] = format!("({}) oblak", mentions);
+        }
         if !self.team.is_empty() {
             parts.push(self.team.clone());
         }
@@ -2281,6 +2289,15 @@ impl App {
             }
         }
         self.status = "nothing unread".into();
+    }
+
+    /// Mentions across the channels that are not muted, for the title's `(3)` prefix.
+    pub fn mention_total(&self) -> u32 {
+        self.rows
+            .iter()
+            .filter(|r| !self.is_muted(&r.id))
+            .map(|r| r.mention)
+            .sum()
     }
 
     /// A muted channel stops counting towards the total, which is what the title reads.

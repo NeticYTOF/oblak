@@ -2809,6 +2809,31 @@ mod tests {
         );
     }
 
+    // 456: the title carries the mention count in front, as 10.13 asks, and a muted channel
+    // does not add to it.
+    #[test]
+    fn the_title_carries_the_mention_count() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        for r in app.rows.iter_mut() {
+            r.mention = 0;
+        }
+        app.rows[open].mention = 2;
+        let title = app.title();
+        assert!(
+            title.starts_with("(2) oblak"),
+            "the mention count leads: {:?}",
+            title
+        );
+        let id = app.rows[open].id.clone();
+        app.toggle_mute(&id);
+        assert!(
+            !app.title().starts_with("(2)"),
+            "a muted channel does not raise it: {:?}",
+            app.title()
+        );
+    }
+
     // 453: alt+m mutes the open channel, and a muted channel stops counting towards the total
     // the title reads. It is alt+m because `m` is mark-read in both places.
     #[test]
@@ -3009,9 +3034,10 @@ mod tests {
         app.rows[open].mention = 1;
         app.team = "hackclub".to_string();
         let title = app.title();
+        // 456: the mention count leads the title, so the name is no longer the first thing.
         assert!(
-            title.starts_with("oblak"),
-            "it says what this is: {}",
+            title.starts_with("(1) oblak"),
+            "it says what this is, with the mention count in front: {}",
             title
         );
         assert!(title.contains("hackclub"), "and the team: {}", title);
