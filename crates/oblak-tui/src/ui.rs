@@ -1992,12 +1992,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(
                 pad(
                     &fit(
-                        &format!(
-                            "{}{}{}",
-                            body_text(app, &m.text),
-                            files_summary(&m.files),
-                            reactions_summary(&m.reactions)
-                        ),
+                        &format!("{}{}", body_text(app, &m.text), files_summary(&m.files)),
                         text_w,
                     ),
                     text_w,
@@ -2005,6 +2000,11 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
+        // The reaction line under the message, the same as in the list: ours in accent, the rest
+        // in dim, then a `+` (ui-spec 10.3, review-log 403).
+        if !m.reactions.is_empty() {
+            lines.push(Line::from(reaction_line(&m.reactions, palette::panel())));
+        }
     }
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -2367,10 +2367,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 "this message was deleted".to_string()
             } else {
                 format!(
-                    "{}{}{}{}",
+                    "{}{}{}",
                     m.text,
                     files_summary(&m.files),
-                    reactions_summary(&m.reactions),
                     replies_summary(m.reply_count)
                 )
             };
@@ -2410,6 +2409,11 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 Style::default().fg(palette::dim()).bg(bg),
             ));
             lines.push(Line::from(row));
+            // The reaction line goes under the body, in its own styles: the reader's own in
+            // `accent`, everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403).
+            if !deleted && !m.reactions.is_empty() {
+                lines.push(Line::from(reaction_line(&m.reactions, bg)));
+            }
             // A message from an app can carry a row of buttons, and a terminal cannot press one.
             // The row says so on a line of its own instead of drawing a button that does nothing;
             // the sidecar sends the count and not the blocks, because a client that cannot press a
@@ -3034,19 +3038,42 @@ fn file_size(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
-fn reactions_summary(list: &[(String, u32)]) -> String {
+/// The glyph a reaction is drawn with: the emoji when the table knows the shortcode, and the
+/// shortcode itself when it does not, so a workspace's own emoji still reads as something rather
+/// than vanishing (ui-spec 10.3).
+fn reaction_glyph(name: &str) -> String {
+    crate::app::EMOJI
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, glyph)| (*glyph).to_string())
+        .unwrap_or_else(|| format!(":{}:", name))
+}
+
+/// The reaction line under a message: each reaction as `glyph count`, the reader's own in
+/// `accent` and everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403). It is a line
+/// of its own because one string cannot carry two styles, and the spec puts it under the body.
+fn reaction_line(list: &[oblak_store::Reaction], bg: ratatui::style::Color) -> Vec<Span<'static>> {
+    let mut spans: Vec<Span> = Vec::new();
     if list.is_empty() {
-        return String::new();
+        return spans;
     }
-    let mut out = String::from("  ");
-    for (name, count) in list {
-        out.push(':');
-        out.push_str(name);
-        out.push(':');
-        out.push_str(&count.to_string());
-        out.push(' ');
+    for r in list {
+        spans.push(Span::styled(
+            format!("  {} {}", reaction_glyph(&r.name), r.count),
+            Style::default()
+                .fg(if r.mine {
+                    palette::accent()
+                } else {
+                    palette::dim()
+                })
+                .bg(bg),
+        ));
     }
-    out
+    spans.push(Span::styled(
+        " +",
+        Style::default().fg(palette::dim()).bg(bg),
+    ));
+    spans
 }
 
 /// The clock time a Slack ts stands for, in the reader's own timezone. Slack sends unix
@@ -5020,6 +5047,104 @@ mod tests {
         );
     }
 
+    // 10.3: the reaction line sits under the message rather than glued onto its row, so a message
+    // with reactions takes two rows and the reaction has styles of its own (review-log 403).
+    #[test]
+    fn the_reaction_line_is_its_own_row_under_the_message() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700001.000100", "U1", "green light");
+        m.reactions = vec![oblak_store::Reaction {
+            name: "thumbsup".to_string(),
+            count: 2,
+            mine: true,
+        }];
+        app.set_messages(vec![m]);
+        let frame = frame_text(&app);
+        let glyph = reaction_glyph("thumbsup");
+        let body = frame
+            .lines()
+            .find(|l| l.contains("green light"))
+            .unwrap_or_default()
+            .to_string();
+        let react = frame
+            .lines()
+            .find(|l| l.contains(&glyph))
+            .unwrap_or_default()
+            .to_string();
+        assert!(!react.is_empty(), "the reaction is drawn:\n{}", frame);
+        assert!(
+            !body.contains(&glyph),
+            "and not on the message's own row: {:?}",
+            body
+        );
+    }
+
+    // The thread pane draws the same reaction line under its message (ui-spec 10.3, review-log 403).
+    #[test]
+    fn the_thread_pane_draws_the_reaction_line_too() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700002.000100", "U1", "in the thread");
+        m.reactions = vec![oblak_store::Reaction {
+            name: "tada".to_string(),
+            count: 1,
+            mine: false,
+        }];
+        app.thread_open = true;
+        app.thread_root = Some(m.ts.clone());
+        app.thread_messages = vec![m];
+        let frame = frame_text(&app);
+        let glyph = reaction_glyph("tada");
+        assert!(
+            frame.lines().any(|l| l.contains(&glyph) && l.contains('+')),
+            "the thread draws the reaction line:\n{}",
+            frame
+        );
+    }
+
+    // 10.3: each reaction is drawn as its glyph and its count, the reader's own in accent and
+    // everyone else's in dim, with a `+` after them (review-log 403).
+    #[test]
+    fn the_reaction_line_is_the_glyph_its_count_and_a_plus() {
+        let mine = oblak_store::Reaction {
+            name: "thumbsup".to_string(),
+            count: 2,
+            mine: true,
+        };
+        let theirs = oblak_store::Reaction {
+            name: "tada".to_string(),
+            count: 1,
+            mine: false,
+        };
+        let list = vec![mine, theirs];
+        let spans = reaction_line(&list, palette::ground());
+        let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(
+            text.contains(&format!("{} 2", reaction_glyph("thumbsup"))),
+            "the glyph and its count, not the shortcode: {:?}",
+            text
+        );
+        assert!(
+            !text.contains(":thumbsup:"),
+            "a known shortcode is drawn as its emoji: {:?}",
+            text
+        );
+        assert!(
+            text.trim_end().ends_with('+'),
+            "and a plus to add one: {:?}",
+            text
+        );
+        assert_eq!(
+            spans[0].style.fg,
+            Some(palette::accent()),
+            "the reader's own reaction is accent"
+        );
+        assert_eq!(
+            spans[1].style.fg,
+            Some(palette::dim()),
+            "everyone else's is dim"
+        );
+    }
+
     // A page key steps by what the pane drew, not by its height in rows: a screen carrying an
     // expanded message holds fewer messages than it has rows, and `ctrl+d` should move by the
     // messages a reader can see (review-log 396).
@@ -5612,7 +5737,11 @@ mod tests {
         let mut app = crate::fixture::app();
         let mut m = oblak_store::Message::text("C1", "1766700000.000100", "U1", "secret words");
         m.is_deleted = true;
-        m.reactions = vec![("tada".to_string(), 2)];
+        m.reactions = vec![oblak_store::Reaction {
+            name: "tada".to_string(),
+            count: 2,
+            mine: false,
+        }];
         app.set_messages(vec![m]);
         let frame = frame_text(&app);
         let row = frame

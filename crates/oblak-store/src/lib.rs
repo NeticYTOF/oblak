@@ -8,7 +8,7 @@ pub mod message;
 pub mod ui_state;
 pub mod window;
 
-pub use message::{FileRef, Message};
+pub use message::{FileRef, Message, Reaction};
 pub use ui_state::UiState;
 pub use window::{cap_rows, ChannelWindow, DEFAULT_CAP, HARD_CAP};
 
