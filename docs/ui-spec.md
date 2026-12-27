@@ -415,7 +415,9 @@ Shift+Esc     mark all read in this section (twice)
 j k ↑ ↓       move selection
 g g / G       first / last loaded
 Ctrl+U Ctrl+D page up/down
-Enter         open thread (or person card on a name)
+Enter         open thread. The person card is `i`, not Enter on a name: the list cursor is
+              a row and there is no column to be on, so "Enter on a name" cannot be said
+              (review-log 399)
 t             thread
 T             set the channel's topic
 r             react (picker)
