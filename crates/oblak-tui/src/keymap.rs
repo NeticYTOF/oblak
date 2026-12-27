@@ -3116,6 +3116,19 @@ mod tests {
         );
     }
 
+    // 479: a dead connection forgets the send that was waiting on it, because the next process
+    // numbers its requests from zero again.
+    #[test]
+    fn a_lost_connection_forgets_the_waiting_send() {
+        let mut app = crate::fixture::app();
+        app.send_wait = Some((3, "words from the old process".to_string()));
+        app.connection_lost();
+        assert!(
+            app.send_wait.is_none(),
+            "the waiting send goes with the connection"
+        );
+    }
+
     // 477: opening a channel remembers it, so the next launch can start there.
     #[test]
     fn opening_a_channel_remembers_it() {

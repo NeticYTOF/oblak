@@ -2485,6 +2485,14 @@ impl App {
         self.quiet_at(now.hour() * 60 + now.minute())
     }
 
+    /// 479: the connection died. Anything waiting on an answer from that connection is
+    /// forgotten, because request ids restart at zero on the next one: a stale `send_wait` would
+    /// put an old message back over a newer draft the first time a new reply happened to carry
+    /// the same id.
+    pub fn connection_lost(&mut self) {
+        self.send_wait = None;
+    }
+
     /// A send that never left the client puts the words back. 473: the composer was emptied
     /// before the send, so `no sidecar` or a bad argument took the message with it - the same
     /// loss 471 fixed for the length limit, on the path that fails when the socket is down.
