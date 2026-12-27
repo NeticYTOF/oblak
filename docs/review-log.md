@@ -7361,6 +7361,34 @@ inside the rows that replaced the old ones.
 Tested with a five-row thread, the cursor on its last row and two replies waiting, then a two-row page:
 the count is zero and the cursor is on row one. Seen failing first with the count's clear removed.
 
+## 504: the thread pane pages upward, which 10.4 asked for and nothing did
+
+**what it did.** 10.4 says the replies "page upward like the main list". The sidecar's `thread`
+command has taken a `cursor` and returned a `next_cursor` since it was written (`ipc.go` passes
+`str("cursor")` straight through, `runtime.go` answers with `NextCursor`), and the client sent no
+cursor and dropped the one it got. A thread longer than one page could not be walked past its
+newest page: `k` at the first reply stopped there, and the older replies existed but were
+unreachable from the pane.
+
+**what it does now.** `ThreadPayload`'s frame is read for `next_cursor` into `App::thread_next`,
+and `App::thread_channel` keeps the channel the open thread is in so the pane can ask on its own.
+`k`, `↑` and `ctrl+u` at the first loaded reply return `Action::ThreadOlder(channel, root,
+cursor)`; `main.rs` sends it as the same `thread` command with a `cursor` field. A page on its way
+sets `App::thread_paging`, so a held key cannot queue one request per press, and an older page is
+put in front of the rows already loaded rather than replacing them, with the cursor moved down by
+the number of rows added so it stays on the reply the reader was looking at. An empty or missing
+`next_cursor` leaves `thread_next` as `None`, which is what stops the asking. A fresh page still
+clears `new_replies` and clamps the cursor (503); an older page leaves both alone.
+
+**how it is proved.** `walking_up_past_the_first_reply_asks_for_the_older_page` (the ask, its
+arguments, one ask at a time) and `the_top_of_a_whole_thread_asks_for_nothing` in `keymap.rs`;
+`an_older_page_lands_in_front_and_keeps_the_cursor_on_its_reply` in `apply.rs` (four rows kept,
+cursor still on ts `201.0`, `thread_next` back to `None`, `thread_paging` cleared). Planted the
+missing cursor move and watched the apply test fail on "the cursor is still on the reply it was
+on", then put it back and watched it pass. Not tried on the built exe: the pane needs a live
+thread with more replies than one page, which is login-gated and listed in
+`docs/live-session-handover.md`. `cargo fmt --all` clean; suite 380 tui, 51 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

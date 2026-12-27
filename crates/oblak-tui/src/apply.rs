@@ -1143,7 +1143,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .get("replies")
                 .and_then(|_| serde_json::from_value::<ThreadPayload>(data.clone()).ok())
             {
-                apply_thread(app, payload);
+                apply_thread(app, payload, data);
             } else if data.get("query").is_some() && data.get("files").is_some() {
                 // A files search answer, which has no `results` at all: the pane would draw
                 // an empty list and the header would still say how many matched.
@@ -1728,10 +1728,11 @@ fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction>
         .collect()
 }
 
-fn apply_thread(app: &mut App, payload: ThreadPayload) {
+fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value) {
     let channel = payload.channel_id.clone();
     let me = app.self_id.clone();
-    app.thread_messages = payload
+    let older = std::mem::take(&mut app.thread_paging);
+    let page: Vec<oblak_store::Message> = payload
         .replies
         .into_iter()
         .map(|m| oblak_store::Message {
@@ -1749,6 +1750,17 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
             blocks: m.blocks,
         })
         .collect();
+    // An older page goes in front of the rows already there, and the cursor moves with them so it
+    // stays on the reply the reader was looking at (10.4, review-log 504).
+    if older {
+        let added = page.len();
+        let mut rows = page;
+        rows.extend(std::mem::take(&mut app.thread_messages));
+        app.thread_messages = rows;
+        app.thread_cursor += added;
+    } else {
+        app.thread_messages = page;
+    }
     app.thread_messages
         .sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
     app.thread_root = if payload.root_ts.is_empty() {
@@ -1758,13 +1770,23 @@ fn apply_thread(app: &mut App, payload: ThreadPayload) {
     };
     app.thread_participants = payload.participants;
     app.thread_open = true;
-    // A page is the whole thread as the sidecar sees it, so nothing is waiting any more and the
-    // cursor has to be inside it: the page can be shorter than the one the cursor was placed in
-    // (review-log 503).
-    app.new_replies = 0;
-    app.thread_cursor = app
-        .thread_cursor
-        .min(app.thread_messages.len().saturating_sub(1));
+    app.thread_channel = Some(payload.channel_id.clone());
+    // A fresh page is the newest replies, so nothing is waiting any more and the cursor has to be
+    // inside it: the page can be shorter than the one the cursor was placed in (review-log 503).
+    // An older page is not the newest replies, so the count and the cursor stay where they are.
+    if !older {
+        app.new_replies = 0;
+        app.thread_cursor = app
+            .thread_cursor
+            .min(app.thread_messages.len().saturating_sub(1));
+    }
+    // Where the page before this one starts, when the sidecar says there is one. 10.4 wants the
+    // replies to page upward like the main list and the cursor was being dropped (review-log 504).
+    app.thread_next = data
+        .get("next_cursor")
+        .and_then(|v| v.as_str())
+        .filter(|c| !c.is_empty())
+        .map(|c| c.to_string());
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
@@ -2495,6 +2517,43 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // An older page goes in front of the replies already there, and the cursor stays on the reply the
+    // reader was looking at rather than on the same row number (review-log 504).
+    #[test]
+    fn an_older_page_lands_in_front_and_keeps_the_cursor_on_its_reply() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        // The newest page first, with a cursor saying the page before it starts at 200.0.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"200.0","replies":[{"ts":"200.0","text":"a"},{"ts":"201.0","text":"b"}]}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 2);
+        assert_eq!(app.thread_next.as_deref(), Some("200.0"));
+        app.thread_cursor = 1;
+        // Then the page before it, asked for the way the pane asks for it.
+        app.thread_paging = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"100.0","text":"root"},{"ts":"101.0","text":"older"}]}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 4, "the older page is kept");
+        assert_eq!(
+            app.thread_messages[app.thread_cursor].ts, "201.0",
+            "the cursor is still on the reply it was on"
+        );
+        assert_eq!(
+            app.thread_next, None,
+            "an empty cursor means there is nothing older"
+        );
+        assert!(!app.thread_paging, "and the pane is not still waiting");
     }
 
     // An edit or a delete of a reply reaches the open thread's own rows, which are a page rather than

@@ -27,6 +27,8 @@ pub enum Action {
     Search(String),
     SearchPage(u64),
     OpenThread(String, String),
+    /// An older page of the open thread: channel, root, cursor (review-log 504).
+    ThreadOlder(String, String, String),
     Upload(String),
     SaveFile(String, String),
     /// Stop an upload that is moving, by the file id the progress line carried (review-log 377).
@@ -2137,6 +2139,24 @@ fn open_or_close_thread(app: &mut App) -> Action {
 /// like the main list - `j`/`k`, the page keys, `g g` and `G` - over its own cursor, which is the
 /// whole point of giving it focus: a thread longer than the pane needs a cursor that is not the
 /// message selection behind it (review-log 486).
+/// The older page of the open thread, when the sidecar said there is one: 10.4's "replies page
+/// upward like the main list", which the pane never asked for until review-log 504. One ask at a
+/// time, so a held `k` cannot queue a page per keystroke.
+fn thread_older(app: &mut App) -> Action {
+    if app.thread_paging {
+        return Action::None;
+    }
+    let (Some(channel), Some(root), Some(cursor)) = (
+        app.thread_channel.clone(),
+        app.thread_root.clone(),
+        app.thread_next.clone(),
+    ) else {
+        return Action::None;
+    };
+    app.thread_paging = true;
+    Action::ThreadOlder(channel, root, cursor)
+}
+
 fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
     // `g g` is read from the same pending flag the main list uses. The two panes never have the
     // keys at once, so one flag is enough and a second one would be a second thing to reset.
@@ -2155,7 +2175,11 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             app.focus = Focus::Main;
             Action::None
         }
+        // Walking up past the first loaded reply asks for the page before it (review-log 504).
         KeyCode::Up | KeyCode::Char('k') => {
+            if app.thread_cursor == 0 {
+                return thread_older(app);
+            }
             app.thread_cursor = app.thread_cursor.saturating_sub(1);
             Action::None
         }
@@ -2187,6 +2211,9 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if app.thread_cursor == 0 {
+                return thread_older(app);
+            }
             app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
             Action::None
         }
@@ -4267,6 +4294,56 @@ mod tests {
             Action::FollowThread(_, follow) => assert!(!follow, "and to unfollow when it is"),
             other => panic!("f should unfollow the thread, got {other:?}"),
         }
+    }
+
+    // Walking up past the first loaded reply asks for the page before it, once, and carries what the
+    // sidecar needs to find it (review-log 504).
+    #[test]
+    fn walking_up_past_the_first_reply_asks_for_the_older_page() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.thread_next = Some("100.0".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.thread_cursor = 1;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        // A step from inside the page stays a step.
+        assert!(matches!(handle(&mut app, key(KeyCode::Up)), Action::None));
+        assert_eq!(app.thread_cursor, 0);
+        match handle(&mut app, key(KeyCode::Char('k'))) {
+            Action::ThreadOlder(channel, root, cursor) => {
+                assert_eq!(channel, "C2");
+                assert_eq!(root, "1.1");
+                assert_eq!(cursor, "100.0");
+            }
+            other => panic!("expected the older page, got {other:?}"),
+        }
+        assert!(app.thread_paging, "the pane knows a page is on its way");
+        // One ask at a time, so a held key cannot queue a page per press.
+        assert!(
+            matches!(handle(&mut app, key(KeyCode::Char('k'))), Action::None),
+            "a second press while a page is coming asks for nothing"
+        );
+    }
+
+    // A thread the sidecar has all of stops at its first reply instead of asking for nothing.
+    #[test]
+    fn the_top_of_a_whole_thread_asks_for_nothing() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.thread_cursor = 0;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('k'))),
+            Action::None
+        ));
+        assert!(!app.thread_paging, "nothing was asked for");
     }
 
     // `r` in the thread pane reacts to the reply under its cursor, and the picker remembers that
