@@ -18,6 +18,20 @@ pub struct Pin {
     pub user_id: String,
 }
 
+/// 10.12's action list, in the order the spec draws it: the label a person reads, the key that does
+/// it, and whether the row is only there for your own message. Every row is a key the message list
+/// already binds and choosing the row presses that key, so the menu cannot drift from the keys it
+/// lists (review-log 437).
+pub const MENU: &[(&str, char, bool)] = &[
+    ("react", 'r', false),
+    ("reply in thread", 't', false),
+    ("copy text", 'y', false),
+    ("copy link", 'l', false),
+    ("pin", 'p', false),
+    ("edit", 'e', true),
+    ("delete", 'd', true),
+];
+
 /// How many keymap lines fit on one page. The pane pages by this, so the count and the
 /// drawing cannot disagree.
 pub const HELP_ROWS: usize = 14;
@@ -323,6 +337,8 @@ pub struct App {
     /// The fixed end of a selection, or `None` when nothing is selected. `caret` is the moving end,
     /// so shift+arrows grow the range and a plain arrow drops it (review-log 434).
     pub anchor: Option<usize>,
+    /// 10.12's action list: `Some(row)` while it is open, `None` when it is not (review-log 437).
+    pub menu: Option<usize>,
     pub status: String,
     pub thread_open: bool,
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
@@ -1203,6 +1219,7 @@ impl App {
             draft: String::new(),
             caret: None,
             anchor: None,
+            menu: None,
             status: String::new(),
             thread_open: false,
             thread_root: None,
@@ -1885,6 +1902,21 @@ impl App {
         self.draft = text.into();
         self.caret = None;
         self.anchor = None;
+    }
+
+    /// The rows 10.12 draws for the message under the cursor. "Only actions the session can
+    /// actually perform are listed", so `edit` and `delete` are there on your own message and not on
+    /// anyone else's (review-log 437).
+    pub fn menu_rows(&self) -> Vec<(String, char)> {
+        let mine = self
+            .messages()
+            .get(self.msg_cursor)
+            .map(|m| self.mine(m))
+            .unwrap_or(false);
+        MENU.iter()
+            .filter(|(_, _, own)| !*own || mine)
+            .map(|(label, key, _)| (label.to_string(), *key))
+            .collect()
     }
 
     /// The selected byte range, when one is live. An empty range is no selection: shift+left and
