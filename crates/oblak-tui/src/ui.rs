@@ -2487,6 +2487,19 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
 /// background and `*bold*` is bold, which is what one styled span could not do (review-log 372).
 /// Everything the row draws beyond the body - the file chip, the reactions, the reply count - comes
 /// in as part of `text` and is drawn in the row's own colour.
+/// A code span's own padding: a space either side so its background does not touch the word beside
+/// it - and not a second one where that word already ends or begins with a space. `this is `code``
+/// was drawing as `this is  code`, which is the kind of thing a person notices in every message
+/// (review-log 383).
+fn code_pad(text: &str, before: bool, after: bool) -> String {
+    format!(
+        "{}{}{}",
+        if before { "" } else { " " },
+        text,
+        if after { "" } else { " " }
+    )
+}
+
 fn body_spans(
     app: &App,
     text: &str,
@@ -2519,14 +2532,27 @@ fn body_spans(
             }
         }
     }
-    for piece in runs {
+    let texts: Vec<(String, bool, bool)> = runs
+        .into_iter()
+        .map(|piece| match piece {
+            crate::mrkdwn::Piece::Text(t) => (rendered(app, &t), false, false),
+            crate::mrkdwn::Piece::Bold(t) => (rendered(app, &t), true, false),
+            crate::mrkdwn::Piece::Code(t) => (t, false, true),
+        })
+        .collect();
+    for (i, (text, bold, code)) in texts.iter().enumerate() {
         if used >= width {
             break;
         }
-        let (raw, bold, code) = match piece {
-            crate::mrkdwn::Piece::Text(t) => (rendered(app, &t), false, false),
-            crate::mrkdwn::Piece::Bold(t) => (rendered(app, &t), true, false),
-            crate::mrkdwn::Piece::Code(t) => (format!(" {} ", t), false, true),
+        let (bold, code) = (*bold, *code);
+        let raw = if code {
+            code_pad(
+                text,
+                i == 0 || texts[i - 1].0.ends_with(' '),
+                i + 1 == texts.len() || texts[i + 1].0.starts_with(' '),
+            )
+        } else {
+            text.clone()
         };
         let room = width - used;
         let wide = crate::text::width(&raw);
@@ -2575,24 +2601,31 @@ impl Seg {
 /// One line's runs as segments. A code span keeps a space either side so its background does not
 /// touch the word before it.
 fn segs_of(app: &App, runs: &[crate::mrkdwn::Piece]) -> Vec<Seg> {
+    let texts: Vec<(String, bool, bool)> = runs
+        .iter()
+        .map(|run| match run {
+            crate::mrkdwn::Piece::Text(t) => (rendered(app, t), false, false),
+            crate::mrkdwn::Piece::Bold(t) => (rendered(app, t), true, false),
+            crate::mrkdwn::Piece::Code(t) => (t.clone(), false, true),
+        })
+        .collect();
     let mut out: Vec<Seg> = Vec::new();
-    for run in runs {
-        match run {
-            crate::mrkdwn::Piece::Text(t) => out.push(Seg {
-                text: rendered(app, t),
-                ..Seg::plain()
-            }),
-            crate::mrkdwn::Piece::Bold(t) => out.push(Seg {
-                text: rendered(app, t),
-                bold: true,
-                ..Seg::plain()
-            }),
-            crate::mrkdwn::Piece::Code(t) => out.push(Seg {
-                text: format!(" {} ", t),
-                code: true,
-                ..Seg::plain()
-            }),
-        }
+    for (i, (text, bold, code)) in texts.iter().enumerate() {
+        let text = if *code {
+            code_pad(
+                text,
+                i == 0 || texts[i - 1].0.ends_with(' '),
+                i + 1 == texts.len() || texts[i + 1].0.starts_with(' '),
+            )
+        } else {
+            text.clone()
+        };
+        out.push(Seg {
+            text,
+            bold: *bold,
+            code: *code,
+            dim: false,
+        });
     }
     out
 }
@@ -6126,6 +6159,34 @@ mod tests {
             wide.contains("the root of it"),
             "beside the thread:\n{}",
             wide
+        );
+    }
+    // A code span does not double the space beside it: the padding is there to keep its background
+    // off the next word, and the text beside it already has one (review-log 383).
+    #[test]
+    fn a_code_span_does_not_double_its_space() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![
+            oblak_store::Message::text("C2", "1766700060.000100", "alice", "this is `code` here"),
+            oblak_store::Message::text("C2", "1766700061.000200", "bob", "`code` starts it"),
+            oblak_store::Message::text("C2", "1766700062.000300", "carol", "it ends with `code`"),
+        ]);
+        let text = frame_text(&app);
+        assert!(
+            text.contains("this is code here"),
+            "one space beside the span:\n{}",
+            text
+        );
+        assert!(!text.contains("this is  code"), "and never two:\n{}", text);
+        assert!(
+            text.contains("code starts it"),
+            "at the start of a line:\n{}",
+            text
+        );
+        assert!(
+            text.contains("it ends with code"),
+            "and at the end:\n{}",
+            text
         );
     }
 }

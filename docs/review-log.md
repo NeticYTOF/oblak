@@ -5381,6 +5381,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     text beside it already ends in a space. Next.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 251 tui. Sidecar unchanged.
 
+383. **a code span stops doubling the space beside it.**
+    Reading the message list at 180 columns, `this is `code`` drew as `this is  code` and `run
+    `cargo test` first` as `run  cargo test  first`. The span is padded on both sides so its
+    background does not touch the word beside it, and the text next to it already ends or begins with
+    a space, so the padding landed on top of one. `code_pad()` now asks its neighbours: no leading
+    space when the run before ends in one, no trailing space when the run after starts with one, and
+    a line's start and end count as having one.
+    Both drawing paths use it - `body_spans` for the row and `segs_of` for the body read in full -
+    because the same padding was written in both places and fixing one would have left the other
+    wrong.
+    Photographed at 180x50 from `fixtures/rich.jsonl`: `run cargo test first: cargo fmt --all then
+    push` and `this is important and this is quiet and this is code`, one space at each span edge.
+    Plant watched failing: making the leading space unconditional again turns
+    `a_code_span_does_not_double_its_space` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 252 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
