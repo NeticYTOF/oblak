@@ -1279,8 +1279,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     if channel != open {
                         // A mention somewhere else is the one thing worth interrupting
                         // for: the status line says where, and the loop rings once.
-                        let me = format!("<@{}>", app.self_id);
-                        if !app.self_id.is_empty() && m.text.contains(&me) {
+                        // 458: a mention is the user's own id or one of the keywords, which
+                        // 10.13 treats as the same thing for the bell, the toast and the title.
+                        if app.mentions_me(&m.text) {
                             let found = app.rows.iter().find(|r| r.id == channel);
                             let name = found
                                 .map(|r| r.name.clone())
@@ -3389,10 +3390,12 @@ mod tests {
             ],
             "the two switches are kept, sorted, and a value that is not a switch is left alone"
         );
+        // The client's own keywords row sits under the same heading now, so the count is of the
+        // rows that came off the wire: a preference is a row with a `pref` name on it.
         let rows: Vec<crate::app::Setting> = app
             .settings()
             .into_iter()
-            .filter(|s| s.group == "notifications")
+            .filter(|s| s.group == "notifications" && s.pref.is_some())
             .collect();
         assert_eq!(rows.len(), 2, "one row per preference");
         assert_eq!(rows[0].label, "notifications.mentions");

@@ -6703,6 +6703,20 @@ to the next and previous match and say `no more matches` / `no earlier match` at
 `n` and `N` already meant next and previous unread row in the sidebar; in the message list they
 were free, and they only take this meaning while a filter is running.
 
+## 458: keywords count as a mention
+
+10.13's last line: a config list matched case-insensitively on word boundaries, treated as a
+mention. The list is a `notifications` row in settings that opens the same one-line prompt
+`save to` and the attach key use, stores a comma-separated line in `ui_state`, and
+`App::mentions_me` is the one place that answers the question: the user's own id, or a keyword
+on a word boundary. Boundaries are found by flattening every run of non-alphanumerics to one
+space, so `deploy` does not match `deployment`, a two-word keyword matches across a line break,
+and the match is case-insensitive both ways. The live-message path now asks `mentions_me`, so
+the bell, the toast and the title all follow the keywords.
+
+Limit: the list is stored on this device with the rest of `ui_state`, not in Slack, and quiet
+hours and the rest of 10.15's notification settings are still unbuilt.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
