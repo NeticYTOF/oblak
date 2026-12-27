@@ -6039,6 +6039,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+424. **A paste is not a paste.** 10.19 says "Paths can be pasted or typed", and 10.7 says a path pasted
+   as an image is read and uploaded as-is. The event loop matches `Event::Key(key) if key.kind ==
+   KeyEventKind::Press` and nothing else, so a terminal that reports a paste as `Event::Paste` has its
+   text dropped on the floor - and a terminal that sends it as keystrokes, which is what happens
+   today because nothing here asks for bracketed paste, types it in character by character, newlines
+   included, so pasting three lines into the composer sends the first one.
+   Recorded, not fixed, and this is the reason: the fix is one arm in the loop that feeds the text to
+   whichever line has the keys, plus a decision about asking the terminal for bracketed paste at all.
+   That second half changes what every paste does on his laptop, so it is his to choose, not mine to
+   switch on. The evidence is in the tree rather than in a conversation: `main.rs:377` is the only
+   `Event::` arm, and a search for `bracketed` finds nothing.
+   It is also why 10.19's "drag-and-drop paths arrive here as if they had been typed" is only true on
+   a terminal that types the path when a file is dropped onto it; the client has no drop handling of
+   its own, and `functional-gaps.md` says so now instead of leaving the sentence standing.
 423. **The quick switcher did not rank.** 10.18: "channels and DMs fuzzy-matched, most recent first".
    `switch_hits` filtered by substring and returned sidebar order, so the list read alphabetically -
    `gen` put `general` above the channel that moved a minute ago - and a name typed with letters
