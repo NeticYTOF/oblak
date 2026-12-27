@@ -1276,6 +1276,26 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // A read marker that moved, here or on another device: the channel is read up to that
+            // ts, so its counts go with it. Without a marker the event says nothing and the row is
+            // left alone (review-log 512).
+            "read_state_changed" => {
+                let id = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let latest = data
+                    .get("latest")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if !latest.is_empty() {
+                    if let Some(row) = app.rows.iter_mut().find(|r| r.id == id) {
+                        row.last_read = latest.to_string();
+                        row.unread = 0;
+                        row.mention = 0;
+                    }
+                }
+            }
             // The sidecar's own answer to a join or a leave, and the only thing that moves a row's
             // membership after the channel list has been read. 509's join note relied on this event
             // and nothing applied it, so the note would never have cleared (review-log 511).
@@ -2533,6 +2553,42 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // A read marker that moved clears that row's counts and leaves every other row alone
+    // (review-log 512).
+    #[test]
+    fn a_read_marker_that_moves_clears_the_row() {
+        let mut app = crate::fixture::app();
+        let id = app.rows[0].id.clone();
+        app.rows[0].unread = 4;
+        app.rows[0].mention = 1;
+        app.rows[0].last_read = "1.0".to_string();
+        let moved = format!(
+            r#"{{"kind":"event","seq":1,"event":"read_state_changed","data":{{"channel_id":"{}","latest":"9.0"}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&moved));
+        assert_eq!(app.rows[0].last_read, "9.0", "the marker moved");
+        assert_eq!(app.rows[0].unread, 0, "and the count went with it");
+        assert_eq!(app.rows[0].mention, 0);
+        // A marker with no ts says nothing about what was read, so the row keeps its counts.
+        app.rows[0].unread = 2;
+        let quiet = format!(
+            r#"{{"kind":"event","seq":2,"event":"read_state_changed","data":{{"channel_id":"{}"}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&quiet));
+        assert_eq!(app.rows[0].unread, 2, "no marker, no clearing");
+        // And a channel that is not in the list is not invented.
+        let before = app.rows.len();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":3,"event":"read_state_changed","data":{"channel_id":"C404","latest":"9.0"}}"#,
+            ),
+        );
+        assert_eq!(app.rows.len(), before);
     }
 
     // The sidecar's answer to a join is what clears 509's note: `channel_upsert` moves the row's

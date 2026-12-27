@@ -7559,6 +7559,26 @@ joining a channel needs a live workspace, which stays on the handover list.
 tense, and it survived because no test covered the clearing half. A claim about what an event will
 do belongs in the same test as the thing that waits for it, or it is a hope.
 
+## 512: a read marker that moves clears the row
+
+**what it did.** Auditing the sidecar's eighteen event names against the client's match found four
+the client dropped. `read_state_changed` was the one with a visible cost: reading a channel on a
+phone moved the marker on the server, the sidecar emitted the event, and the client ignored it, so
+the sidebar kept its unread count and its mention count until the next `channels` reply - and the
+read divider kept pointing where it had been.
+
+**what it does now.** `apply_line` answers `read_state_changed`: it finds the row by `channel_id`
+and, when the event carries a `latest`, sets `last_read` to it and clears `unread` and `mention`,
+because a marker that has moved to that ts is that channel being read up to it. An event with no
+`latest` says nothing about what was read and leaves the counts alone; an id that is not in the list
+changes nothing. Both are the same tolerance the neighbouring events use.
+
+**how it is proved.** `a_read_marker_that_moves_clears_the_row`: the marker moves and both counts
+go, an event with no ts leaves the count standing, and an unknown id invents no row. Planted the
+missing count clearing and watched it fail on "and the count went with it", then put it back.
+`cargo fmt --all` clean; suite 388 tui, 52 bin. Not tried on the built exe: it needs a read on
+another device against a live workspace, which stays on the handover list.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
