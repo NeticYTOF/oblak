@@ -449,7 +449,8 @@ Ctrl+O        attach
 ↑             edit the last message you sent (Slack's behaviour), and only while the draft is
               empty - with words in it the arrow belongs to the cursor (review-log 397)
 Esc           leave composer, keep the draft
-Tab           accept completion
+Tab           accept completion; with no completion open it leaves the composer like
+              Esc, and the draft stays (review-log 402)
 ```
 
 **Every key in 8.3-8.5 is bound now**, checked by grepping the keymap for the key rather

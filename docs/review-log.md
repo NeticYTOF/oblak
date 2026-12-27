@@ -5824,6 +5824,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     now holds both paths, with a shared `open_picker()` body so the two cannot drift.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 268 tui. Sidecar unchanged.
 
+402. **`Tab` has a second job the table did not say.** 8.5 lists `Tab` as "accept
+    completion" and nothing else, and with no completion open it is bound with `Esc` to leave the
+    composer and keep the draft. That is the right behaviour - a composer with no way out but `Esc`
+    is a trap for anyone who reaches for `Tab` out of habit - but the table named one of its two
+    jobs, and a key whose second job is undocumented is the thing this audit exists to find.
+    The line now says both, and says the draft survives.
+    Checked by reading the arms, not by a new test: `KeyCode::Esc | KeyCode::Tab` in
+    `composer_keys` leaves `app.draft` untouched, and `completion_keys` takes `Tab` first while a
+    completion is open.
+    Also checked in this pass and found true as written: `Esc` keeps the draft, `y` copies the
+    message text, `Space` expands and folds, `R` opens reaction detail, `l` asks for the permalink,
+    `p` pins, `T` sets the topic from a prompt seeded with the current one, `o` opens the first
+    attachment, `Ctrl+O` opens the picker. Nothing changed for those.
+    Suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 268 tui - docs only.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
