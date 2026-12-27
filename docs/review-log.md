@@ -7112,6 +7112,25 @@ Seen failing first: the arm without the focus change.
 
 Left on functional-gaps: `r` and `⌫` in the pane, and the `accent` edge the pane has no border for.
 
+## 489: deleting from the thread pane, and `esc` cancelling the confirm first
+
+The last of the pane's two-press keys. `d` or `⌫` in the pane deletes the reply under its cursor:
+the same confirm the list uses, armed on the first press and fired on the second, keyed on the
+pane's cursor instead of the selection behind the pane. Someone else's reply is refused with `not
+your message`, and nothing is armed.
+
+`esc` cancels a waiting delete before it means "leave the pane", which is the order the message list
+already uses: a person who armed a delete and changed their mind should not have to leave the pane to
+say so, and should not lose the pane by saying it.
+
+Seen failing first: the arm reading `msg_cursor`. Worth recording, because it cost a minute: the
+revert anchor for that plant matched the list's own delete arm as well, so the first revert was
+refused and the planted line stayed until the comment above the arm made the anchor unique. That is
+learning 6 again, from the other direction.
+
+What is left on functional-gaps from this pane: `r` acting on the reply under the cursor, and the
+`accent` edge the pane has no border for.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
