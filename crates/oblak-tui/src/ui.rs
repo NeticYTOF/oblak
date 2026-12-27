@@ -76,6 +76,13 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
             " browser and keeps the session, and this window never sees a password.",
             Style::default().fg(palette::faint()).bg(palette::ground()),
         )),
+        // The way out, named. Every other screen in this client says how to leave it, and the first
+        // one - the only screen a person meets before they know any keys - said nothing, so the one
+        // key they needed was the one nobody told them (review-log 431).
+        Line::from(Span::styled(
+            " ctrl+q quits",
+            Style::default().fg(palette::faint()).bg(palette::ground()),
+        )),
         Line::from(""),
         Line::from(Span::styled(
             format!(" {}", app.status),
@@ -6794,6 +6801,26 @@ mod tests {
         assert!(
             frame.contains("below"),
             "and so does the pins pane:\n{}",
+            frame
+        );
+    }
+
+    // The first screen a person meets names the way out: every other screen does, and this one is
+    // the one where they do not yet know any keys (review-log 431).
+    #[test]
+    fn the_first_run_screen_names_the_way_out() {
+        let mut app = crate::fixture::app();
+        app.team_id = String::new();
+        app.rows.clear();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("oblak-sidecar.exe login"),
+            "the job is named:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("ctrl+q quits"),
+            "and the way out:\n{}",
             frame
         );
     }

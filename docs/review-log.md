@@ -6039,6 +6039,15 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+431. **The first-run screen did not name the way out.** Every other screen in this client says how to
+   leave it, and the one a person meets before they know any keys said `run: oblak-sidecar.exe login`,
+   two lines about what signing in does, and the status line. It says `ctrl+q quits` now, in `faint`,
+   between the explanation and the status. `?` is deliberately not offered there: it is answered
+   behind a `!typing_now` guard, and the composer has the keys on that screen, so telling someone to
+   press it would be telling them to type a question mark.
+   Proved by `the_first_run_screen_names_the_way_out`, which draws the screen the way the client
+   chooses it - empty team, no rows - and reads both lines out of the frame; it failed on purpose
+   with the line blanked.
 430. **The pins and bookmarks panes hid their own length.** Both scrolled their window to keep the
    cursor in view and neither said how much of the list was above or below it, so a list of forty
    bookmarks looked like a list of twenty that happened to start at the cursor; and both pushed their
