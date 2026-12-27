@@ -6417,6 +6417,21 @@ pay for the same missing users forever. Reverted, and the test stands.
    the cursor is Bob's; the same keys on `fixtures/own-message.jsonl` with four `j` presses draw all
    seven with the cursor on `p pin`. The two frames are the own-only rule from both sides.
    Suite: 310 tui.
+438. **`Ctrl+Enter` worked and `?` did not name it.** The same defect 432 fixed for the newline, on
+   the next key that landed: 437 bound `Ctrl+Enter` for 10.12's action list and the keymap behind `?`
+   never mentioned it, so the only way to find the menu was to be told about it.
+   `KEYS` gains `ctrl+enter  the action list for this message` in the message list's block, and
+   `every_key_in_the_help_list_is_bound` needed an arm for it - it reads an unknown key as its last
+   character after `ctrl+`, so `ctrl+enter` was being checked as `KeyCode::Char('r')` and would have
+   passed on the react key. `the_help_pane_names_the_action_list_key` reads `help_lines` and asserts
+   the row and its words; the pane draws that list a page at a time and this row is on the second
+   page, so reading the frame would have been reading page one.
+   Plant watched failing: the `KEYS` row deleted. Reverted, green again.
+   `docs/key-audit.md` now says what its own scope leaves out: it walks `KeyCode::Char`, so
+   `Shift+Enter` and `Ctrl+Enter` are bound and named in 8.5 and in `?` but have no row there and
+   cannot without changing what the audit reads. Written down because "no row" looked like "not
+   audited" for two entries running.
+   Suite: 311 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

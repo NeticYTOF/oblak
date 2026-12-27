@@ -3323,6 +3323,8 @@ mod tests {
                 "alt+down" => "KeyCode::Down".to_string(),
                 "alt+up" => "KeyCode::Up".to_string(),
                 "enter" => "KeyCode::Enter".to_string(),
+                // The help list spells it out; the binding is the same key with ctrl held.
+                "ctrl+enter" => "KeyCode::Enter".to_string(),
                 "left" => "KeyCode::Left".to_string(),
                 "right" => "KeyCode::Right".to_string(),
                 "home" => "KeyCode::Home".to_string(),

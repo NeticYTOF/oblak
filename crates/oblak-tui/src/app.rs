@@ -92,6 +92,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("y", "copy the message text"),
     ("l", "copy the permalink"),
     ("space", "read the message in full"),
+    ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
     ("", "composer: the keys are here by default"),
     ("any key", "text"),
