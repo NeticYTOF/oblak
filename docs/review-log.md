@@ -5528,6 +5528,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     fixtures/answers.jsonl --keys "esc,b"` after adding a bookmarks reply with two rows, one title
     long enough to need cutting. No defect: `bookmarks · 2` fits, the rows read `deploy runbook`
     and `a bookmark title long enough t…` at 40x20, and the key line fits at both widths.
+    The workspace picker is the one pane this pass could not read at 40, and the reason is worth
+    writing down. It opens from the settings row of the same name rather than a key, so the frame
+    needs `ctrl+comma` and sixteen `j` presses to reach that row (`save to` is the tenth row the
+    cursor stops on, not the thirteenth - the group headings take a row each and no cursor
+    position). With `--fake` the row reads `none stored`, because nothing at boot fills the
+    workspace list, and `enter` answers `no workspaces stored. run oblak-sidecar.exe login`
+    instead of sending the ask - so the picker never opens. Adding a `workspaces` array to the
+    fixture's session event does not fill it either, which is how I learned the list comes from
+    the workspaces ask and not from the session line. `fixtures/answers.jsonl` now carries a
+    workspaces reply in the documented shape, ready for the pass that makes the harness send that
+    ask at boot; until then 10.1 stays read-only-at-wide.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 257 tui. Sidecar unchanged.
 
 ## process note, 24 dec
