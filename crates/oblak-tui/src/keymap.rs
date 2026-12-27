@@ -2216,6 +2216,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             app.move_message(1);
             Action::None
         }
+        // 457: while a filter is running, n and N walk the matches. A filter that lists the
+        // matches but cannot be walked leaves the arrow keys doing the work, and in a long
+        // channel most of them are on rows that are not drawn.
+        KeyCode::Char('n') if app.filter_on() => {
+            match (app.msg_cursor + 1..app.messages().len()).find(|i| app.filter_keeps(*i)) {
+                Some(i) => app.msg_cursor = i,
+                None => app.status = "no more matches".into(),
+            }
+            Action::None
+        }
+        KeyCode::Char('N') if app.filter_on() => {
+            match (0..app.msg_cursor).rev().find(|i| app.filter_keeps(*i)) {
+                Some(i) => app.msg_cursor = i,
+                None => app.status = "no earlier match".into(),
+            }
+            Action::None
+        }
         // `g g` is the first loaded message and `G` the last, and Ctrl+U / Ctrl+D move by a
         // screen, as 8.4 has promised since the spec was written.
         KeyCode::Char('g') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -2832,6 +2849,29 @@ mod tests {
             "a muted channel does not raise it: {:?}",
             app.title()
         );
+    }
+
+    // 457: n and N walk the matches while a filter runs, and say so at the ends.
+    #[test]
+    fn n_walks_the_filter_matches() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        app.messages_mut()[0].text = "deploy one".to_string();
+        app.messages_mut()[1].text = "deploy two".to_string();
+        app.filter = "deploy".to_string();
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(app.msg_cursor, 1, "n goes to the next match");
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(app.msg_cursor, 1, "and stays put at the end");
+        assert!(
+            app.status.contains("no more matches"),
+            "saying why: {}",
+            app.status
+        );
+        handle(&mut app, key(KeyCode::Char('N')));
+        assert_eq!(app.msg_cursor, 0, "N goes back to the previous match");
     }
 
     // 453: alt+m mutes the open channel, and a muted channel stops counting towards the total

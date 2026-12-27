@@ -6695,6 +6695,14 @@ not add to it, which is the same rule 453 gave the unread total. The unread coun
 end rather than being replaced: mentions alone would leave a busy channel's title silent, and
 450's promise was that the tab answers "did anything happen".
 
+## 457: n and N walk the filter's matches
+
+452 listed the matches and left the arrows to move through them, which in a long channel means
+walking over rows that are not on the screen. While a filter runs, `n` and `N` move the cursor
+to the next and previous match and say `no more matches` / `no earlier match` at the ends.
+`n` and `N` already meant next and previous unread row in the sidebar; in the message list they
+were free, and they only take this meaning while a filter is running.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
