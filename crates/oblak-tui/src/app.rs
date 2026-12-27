@@ -57,6 +57,10 @@ pub const KEYS: &[(&str, &str)] = &[
         "in this list: search the keymap; in a channel: filter what is loaded",
     ),
     ("alt+u", "mark the channel unread from the selected message"),
+    (
+        "left / right",
+        "in the sidebar: close or open the section you are in",
+    ),
     ("n / N", "with a filter running: the next / previous match"),
     ("ctrl+,", "settings"),
     ("ctrl+shift+d", "diagnostics"),
@@ -1523,11 +1527,87 @@ impl App {
         }
     }
 
+    /// Sections collapsed on this device, by name. 469: the collapse that comes off the wire is
+    /// the workspace's, and the next sidebar reply brought a section a person had closed back
+    /// open, because the client had no collapse of its own to remember.
+    pub fn collapsed_sections(&self) -> Vec<String> {
+        self.ui
+            .get("collapsed sections")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    /// The section the cursor is in, by name, or empty when the sidebar has none.
+    pub fn section_at_cursor(&self) -> String {
+        let Some(row) = self.order.get(self.cursor).copied() else {
+            return String::new();
+        };
+        self.sections
+            .iter()
+            .find(|s| s.rows.contains(&row))
+            .map(|s| s.name.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn is_section_collapsed(&self, name: &str) -> bool {
+        self.collapsed_sections().iter().any(|s| s == name)
+    }
+
+    /// The section last closed or opened here, for the case where the cursor has no row to sit
+    /// on because the only section on the screen is closed.
+    pub fn last_section(&self) -> String {
+        self.ui.get("last section").unwrap_or_default().to_string()
+    }
+
+    /// Collapse or expand the section the cursor is in, and remember it.
+    pub fn toggle_section_at_cursor(&mut self) {
+        let name = self.section_at_cursor();
+        if name.is_empty() {
+            return;
+        }
+        self.toggle_section(&name);
+    }
+
+    /// Collapse or expand a section by name, and remember which ones are closed.
+    pub fn toggle_section(&mut self, name: &str) {
+        let name = name.to_string();
+        self.ui.set("last section", &name);
+        let mut list = self.collapsed_sections();
+        if let Some(i) = list.iter().position(|s| *s == name) {
+            list.remove(i);
+            self.status = format!("{} open", name);
+        } else {
+            list.push(name.clone());
+            self.status = format!("{} closed", name);
+        }
+        self.ui.set("collapsed sections", &list.join(", "));
+        self.save_ui();
+        self.rebuild_order();
+        // The cursor goes back to the section's own row when it collapses under it, which is
+        // where a person expects it to be rather than at whatever row took that index.
+        if self.is_section_collapsed(&name) {
+            if let Some(first) = self
+                .sections
+                .iter()
+                .find(|s| s.name == name)
+                .and_then(|s| s.rows.first())
+                .copied()
+            {
+                if let Some(at) = self.order.iter().position(|r| *r == first) {
+                    self.cursor = at;
+                }
+            }
+        }
+    }
+
     /// Recompute the flat cursor order after sections or rows change.
     pub fn rebuild_order(&mut self) {
         self.order.clear();
         for s in &self.sections {
-            if s.collapsed {
+            if s.collapsed || self.is_section_collapsed(&s.name) {
                 continue;
             }
             self.order.extend(s.rows.iter().copied());

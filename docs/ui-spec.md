@@ -432,6 +432,7 @@ l             copy permalink
 o             open the first file/attachment
 y             copy message text
 m             mark this channel read, from the message list (review-log 442)
+Left/Right    in the sidebar: close or open the section the cursor is in (review-log 469)
 Alt+u         mark the channel unread from the selected message (review-log 463)
 Alt+m         mute or unmute the open channel on this device: a muted channel stops
               counting in the unread total and the title (review-log 453)
