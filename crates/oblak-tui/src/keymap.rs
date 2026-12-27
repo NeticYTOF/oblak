@@ -1477,35 +1477,56 @@ fn pick_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc => {
             app.picking = false;
             app.pick_entries.clear();
+            app.pick_query.clear();
             Action::None
         }
-        KeyCode::Up | KeyCode::Char('k') => {
+        // Typing narrows the list, which 10.19 asks for and the picker did not do: it listed the
+        // whole directory and a keystroke went nowhere (review-log 415).
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.pick_query.push(c);
+            app.pick_cursor = 0;
+            Action::None
+        }
+        KeyCode::Up => {
             app.pick_cursor = app.pick_cursor.saturating_sub(1);
             Action::None
         }
-        KeyCode::Down | KeyCode::Char('j') => {
-            if app.pick_cursor + 1 < app.pick_entries.len() {
+        KeyCode::Down => {
+            if app.pick_cursor + 1 < app.pick_visible().len() {
                 app.pick_cursor += 1;
             }
             Action::None
         }
+        // Backspace takes back a character while there is one to take back, and walks up a
+        // directory once the line is empty - the same key, and the narrower meaning first.
         KeyCode::Backspace => {
+            if !app.pick_query.is_empty() {
+                app.pick_query.pop();
+                app.pick_cursor = 0;
+                return Action::None;
+            }
             let mut p = std::path::PathBuf::from(&app.pick_dir);
             if p.pop() {
                 app.pick_dir = p.to_string_lossy().into_owned();
                 app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+                app.pick_query.clear();
                 app.pick_cursor = 0;
             }
             Action::None
         }
         KeyCode::Enter => {
-            let name = match app.pick_entries.get(app.pick_cursor) {
+            let name = match app
+                .pick_visible()
+                .get(app.pick_cursor)
+                .and_then(|i| app.pick_entries.get(*i))
+            {
                 Some(n) => n.clone(),
                 None => return Action::None,
             };
             if name.ends_with('/') {
                 app.pick_dir = join(app, &name);
                 app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+                app.pick_query.clear();
                 app.pick_cursor = 0;
                 Action::None
             } else {
@@ -2247,6 +2268,29 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Char('b')));
         assert_eq!(app.draft, "a\nb", "the words are on two lines");
+    }
+
+    // Backspace takes a character off the picker's line before it walks up a directory: the
+    // narrower meaning first, one key (review-log 415).
+    #[test]
+    fn backspace_takes_the_picker_query_back_first() {
+        let mut app = crate::fixture::app();
+        app.picking = true;
+        app.pick_dir = "C:/tmp".to_string();
+        app.pick_entries = vec!["a.txt".to_string()];
+        app.pick_query = "a".to_string();
+        handle(&mut app, key(KeyCode::Char('b')));
+        assert_eq!(app.pick_query, "ab");
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_eq!(app.pick_query, "a");
+        assert_eq!(app.pick_dir, "C:/tmp", "still in the same directory");
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_eq!(app.pick_query, "");
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_ne!(
+            app.pick_dir, "C:/tmp",
+            "the line is empty, so now it walks up"
+        );
     }
 
     // `y` in diagnostics copies the whole report, which 10.16 promises (review-log 412).

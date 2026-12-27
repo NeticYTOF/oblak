@@ -6039,6 +6039,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+415. **The file picker ignored typing.** 10.19: "typing a path narrows the list". `pick_keys` had
+    `esc`, `j`/`k`, `backspace` and `enter` and no arm for a character at all, so a person who typed
+    a file name watched nothing happen and had to walk the cursor down a directory listing instead.
+    There is a `pick_query` now, `App::pick_visible()` is the listing narrowed by it, the picker
+    draws those rows, and `enter` takes the entry under the cursor through the same view so the two
+    cannot disagree. The head says `[car]` before the path, because a keystroke that narrows the
+    list has to be visible as a keystroke rather than as entries quietly vanishing - and the first
+    attempt put `[car]` after the path, where the box cut it off and the frame showed a filtered
+    list with nothing saying why.
+    `backspace` takes back a character while there is one to take back and walks up a directory
+    once the line is empty: the same key, narrower meaning first, which is the only order that lets
+    a person fix a typo without losing their place.
+    The help line under the composer names it too: `⏎ take · type to narrow · backspace up ·
+    esc cancel`.
+    Photographed at 100x30 and 40x24 from `fixtures/rich.jsonl`, `esc,ctrl+o,c,a,r`: `pick a file ·
+    [car] …b Code etc v2\oblak-instinct` over `sidecar/`, `Cargo.lock`, `Cargo.toml` - three rows out of
+    a whole directory, and `sidecar/` is there because the name holds `car`.
+    Plants watched failing: `pick_visible` returning every entry reds `typing_narrows_the_file_picker`,
+    and dropping the query-pop branch from `backspace` reds `backspace_takes_the_picker_query_back_first`.
+    The rest of 10.19 checked and true as written: folders first with a trailing separator then files,
+    both sorted (`pick_entries`), `⏎` walks into a folder and attaches a file, `esc` closes without
+    attaching, and `backspace` on an empty line walks up.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 283 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -462,6 +462,9 @@ pub struct App {
     pub picking: bool,
     pub pick_dir: String,
     pub pick_entries: Vec<String>,
+    /// What has been typed into the picker. 10.19: "typing a path narrows the list" - the picker
+    /// listed the whole directory and typing did nothing at all (review-log 415).
+    pub pick_query: String,
     pub pick_cursor: usize,
     pub reacting: bool,
     /// The composer's emoji picker: the same grid the reaction picker uses, with enter putting
@@ -1076,6 +1079,20 @@ pub fn is_image_name(name: &str) -> bool {
     lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg")
 }
 
+impl App {
+    /// The entries the picker is showing: the directory's own listing, narrowed by what has been
+    /// typed. Indices into `pick_entries`, so the cursor can stay a plain position.
+    pub fn pick_visible(&self) -> Vec<usize> {
+        let q = self.pick_query.to_lowercase();
+        self.pick_entries
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| q.is_empty() || name.to_lowercase().contains(&q))
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+
 pub fn pick_entries(dir: &str) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
@@ -1240,6 +1257,7 @@ impl App {
             picking: false,
             pick_dir: String::new(),
             pick_entries: Vec::new(),
+            pick_query: String::new(),
             pick_cursor: 0,
             reacting: false,
             emoji_picking: false,
