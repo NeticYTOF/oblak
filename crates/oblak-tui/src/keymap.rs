@@ -2158,6 +2158,10 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Down | KeyCode::Char('j') => {
             let last = app.thread_messages.len().saturating_sub(1);
             app.thread_cursor = (app.thread_cursor + 1).min(last);
+            // Walking to the end is being at the end: the count is of replies you have not reached.
+            if app.thread_cursor + 1 >= app.thread_messages.len() {
+                app.new_replies = 0;
+            }
             Action::None
         }
         KeyCode::Char('g') => {
@@ -2170,6 +2174,7 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Char('G') => {
             app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.new_replies = 0;
             Action::None
         }
         KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -2234,6 +2239,13 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             if !app.emoji_asked {
                 app.emoji_wanted = true;
             }
+            Action::None
+        }
+        // 10.4: `Enter` jumps to the replies that arrived while the pane was not at its end, which
+        // is what the `↓ N new replies` line promises (review-log 499).
+        KeyCode::Enter if app.new_replies > 0 => {
+            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.new_replies = 0;
             Action::None
         }
         // `f` follows or unfollows the thread from inside the pane too. 485 wrote 10.4's line as
@@ -4185,6 +4197,24 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // 10.4's `↓ N new replies` line promises that Enter jumps to them (review-log 499).
+    #[test]
+    fn enter_jumps_to_the_new_replies_and_clears_the_count() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(6).cloned().collect();
+        app.thread_cursor = 1;
+        app.new_replies = 3;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        let last = app.thread_messages.len() - 1;
+        assert!(last > 1, "the fixture has replies to jump to");
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.thread_cursor, last, "the cursor is on the newest reply");
+        assert_eq!(app.new_replies, 0, "and the line is gone");
     }
 
     // `f` follows and unfollows from inside the thread pane, which is what 10.4 says now that the
