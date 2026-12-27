@@ -1438,6 +1438,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         }
                     }
                 });
+                // The thread's rows are a page the sidecar sent rather than a window in the store,
+                // so an edit has to reach them too - the reaction arm has done this since 352 and
+                // these two did not, which left a reply edited or deleted in the open pane showing
+                // its old words until the thread was reopened (review-log 501).
+                for m in app.thread_messages.iter_mut() {
+                    if m.channel_id == channel && m.ts == ts {
+                        if let Some(t) = text {
+                            m.text = t.to_string();
+                            m.edited_ts = Some(ts.to_string());
+                        }
+                    }
+                }
             }
             "message_deleted" => {
                 let channel = data
@@ -1450,6 +1462,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         m.is_deleted = true;
                     }
                 });
+                for m in app.thread_messages.iter_mut() {
+                    if m.channel_id == channel && m.ts == ts {
+                        m.is_deleted = true;
+                    }
+                }
             }
             // Upload progress is the only sign of life for a big file, and a failure
             // has to be said out loud rather than leaving the composer claiming to be
@@ -2446,6 +2463,45 @@ mod tests {
             "the row says what the number is: {:?}",
             app.diag
         );
+    }
+
+    // An edit or a delete of a reply reaches the open thread's own rows, which are a page rather than
+    // the store's window (review-log 501).
+    #[test]
+    fn an_edit_and_a_delete_reach_the_open_thread() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        let (channel, ts) = (
+            app.thread_messages[1].channel_id.clone(),
+            app.thread_messages[1].ts.clone(),
+        );
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":1,"event":"message_changed","data":{{"channel_id":"{}","ts":"{}","text":"edited in the pane"}}}}"#,
+                channel, ts
+            )),
+        );
+        assert_eq!(
+            app.thread_messages[1].text, "edited in the pane",
+            "the pane shows the edit"
+        );
+        assert_eq!(
+            app.thread_messages[1].edited_ts.as_deref(),
+            Some(ts.as_str())
+        );
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":2,"event":"message_deleted","data":{{"channel_id":"{}","ts":"{}"}}}}"#,
+                channel, ts
+            )),
+        );
+        assert!(app.thread_messages[1].is_deleted, "and the delete");
+        // A row that is not in the thread is untouched by both.
+        assert_eq!(app.thread_messages[0].text, app.messages()[0].text);
     }
 
     // 10.4: a reply to the open thread lands in the pane, and one that arrives while the pane is not
