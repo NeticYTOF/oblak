@@ -5902,6 +5902,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     neither a presence flag nor the person's UTC offset - only Slack's timezone label (`IST`),
     which cannot be turned into a clock time.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 273 tui.
+407. **The reaction detail pane drew shortcodes while the message row drew emoji.** `R` listed
+    `:tada: 2` under a row that had just started drawing `🎉 2`, which reads as two different
+    reactions. The pane uses `reaction_glyph()` now, so the two surfaces agree and a workspace emoji
+    the table does not know still falls back to its shortcode in both.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `fixtures/answers.jsonl`, `esc,j,j,R`:
+    `🎉  2` over `alice, bob`, `❤ 1` over `carol`.
+    Plant watched failing: `:{}: {}` again reds `the_reaction_detail_pane_draws_the_glyph`.
+    **The same pane is not paged**, which the surface table claims: it says "Who reacted with what,
+    paged", and the pane draws every reaction and every name in one box with no page cursor and no
+    `next_cursor` in the answer. Recorded on `functional-gaps.md`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 274 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
