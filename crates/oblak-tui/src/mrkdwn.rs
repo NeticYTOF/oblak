@@ -1,0 +1,161 @@
+//! Slack's mrkdwn, as much of it as a terminal can draw: code spans, fenced blocks, and the
+//! flattening a one-line row needs. Bold, italic and quotes follow in their own pass, because each
+//! is a style the row has to carry and they are worth landing one at a time (ui-spec 7.5).
+
+/// One run of a message and how it should look. Only the shapes a terminal can actually draw: there
+/// is no italic, so `_text_` becomes plain text with its markers gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    Text(String),
+    Code(String),
+}
+
+/// One block of a message: a line of runs, or a fenced block, which is the one thing that cannot
+/// live inside a line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Block {
+    Line(Vec<Piece>),
+    Fence { lang: String, body: Vec<String> },
+}
+
+/// Split one line into text and code runs. A backtick with no closing partner is text: a person who
+/// typed one backtick meant the character, and swallowing the rest of the line would hide their
+/// words.
+pub fn inline(text: &str) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    let mut rest = text;
+    let mut plain = String::new();
+    while let Some(at) = rest.find('`') {
+        let after = &rest[at + 1..];
+        let Some(end) = after.find('`') else { break };
+        plain.push_str(&rest[..at]);
+        if !plain.is_empty() {
+            out.push(Piece::Text(std::mem::take(&mut plain)));
+        }
+        out.push(Piece::Code(after[..end].to_string()));
+        rest = &after[end + 1..];
+    }
+    plain.push_str(rest);
+    if !plain.is_empty() || out.is_empty() {
+        out.push(Piece::Text(plain));
+    }
+    out
+}
+
+/// The whole body: a triple-backtick fence opens a block that runs to the next fence or the end, and
+/// everything else is a line of inline runs. The language on the opening fence is kept, because 7.5
+/// draws it.
+pub fn blocks(text: &str) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::new();
+    let mut fence: Option<(String, Vec<String>)> = None;
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("```") {
+            match fence.take() {
+                // A closing fence: the block it closes becomes a block.
+                Some((lang, body)) => out.push(Block::Fence { lang, body }),
+                // An opening one: what follows is code until the next fence.
+                None => fence = Some((rest.trim().to_string(), Vec::new())),
+            }
+            continue;
+        }
+        match fence.as_mut() {
+            Some((_, body)) => body.push(line.to_string()),
+            None => out.push(Block::Line(inline(line))),
+        }
+    }
+    // An unclosed fence is still a block: the words are code, and dropping them would lose the
+    // message.
+    if let Some((lang, body)) = fence {
+        out.push(Block::Fence { lang, body });
+    }
+    out
+}
+
+/// The body with its markers dropped and its blocks flattened onto one line, which is what a
+/// one-line row can show. Code keeps its words: a row is one line, and a background fragment in the
+/// middle of it says less than the sentence does.
+pub fn flat(text: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for block in blocks(text) {
+        match block {
+            Block::Line(pieces) => {
+                let mut line = String::new();
+                for piece in pieces {
+                    match piece {
+                        Piece::Text(t) | Piece::Code(t) => line.push_str(&t),
+                    }
+                }
+                parts.push(line);
+            }
+            Block::Fence { body, .. } => parts.push(body.join(" ")),
+        }
+    }
+    parts.join(" ").trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A code span is its own run, and the backticks are not text.
+    #[test]
+    fn a_code_span_is_a_run_of_its_own() {
+        let pieces = inline("run `cargo test` now");
+        assert_eq!(
+            pieces,
+            vec![
+                Piece::Text("run ".into()),
+                Piece::Code("cargo test".into()),
+                Piece::Text(" now".into())
+            ]
+        );
+    }
+
+    // One backtick with no partner is the character, not the start of a span: a person who typed it
+    // meant it, and the rest of the line is still their words.
+    #[test]
+    fn an_unclosed_backtick_is_text() {
+        let pieces = inline("a ` here and no closing one");
+        assert_eq!(
+            pieces,
+            vec![Piece::Text("a ` here and no closing one".into())]
+        );
+    }
+
+    // A fence is a block with its language kept, and the lines inside it are code, not runs.
+    #[test]
+    fn a_fence_is_a_block_with_its_language() {
+        let blocks = blocks("before\n```rust\nfn main() {}\n```\nafter");
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(
+            blocks[1],
+            Block::Fence {
+                lang: "rust".into(),
+                body: vec!["fn main() {}".into()]
+            }
+        );
+        assert!(matches!(&blocks[0], Block::Line(p) if p == &vec![Piece::Text("before".into())]));
+        assert!(matches!(&blocks[2], Block::Line(p) if p == &vec![Piece::Text("after".into())]));
+    }
+
+    // A fence nobody closed still holds its words.
+    #[test]
+    fn an_unclosed_fence_still_holds_its_words() {
+        let blocks = blocks("```\nno end");
+        assert_eq!(
+            blocks,
+            vec![Block::Fence {
+                lang: String::new(),
+                body: vec!["no end".into()]
+            }]
+        );
+    }
+
+    // The flat form is what a one-line row shows: markers gone, blocks on one line, words kept.
+    #[test]
+    fn the_flat_form_keeps_the_words() {
+        assert_eq!(flat("run `cargo test` now"), "run cargo test now");
+        assert_eq!(flat("one\n```sh\nls -l\n```\ntwo"), "one ls -l two");
+    }
+}

@@ -1235,7 +1235,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                     format!(
                         "     {} {}",
                         fit(&who, 12),
-                        fit(&rendered(app, &m.text), 40)
+                        fit(&body_text(app, &m.text), 40)
                     ),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
@@ -1521,7 +1521,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         // that ignores the name cuts the last word off with no ellipsis.
         let width = (area.width as usize).saturating_sub(4 + who.len());
         // A pinned message is still a message: the same wire syntax renders here (review-log 370).
-        let text = fit(&rendered(app, &pin.text.replace('\n', " ")), width);
+        let text = fit(&body_text(app, &pin.text.replace('\n', " ")), width);
         lines.push(Line::from(vec![
             edge,
             Span::styled(
@@ -1783,7 +1783,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                     &fit(
                         &format!(
                             "{}{}{}",
-                            rendered(app, &m.text),
+                            body_text(app, &m.text),
                             files_summary(&m.files),
                             reactions_summary(&m.reactions)
                         ),
@@ -2015,7 +2015,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
             Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
             Span::styled(
-                pad(&fit(&rendered(app, &hit.text), text_w), text_w),
+                pad(&fit(&body_text(app, &hit.text), text_w), text_w),
                 Style::default().fg(palette::text()).bg(bg),
             ),
             Span::styled(
@@ -2079,7 +2079,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // topic. It has no author column and no timestamp, because nobody said it.
             if m.is_system {
                 let text = fit(
-                    &rendered(app, &m.text),
+                    &body_text(app, &m.text),
                     (area.width as usize).saturating_sub(4),
                 );
                 let left = (area.width as usize).saturating_sub(crate::text::width(&text)) / 2;
@@ -2164,7 +2164,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             } else {
                 format!(
                     "{}{}{}{}",
-                    rendered(app, &m.text),
+                    body_text(app, &m.text),
                     files_summary(&m.files),
                     reactions_summary(&m.reactions),
                     replies_summary(m.reply_count)
@@ -2207,16 +2207,51 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             if open && !deleted {
                 // A message longer than the setting says so and stops: filling the whole list
                 // with one message is the thing the setting exists to prevent.
-                let pieces = wrap(
-                    &rendered(app, &m.text),
-                    (area.width as usize).saturating_sub(4),
-                );
+                // A message read in full draws its mrkdwn: code spans keep their own background,
+                // and a fenced block gets the `│` edge and its language label (ui-spec 7.5).
+                let mut pieces: Vec<(String, bool)> = Vec::new();
+                for block in crate::mrkdwn::blocks(&m.text) {
+                    match block {
+                        crate::mrkdwn::Block::Line(runs) => {
+                            let mut line = String::new();
+                            let mut code = false;
+                            for run in runs {
+                                match run {
+                                    crate::mrkdwn::Piece::Text(t) => {
+                                        line.push_str(&rendered(app, &t))
+                                    }
+                                    crate::mrkdwn::Piece::Code(t) => {
+                                        line.push_str(&format!(" {} ", t));
+                                        code = true;
+                                    }
+                                }
+                            }
+                            for piece in wrap(&line, (area.width as usize).saturating_sub(4)) {
+                                pieces.push((piece, code));
+                            }
+                        }
+                        crate::mrkdwn::Block::Fence { lang, body } => {
+                            if !lang.is_empty() {
+                                pieces.push((format!("│ {}", lang), false));
+                            }
+                            for line in body {
+                                for piece in wrap(&line, (area.width as usize).saturating_sub(6)) {
+                                    pieces.push((format!("│ {}", piece), true));
+                                }
+                            }
+                        }
+                    }
+                }
                 let room = app.collapse_lines();
                 let shown = pieces.len().min(room);
-                for piece in pieces.iter().take(shown) {
+                for (piece, code) in pieces.iter().take(shown) {
                     lines.push(Line::from(Span::styled(
                         format!("   {}", piece),
-                        Style::default().fg(palette::text()).bg(bg),
+                        if *code {
+                            Style::default().fg(palette::text()).bg(palette::raised())
+                        } else {
+                            Style::default().fg(palette::text()).bg(bg)
+                        },
                     )));
                 }
                 if pieces.len() > shown {
@@ -2298,6 +2333,13 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
 /// Names come from the same table the sidebar uses, so an id nobody named stays the id it is -
 /// which is honest, where an empty `@` would not be. A message body is drawn as words, not as
 /// Slack's protocol, and before this it was drawn as `<@U123>` and `:tada:` (review-log 368).
+/// A message body on one line: mrkdwn flattened (a row is one line, so a fence cannot be drawn
+/// there) and the wire syntax rendered. Everything that draws a message as a single string goes
+/// through this, so a backtick never reaches the screen (review-log 371).
+fn body_text(app: &App, text: &str) -> String {
+    rendered(app, &crate::mrkdwn::flat(text))
+}
+
 fn rendered(app: &App, text: &str) -> String {
     if !text.contains('<') && !text.contains(':') {
         return text.to_string();
@@ -5174,5 +5216,57 @@ mod tests {
             frame
         );
         assert!(!frame.contains("<@"), "and not the wire form:\n{}", frame);
+    }
+
+    // A code span on a one-line row loses its backticks: the markers are Slack's syntax, not the
+    // person's words (review-log 371).
+    #[test]
+    fn a_code_span_draws_without_its_backticks() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700003.000100",
+            "alice",
+            "run `cargo test` first",
+        )]);
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("cargo test"),
+            "the words are there:\n{}",
+            frame
+        );
+        assert!(!frame.contains('`'), "and no backtick is:\n{}", frame);
+    }
+
+    // A fenced block read in full gets the `│` edge and its language label, and the code inside
+    // it is drawn on its own background (ui-spec 7.5).
+    #[test]
+    fn a_fence_draws_with_an_edge_and_its_language() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text(
+            "C2",
+            "1766700004.000100",
+            "alice",
+            "run this:\n```sh\ncargo fmt --all\n```",
+        );
+        m.text = "run this:\n```sh\ncargo fmt --all\n```".into();
+        app.set_messages(vec![m]);
+        app.expanded = Some("1766700004.000100".into());
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("│ sh"),
+            "the language label is on the edge:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("│ cargo fmt --all"),
+            "the code is behind the edge:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("```"),
+            "and the fence markers are gone:\n{}",
+            frame
+        );
     }
 }

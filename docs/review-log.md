@@ -5107,6 +5107,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     colon-wrapped name where an emoji belongs.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 218 tui.
 
+371. **mrkdwn, first pass: code spans and fenced blocks.**
+    New module `crates/oblak-tui/src/mrkdwn.rs`: `inline()` splits a line into text and code runs, a
+    backtick with no partner staying text because the person meant the character; `blocks()` turns a
+    triple-backtick fence into a block with its language kept, and an unclosed fence is still a
+    block, because dropping its words would lose the message; `flat()` is what a one-line row shows.
+    `body_text()` is the one door: every place that draws a message as a single string - the
+    collapsed row, the thread pane, activity rows, a system line, a search result, a pinned message -
+    now goes through `flat` and then `rendered`, so a backtick never reaches the screen. A message
+    read in full draws its blocks: a fenced block gets the `│` edge and its language label, on the
+    code background.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--keys "esc,space"`: the collapsed row
+    reads `run cargo test first: cargo fmt --all then…`, and the expanded body reads
+    `run cargo test first:`, `│ sh`, `│ cargo fmt --all`, `then push`.
+    Honest limit, and it is the next pass: a line that carries a code span is drawn on the code
+    background whole, because a line is one styled span today. Splitting a line into styled runs is
+    what bold and italic need anyway, so it comes with them rather than as a separate job.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 225 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
