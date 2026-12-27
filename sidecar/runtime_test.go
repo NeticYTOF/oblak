@@ -416,6 +416,14 @@ func TestSidebarBuildsSectionsAndBadges(t *testing.T) {
 	if byID["D1"].Name != "alice" || byID["D1"].Kind != "dm" {
 		t.Errorf("dm = %+v", byID["D1"])
 	}
+	// The person the DM stands for, which is what a presence event is matched on: the client
+	// cannot find the row for a `presence_changed` without it (review-log 515).
+	if byID["D1"].User != "U9" {
+		t.Errorf("dm user = %q, want U9", byID["D1"].User)
+	}
+	if byID["C1"].User != "" {
+		t.Errorf("a channel carries no user: %q", byID["C1"].User)
+	}
 	if byID["C2"].Kind != "private" {
 		t.Errorf("private kind = %q", byID["C2"].Kind)
 	}

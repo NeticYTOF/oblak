@@ -7625,6 +7625,36 @@ status needs a live workspace.
 to, and `channelRowOf` sends neither `user` nor `presence`, so the client cannot put a dot on a
 person it cannot name. The gaps row says what the sidecar half needs.
 
+## 515: presence changes reach the sidebar, and a correction about the dot
+
+**what it did.** The last of the eighteen emitted events the client dropped, and the one the gaps
+row called the most visible. It also carried a wrong claim of mine: the row said the sidebar's dot
+"comes from `SidebarChannel.presence`, which `channelRowOf` never fills, so every DM row is
+`unknown` for the session". True of `channelRowOf`, and beside the point: the *sidebar* payload is
+not built by that function. `fillPresence` fills the DM and group rows at boot from a capped
+`users.getPresence` sweep, and six Go tests (`TestSidebarFillsDMPresence`,
+`TestSidebarPresenceIsCappedAtFifty`, `TestSidebarPresenceIsCached` and three more) already proved
+it. The dot was never broken. What was missing was the live half: someone going away or coming back
+mid-session left the dot where boot found it.
+
+**what it does now.** The sidecar's `sidebarChannel` carries `User` - the person a DM stands for,
+empty on a channel - filled from the `bootChannel` the row is built from. The client keeps it on
+`Row::user` and answers `presence_changed`: the event's `user_id` picks the row whose `user` matches
+and sets its dot. A person with no row changes nothing, and a row with no user (every channel) can
+never match.
+
+**how it is proved.** `a_presence_event_lands_on_the_dm_row_it_belongs_to`: the event moves the row
+it names, leaves the other alone, ignores a person with no row, and cannot match a row whose user is
+empty. Planted the missing filter and watched it fail on "the other row is not touched", then put it
+back. On the Go side `TestSidebarBuildsSectionsAndBadges` now pins `byID["D1"].User == "U9"` and an
+empty user on `C1`, and the six presence tests still pass. `cargo fmt --all` clean, `gofmt -l` clean
+except the pre-existing `upload_cancel_test.go`, suite 391 tui / 52 bin, sidecar tests green. Not
+tried on the built exe: it needs a second person changing presence in a live workspace.
+
+**where the audit ends.** Eighteen emitted names, eighteen matched. The four the audit found
+(`channel_upsert`, `read_state_changed`, `members_changed`, `user_upsert`) plus this one are all
+applied, each with a test that was seen failing.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

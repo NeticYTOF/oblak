@@ -7103,6 +7103,7 @@ mod tests {
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
+            user: String::new(),
             kind: crate::app::RowKind::Channel,
             unread: 0,
             mention: 0,

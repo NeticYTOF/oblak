@@ -22,6 +22,10 @@ struct SidebarChannel {
     muted: bool,
     #[serde(default)]
     presence: String,
+    // The person a DM row stands for, which the sidebar sends so a presence event can find its
+    // row (review-log 515).
+    #[serde(default)]
+    user: String,
     // A read marker that arrives as something other than a string costs the divider
     // and nothing else, so it is read as a generic value.
     #[serde(default)]
@@ -1276,6 +1280,29 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // Someone's presence changed. Only a row that knows whose conversation it is can carry
+            // the dot, which is why the sidebar row sends the DM's user id (review-log 515).
+            "presence_changed" => {
+                let who = data
+                    .get("user_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let state = data
+                    .get("presence")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if !who.is_empty() && !state.is_empty() {
+                    let presence = match state {
+                        "active" => Presence::Active,
+                        "away" => Presence::Away,
+                        "dnd" => Presence::Dnd,
+                        _ => Presence::Unknown,
+                    };
+                    for row in app.rows.iter_mut().filter(|r| r.user == who) {
+                        row.presence = presence;
+                    }
+                }
+            }
             // Our own status, as Slack now holds it - set here, set from another client, or run
             // out. The settings row draws this rather than what was last typed into it
             // (review-log 514).
@@ -1733,6 +1760,7 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
         rows.push(Row {
             id: c.id.clone(),
             name: c.name.clone(),
+            user: c.user.clone(),
             kind: match c.kind.as_str() {
                 "private" => RowKind::Private,
                 "dm" => RowKind::Dm,
@@ -2602,6 +2630,50 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // The sidebar row says whose DM it is, so a presence event has a row to land on - and lands on
+    // that row alone (review-log 515).
+    #[test]
+    fn a_presence_event_lands_on_the_dm_row_it_belongs_to() {
+        let mut app = crate::fixture::app();
+        app.rows[0].user = "U1".to_string();
+        app.rows[1].user = "U2".to_string();
+        app.rows[0].presence = crate::app::Presence::Unknown;
+        app.rows[1].presence = crate::app::Presence::Unknown;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"presence_changed","data":{"user_id":"U2","presence":"active"}}"#,
+            ),
+        );
+        assert_eq!(app.rows[1].presence, crate::app::Presence::Active);
+        assert_eq!(
+            app.rows[0].presence,
+            crate::app::Presence::Unknown,
+            "the other row is not touched"
+        );
+        // A person with no row changes nothing.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"presence_changed","data":{"user_id":"U9","presence":"away"}}"#,
+            ),
+        );
+        assert_eq!(app.rows[0].presence, crate::app::Presence::Unknown);
+        // A channel row carries no user, so no presence event can match it.
+        app.rows[1].user.clear();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":3,"event":"presence_changed","data":{"user_id":"U2","presence":"dnd"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.rows[1].presence,
+            crate::app::Presence::Active,
+            "an empty user matches nobody"
+        );
     }
 
     // Our own status comes back from the sidecar, and only ours: another person's upsert is not a
@@ -3693,6 +3765,7 @@ mod tests {
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
+            user: String::new(),
             kind: crate::app::RowKind::Channel,
             unread: 0,
             mention: 0,
@@ -3751,6 +3824,7 @@ mod tests {
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
+            user: String::new(),
             kind: crate::app::RowKind::Channel,
             unread: 0,
             mention: 0,
@@ -3796,6 +3870,7 @@ mod tests {
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
+            user: String::new(),
             kind: crate::app::RowKind::Channel,
             unread: 0,
             mention: 0,
@@ -3932,6 +4007,7 @@ mod tests {
         app.rows.push(crate::app::Row {
             id: "C1".into(),
             name: "general".into(),
+            user: String::new(),
             kind: crate::app::RowKind::Channel,
             unread: 0,
             mention: 0,

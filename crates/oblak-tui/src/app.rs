@@ -257,6 +257,9 @@ pub enum Presence {
 pub struct Row {
     pub id: String,
     pub name: String,
+    /// The person a DM row stands for, empty on a channel: the key a `presence_changed` event
+    /// matches on (review-log 515).
+    pub user: String,
     pub kind: RowKind,
     pub unread: u32,
     pub mention: u32,
