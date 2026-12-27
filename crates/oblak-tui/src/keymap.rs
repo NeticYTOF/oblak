@@ -510,6 +510,15 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             Action::None
         }
+        // `Shift+Enter` is a newline in the draft, which 8.5 has promised all along and the composer
+        // did not do: Enter with SHIFT fell into the send arm below, so a person writing a second
+        // line sent the first one instead (review-log 400). Most terminals report it as Enter with
+        // SHIFT set, which is what this reads.
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            app.draft.push('\n');
+            app.draft_dirty = true;
+            Action::Typing
+        }
         KeyCode::Enter => {
             if let Some(ts) = app.editing.take() {
                 let text = std::mem::take(&mut app.draft);
@@ -2174,6 +2183,25 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 mod tests {
     // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
     // which is 8.5's "send to thread" (review-log 398).
+    #[test]
+    fn shift_enter_is_a_newline_and_enter_still_sends() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.draft = "first line".to_string();
+        assert_eq!(
+            handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT)),
+            Action::Typing
+        );
+        assert_eq!(app.draft, "first line\n");
+        app.draft.push_str("second line");
+        assert_eq!(
+            handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            Action::Send("first line\nsecond line".to_string())
+        );
+    }
+
+    // `Shift+Enter` puts a newline in the draft instead of sending, which 8.5 promised and the
+    // composer did not do: it fell into the send arm (review-log 400).
     #[test]
     fn alt_enter_sends_into_the_thread_of_the_message_under_the_cursor() {
         let mut app = fixture::app();

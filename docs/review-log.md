@@ -5794,6 +5794,22 @@ pay for the same missing users forever. Reverted, and the test stands.
     honest outcome of an audit that finds the doc at fault.
     Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 264 tui. Sidecar unchanged.
 
+400. **`Shift+Enter` is a newline, which it was not.** 8.5 has listed "`Shift+Enter` newline" since the
+    spec was written and the composer's `KeyCode::Enter` arm did not look at the modifiers, so a
+    person writing a second line sent the first one instead. That is worse than a missing key: the
+    message goes out half-written and the words after it land in a new draft.
+    The arm now comes before the send: `Shift` pushes a `\n` into the draft and the words stay put.
+    And because the composer is one row, a draft with a break in it would have drawn only its first
+    line - `fit(&app.draft, room)` into a one-row paragraph - so `composer_line()` draws the line
+    being typed, tail-fitted, with a `⏎` in front when there are lines above it. The draft keeps the
+    real newlines, so what is sent is what was typed.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--keys "a,shift+enter,b"`: three `Typing`
+    actions and no `Send`, the composer reading `◌ Message #general  ⏎ b`.
+    Plants watched failing: removing the `SHIFT` arm turns
+    `shift_enter_is_a_newline_and_enter_still_sends` red, and drawing `fit(&app.draft, room)` again
+    turns `a_draft_with_lines_shows_the_line_being_typed` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 266 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
