@@ -7579,6 +7579,27 @@ missing count clearing and watched it fail on "and the count went with it", then
 `cargo fmt --all` clean; suite 388 tui, 52 bin. Not tried on the built exe: it needs a read on
 another device against a live workspace, which stays on the handover list.
 
+## 513: a membership change moves the count and the list together
+
+**what it did.** The third of the events the audit found dropped. Someone joining or leaving the
+channel on screen changes what the header says (`12 members`) and what the info pane's list holds,
+and the client ignored the event, so both stayed as they were until the channel was reopened.
+
+**what it does now.** `apply_line` answers `members_changed`: when the event's `channel_id` is the
+channel on screen it moves `head_members` by the difference between `added` and `removed` (never
+below zero), and when the member pane is the one being shown it drops the removed ids and appends
+the new ones, skipping any it already has. An event about another channel touches neither, and a
+pane that is closed is not filled behind the scenes: an empty list that suddenly has a name in it
+would be a claim about a channel nobody asked it to read.
+
+**how it is proved.** `a_membership_change_moves_the_count_and_the_list`: one in and one out leaves
+the count where it was and swaps the names, another channel's event changes nothing, and with the
+pane closed the count moves while no list is built. The first version of the arm applied the list
+change for any channel while the pane was open, and the test caught it on "another channel does not
+add to this list" - that assertion is the one that matters here. Planted the missing channel guard
+and watched it fail again, then put it back. `cargo fmt --all` clean; suite 389 tui, 52 bin. Not
+tried on the built exe: it needs a second person joining a channel in a live workspace.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
