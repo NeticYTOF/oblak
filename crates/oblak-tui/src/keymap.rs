@@ -1050,6 +1050,14 @@ fn settings_change(app: &mut App) -> Action {
             app.status = format!("notify: {}", next);
             Action::None
         }
+        SettingKind::QuietHours => {
+            // The same one-line prompt, with the window already in it.
+            app.path_prompt = true;
+            app.quiet_prompt = true;
+            app.path_input = app.ui.get("quiet hours").unwrap_or_default().to_string();
+            app.settings_open = false;
+            Action::None
+        }
         SettingKind::Keywords => {
             // The same one-line prompt the attach key and `save to` use, with the list that is
             // stored already in it: a person changing keywords is editing a list, not typing
@@ -1845,6 +1853,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
             app.path_prompt = false;
             app.save_to_prompt = false;
             app.keywords_prompt = false;
+            app.quiet_prompt = false;
             app.status_prompt = false;
             app.topic_prompt = false;
             app.name_prompt = false;
@@ -1884,6 +1893,24 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
                     return Action::None;
                 }
                 return Action::Rename(path);
+            }
+            if app.quiet_prompt {
+                app.quiet_prompt = false;
+                // An empty line is no quiet hours, which is what `off` means on the row.
+                app.ui.set("quiet hours", &path);
+                app.save_ui();
+                app.status = match app.quiet_hours() {
+                    Some((from, to)) => format!(
+                        "quiet {}:{:02} to {}:{:02}",
+                        from / 60,
+                        from % 60,
+                        to / 60,
+                        to % 60
+                    ),
+                    None if path.trim().is_empty() => "quiet hours off".into(),
+                    None => "quiet hours need a window like 22:00-08:00".into(),
+                };
+                return Action::None;
             }
             if app.keywords_prompt {
                 app.keywords_prompt = false;
@@ -2883,6 +2910,28 @@ mod tests {
             "a muted channel does not raise it: {:?}",
             app.title()
         );
+    }
+
+    // 460: the quiet window wraps midnight, a window inside one day works, and a malformed line
+    // is no window at all rather than a guess that silences the wrong hours.
+    #[test]
+    fn quiet_hours_are_a_window_that_wraps_midnight() {
+        let mut app = crate::fixture::app();
+        assert!(!app.quiet_at(12 * 60), "no window, no quiet");
+        app.ui.set("quiet hours", "22:00-08:00");
+        assert!(app.quiet_at(23 * 60), "late evening is inside");
+        assert!(app.quiet_at(7 * 60 + 30), "early morning is inside");
+        assert!(!app.quiet_at(12 * 60), "midday is not");
+        assert!(
+            !app.quiet_at(8 * 60),
+            "the end of the window is not inside it"
+        );
+        app.ui.set("quiet hours", "09:00-17:00");
+        assert!(app.quiet_at(10 * 60), "a window inside one day works too");
+        assert!(!app.quiet_at(18 * 60), "and its end is outside");
+        app.ui.set("quiet hours", "not a window");
+        assert_eq!(app.quiet_hours(), None, "a malformed line is no window");
+        assert!(!app.quiet_at(12 * 60), "and it silences nothing");
     }
 
     // 458: a keyword counts as a mention, on word boundaries and case-insensitively, and the

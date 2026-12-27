@@ -826,6 +826,7 @@ fn setting_tail(kind: SettingKind) -> &'static str {
         | SettingKind::Status
         | SettingKind::SaveTo
         | SettingKind::Keywords
+        | SettingKind::QuietHours
         | SettingKind::Workspaces => "  \u{23ce}",
         SettingKind::Presence
         | SettingKind::Dnd

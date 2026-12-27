@@ -1289,12 +1289,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             app.rows.iter().find(|r| r.id == channel).map(|r| r.kind),
                             Some(crate::app::RowKind::Dm) | Some(crate::app::RowKind::GroupDm)
                         );
-                        let wanted = match app.notify_mode().as_str() {
-                            "nothing" => false,
-                            "dms" => direct,
-                            "all" => direct || mentioned,
-                            _ => mentioned,
-                        };
+                        // 460: quiet hours silence the interruption without silencing the
+                        // count: the unread total and the title still move, the toast and the
+                        // bell do not.
+                        let dnd = app.quiet_now();
+                        let wanted = !dnd
+                            && match app.notify_mode().as_str() {
+                                "nothing" => false,
+                                "dms" => direct,
+                                "all" => direct || mentioned,
+                                _ => mentioned,
+                            };
                         if wanted {
                             let found = app.rows.iter().find(|r| r.id == channel);
                             let name = found

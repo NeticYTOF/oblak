@@ -575,6 +575,8 @@ pub struct App {
     pub save_to_prompt: bool,
     /// The keyword prompt, sharing the one-line path prompt the attach key and `save to` use.
     pub keywords_prompt: bool,
+    /// The quiet-hours prompt, on the same line.
+    pub quiet_prompt: bool,
     /// The file picker ctrl+o opens when no path is typed: the directory it is
     /// showing, its entries, and where the cursor is in them.
     pub picking: bool,
@@ -784,6 +786,8 @@ pub enum SettingKind {
     /// What is worth interrupting for: `mentions`, `dms`, `all` or `nothing` (10.15, review-log
     /// 459). A value that changes in place, so it takes `< >` like the other enums.
     Notify,
+    /// The hours the client stays quiet, typed once as `22:00-08:00` (10.15, review-log 460).
+    QuietHours,
     /// A row that opens another pane instead of changing a value.
     Diagnostics,
     /// A preference of the workspace's own: the name and the value come off the wire, not from a
@@ -1191,6 +1195,18 @@ impl App {
             },
             Setting {
                 pref: None,
+                group: "notifications",
+                label: "quiet hours".to_string(),
+                value: self
+                    .ui
+                    .get("quiet hours")
+                    .filter(|v| !v.trim().is_empty())
+                    .unwrap_or("off")
+                    .to_string(),
+                kind: SettingKind::QuietHours,
+            },
+            Setting {
+                pref: None,
                 group: "files",
                 label: "image previews".to_string(),
                 value: (if self.previews_on() { "on" } else { "off" }).to_string(),
@@ -1471,6 +1487,7 @@ impl App {
             path_prompt: false,
             save_to_prompt: false,
             keywords_prompt: false,
+            quiet_prompt: false,
             path_input: String::new(),
             picking: false,
             pick_dir: String::new(),
@@ -2317,6 +2334,41 @@ impl App {
             }
         }
         self.status = "nothing unread".into();
+    }
+
+    /// The quiet hours as minutes since midnight, `(from, to)`. A malformed line is no quiet
+    /// hours at all rather than a guess: a wrong window would silence the wrong hours.
+    pub fn quiet_hours(&self) -> Option<(u32, u32)> {
+        let raw = self.ui.get("quiet hours").unwrap_or_default().to_string();
+        let (from, to) = raw.trim().split_once('-')?;
+        let at = |s: &str| -> Option<u32> {
+            let (h, m) = s.trim().split_once(':')?;
+            let h: u32 = h.trim().parse().ok()?;
+            let m: u32 = m.trim().parse().ok()?;
+            if h > 23 || m > 59 {
+                return None;
+            }
+            Some(h * 60 + m)
+        };
+        Some((at(from)?, at(to)?))
+    }
+
+    /// Whether `minutes` since midnight falls inside the quiet window. A window that ends
+    /// before it starts runs over midnight, which is the case a person actually types.
+    pub fn quiet_at(&self, minutes: u32) -> bool {
+        match self.quiet_hours() {
+            None => false,
+            Some((from, to)) if from == to => false,
+            Some((from, to)) if from < to => minutes >= from && minutes < to,
+            Some((from, to)) => minutes >= from || minutes < to,
+        }
+    }
+
+    /// Whether the clock is inside the quiet window now, in the machine's own timezone.
+    pub fn quiet_now(&self) -> bool {
+        use chrono::Timelike;
+        let now = chrono::Local::now();
+        self.quiet_at(now.hour() * 60 + now.minute())
     }
 
     /// What is worth interrupting for. `mentions` is the default, which is what the client did
