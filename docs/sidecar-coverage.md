@@ -103,7 +103,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `own_profile` | your own profile fields | `users.profile.get` | - |
 | `permalink` | canonical link for a message | `chat.getPermalink` | - |
 | `disconnect` | close the workspace it names, or every workspace when no team id is given | - | - |
-| `logout` | forget one workspace: close it if it is live, then delete the stored record; refuses a team id with no record and an empty team id | - | - |
+| `logout` | forget one workspace: close it if it is live, then delete the stored record; refuses a team id with no record and an empty team id | - | settings · sign out |
 
 Socket frames mapped to UI events. Unknown frame types are dropped quietly:
 Slack adds them all the time and none of them may stop the socket.

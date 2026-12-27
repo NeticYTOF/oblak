@@ -440,6 +440,8 @@ pub struct App {
     /// - `copied link`, `saved to <path>` - and an error stays in the status line.
     pub toast: Option<String>,
     pub toast_at: Option<std::time::Instant>,
+    /// The sign-out row has been pressed once and is waiting for the second press.
+    pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
     /// The path prompt for ctrl+o, and the upload it started: name and percent, so
     /// the composer can say what is happening while it happens.
@@ -605,6 +607,9 @@ pub enum SettingKind {
     SaveTo,
     /// Which workspace the window is showing.
     Workspaces,
+    /// Signing out of the workspace on screen: a press-twice confirm, because it throws a stored
+    /// session away and nothing in the client can undo that (10.15).
+    SignOut,
     /// Whether a message being read shows its picture.
     Previews,
     /// How much memory decoded pictures may take, in MiB.
@@ -961,6 +966,18 @@ impl App {
             },
             Setting {
                 group: "session",
+                label: "sign out",
+                value: if self.team.is_empty() {
+                    "no workspace".to_string()
+                } else if self.sign_out_armed {
+                    format!("{} · enter again", self.team)
+                } else {
+                    self.team.clone()
+                },
+                kind: SettingKind::SignOut,
+            },
+            Setting {
+                group: "session",
                 label: "diagnostics",
                 value: "sidecar, cache, last error".to_string(),
                 kind: SettingKind::Diagnostics,
@@ -1139,6 +1156,7 @@ impl App {
             typing_at: None,
             toast: None,
             toast_at: None,
+            sign_out_armed: false,
             custom_emoji: Vec::new(),
             emoji_asked: false,
             emoji_wanted: false,

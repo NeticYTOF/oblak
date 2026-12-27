@@ -5006,6 +5006,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     `the_file_card_shows_the_pixel_size_when_there_is_one` red; reverted, green. Suite: 51 bin,
     2 protocol, 15 store, 3 store-scale, 213 tui, and the sidecar's own tests green.
 
+364. **Sign out, which the sidecar has had since 333 and the client could not reach.**
+    The settings `session` group carries `sign out <team>` now: the first press arms it and the
+    status line says `sign out of <team>? enter again, esc cancels`, the second sends
+    `logout{team_id}`. Moving off the row, esc, or ctrl+, disarms it, because a confirm that
+    survives a move is a confirm aimed at the wrong row. The reply puts
+    `signed out of <team>; the history stays` on the status line and the session state to `dead`:
+    the stored record is gone, the store is not, and the sentence says both.
+    Photographed at 120x40 with the cursor walked down to the row: `sign out  hackclub · enter again  ⏎`.
+    Two doc guards went red on the way and both were right: the sidecar's parity page
+    (`docs/ui-parity-gaps.md`) listed `logout` as a command the client never sends, and
+    `docs/sidecar-coverage.md`'s row said the same. Both now say the client sends it from the
+    settings row. That is the third time this session a doc test caught a claim the code had
+    outgrown, which is the cheapest kind of review there is.
+    Plants: nothing planted here - the two tests are new and both went red for real reasons first
+    (the parity page, and a fixture with no team id to sign out of). Suite: 51 bin, 2 protocol,
+    15 store, 3 store-scale, 215 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

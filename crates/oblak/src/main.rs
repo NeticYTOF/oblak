@@ -460,6 +460,12 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Logout(team) => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send("logout", serde_json::json!({ "team_id": team }));
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::SearchPage(page) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(

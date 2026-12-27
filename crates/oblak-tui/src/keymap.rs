@@ -45,6 +45,8 @@ pub enum Action {
     Drafts,
     Copy(String),
     Permalink(String),
+    /// Sign out of this workspace: the session record goes, the history stays (10.15).
+    Logout(String),
     Directory,
     Reactions(String),
     /// Change our own presence on Slack, from settings.
@@ -702,20 +704,26 @@ fn settings_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
             app.settings_open = false;
+            app.sign_out_armed = false;
             Action::None
         }
         KeyCode::Char(',') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.settings_open = false;
+            app.sign_out_armed = false;
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
             if app.settings_cursor < last {
                 app.settings_cursor += 1;
             }
+            // Moving off the row is the same as saying no: a confirm that survives a move is a
+            // confirm aimed at the wrong row.
+            app.sign_out_armed = false;
             Action::None
         }
         KeyCode::Up | KeyCode::Char('k') => {
             app.settings_cursor = app.settings_cursor.saturating_sub(1);
+            app.sign_out_armed = false;
             Action::None
         }
         KeyCode::Enter
@@ -891,6 +899,21 @@ fn settings_change(app: &mut App) -> Action {
             app.diag_open = true;
             app.settings_open = false;
             Action::Diagnostics
+        }
+        SettingKind::SignOut => {
+            // Signing out throws a stored session away and nothing in the client can undo it, so
+            // it is the same press-twice confirm as leaving a channel (7.3).
+            if app.team_id.is_empty() {
+                app.status = "no workspace to sign out of".into();
+                return Action::None;
+            }
+            if !app.sign_out_armed {
+                app.sign_out_armed = true;
+                app.status = format!("sign out of {}? enter again, esc cancels", app.team);
+                return Action::None;
+            }
+            app.sign_out_armed = false;
+            Action::Logout(app.team_id.clone())
         }
         SettingKind::ReadOnly => Action::None,
     }
@@ -4395,5 +4418,50 @@ mod tests {
             "a letter with the list focused is text, not a shortcut"
         );
         assert!(app.draft.ends_with('x'));
+    }
+
+    // Signing out is a press-twice confirm, because it throws a stored session away and nothing in
+    // the client can undo it (10.15, and 7.3's shape).
+    #[test]
+    fn signing_out_takes_two_presses() {
+        let mut app = crate::fixture::app();
+        // The fixture builds its rows by hand, so it has no session event to set the team id from;
+        // a sign-out needs one, because that is what the command takes.
+        app.team_id = "T1".to_string();
+        app.settings_open = true;
+        let at = app
+            .settings()
+            .iter()
+            .position(|s| matches!(s.kind, SettingKind::SignOut))
+            .expect("the row is in the list");
+        app.settings_cursor = at;
+        let first = handle(&mut app, key(KeyCode::Enter));
+        assert!(
+            matches!(first, Action::None),
+            "the first press only asks, got {:?}",
+            first
+        );
+        assert!(
+            app.sign_out_armed,
+            "armed after the first press; status {:?}",
+            app.status
+        );
+        assert!(
+            app.status.contains("sign out of"),
+            "and says so: {}",
+            app.status
+        );
+        let second = handle(&mut app, key(KeyCode::Enter));
+        match second {
+            Action::Logout(team) => assert_eq!(team, "T1"),
+            other => panic!("expected a logout, got {:?}", other),
+        }
+        assert!(!app.sign_out_armed, "the confirm is used up");
+        // A move away from the row is the same as saying no.
+        app.settings_cursor = at;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.sign_out_armed);
+        handle(&mut app, key(KeyCode::Char('k')));
+        assert!(!app.sign_out_armed, "moving off the row disarms it");
     }
 }

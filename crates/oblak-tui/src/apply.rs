@@ -488,6 +488,14 @@ fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
     app.sidebar_wanted = true;
 }
 
+/// A workspace forgotten: the stored session is gone, the store is not, and the client says both
+/// rather than showing a blank pane (10.15).
+fn apply_forgotten(app: &mut App, team: &str) {
+    app.sign_out_armed = false;
+    app.state = oblak_protocol::SessionState::Dead;
+    app.status = format!("signed out of {}; the history stays", team);
+}
+
 /// The workspace's own emoji: {emoji: {name: url}}. Loaded once and kept; a workspace that
 /// refuses the list has none, and 10.6 asks for that to be silent rather than an error.
 fn apply_emoji(app: &mut App, data: &serde_json::Value) {
@@ -1081,6 +1089,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_browse(app, data);
             } else if data.get("marked").is_some() {
                 apply_mark_all_read(app, data);
+            } else if let Some(team) = data.get("forgotten").and_then(|v| v.as_str()) {
+                apply_forgotten(app, team);
             } else if data.get("emoji").is_some() {
                 apply_emoji(app, data);
             } else if data.get("unread_channels").is_some() {
@@ -3048,5 +3058,24 @@ mod tests {
         );
         assert_eq!(app.emoji_rows().len(), built_in);
         assert!(app.emoji_asked);
+    }
+
+    // A forgotten workspace: the stored session is gone, the store is not, and the client says
+    // both instead of showing a blank pane (10.15).
+    #[test]
+    fn a_forgotten_workspace_says_what_stayed() {
+        let mut app = crate::fixture::app();
+        app.sign_out_armed = true;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"forgotten":"T1"}}"#),
+        );
+        assert!(
+            !app.sign_out_armed,
+            "the confirm does not outlive the answer"
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Dead);
+        assert_eq!(app.status, "signed out of T1; the history stays");
+        assert!(!app.messages().is_empty(), "the store is untouched");
     }
 }
