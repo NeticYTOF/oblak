@@ -7254,6 +7254,20 @@ The pane's `f` answers `FollowThread(root, !following)`, the same action the lis
 the root the pane is showing. Tested both ways round - unfollowing when following, following when
 not - and seen failing first with the arm returning `Action::None`.
 
+## 497: the thread's root sits in the raised band 10.4 draws
+
+10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so it is
+never lost." It was drawn at the top and like any other row, so the band was the part missing, and
+the cursor's highlight was the only thing on the pane that used `raised`.
+
+The root's row takes `raised` now, whether or not the cursor is on it. The test reads the buffer
+rather than the text, because this is a colour: the root's row is `raised` while a plain reply's row
+is `panel`, with the cursor parked on a third row so neither comparison is the highlight.
+
+Seen failing first with the band removed. Two goes were needed to write the test honestly: the first
+put the cursor on the reply it then asserted was not raised, and the second looked for the pane's
+edge with `rposition` on a `Chars` iterator, which is not an `ExactSizeIterator`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

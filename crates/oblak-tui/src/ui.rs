@@ -2470,7 +2470,10 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         let author = format!(" {} ", fit(&who, 10));
         let text_w = (body.width as usize).saturating_sub(crate::text::width(&author) + 2);
         let picked = thread_row_picked(app, idx);
-        let bg = if picked {
+        // 10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so
+        // it is never lost". It was drawn like any other row, so the band is what was missing
+        // (review-log 497).
+        let bg = if picked || idx == 0 {
             palette::raised()
         } else {
             palette::panel()
@@ -5684,6 +5687,62 @@ mod tests {
         let frame = frame_text_at(&app, 140, 30);
         let edge_rows = frame.lines().filter(|l| l.contains('\u{2502}')).count();
         assert!(edge_rows > 3, "the edge is drawn down the pane:\n{}", frame);
+    }
+
+    // 10.4 says the root is drawn in a `raised` band so it is never lost among the replies; it was
+    // drawn like any other row (review-log 497).
+    #[test]
+    fn the_thread_root_is_a_raised_band() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        let base = app.messages_mut()[0].clone();
+        app.thread_messages = (0..4)
+            .map(|i| {
+                let mut m = base.clone();
+                m.ts = format!("{}.0", 100 + i);
+                m.text = format!("R{:02}", i);
+                m
+            })
+            .collect();
+        app.thread_messages[0].text = "ROOT".to_string();
+        // The cursor is on R01, so neither the root's band nor R02's plain row is the cursor's
+        // highlight: the two colours being compared are the band and a plain reply.
+        app.thread_cursor = 1;
+        app.focus = crate::app::Focus::Thread;
+        let buf = frame_buffer_at(&app, 140, 30);
+        let root_y = frame_text_at(&app, 140, 30)
+            .lines()
+            .position(|l| l.contains("ROOT"))
+            .expect("the root is on screen") as u16;
+        let reply_y = frame_text_at(&app, 140, 30)
+            .lines()
+            .position(|l| l.contains("R02"))
+            .expect("the cursor's reply is on screen") as u16;
+        // The pane's own columns: right of its edge, which is the last `│` in the row (the sidebar's
+        // edge is earlier in it).
+        let text = frame_text_at(&app, 140, 30);
+        let row = text
+            .lines()
+            .nth(root_y as usize)
+            .unwrap_or_default()
+            .to_string();
+        let chars: Vec<char> = row.chars().collect();
+        let edge = chars
+            .iter()
+            .rposition(|c| *c == '│')
+            .expect("the pane's edge is in the row") as u16;
+        let x = edge + 2;
+        assert_eq!(
+            buf[(x, root_y)].bg,
+            palette::raised(),
+            "the root sits in the raised band"
+        );
+        assert_ne!(
+            buf[(x, reply_y)].bg,
+            palette::raised(),
+            "and the replies are not raised"
+        );
     }
 
     // 5.3: the thread pane's cursor is drawn only while the pane has the keys, and the window
