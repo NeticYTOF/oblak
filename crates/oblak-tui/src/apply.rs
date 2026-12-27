@@ -1818,12 +1818,13 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     }
     // The row being read survives the page if the same message is in it; otherwise the newest
     // row is the only honest place to be.
-    // Where to put the reader: the row they were on if this is the same channel, otherwise where
-    // they last were in this one, otherwise the newest message (review-log 441).
-    let kept = if was_open {
-        reading.clone()
-    } else {
-        app.read_pos.get(&id).cloned()
+    // Where to put the reader: the message a person picked in an activity row if they picked one,
+    // the row they were on if this is the same channel, where they last were in this one, otherwise
+    // the newest message (review-log 441, 449).
+    let kept = match app.land_ts.take() {
+        Some(ts) => Some(ts),
+        None if was_open => reading.clone(),
+        None => app.read_pos.get(&id).cloned(),
     };
     let cursor = match kept {
         Some(ts) => messages

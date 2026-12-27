@@ -6587,6 +6587,21 @@ pay for the same missing users forever. Reverted, and the test stands.
    added sat red until I anchored on the `\u00b7`-delimited fragment instead. The suite was red for one
    run, not committed red.
    Suite: 323 tui.
+449. **An expanded activity row could not be pointed at.** Enter expands a row into the messages since
+   its read cursor, and then nothing in that list could be selected: reading a mention there meant
+   opening the channel with `o` and finding the message again. `App::activity_msg` is the cursor
+   inside the expansion - j/k walk it while a row is open, the selected message is lit on `raised`
+   with the focus edge beside it - and Enter on it opens the channel and asks to land on that
+   message.
+   `App::land_ts` is the ask: `apply_open` takes it before anything else when it chooses where the
+   cursor goes, so a picked message wins over the remembered reading position and over the newest
+   row, and `take` means it cannot outlive the press that set it.
+   `an_expanded_activity_row_can_be_walked_and_opened_on_a_message`: j and k walk the expansion and
+   stop at its ends, Enter returns `OpenChannel` and leaves the picked ts in `land_ts`. Plant watched
+   failing: the j/k guard short-circuited so the row cursor moved instead. Reverted, green again.
+   Limit: this lands on the message and leaves the composer to the person; it does not open a reply
+   box inside the pane, because a second composer is a second set of states to keep in step.
+   Suite: 323 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

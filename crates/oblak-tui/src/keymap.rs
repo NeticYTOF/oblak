@@ -1350,6 +1350,17 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
             app.activity_open = false;
             Action::None
         }
+        // With a row expanded the arrows walk its messages, which is the only thing on screen the
+        // reader is looking at (review-log 449).
+        KeyCode::Up | KeyCode::Char('k') if app.activity_msg.is_some() => {
+            app.activity_msg = app.activity_msg.map(|i| i.saturating_sub(1));
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') if app.activity_msg.is_some() => {
+            let last = app.activity_messages.len().saturating_sub(1);
+            app.activity_msg = app.activity_msg.map(|i| (i + 1).min(last));
+            Action::None
+        }
         KeyCode::Up | KeyCode::Char('k') => {
             app.activity_cursor = app.activity_cursor.saturating_sub(1);
             Action::None
@@ -1374,6 +1385,25 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
         // Enter opens what the row is about: a thread row opens that thread in its channel,
         // which is what 10.11 says a reply row does; an unread row expands into the messages
         // since its read cursor, because that is what "unread" means.
+        // Enter on a selected message inside an expansion opens its channel with the cursor on that
+        // message: reading a mention here and answering it should not mean finding it again
+        // (review-log 449).
+        KeyCode::Enter if app.activity_msg.is_some() => {
+            let picked = app
+                .activity_msg
+                .and_then(|i| app.activity_messages.get(i))
+                .map(|m| m.ts.clone());
+            let id = app.activity_expanded.clone();
+            match (id, picked) {
+                (Some(id), Some(ts)) => {
+                    app.land_ts = Some(ts);
+                    app.activity_open = false;
+                    app.activity_msg = None;
+                    Action::OpenChannel(id)
+                }
+                _ => Action::None,
+            }
+        }
         KeyCode::Enter => {
             let row = app
                 .activity_visible()
@@ -1389,10 +1419,12 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
                     if app.activity_expanded.as_deref() == Some(id.as_str()) {
                         app.activity_expanded = None;
                         app.activity_messages.clear();
+                        app.activity_msg = None;
                         return Action::None;
                     }
                     app.activity_expanded = Some(id.clone());
                     app.activity_messages.clear();
+                    app.activity_msg = Some(0);
                     Action::ExpandUnread(id)
                 }
                 None => Action::None,
@@ -2750,6 +2782,38 @@ mod tests {
             "the shorter line takes the caret to its end"
         );
         assert_eq!(app.caret_pos(), 9, "which is the end of the draft");
+    }
+
+    // An activity row expands into its messages, and one of them can be picked and opened in its
+    // channel (review-log 449).
+    #[test]
+    fn an_expanded_activity_row_can_be_walked_and_opened_on_a_message() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_expanded = Some("C2".to_string());
+        app.activity_messages = app.messages().iter().take(3).cloned().collect();
+        app.activity_msg = Some(0);
+        let want = app.activity_messages[1].ts.clone();
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(
+            app.activity_msg,
+            Some(1),
+            "j walks the messages in the expansion"
+        );
+        handle(&mut app, key(KeyCode::Char('j')));
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.activity_msg, Some(2), "and stops at the last one");
+        handle(&mut app, key(KeyCode::Char('k')));
+        assert_eq!(app.activity_msg, Some(1), "k comes back up");
+        match handle(&mut app, key(KeyCode::Enter)) {
+            Action::OpenChannel(id) => assert_eq!(id, "C2", "enter opens the row's channel"),
+            other => panic!("not an open: {:?}", other),
+        }
+        assert_eq!(
+            app.land_ts.as_deref(),
+            Some(want.as_str()),
+            "and asks to land on the message that was picked"
+        );
     }
 
     // `v` opens the message detail and any key closes it (review-log 446).

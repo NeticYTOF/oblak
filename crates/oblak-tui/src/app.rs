@@ -356,6 +356,13 @@ pub struct App {
     /// top, which is what makes the loop ask for a page, and the page that lands puts the cursor on
     /// the divider (review-log 447).
     pub jump_unread: bool,
+    /// The message selected inside an expanded activity row, or `None` when the row is not open. A row
+    /// that expands into its messages and then cannot point at one of them makes the reader open the
+    /// channel and find the message again (review-log 449).
+    pub activity_msg: Option<usize>,
+    /// The ts to land on when the next channel opens, set by choosing a message in an activity row.
+    /// Cleared by the open that uses it, so it cannot outlive the press that set it.
+    pub land_ts: Option<String>,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1244,6 +1251,8 @@ impl App {
             pick_last: None,
             detail_open: false,
             jump_unread: false,
+            activity_msg: None,
+            land_ts: None,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
