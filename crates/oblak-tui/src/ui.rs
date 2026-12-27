@@ -278,6 +278,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     if app.reactions_open {
+        // The reactions box is seven rows over a message: the message it belongs to stays on the
+        // screen behind it, dimmed, the way the search answer keeps the conversation (338). A box
+        // that blanked the screen left a person reading who reacted to what with no sight of the
+        // what (review-log 387).
+        draw_messages(f, list, app);
         draw_reactions(f, list, app);
         draw_composer(f, composer, app, narrow);
         return;
@@ -318,11 +323,19 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     if app.emoji_picking {
+        // The grid is a box over the draft it fills, not a pane that replaces the screen: it is
+        // four rows tall and the conversation it is being typed over is still worth seeing
+        // (review-log 387).
+        draw_messages(f, list, app);
         draw_emoji(f, list, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.reacting {
+        // Same for the react grid, and more so: the grid acts on one message, and the message is
+        // what the screen behind it has to keep. A box that blanked the conversation left a person
+        // picking an emoji with no sight of what they were reacting to (review-log 387).
+        draw_messages(f, list, app);
         draw_react(f, list, app);
         draw_composer(f, composer, app, narrow);
         return;
@@ -3552,6 +3565,39 @@ mod tests {
         assert!(
             !frame.contains("thread in #pxl"),
             "unreads hides the thread:\n{}",
+            frame
+        );
+    }
+
+    // The two small boxes - the react grid and the emoji grid - draw over the conversation rather
+    // than replacing it. They blanked the screen before, which left a person picking an emoji with
+    // no sight of the message they were reacting to (review-log 387).
+    #[test]
+    fn the_small_boxes_draw_over_the_conversation() {
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("react"), "the grid is drawn:\n{}", frame);
+        assert!(
+            frame.contains("morning all"),
+            "the message behind the react grid is still on screen:\n{}",
+            frame
+        );
+        app.reacting = false;
+        app.reactions_open = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("morning all"),
+            "the message behind the reactions box is still on screen:\n{}",
+            frame
+        );
+        app.reactions_open = false;
+        app.emoji_picking = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("emoji"), "the grid is drawn:\n{}", frame);
+        assert!(
+            frame.contains("morning all"),
+            "the message behind the emoji grid is still on screen:\n{}",
             frame
         );
     }
