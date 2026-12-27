@@ -43,6 +43,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("ctrl+q", "quit"),
     ("ctrl+k", "quick switcher: type a name, enter opens it"),
     ("ctrl+f", "search"),
+    ("ctrl+g", "jump to the message the last toast was about"),
     ("ctrl+b", "focus the sidebar or the message pane"),
     (
         "ctrl+shift+l",
@@ -559,6 +560,9 @@ pub struct App {
     /// - `copied link`, `saved to <path>` - and an error stays in the status line.
     pub toast: Option<String>,
     pub toast_at: Option<std::time::Instant>,
+    /// What the toast was about: the channel and the message, so `ctrl+g` can go there
+    /// (ui-spec 7.4, review-log 461).
+    pub toast_jump: Option<(String, String)>,
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
@@ -1480,6 +1484,7 @@ impl App {
             typing_at: None,
             toast: None,
             toast_at: None,
+            toast_jump: None,
             sign_out_armed: false,
             custom_emoji: Vec::new(),
             emoji_asked: false,

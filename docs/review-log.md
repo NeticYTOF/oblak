@@ -6743,6 +6743,18 @@ Limits: the test covers the pure window (`quiet_at`) at chosen minutes, not the 
 sets a quiet window other than the prompt; and like the keywords and the notify mode it is
 stored on this device, not in Slack.
 
+## 461: ctrl+g jumps to what the toast announced
+
+7.4 draws a toast and says `Ctrl+G` jumps to it; the toast had no way to take the key
+anywhere. `raise_toast` now carries the channel and the message it was about, and `Ctrl+G`
+opens that channel with `land_ts` set, which is the same landing the search hits and the
+activity rows use. It works from the composer, where the keys usually are when a toast
+arrives, and it says `nothing to jump to` rather than doing nothing when no toast has fired.
+
+Limit: the toast and the jump target are forgotten once the toast's three seconds pass, so the
+key only works while the toast is up or after it, until another toast replaces it; and a
+mention older than the channel's loaded page lands on the newest message, as everywhere else.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
