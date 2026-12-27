@@ -42,6 +42,12 @@ pub struct Message {
     /// are never here.
     #[serde(default)]
     pub files: Vec<FileRef>,
+    /// How many of the message's blocks are interactive - a button, a select, an actions row. A
+    /// terminal cannot press one, so the row says so in a line of its own instead of drawing a
+    /// button that does nothing. The blocks themselves are not here: the sidecar drops them rather
+    /// than shipping GUI furniture a terminal cannot use (review-log 393).
+    #[serde(default)]
+    pub blocks: u32,
 }
 
 impl Message {
@@ -58,6 +64,7 @@ impl Message {
             edited_ts: None,
             reactions: Vec::new(),
             files: Vec::new(),
+            blocks: 0,
         }
     }
 

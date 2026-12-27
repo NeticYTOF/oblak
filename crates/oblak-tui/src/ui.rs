@@ -2398,6 +2398,16 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 Style::default().fg(palette::dim()).bg(bg),
             ));
             lines.push(Line::from(row));
+            // A message from an app can carry a row of buttons, and a terminal cannot press one.
+            // The row says so on a line of its own instead of drawing a button that does nothing;
+            // the sidecar sends the count and not the blocks, because a client that cannot press a
+            // button has no use for its label (ui-spec 3.2, review-log 393).
+            if m.blocks > 0 {
+                lines.push(Line::from(Span::styled(
+                    "  app buttons can't be pressed from oblak",
+                    Style::default().fg(palette::dim()).bg(bg),
+                )));
+            }
             // A message being read in full: its text wrapped under the row, so nothing is
             // cut at the pane's edge.
             if open && !deleted {
@@ -4919,6 +4929,34 @@ mod tests {
                 last
             );
         }
+    }
+
+    // A message whose blocks are buttons says so on its own dim line: a terminal cannot press one,
+    // and a row that drew a button would be a lie (ui-spec 3.2, review-log 393).
+    #[test]
+    fn a_message_with_app_buttons_says_so() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C2", "1766000000.000100", "U1", "deploy?");
+        m.blocks = 2;
+        app.set_messages(vec![m]);
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("app buttons can't be pressed from oblak"),
+            "the row says the buttons cannot be pressed:\n{}",
+            frame
+        );
+        // A message with no interactive block draws no such line.
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766000000.000100",
+            "U1",
+            "deploy?",
+        )]);
+        assert!(
+            !frame_text(&app).contains("app buttons"),
+            "a plain message says nothing about buttons"
+        );
     }
 
     // A message read in full shows its files as the card line 10.7 draws: the name, the size

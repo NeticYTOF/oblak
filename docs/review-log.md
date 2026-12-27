@@ -5641,6 +5641,33 @@ pay for the same missing users forever. Reverted, and the test stands.
     Docs only. Suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui; the coverage
     and docname guards green. Sidecar unchanged.
 
+393. **app blocks: a message whose buttons cannot be pressed now says so.** 392 found the spec
+    promising a dim line for interactive blocks and nothing in the tree reading `blocks`. Built in
+    both halves:
+    - **sidecar**: `slackMessage.Blocks` keeps the raw blocks, decoded through the same field-by-field
+      `UnmarshalJSON`, so a block of the wrong shape costs nothing. `interactiveBlocks()` counts the
+      ones a terminal cannot answer - `accessory`, `type:button`, `type:actions`, `overflow`,
+      `static_select`, `checkboxes`, `radio_buttons` - on the raw JSON with its spaces removed,
+      because a block can nest anything and a decoded tree would fail on the first shape it does not
+      know. `wireMessage.Blocks` carries the count and not the blocks: a client that cannot press a
+      button has no use for its label.
+    - **client**: `oblak_store::Message.blocks` (serde default, so a sidecar that does not send it
+      costs the count and not the message), filled from the wire in all four mapping sites, and one
+      dim line under the row when it is above zero: `app buttons can't be pressed from oblak`.
+    Proof, both halves: `TestInteractiveBlocksAreCounted` (sidecar) counts two interactive blocks in
+    Slack's own block-kit shape, none in a text-only message, and survives junk blocks;
+    `a_message_with_app_buttons_says_so` (client) draws the line for a message with blocks and
+    nothing for one without. Both plants watched failing: `blocks[:0]` in the Go counter, and
+    `if false` on the client's line.
+    Photographed at 100x30 from `fixtures/rich.jsonl`, which now ends with a message carrying
+    `"blocks":1`: the row reads `Bob Chen deploy now?` and the dim line sits under it. At 40x16 the
+    same line is cut off the bottom, and that is worth writing down rather than hiding: the list
+    scrolls by message count, not by line, so the last message's extra line is clipped in a window
+    that short - the same thing that happens to an expanded message or a thread's second line.
+    Docs: `protocol.md` lists `blocks` on Message, `ui-spec.md` 3.2 says built and names what is
+    still absent (answering a button), and the row left `functional-gaps.md`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 259 tui; sidecar `go vet` and `go test` green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

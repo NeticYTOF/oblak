@@ -95,6 +95,9 @@ Message           one row of a channel or of a thread
   edited_ts     string?
   reactions     WireReaction[]
   files         WireFile[]
+  blocks        int?          how many of the message's blocks are interactive (a button, a
+                              select, an actions row); the blocks themselves are not sent,
+                              because a terminal cannot press one (review-log 393)
   cards         WireCard[]
   deleted       bool?         a tombstone: its text is not sent at all
   is_system     bool?         a join/leave/topic row, not something a person typed

@@ -4338,6 +4338,7 @@ mod tests {
             reply_count: 0,
             is_deleted: false,
             is_system: false,
+            blocks: 0,
             edited_ts: None,
             reactions: Vec::new(),
             files: Vec::new(),
