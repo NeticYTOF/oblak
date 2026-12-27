@@ -1630,6 +1630,23 @@ impl App {
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;
         self.msg_cursor = self.messages().len().saturating_sub(1);
+        // 477: remember where the reader was. The client kept no memory of the open channel, so
+        // every launch started on `pick a channel` and the first thing a person did was find the
+        // channel they were in an hour ago.
+        if let Some(id) = self.rows.get(row_index).map(|r| r.id.clone()) {
+            self.ui.set("last channel", &id);
+            self.save_ui();
+        }
+    }
+
+    /// The channel that was open when the client last closed, if the sidebar still has it.
+    pub fn last_channel(&self) -> Option<String> {
+        let id = self.ui.get("last channel").unwrap_or_default().to_string();
+        if id.is_empty() {
+            None
+        } else {
+            Some(id)
+        }
     }
 
     pub fn move_cursor(&mut self, delta: isize) {
