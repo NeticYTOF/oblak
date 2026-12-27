@@ -661,6 +661,15 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Enter => {
             if let Some(ts) = app.editing.take() {
                 let text = std::mem::take(&mut app.draft);
+                // 472: an edit is a message too, so the 4000-character refusal applies to it and
+                // leaves the edit armed rather than stranding the words.
+                let n = text.chars().count();
+                if n > MAX_MESSAGE_CHARS {
+                    app.draft = text;
+                    app.editing = Some(ts);
+                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+                    return Action::None;
+                }
                 app.status = String::new();
                 return Action::Edit(ts, text);
             }
@@ -2772,6 +2781,14 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             // An edit in progress sends the edit, not a new message.
             if let Some(ts) = app.editing.take() {
                 let text = std::mem::take(&mut app.draft);
+                // 472: the same refusal as the composer's, from the list as well.
+                let n = text.chars().count();
+                if n > MAX_MESSAGE_CHARS {
+                    app.draft = text;
+                    app.editing = Some(ts);
+                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+                    return Action::None;
+                }
                 app.status = String::new();
                 return Action::Edit(ts, text);
             }
@@ -3021,6 +3038,33 @@ mod tests {
             "a muted channel does not raise it: {:?}",
             app.title()
         );
+    }
+
+    // 472: the same limit on an edit, and the edit stays armed so the words are not stranded in
+    // a composer that has forgotten what it was editing.
+    #[test]
+    fn an_edit_over_the_limit_is_refused() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.editing = Some("100.0".to_string());
+        app.draft_set(&"x".repeat(4001));
+        let action = handle(&mut app, key(KeyCode::Enter));
+        assert!(
+            matches!(action, Action::None),
+            "nothing was sent: {:?}",
+            action
+        );
+        assert_eq!(
+            app.draft.chars().count(),
+            4001,
+            "the words are still in the composer"
+        );
+        assert_eq!(
+            app.editing.as_deref(),
+            Some("100.0"),
+            "and the edit is still armed"
+        );
+        assert!(app.status.contains("limit is 4000"), "{}", app.status);
     }
 
     // 471: a message over the limit is not sent, the draft keeps the words, and the status says
