@@ -7168,7 +7168,10 @@ test asks it directly for both foci, and then checks the edge is actually drawn 
 frame.
 
 Photographed with the built exe: `target\debug\oblak.exe --fake fixtures\rich.jsonl --keys
-"esc,t,tab" --dump-frame 110x30` at 110x30, thread open and focused. The edge is a full-height
+"esc,t,tab" --dump-frame 110x30` thread open and focused, at three sizes: 110x30 and 180x50, where the list keeps its two
+thirds, and 80x20, where the narrow rule gives the thread the whole list area. The edge is a
+full-height column at the pane's left from the header row to the composer's divider at all three,
+nothing is clipped, and the composer's divider sits under both panes. The edge is a full-height
 column at the pane's left, from the header row to the composer's divider, with `thread · 0 replies ·
 not fo…` and `no replies yet` inside it. What the photograph cannot show is the colour, which is the
 part `thread_edge_colour` answers; the two together are the evidence.
