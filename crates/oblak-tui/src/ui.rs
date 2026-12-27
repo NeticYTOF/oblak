@@ -2867,12 +2867,19 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // beginning has been reached. It is a row of its own above the list rather than a line pushed
     // into the list's buffer: a line at the top of that buffer moves every row the cursor, the
     // divider and the page step are counted against (review-log 506).
-    let area = if app.reached_start && !app.messages().is_empty() {
+    let area = if (app.reached_start || app.history_asked) && !app.messages().is_empty() {
+        // The channel's beginning is the stronger statement, so it wins over a page on its way,
+        // and the loading line is 6's own words (review-log 507).
+        let label = if app.reached_start {
+            " start of channel"
+        } else {
+            " ↑ loading older…"
+        };
         let [mark, rest] =
             Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                fit(" start of channel", area.width as usize),
+                fit(label, area.width as usize),
                 Style::default().fg(palette::faint()),
             )))
             .style(Style::default().bg(palette::panel())),
@@ -4957,6 +4964,34 @@ mod tests {
             !frame_text(&app).contains("start of channel"),
             "an empty channel says its own thing"
         );
+    }
+
+    // 6's state table: while an older page is on its way the top of the list says so, and it stops
+    // saying so once the page lands (review-log 507).
+    #[test]
+    fn the_top_of_the_list_says_while_an_older_page_is_coming() {
+        let mut app = crate::fixture::app();
+        assert!(
+            !frame_text(&app).contains("loading older"),
+            "nothing is loading before anything asked"
+        );
+        app.history_asked = true;
+        assert!(
+            frame_text(&app).contains("loading older"),
+            "the ask is on the screen, not only in the app"
+        );
+        app.history_asked = false;
+        assert!(
+            !frame_text(&app).contains("loading older"),
+            "and it goes when the page lands"
+        );
+        // The beginning of the channel is the stronger statement: it does not also claim to be
+        // loading something that is not there.
+        app.reached_start = true;
+        app.history_asked = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("start of channel"), "{frame}");
+        assert!(!frame.contains("loading older"), "{frame}");
     }
 
     fn frame_text(app: &App) -> String {
