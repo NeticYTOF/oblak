@@ -2213,35 +2213,52 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 // with one message is the thing the setting exists to prevent.
                 // A message read in full draws its mrkdwn: code spans keep their own background,
                 // and a fenced block gets the `│` edge and its language label (ui-spec 7.5).
-                let mut pieces: Vec<(String, bool)> = Vec::new();
+                let mut pieces: Vec<Vec<Seg>> = Vec::new();
+                let width = area.width as usize;
                 for block in crate::mrkdwn::blocks(&m.text) {
                     match block {
                         crate::mrkdwn::Block::Line(runs) => {
-                            let mut line = String::new();
-                            let mut code = false;
-                            for run in runs {
-                                match run {
-                                    crate::mrkdwn::Piece::Text(t)
-                                    | crate::mrkdwn::Piece::Bold(t) => {
-                                        line.push_str(&rendered(app, &t))
-                                    }
-                                    crate::mrkdwn::Piece::Code(t) => {
-                                        line.push_str(&format!(" {} ", t));
-                                        code = true;
-                                    }
-                                }
-                            }
-                            for piece in wrap(&line, (area.width as usize).saturating_sub(4)) {
-                                pieces.push((piece, code));
-                            }
+                            pieces.extend(wrap_segs(&segs_of(app, &runs), width.saturating_sub(4)));
                         }
                         crate::mrkdwn::Block::Fence { lang, body } => {
                             if !lang.is_empty() {
-                                pieces.push((format!("│ {}", lang), false));
+                                pieces.push(vec![Seg {
+                                    text: format!("│ {}", lang),
+                                    ..Seg::plain()
+                                }]);
                             }
                             for line in body {
-                                for piece in wrap(&line, (area.width as usize).saturating_sub(6)) {
-                                    pieces.push((format!("│ {}", piece), true));
+                                for piece in wrap(&line, width.saturating_sub(6)) {
+                                    pieces.push(vec![Seg {
+                                        text: format!("│ {}", piece),
+                                        code: true,
+                                        ..Seg::plain()
+                                    }]);
+                                }
+                            }
+                        }
+                        crate::mrkdwn::Block::Quote(lines) => {
+                            for runs in lines {
+                                let wrapped =
+                                    wrap_segs(&segs_of(app, &runs), width.saturating_sub(6));
+                                if wrapped.is_empty() {
+                                    pieces.push(vec![Seg {
+                                        text: "│".to_string(),
+                                        dim: true,
+                                        ..Seg::plain()
+                                    }]);
+                                }
+                                for mut line in wrapped {
+                                    line.insert(
+                                        0,
+                                        Seg {
+                                            text: "│ ".to_string(),
+                                            dim: true,
+                                            ..Seg::plain()
+                                        },
+                                    );
+
+                                    pieces.push(line);
                                 }
                             }
                         }
@@ -2249,15 +2266,25 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 }
                 let room = app.collapse_lines();
                 let shown = pieces.len().min(room);
-                for (piece, code) in pieces.iter().take(shown) {
-                    lines.push(Line::from(Span::styled(
-                        format!("   {}", piece),
-                        if *code {
-                            Style::default().fg(palette::text()).bg(palette::raised())
-                        } else {
-                            Style::default().fg(palette::text()).bg(bg)
-                        },
-                    )));
+                for line in pieces.iter().take(shown) {
+                    let mut spans: Vec<Span> = vec![Span::styled(
+                        "   ".to_string(),
+                        Style::default().fg(palette::text()).bg(bg),
+                    )];
+                    for seg in line {
+                        let mut style = Style::default()
+                            .fg(if seg.dim {
+                                palette::dim()
+                            } else {
+                                palette::text()
+                            })
+                            .bg(if seg.code { palette::raised() } else { bg });
+                        if seg.bold {
+                            style = style.add_modifier(ratatui::style::Modifier::BOLD);
+                        }
+                        spans.push(Span::styled(seg.text.clone(), style));
+                    }
+                    lines.push(Line::from(spans));
                 }
                 if pieces.len() > shown {
                     lines.push(Line::from(Span::styled(
@@ -2357,15 +2384,26 @@ fn body_spans(
     let mut used = 0usize;
     // The blocks are flattened to runs here rather than through `flat()`, which drops the markers
     // as it joins: a bold run has to survive to this loop to be drawn bold.
-    let runs: Vec<crate::mrkdwn::Piece> = crate::mrkdwn::blocks(text)
-        .into_iter()
-        .flat_map(|block| match block {
-            crate::mrkdwn::Block::Line(runs) => runs,
+    let mut runs: Vec<crate::mrkdwn::Piece> = Vec::new();
+    for block in crate::mrkdwn::blocks(text) {
+        if !runs.is_empty() {
+            runs.push(crate::mrkdwn::Piece::Text(" ".into()));
+        }
+        match block {
+            crate::mrkdwn::Block::Line(line) => runs.extend(line),
             crate::mrkdwn::Block::Fence { body, .. } => {
-                vec![crate::mrkdwn::Piece::Text(body.join(" "))]
+                runs.push(crate::mrkdwn::Piece::Text(body.join(" ")))
             }
-        })
-        .collect();
+            crate::mrkdwn::Block::Quote(lines) => {
+                for (i, line) in lines.into_iter().enumerate() {
+                    if i > 0 {
+                        runs.push(crate::mrkdwn::Piece::Text(" ".into()));
+                    }
+                    runs.extend(line);
+                }
+            }
+        }
+    }
     for piece in runs {
         if used >= width {
             break;
@@ -2399,6 +2437,80 @@ fn body_spans(
             " ".repeat(width - used),
             Style::default().bg(bg),
         ));
+    }
+    out
+}
+
+/// One styled run of a body being read in full: its words and the three things a terminal can draw
+/// on them (review-log 373).
+#[derive(Clone, Default)]
+struct Seg {
+    text: String,
+    bold: bool,
+    code: bool,
+    dim: bool,
+}
+
+impl Seg {
+    fn plain() -> Seg {
+        Seg::default()
+    }
+}
+
+/// One line's runs as segments. A code span keeps a space either side so its background does not
+/// touch the word before it.
+fn segs_of(app: &App, runs: &[crate::mrkdwn::Piece]) -> Vec<Seg> {
+    let mut out: Vec<Seg> = Vec::new();
+    for run in runs {
+        match run {
+            crate::mrkdwn::Piece::Text(t) => out.push(Seg {
+                text: rendered(app, t),
+                ..Seg::plain()
+            }),
+            crate::mrkdwn::Piece::Bold(t) => out.push(Seg {
+                text: rendered(app, t),
+                bold: true,
+                ..Seg::plain()
+            }),
+            crate::mrkdwn::Piece::Code(t) => out.push(Seg {
+                text: format!(" {} ", t),
+                code: true,
+                ..Seg::plain()
+            }),
+        }
+    }
+    out
+}
+
+/// `wrap` for styled runs: the same word wrap, with every word keeping the style of the run it came
+/// from, so a bold word in a message read in full is still bold where it lands (review-log 373).
+fn wrap_segs(segs: &[Seg], width: usize) -> Vec<Vec<Seg>> {
+    let mut out: Vec<Vec<Seg>> = Vec::new();
+    let mut line: Vec<Seg> = Vec::new();
+    let mut used = 0usize;
+    for seg in segs {
+        for word in seg.text.split_whitespace() {
+            let w = crate::text::width(word);
+            let extra = if line.is_empty() { 0 } else { 1 };
+            if !line.is_empty() && used + extra + w > width {
+                out.push(std::mem::take(&mut line));
+                used = 0;
+            }
+            if !line.is_empty() {
+                if let Some(last) = line.last_mut() {
+                    last.text.push(' ');
+                }
+                used += 1;
+            }
+            used += w;
+            line.push(Seg {
+                text: word.to_string(),
+                ..seg.clone()
+            });
+        }
+    }
+    if !line.is_empty() {
+        out.push(line);
     }
     out
 }
@@ -5388,6 +5500,137 @@ mod tests {
                 .modifier
                 .contains(ratatui::style::Modifier::BOLD),
             "and the italic one is plain"
+        );
+    }
+
+    // A message read in full draws the same runs the row does, so a bold word stays bold where it
+    // lands (review-log 373). Before this the expanded body was one flat string per line and every
+    // style but a code span was lost the moment a person opened the message.
+    #[test]
+    fn a_message_read_in_full_keeps_its_bold() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700006.000100",
+            "alice",
+            "this is *important* in full",
+        )]);
+        app.expanded = Some("1766700006.000100".into());
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(
+            !text.contains('*'),
+            "no marker reaches the screen:\n{}",
+            text
+        );
+        let y = rows
+            .iter()
+            .rposition(|r| r.contains("important"))
+            .expect("the word is on screen") as u16;
+        let row = rows[y as usize].clone();
+        let x = row.find("important").expect("the word is in the line") as u16;
+        assert!(
+            buf[(x, y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD),
+            "the word is bold in the message read in full: {}",
+            row
+        );
+        let plain = row.find("in full").expect("the words after it") as u16;
+        assert!(
+            !buf[(plain, y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD),
+            "and the words around it are not"
+        );
+    }
+
+    // A line a person quoted draws behind the `│` edge in the dim colour when the message is read
+    // in full, the `>` marker never reaches the screen, and the line after it is not quoted
+    // (ui-spec 7.5, review-log 373).
+    #[test]
+    fn a_quote_read_in_full_gets_its_edge() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700007.000100",
+            "alice",
+            "> the deploy went out at five\nchecking the queue now",
+        )]);
+        app.expanded = Some("1766700007.000100".into());
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(!text.contains('>'), "the marker is gone:\n{}", text);
+        let y = rows
+            .iter()
+            .rposition(|r| r.contains("the deploy went out at five"))
+            .expect("the quoted words are on screen") as u16;
+        let row = rows[y as usize].clone();
+        assert!(
+            row.contains("│ the deploy went out at five"),
+            "the quote sits behind its edge: {}",
+            row
+        );
+        let x = row.find('│').expect("the edge is in the row") as u16;
+        assert_eq!(buf[(x, y)].fg, palette::dim(), "the edge is the dim colour");
+        let after = rows
+            .iter()
+            .rposition(|r| r.contains("checking the queue now"))
+            .expect("the line after the quote");
+        assert!(
+            !rows[after].contains('│'),
+            "the line after the quote is not part of it: {}",
+            rows[after]
+        );
+    }
+
+    // A message with a line break is still one row: the break becomes a space, not a cell holding a
+    // newline, and the two lines do not run together (review-log 373).
+    #[test]
+    fn a_multi_line_message_is_one_row_with_spaces_between_the_lines() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700008.000100",
+            "alice",
+            "first line\nsecond line",
+        )]);
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(
+            text.contains("first line second line"),
+            "the lines are one row and keep their words apart:\n{}",
+            text
         );
     }
 }

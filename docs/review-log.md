@@ -5144,6 +5144,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     word's is not.
     Quotes are the next pass. Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 226 tui.
 
+373. **mrkdwn third pass: quotes, and the body read in full draws styled runs.**
+    A line a person quoted with `>` is now its own block in `mrkdwn::blocks()`: the marker is gone,
+    and when the message is read in full the lines draw behind a `│` edge in `dim`, wrapped to the
+    pane. `>>>` quotes to the end of the message, which is what Slack means by the three. A quote
+    holds code and bold like any other line, and a `>` in the middle of a line is still the
+    character - `a > b` stays text, the same rule as a lone backtick.
+    This one found a real bug from 372 that the row was hiding. The collapsed row's body is raw
+    mrkdwn now, and `body_spans()` joined the blocks with nothing between them, so a two-line
+    message drew as `first linesecond line` in the list. Blocks are joined with a space now, and
+    `a_multi_line_message_is_one_row_with_spaces_between_the_lines` fails if that space goes away.
+    The body read in full is no longer one string per line with a code flag: it is a list of styled
+    runs (`Seg`, wrapped by `wrap_segs()`, which is `wrap()` with every word keeping the style of
+    the run it came from). That closes the limit 372 named - a bold word inside a message read in
+    full is bold there too - and a code span keeps its own background instead of painting the whole
+    line it sits in.
+    Photographed at 100x30 and 80x20 from `fixtures/rich.jsonl`, whose last message is now
+    `> the deploy went out at five` over `checking the queue now`: the quoted line draws behind the
+    edge and the line after it does not.
+    Both plants watched failing: dropping the edge turns `a_quote_read_in_full_gets_its_edge` red at
+    the edge assertion, and dropping the space between blocks turns the multi-line test red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 232 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
