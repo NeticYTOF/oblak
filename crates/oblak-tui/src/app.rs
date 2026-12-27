@@ -343,6 +343,11 @@ pub struct App {
     pub anchor: Option<usize>,
     /// 10.12's action list: `Some(row)` while it is open, `None` when it is not (review-log 437).
     pub menu: Option<usize>,
+    /// The directory the file picker was in when a file was last attached from it, so the second
+    /// `Ctrl+O` of a session opens where the first one ended rather than in the sidecar's own
+    /// directory. Remembered for the session and not on disk: a client that writes nothing but a
+    /// token should not start writing a picker history (review-log 444).
+    pub pick_last: Option<String>,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1228,6 +1233,7 @@ impl App {
             caret: None,
             anchor: None,
             menu: None,
+            pick_last: None,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
