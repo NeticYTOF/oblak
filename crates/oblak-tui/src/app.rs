@@ -489,6 +489,9 @@ pub struct App {
     /// `active`, `away`, or empty until Slack has answered.
     pub own_presence: String,
     pub dnd_on: bool,
+    /// The workspace's own notification preferences, as `prefs` answered them: Slack's dotted name
+    /// and whether it is on. Empty until the settings pane asks (review-log 374).
+    pub prefs: Vec<(String, bool)>,
     /// Our own status line, as the client last set it. Empty means none, which is also what
     /// Slack means by an empty status.
     pub own_status: String,
@@ -619,6 +622,9 @@ pub enum SettingKind {
     Theme,
     /// A row that opens another pane instead of changing a value.
     Diagnostics,
+    /// A preference of the workspace's own: the name and the value come off the wire, not from a
+    /// list in the client (review-log 374).
+    Pref,
     ReadOnly,
 }
 
@@ -627,9 +633,12 @@ pub enum SettingKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setting {
     pub group: &'static str,
-    pub label: &'static str,
+    pub label: String,
     pub value: String,
     pub kind: SettingKind,
+    /// The workspace's own preference name this row sets, for the rows that came off the wire
+    /// rather than from a list in the client (review-log 374).
+    pub pref: Option<String>,
 }
 
 impl App {
@@ -871,22 +880,25 @@ impl App {
         } else {
             "on".to_string()
         };
-        vec![
+        let mut rows: Vec<Setting> = vec![
             Setting {
+                pref: None,
                 group: "account",
-                label: "presence",
+                label: "presence".to_string(),
                 value: presence,
                 kind: SettingKind::Presence,
             },
             Setting {
+                pref: None,
                 group: "account",
-                label: "do not disturb",
+                label: "do not disturb".to_string(),
                 value: dnd,
                 kind: SettingKind::Dnd,
             },
             Setting {
+                pref: None,
                 group: "account",
-                label: "status",
+                label: "status".to_string(),
                 value: if self.own_status.is_empty() {
                     "not set".to_string()
                 } else {
@@ -895,68 +907,79 @@ impl App {
                 kind: SettingKind::Status,
             },
             Setting {
+                pref: None,
                 group: "appearance",
-                label: "theme",
+                label: "theme".to_string(),
                 value: crate::palette::theme_name().to_string(),
                 kind: SettingKind::Theme,
             },
             Setting {
+                pref: None,
                 group: "appearance",
-                label: "show presence in sidebar",
+                label: "show presence in sidebar".to_string(),
                 value: if self.show_presence() { "on" } else { "off" }.to_string(),
                 kind: SettingKind::ShowPresence,
             },
             Setting {
+                pref: None,
                 group: "appearance",
-                label: "density",
+                label: "density".to_string(),
                 value: self.density().to_string(),
                 kind: SettingKind::Density,
             },
             Setting {
+                pref: None,
                 group: "reading",
-                label: "timestamps",
+                label: "timestamps".to_string(),
                 value: self.timestamp_mode().to_string(),
                 kind: SettingKind::Timestamps,
             },
             Setting {
+                pref: None,
                 group: "reading",
-                label: "history per channel",
+                label: "history per channel".to_string(),
                 value: format!("{}", self.history_page()),
                 kind: SettingKind::HistoryPage,
             },
             Setting {
+                pref: None,
                 group: "reading",
-                label: "collapse long messages",
+                label: "collapse long messages".to_string(),
                 value: format!("after {} lines", self.collapse_lines()),
                 kind: SettingKind::CollapseLines,
             },
             Setting {
+                pref: None,
                 group: "reading",
-                label: "thread pane width",
+                label: "thread pane width".to_string(),
                 value: format!("{}%", self.thread_pct()),
                 kind: SettingKind::ThreadWidth,
             },
             Setting {
+                pref: None,
                 group: "files",
-                label: "save to",
+                label: "save to".to_string(),
                 value: self.save_dir(),
                 kind: SettingKind::SaveTo,
             },
             Setting {
+                pref: None,
                 group: "files",
-                label: "image previews",
+                label: "image previews".to_string(),
                 value: (if self.previews_on() { "on" } else { "off" }).to_string(),
                 kind: SettingKind::Previews,
             },
             Setting {
+                pref: None,
                 group: "files",
-                label: "image cache budget",
+                label: "image cache budget".to_string(),
                 value: format!("{} MiB", self.preview_budget() / (1024 * 1024)),
                 kind: SettingKind::CacheBudget,
             },
             Setting {
+                pref: None,
                 group: "session",
-                label: "workspaces",
+                label: "workspaces".to_string(),
                 value: match self.workspaces.len() {
                     0 => "none stored".to_string(),
                     1 => "1".to_string(),
@@ -965,8 +988,9 @@ impl App {
                 kind: SettingKind::Workspaces,
             },
             Setting {
+                pref: None,
                 group: "session",
-                label: "sign out",
+                label: "sign out".to_string(),
                 value: if self.team.is_empty() {
                     "no workspace".to_string()
                 } else if self.sign_out_armed {
@@ -977,18 +1001,40 @@ impl App {
                 kind: SettingKind::SignOut,
             },
             Setting {
+                pref: None,
                 group: "session",
-                label: "diagnostics",
+                label: "diagnostics".to_string(),
                 value: "sidecar, cache, last error".to_string(),
                 kind: SettingKind::Diagnostics,
             },
             Setting {
+                pref: None,
                 group: "about",
-                label: "oblak",
+                label: "oblak".to_string(),
                 value: env!("CARGO_PKG_VERSION").to_string(),
                 kind: SettingKind::ReadOnly,
             },
-        ]
+        ];
+        // The workspace's notification preferences sit with the account rows, under a heading of
+        // their own: they are the account's, and they are only there once `prefs` has answered
+        // (review-log 374).
+        let prefs: Vec<Setting> = self
+            .prefs
+            .iter()
+            .map(|(name, on)| Setting {
+                pref: Some(name.clone()),
+                group: "notifications",
+                label: name.clone(),
+                value: (if *on { "on" } else { "off" }).to_string(),
+                kind: SettingKind::Pref,
+            })
+            .collect();
+        let at = rows
+            .iter()
+            .position(|r| r.group != "account")
+            .unwrap_or(rows.len());
+        rows.splice(at..at, prefs);
+        rows
     }
 }
 
@@ -1033,6 +1079,7 @@ impl App {
         Self {
             team: team.to_string(),
             team_id: String::new(),
+            prefs: Vec::new(),
             state: SessionState::Connecting,
             sections: Vec::new(),
             rows: Vec::new(),

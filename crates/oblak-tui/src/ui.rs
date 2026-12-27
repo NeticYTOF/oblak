@@ -738,6 +738,15 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // list longer than the pane used to run off the bottom with the cursor on a row that
     // was not drawn at all.
     let mut cursor_line = 0;
+    // The label column is as wide as the longest label, so a preference's own dotted name does not
+    // run into its value (review-log 374). Capped at 30, because one long name must not push every
+    // value off the row.
+    let label_w = rows
+        .iter()
+        .map(|r| crate::text::width(&r.label) + 2)
+        .max()
+        .unwrap_or(0)
+        .clamp(20, 32);
     for (i, row) in rows.iter().enumerate() {
         if i == 0 || rows[i - 1].group != row.group {
             lines.push(Line::from(Span::styled(
@@ -761,7 +770,7 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         } else {
             palette::panel()
         };
-        let label = format!("   {:<26}", row.label);
+        let label = format!("   {:<label_w$}", row.label, label_w = label_w);
         let tail = match row.kind {
             SettingKind::ReadOnly => String::new(),
             // A row that opens something says so with the key that opens it, not with the
@@ -5632,5 +5641,47 @@ mod tests {
             "the lines are one row and keep their words apart:\n{}",
             text
         );
+    }
+    // A preference's name comes off the wire and can be longer than the column the list was built
+    // with: the value keeps its own space on the row rather than running into the name
+    // (review-log 374).
+    #[test]
+    fn a_long_preference_name_keeps_its_value_apart() {
+        let mut app = crate::fixture::app();
+        app.prefs = vec![
+            ("notifications.thread_replies".to_string(), true),
+            ("notifications.mentions".to_string(), false),
+        ];
+        app.settings_open = true;
+        app.settings_cursor = app
+            .settings()
+            .iter()
+            .position(|s| matches!(s.kind, SettingKind::Pref))
+            .expect("the preference rows are in the list");
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let row = rows
+            .iter()
+            .find(|r| r.contains("notifications.thread_replies"))
+            .expect("the preference row is on screen")
+            .clone();
+        let name = "notifications.thread_replies";
+        let at = row.find(name).expect("the name") + name.len();
+        assert_eq!(
+            row.as_bytes()[at] as char,
+            ' ',
+            "the name and the value are apart: {}",
+            row
+        );
+        assert!(row.contains(" on "), "and the value is on: {}", row);
     }
 }

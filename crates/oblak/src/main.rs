@@ -790,6 +790,20 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::SetPref { name, on } => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "set_pref",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "name": name,
+                                    "value": on,
+                                }),
+                            );
+                            app.status = format!("{} {}", name, if on { "on" } else { "off" });
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Workspaces => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("workspaces", serde_json::json!({}));
@@ -845,6 +859,9 @@ fn run(
                     Action::Settings => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
+                            // The notification switches are the workspace's own: they come back
+                            // from `prefs` and nowhere else (review-log 374).
+                            let _ = c.send("prefs", serde_json::json!({ "team_id": app.team_id }));
                             if !app.self_id.is_empty() {
                                 let _ = c.send(
                                     "presence",

@@ -25,6 +25,12 @@ sidecar can read and write them - `prefs` (`prefs_get`, `notify_settings_get`) a
 but nothing here knows what the names are called, and a row drawn from a guessed
 name would show a setting that does not exist.
 
+**what is built** (review-log 374): the settings pane sends `prefs` when it opens
+and draws a switch for every boolean preference whose name contains `notif`, so the
+rows exist without a login and their labels are Slack's own dotted names. What this
+item still owes is the curation: which of those names deserve a friendlier word, and
+which non-boolean ones (the strings) are worth a row of their own.
+
 **first thing to check**: `prefs` against the live team. Read the keys it returns
 and write them down. A notification row is only drawn for a name that came back.
 
