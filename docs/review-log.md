@@ -7509,6 +7509,28 @@ test, which rule 3 asks for; the arm is three lines and a `send`, and the next r
 with the same harness the other commands use. Not tried on the built exe either: it needs a live
 workspace and a channel this user can be removed from, which is a handover item.
 
+## 510: the join command through the pipe, and a test that was too weak to notice
+
+**what it did.** 509 left one thing named as not proved: the `join` arm in `main.rs` was not driven
+through the real IPC loop, which rule 3 asks of every command. The arm was three lines and a `send`,
+which is exactly the kind of code that gets a renamed key and answers nothing.
+
+**what it does now.** `the_join_command_carries_the_team_and_the_channel` sends `join` over
+`Ipc::without_a_process`, reads the line the pipe actually wrote, and asserts the command's name,
+both key names and both values; then applies the sidecar's own `accepted` reply and checks that it
+does not invent a channel row, because membership comes back on `channel_upsert` instead.
+
+**the correction worth keeping.** The first version of this test asserted only the values
+(`T1`, `C9`) and passed when the key `team_id` was renamed to `team`: `serde_json::to_string` puts
+the value in the line whatever the key is called, so the test proved the values travel and nothing
+about the command the sidecar's case reads. Planted that rename and watched the strengthened test
+fail with the wire line printed (`{"id":1,"cmd":"join","args":{"channel_id":"C9","team":"T1"}}`),
+then put it back. A test whose plant does not fail is not yet a test.
+
+**how it is proved.** The plant above, in both directions. `cargo fmt --all` clean; suite 386 tui,
+52 bin. Still not tried on the built exe: it needs a live workspace and a channel this user can be
+removed from, which stays on the handover list.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -1738,6 +1738,46 @@ fn mark_read_args(
 
 #[cfg(test)]
 mod tests {
+    // The join command, through the pipe: the wire line carries the three things the sidecar's own
+    // case reads, and its `accepted` reply lands without inventing a channel row, because the
+    // membership flag comes back on `channel_upsert` instead (rule 3, review-log 509).
+    #[test]
+    fn the_join_command_carries_the_team_and_the_channel() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = oblak_tui::App::new("oblak");
+        app.team_id = "T1".to_string();
+        let _ = c
+            .send(
+                "join",
+                serde_json::json!({ "team_id": app.team_id, "channel_id": "C9" }),
+            )
+            .expect("sent");
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let line = out.lines().next().expect("one line");
+        match ipc::parse_line(line).expect("a line") {
+            oblak_protocol::Line::Cmd(cmd) => {
+                let wire = serde_json::to_string(&cmd).expect("json");
+                assert!(wire.contains("\"join\""), "the command names join: {wire}");
+                // The keys, not only the values: a value under a renamed key is a command the
+                // sidecar's own case reads as empty and answers with nothing.
+                assert!(
+                    wire.contains("\"team_id\""),
+                    "the key the sidecar reads: {wire}"
+                );
+                assert!(wire.contains("\"T1\""), "and the team: {wire}");
+                assert!(wire.contains("\"channel_id\""), "the channel key: {wire}");
+                assert!(wire.contains("\"C9\""), "and the channel: {wire}");
+            }
+            other => panic!("a command, not {:?}", other),
+        }
+        let reply =
+            ipc::parse_line(r#"{"kind":"reply","id":1,"ok":true,"data":{"accepted":true}}"#)
+                .expect("a reply parses");
+        let before = app.rows.len();
+        oblak_tui::apply_line(&mut app, &reply);
+        assert_eq!(app.rows.len(), before, "the reply is not a channel list");
+    }
+
     // The dump can press the keys the spec gives with two modifiers, which is what the diagnostics
     // screen needs.
     #[test]
