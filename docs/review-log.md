@@ -5439,6 +5439,32 @@ pay for the same missing users forever. Reverted, and the test stands.
     footer says something, in any of the shapes it can take.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 253 tui. Sidecar unchanged.
 
+386. **the search overlay at 40 and at 180: the answer gets the width, and the footer stops mid-word.**
+    Read at both widths, from `fixtures/rich.jsonl` with `--keys "ctrl+f"` for the typed line and
+    `--answers fixtures/answers.jsonl --keys "ctrl+f,a,l,enter"` for the answer. Two defects, both
+    only visible at 40.
+    The prompt's footer was a fixed string and the terminal cut it: at 40 columns it read
+    `⏎ search · tab messages or files · e` - a word cut in half with nothing saying it was cut, and
+    the thing that went was `esc cancel`, the way out of a mode entered by accident, while the kind
+    switch stayed. `search_hint()` now answers in the same priority order as the settings footer
+    (385): the whole line when it fits, otherwise `⏎ search · esc cancel`, otherwise that cut with an
+    ellipsis. `tab` is documentation and it lives on the help page; `esc` is not.
+    The answer's rows spent the box on context. At 40 columns the box has 25 usable columns and the
+    row gave twelve to the author name, six to the channel and ten to the date, which left the
+    result text two: `▌ Alice Mehta  #gen… t…`. The words are the answer, so `search_row()` now pays
+    for them first - a third of the row is theirs before anything else is placed - then cuts the
+    author to a quarter of the row rather than a fixed twelve, and the channel last, because a
+    result out of context is not a result. The date still goes whole (367).
+    Photographed at 40x16 and 180x20: `▌ Alice…  #gen… the de…` at 40, and the wide box unchanged at
+    `▌ Alice Mehta  #general the deploy is green 🎉            2025-12-18`. The prompt's footer reads
+    `⏎ search · esc cancel` at 40x12 and the full line at 180x16. The results footer goes through
+    `fit_hint()` as well, though it fits at 40 (`esc close · ctrl+f search again`).
+    Plants watched failing, one per test: restoring the fixed twelve-column author and no room kept
+    for the text turns `a_narrow_search_row_spends_its_width_on_the_answer` red; making
+    `search_hint()` always return the full line turns
+    `the_search_hint_keeps_the_action_and_the_way_out` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 255 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

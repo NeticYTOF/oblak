@@ -914,6 +914,44 @@ fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> Strin
     fit_hint(&full, width)
 }
 
+/// The search prompt's footer, in the same priority order as the settings one: what the line does,
+/// then the way out, then the alternative. At 40 columns the kind switch is what goes - `tab` is on
+/// the help page and `esc` is the way out of a mode entered by accident (review-log 386).
+fn search_hint(width: usize) -> String {
+    let full = " \u{23ce} search \u{00b7} tab messages or files \u{00b7} esc cancel";
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    let short = " \u{23ce} search \u{00b7} esc cancel";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
+    fit_hint(short, width)
+}
+
+/// The parts of a search row - author, channel, words - fitted to the box the answer got. The words
+/// are the answer, so a third of the row is theirs before anything else is placed. The date goes
+/// whole, then the author is cut to a share, and the channel goes last: a result out of context is
+/// not a result. At 40 columns the row used to spend twelve columns on `Alice Mehta` and leave the
+/// answer two (review-log 386).
+fn search_row(width: usize, who: &str, channel: &str, stamp: &str) -> (String, String, String) {
+    let keep = (width / 3).max(6);
+    // The author is a share of the row rather than a fixed twelve: at 40 columns twelve columns of
+    // name is nearly half of it.
+    let author = format!(" {} ", fit(who, (width / 4).clamp(4, 12)));
+    // The date is the last thing on the row and it gives way whole: `2025-12-1` is not a date, it
+    // is a wrong one. Same rule as the status line's count (review-log 367).
+    let mut stamp = stamp.to_string();
+    if width.saturating_sub(crate::text::width(&author) + 3 + keep) < crate::text::width(&stamp) {
+        stamp.clear();
+    }
+    let name_room = width
+        .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3 + keep)
+        .max(6);
+    let where_ = format!(" #{} ", fit(channel, name_room.saturating_sub(2)));
+    (author, where_, stamp)
+}
+
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let area = overlay(f, area, Some("help"));
     // A page is what fits: the head, the keys, and the footer line.
@@ -2063,31 +2101,12 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             Some(id) if !id.is_empty() => app.name_of(id),
             _ => "?".to_string(),
         };
-        let author = format!(" {} ", fit(&who, 12));
-        let mut stamp = time_of(&hit.ts, app.timestamp_mode());
-        // The channel is context and the text is the answer: the name gets what is left
-        // once the author, the time and a share of the row for the text are paid for, and
-        // is cut with an ellipsis rather than eating the result. A long channel name used
-        // to take the whole row, leaving a result with no result in it.
-        let stamp_w = crate::text::width(&stamp);
-        let author_w = crate::text::width(&author);
-        let text_share = (area.width as usize) / 3;
-        let name_room = (area.width as usize)
-            .saturating_sub(author_w + stamp_w + 3 + text_share)
-            .max(6);
-        let where_ = format!(" #{} ", fit(&hit.channel_name, name_room.saturating_sub(2)));
-        // The date is the last thing on the row and it gives way whole: `2025-12-1` is not a
-        // date, it is a wrong one. Same rule as the status line's count - drop it rather than cut
-        // it, and let the words of the answer have the room (review-log 367).
-        // The row is the edge, the author, the channel, the words, and ` stamp ` with a space
-        // either side. When that does not fit, the stamp goes and its two spaces with it.
-        let fixed = 3
-            + crate::text::width(&author)
-            + crate::text::width(&where_)
-            + crate::text::width(&stamp);
-        if fixed > area.width as usize {
-            stamp.clear();
-        }
+        let stamp = time_of(&hit.ts, app.timestamp_mode());
+        // The channel is context and the text is the answer, and the row is fitted in that order:
+        // the words keep a third of it before the author, the channel and the date are placed, and
+        // whatever gives way gives way to them (review-log 386).
+        let (author, where_, stamp) =
+            search_row(area.width as usize, &who, &hit.channel_name, &stamp);
         let text_w = (area.width as usize).saturating_sub(
             crate::text::width(&author)
                 + crate::text::width(&where_)
@@ -2988,7 +3007,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                " esc close · ctrl+f search again",
+                fit_hint(" esc close · ctrl+f search again", help.width as usize),
                 Style::default().fg(palette::faint()),
             ))),
             help,
@@ -3156,7 +3175,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                " ⏎ search · tab messages or files · esc cancel",
+                search_hint(help.width as usize),
                 Style::default().fg(palette::faint()),
             ))),
             help,
@@ -3535,6 +3554,45 @@ mod tests {
             "unreads hides the thread:\n{}",
             frame
         );
+    }
+
+    // The search row pays for the words first. At 40 columns the answer used to be two characters
+    // because twelve columns went to the author name and ten to the date (review-log 386).
+    #[test]
+    fn a_narrow_search_row_spends_its_width_on_the_answer() {
+        let (author, channel, stamp) = search_row(28, "Alice Mehta", "general", "2025-12-18");
+        assert!(
+            crate::text::width(&author) < 12,
+            "the author is cut to a share: {:?}",
+            author
+        );
+        assert!(stamp.is_empty(), "the date goes whole: {:?}", stamp);
+        let text =
+            28usize.saturating_sub(crate::text::width(&author) + crate::text::width(&channel) + 3);
+        assert!(
+            text >= 8,
+            "the answer keeps {} columns: {:?} {:?}",
+            text,
+            author,
+            channel
+        );
+        // A wide box keeps all three parts as they are.
+        let (author, channel, stamp) = search_row(120, "Alice Mehta", "general", "2025-12-18");
+        assert_eq!(author, " Alice Mehta ");
+        assert!(channel.contains("general"), "{:?}", channel);
+        assert_eq!(stamp, "2025-12-18");
+    }
+
+    // The search footer keeps what the line does and the way out of it, and drops the kind switch,
+    // which is documentation and lives on the help page (review-log 386).
+    #[test]
+    fn the_search_hint_keeps_the_action_and_the_way_out() {
+        let full = search_hint(80);
+        assert!(full.contains("tab messages or files"), "{}", full);
+        let narrow = search_hint(28);
+        assert!(narrow.contains("search"), "{}", narrow);
+        assert!(narrow.contains("esc cancel"), "{}", narrow);
+        assert!(!narrow.contains("tab"), "{}", narrow);
     }
 
     // The hint counts what is out of sight, at both ends, and says nothing when everything fits.
