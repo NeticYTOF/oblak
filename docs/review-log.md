@@ -5810,6 +5810,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     turns `a_draft_with_lines_shows_the_line_being_typed` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 266 tui. Sidecar unchanged.
 
+401. **`Ctrl+J` did nothing, and 8.5 said it was a newline.** The composer's control block
+    handles `Ctrl+O` and `Ctrl+F` and answers `Action::None` for every other control key, so
+    `Ctrl+J` fell in there and was swallowed before the printable-key arm - which carried a
+    comment saying `Ctrl+J` was the fallback newline for a terminal that swallows `Shift+Enter` -
+    ever saw it. A terminal that does not report the SHIFT modifier therefore had no newline at
+    all, and the comment said it did.
+    `Ctrl+J` now pushes a newline in that block, and 8.5 lists it under `Shift+Enter` instead of
+    leaving it to a paragraph further down the spec.
+    Plant watched failing: removing the arm reds `ctrl_j_is_a_newline` with `left: "ab"`.
+    The same pass found `Ctrl+O` correct and left it alone: the composer's control block opens
+    the picker and so does the message list, and `ctrl_o_opens_the_picker_from_the_composer_and_from_the_list`
+    now holds both paths, with a shared `open_picker()` body so the two cannot drift.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 268 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -43,7 +43,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `T` | message list | set the topic of the channel on screen, from the prompt | 8.4 | named in 8.4 |
 | `h` | 531 | on a settings row: the previous value | 8.7 | named in 8.7 |
 | `i` | 1470 | person card for the message under the cursor | 8.7 | named in 8.7 |
-| `j` | 313 | move down, in every list | 8.3, 8.4 | keep |
+| `j` | 313 | move down, in every list; `Ctrl+J` is a newline in the composer | 8.3, 8.4, 8.5 | keep |
 | `k` | 149 | `Ctrl+K` only: quick switcher | 8.2 | keep |
 | `k` | 1218 | move up, in every list | 8.3, 8.4 | keep |
 | `L` | 106 | channel browser, the alias of `Ctrl+Shift+L` | 8.7 | named in 8.7 |

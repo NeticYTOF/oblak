@@ -436,6 +436,8 @@ Space         expand a collapsed attachment or long message
 ```
 Enter         send
 Shift+Enter   newline
+Ctrl+J        newline too, for a terminal that swallows Shift+Enter and never reports the
+              SHIFT modifier (review-log 401)
 Alt+Enter     send to thread: the thread of the message under the cursor, without opening
               the pane. The quote half of this line is not built - nothing quotes the
               selection into the draft yet (review-log 398)

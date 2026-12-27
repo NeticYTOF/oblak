@@ -434,6 +434,18 @@ fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// Open the file picker on the directory the sidecar was started from. One body for the key,
+/// which is global: attach is asked for from the composer and from the list, and it is the same
+/// picker either way.
+fn open_picker(app: &mut App) {
+    app.picking = true;
+    app.pick_dir = std::env::current_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    app.pick_entries = crate::app::pick_entries(&app.pick_dir);
+    app.pick_cursor = 0;
+}
+
 /// Fill the composer with the last message you sent, in edit mode. One body for two keys - `Ctrl+E`
 /// from the list and `\u{2191}` on an empty composer - so the two cannot drift (review-log 397).
 fn edit_last_message(app: &mut App) -> Action {
@@ -485,6 +497,15 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.search_open = false;
                 app.search_query.clear();
                 Action::None
+            }
+            // Ctrl+J is the newline for a terminal that does not report `Shift+Enter` as Enter
+            // with SHIFT set, which 8.5 has promised since it was written. The printable-key arm
+            // below said so in a comment and nothing pushed the newline, so the key did nothing
+            // at all: the words after it were lost (review-log 401).
+            KeyCode::Char('j') => {
+                app.draft.push('\n');
+                app.draft_dirty = true;
+                Action::Typing
             }
             _ => Action::None,
         };
@@ -1897,20 +1918,15 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
-        // ctrl+o lists the files in the directory the sidecar was started from, so a
-        // file can be picked without typing a path at all.
-        KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            app.picking = true;
-            app.pick_dir = std::env::current_dir()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            app.pick_entries = crate::app::pick_entries(&app.pick_dir);
-            app.pick_cursor = 0;
-            Action::None
-        }
         // `f` follows the thread on screen, or stops following it. Only inside a thread: on
         // the message list `f` would be a key that does something to a pane nobody is looking
         // at, which is how a key becomes a mystery.
+        // ctrl+o lists the files in the directory the sidecar was started from, so a
+        // file can be picked without typing a path at all.
+        KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            open_picker(app);
+            Action::None
+        }
         KeyCode::Char('f') if app.thread_open => match app.thread_root.clone() {
             Some(root) => Action::FollowThread(root, !app.thread_following),
             None => Action::None,
@@ -2181,8 +2197,40 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
-    // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
-    // which is 8.5's "send to thread" (review-log 398).
+    // Ctrl+O is attach from either focus - the composer's ctrl block has it and so does the list -
+    // and neither path puts an `o` in the draft, which is 8.2's and 8.5's line for it.
+    #[test]
+    fn ctrl_o_opens_the_picker_from_the_composer_and_from_the_list() {
+        let mut app = crate::fixture::app();
+        let ctrl_o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        app.composer_focus = true;
+        handle(&mut app, ctrl_o);
+        assert!(app.picking, "ctrl+o in the composer opens the picker");
+        assert_eq!(app.draft, "", "and types nothing");
+        app.picking = false;
+        app.composer_focus = false;
+        handle(&mut app, ctrl_o);
+        assert!(app.picking, "ctrl+o from the list opens it too");
+        assert_eq!(app.draft, "");
+    }
+
+    // Ctrl+J is the newline for a terminal that swallows `Shift+Enter`, which 8.5 says it is
+    // (review-log 401).
+    #[test]
+    fn ctrl_j_is_a_newline() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Char('a')));
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
+        );
+        handle(&mut app, key(KeyCode::Char('b')));
+        assert_eq!(app.draft, "a\nb", "the words are on two lines");
+    }
+
+    // `Shift+Enter` is a newline and plain `Enter` still sends, which is 8.5's two lines
+    // (review-log 400).
     #[test]
     fn shift_enter_is_a_newline_and_enter_still_sends() {
         let mut app = fixture::app();
