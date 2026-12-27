@@ -6795,6 +6795,15 @@ message, which with a filter running is usually a row the filter hides, so the c
 somewhere nobody could see it. They are the first and last match while a filter runs and the
 ends of what is loaded when it does not.
 
+## 466: `u` follows a running filter
+
+The last key that could land the cursor on a row the filter hides. `u` went to the divider's
+message whatever the filter said; it now takes the first message at or after the divider that
+the filter keeps, and says `no unread match under this filter` when there is none rather than
+moving somewhere invisible. The test builds its own three-message page with numeric ts, because
+the fixture's two messages put the only match behind the divider and the first version of this
+test proved nothing.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
