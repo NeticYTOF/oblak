@@ -5532,13 +5532,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     writing down. It opens from the settings row of the same name rather than a key, so the frame
     needs `ctrl+comma` and sixteen `j` presses to reach that row (`save to` is the tenth row the
     cursor stops on, not the thirteenth - the group headings take a row each and no cursor
-    position). With `--fake` the row reads `none stored`, because nothing at boot fills the
-    workspace list, and `enter` answers `no workspaces stored. run oblak-sidecar.exe login`
-    instead of sending the ask - so the picker never opens. Adding a `workspaces` array to the
-    fixture's session event does not fill it either, which is how I learned the list comes from
-    the workspaces ask and not from the session line. `fixtures/answers.jsonl` now carries a
-    workspaces reply in the documented shape, ready for the pass that makes the harness send that
-    ask at boot; until then 10.1 stays read-only-at-wide.
+    position). With `--fake` the row reads `none stored`, and `enter` answers `no workspaces
+    stored. run oblak-sidecar.exe login` instead of sending the ask, so the picker never opens.
+    The cause is the harness, not the client: `connect_requests()` does ask for `workspaces{}` once
+    the session is live (the command is in `docs/protocol.md` section 2, and
+    `the_connect_sequence_is_one_connect_then_the_sidebar` holds the order), but the `--fake` path
+    applies the fixture's session event and never runs that request loop, so no boot ask is printed
+    or answered. Adding a `workspaces` array to the fixture's session event does not fill it
+    either, which is the evidence that the list comes from the ask and not from the session line.
+    `fixtures/answers.jsonl` now carries a workspaces reply in the documented shape, ready for the
+    pass that makes `--fake` send the same boot asks a real session does; until then 10.1 stays
+    read-only-at-wide.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 257 tui. Sidecar unchanged.
 
 ## process note, 24 dec
