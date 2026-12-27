@@ -1674,18 +1674,28 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                     Style::default().fg(palette::faint()).bg(bg),
                 )));
             }
-            for m in &app.activity_messages {
+            for (i, m) in app.activity_messages.iter().enumerate() {
                 let who = match m.user_id.as_deref() {
                     Some(id) if !id.is_empty() => app.name_of(id),
                     _ => "?".to_string(),
                 };
+                // The message the cursor is on is lit, which is what makes it a cursor rather than a
+                // decoration (review-log 449).
+                let picked = app.activity_msg == Some(i);
                 lines.push(Line::from(Span::styled(
                     format!(
-                        "     {} {}",
+                        "   {} {} {}",
+                        if picked { glyph::FOCUS } else { " " },
                         fit(&who, 12),
-                        fit(&body_text(app, &m.text), 40)
+                        fit(&body_text(app, &m.text), 38)
                     ),
-                    Style::default().fg(palette::dim()).bg(bg),
+                    Style::default()
+                        .fg(if picked {
+                            palette::text()
+                        } else {
+                            palette::dim()
+                        })
+                        .bg(if picked { palette::raised() } else { bg }),
                 )));
             }
         }
