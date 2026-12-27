@@ -2816,6 +2816,28 @@ mod tests {
         );
     }
 
+    // The diagnostics pane shows how long the last frame took, which is the number this client is
+    // measured by and the one thing in that pane only this side can know (review-log 451).
+    #[test]
+    fn the_diagnostics_say_how_long_the_frame_took() {
+        let mut app = crate::fixture::app();
+        app.diag = vec![("protocol".to_string(), "1".to_string())];
+        app.frame_ms = 3.25;
+        let rows = app.diag_lines();
+        let frame = rows.iter().find(|(k, _)| k == "frame");
+        let (_, what) = frame.unwrap_or_else(|| {
+            panic!(
+                "no frame row: {:?}",
+                rows.iter().map(|(k, _)| k).collect::<Vec<_>>()
+            )
+        });
+        assert!(
+            what.contains("3.2 ms") && what.contains("16"),
+            "the row says the time and the promise: {}",
+            what
+        );
+    }
+
     // The terminal's title says where the reader is and what is unread, and leaves out what the
     // client does not have rather than showing it empty (review-log 450).
     #[test]

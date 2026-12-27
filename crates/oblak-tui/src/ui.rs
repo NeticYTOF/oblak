@@ -6348,12 +6348,12 @@ mod tests {
             ("version".to_string(), "0.1".to_string()),
             ("protocol".to_string(), "1".to_string()),
         ];
-        // One row more than the two facts: the image cache line this side draws for itself
-        // (review-log 420).
+        // Two rows more than the two facts: the frame time and the image cache line, the two this
+        // side draws for itself (review-log 420, 451).
         assert_eq!(
             box_rows(&frame_text(&app)),
-            6,
-            "two facts, the image cache, a head, a footer, two of border"
+            7,
+            "two facts, the frame time, the image cache, a head, a footer, two of border"
         );
         app.diag_open = false;
         app.info_open = true;

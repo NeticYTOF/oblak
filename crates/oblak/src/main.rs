@@ -383,7 +383,11 @@ fn run(
             app.typing.clear();
             app.typing_at = None;
         }
+        let started = std::time::Instant::now();
         terminal.draw(|f| ui::draw(f, app))?;
+        // Key to paint is the promise this client is measured by, so it is measured: the draw and its
+        // flush, not the loop around it (review-log 451).
+        app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
         // The terminal's title, written only when it changes: a title written every frame is a
         // write per frame, and a title nobody reads is not worth one (review-log 450).
         let title = app.title();

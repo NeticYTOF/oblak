@@ -366,6 +366,10 @@ pub struct App {
     /// The title the terminal was last given, so the escape is written when it changes and not once
     /// per frame (review-log 450).
     pub title_sent: String,
+    /// How long the last frame took to draw and flush, in milliseconds. The project's own promise is
+    /// key to paint under 16 ms at 200x60, and nothing measured it: the diagnostics pane showed the
+    /// sidecar's numbers and none of this side's (review-log 451).
+    pub frame_ms: f32,
     /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
     /// the ts of the message rather than its index: the window moves under an index, and a ts still
     /// names the same message after a reload (review-log 441).
@@ -1257,6 +1261,7 @@ impl App {
             activity_msg: None,
             land_ts: None,
             title_sent: String::new(),
+            frame_ms: 0.0,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
@@ -1747,6 +1752,11 @@ impl App {
         if rows.is_empty() {
             return rows;
         }
+        // The client's own number, which 10.16 asks for and only this side can measure.
+        rows.push((
+            "frame".to_string(),
+            format!("{:.1} ms to draw (the promise is under 16)", self.frame_ms),
+        ));
         let held = self.previews.bytes();
         let budget = self.previews.budget();
         rows.push((
