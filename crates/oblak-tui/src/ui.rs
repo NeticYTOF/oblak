@@ -3129,6 +3129,17 @@ fn stamp_at(secs: u64, offset_minutes: i32) -> String {
     format!("{:02}:{:02}", h, m)
 }
 
+/// The line the composer shows for a draft: the last line of it, tail-fitted so the words being
+/// typed stay in view, with a `\u{23ce}` in front when there are earlier lines. A draft with a `\n` in it
+/// drawn into a one-row paragraph hides everything after the break, which is why this exists
+/// (review-log 400).
+fn composer_line(draft: &str, room: usize) -> String {
+    match draft.rsplit_once('\n') {
+        None => fit(draft, room),
+        Some((_, last)) => format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2))),
+    }
+}
+
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     // A search answer leaves nothing to type into: saying "send" over a list of
     // results is an instruction that does the wrong thing.
@@ -3368,7 +3379,13 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     let (text, style) = if app.draft.is_empty() {
         (pad("", room), Style::default().fg(palette::faint()))
     } else {
-        (fit(&app.draft, room), Style::default().fg(palette::text()))
+        // A draft with lines in it shows the line being typed and says there are more above it: the
+        // composer is one row, and a `\n` drawn into a one-row paragraph hides everything after it
+        // (review-log 400).
+        (
+            composer_line(&app.draft, room),
+            Style::default().fg(palette::text()),
+        )
     };
     f.render_widget(
         Paragraph::new(Line::from(vec![
@@ -4981,6 +4998,26 @@ mod tests {
                 last
             );
         }
+    }
+
+    // A draft with lines in it draws the line being typed and says there are more above it, rather
+    // than hiding everything after the first break (review-log 400).
+    #[test]
+    fn a_draft_with_lines_shows_the_line_being_typed() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft = "first line\nsecond line".to_string();
+        let frame = frame_text_at(&app, 100, 30);
+        assert!(
+            frame.contains("second line"),
+            "the line being typed is on screen:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("first line"),
+            "and the one above it is not drawn into a one-row composer:\n{}",
+            frame
+        );
     }
 
     // A page key steps by what the pane drew, not by its height in rows: a screen carrying an
