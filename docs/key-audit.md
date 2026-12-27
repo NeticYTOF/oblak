@@ -59,7 +59,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `q` | 68 | `Ctrl+Q` only: quit, confirming if a draft has text | 8.2 | keep |
 | `R` | 699 | reaction detail | 8.4 | keep |
 | `r` | 1557 | react: the picker for the message under the cursor | 8.4 | keep |
-| `u` | message list | `Ctrl+U` only: up one screen | 8.4 | keep |
+| `u` | message list | the first unread message, where the `new` divider is; `Ctrl+U` is still up one screen | 8.4, 8.7 | added 27 dec: the divider was drawn and nothing reached it (review-log 439) |
 | `t` | 1342 | open or close the thread | 8.4 | keep |
 | `x` | 1245 | leave the channel under the cursor, with a confirm | 8.3 | keep |
 | `y` | 1485 | copy the message text | 8.4 | keep |
