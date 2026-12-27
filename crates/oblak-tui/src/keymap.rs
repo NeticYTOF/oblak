@@ -650,6 +650,16 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // review-log 397. Only when the draft is empty: a draft with lines in it needs the arrows for
         // the cursor, and one key that means two things is what 8.6 forbids.
         KeyCode::Up if app.draft.is_empty() => edit_last_message(app),
+        // A draft with lines in it needs the arrows for the caret, which is what 8.5's own comment
+        // on `↑` says: up and down move between the lines and keep the column (review-log 443).
+        KeyCode::Up => {
+            app.caret_up();
+            Action::None
+        }
+        KeyCode::Down => {
+            app.caret_down();
+            Action::None
+        }
         // The caret. Until review-log 433 the draft was append-only and the arrows did nothing, so
         // a typo in the middle could only be fixed by retyping everything after it. 8.5's own
         // comment on `\u{2191}` already says a draft with lines in it needs the arrows for the cursor.
@@ -2658,6 +2668,35 @@ mod tests {
             "it says why instead: {}",
             app.status
         );
+    }
+
+    // Up and down move the caret between the lines of a draft and keep the column. The draft is
+    // multi-line since 400 and only the sideways arrows moved in it (review-log 443).
+    #[test]
+    fn up_and_down_move_the_caret_between_lines() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        for c in "abc\ndef".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.caret, None, "the caret is at the end");
+        handle(&mut app, key(KeyCode::Up));
+        assert_eq!(
+            app.caret,
+            Some(3),
+            "up lands at the same column on the line above"
+        );
+        handle(&mut app, key(KeyCode::Down));
+        assert_eq!(app.caret, None, "and down comes back to the end");
+        // A shorter line takes the caret to its end rather than past it.
+        app.draft_set("abcdef\nxy".to_string());
+        app.caret = Some(6);
+        handle(&mut app, key(KeyCode::Down));
+        assert_eq!(
+            app.caret, None,
+            "the shorter line takes the caret to its end"
+        );
+        assert_eq!(app.caret_pos(), 9, "which is the end of the draft");
     }
 
     // `m` marks the channel being read, from the message list: the key only worked from the sidebar,

@@ -107,6 +107,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("tab", "hand the keys to the message list"),
     ("ctrl+o", "attach a file"),
     ("left / right", "move the caret in the draft"),
+    ("up / down", "a line up or down in a draft with lines in it"),
     ("home / end", "the start or the end of the draft"),
     ("ctrl+e", "edit your last message"),
     (":", "the emoji picker"),
@@ -1909,6 +1910,58 @@ impl App {
             None
         } else {
             Some(next)
+        };
+    }
+
+    /// Up a line in a draft with more than one, keeping the column: the caret could move sideways and
+    /// to either end but not between lines, so a paragraph could only be edited by retyping it
+    /// (review-log 443).
+    pub fn caret_up(&mut self) {
+        let p = self.caret_pos();
+        let start = self.draft[..p].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        if start == 0 {
+            self.caret = Some(0);
+            return;
+        }
+        let column = self.draft[start..p].chars().count();
+        let above_start = self.draft[..start - 1]
+            .rfind('\n')
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let above = &self.draft[above_start..start - 1];
+        let at = above_start
+            + above
+                .char_indices()
+                .nth(column)
+                .map(|(i, _)| i)
+                .unwrap_or(above.len());
+        self.caret = Some(at);
+    }
+
+    /// Down a line, the same way: the column is kept and a shorter line takes the caret to its end.
+    pub fn caret_down(&mut self) {
+        let p = self.caret_pos();
+        let start = self.draft[..p].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let column = self.draft[start..p].chars().count();
+        let below_start = match self.draft[p..].find('\n') {
+            Some(i) => p + i + 1,
+            None => return,
+        };
+        let below_end = self.draft[below_start..]
+            .find('\n')
+            .map(|i| below_start + i)
+            .unwrap_or(self.draft.len());
+        let below = &self.draft[below_start..below_end];
+        let at = below_start
+            + below
+                .char_indices()
+                .nth(column)
+                .map(|(i, _)| i)
+                .unwrap_or(below.len());
+        self.caret = if at >= self.draft.len() {
+            None
+        } else {
+            Some(at)
         };
     }
 

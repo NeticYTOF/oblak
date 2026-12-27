@@ -6501,6 +6501,18 @@ pay for the same missing users forever. Reverted, and the test stands.
    8.4's key table gains `m` and `?` gains it in the message-list block, since a key that only works
    from one pane is the kind of thing a person discovers by accident.
    Suite: 316 tui.
+443. **Up and down did nothing in a multi-line draft.** The draft has been multi-line since 400 and
+   the caret has moved sideways since 433, but `↑` and `↓` fell through to the do-nothing arm - and
+   8.5's own comment on `↑` says exactly why they should not: "with words in it the arrow belongs to
+   the cursor". `App::caret_up` and `App::caret_down` move a line and keep the column, and a shorter
+   line takes the caret to its end rather than past it.
+   `up_and_down_move_the_caret_between_lines`: types two lines, goes up and finds the caret at the
+   same column on the line above, comes down and finds it at the end again; then a draft whose second
+   line is shorter and the caret on the first line's end, which lands at the end of the draft rather
+   than past it. Plant watched failing: `caret_up` returning without moving. Reverted, green again.
+   8.5's `↑` entry now says what `↑` and `↓` do with words in the draft, and `?` gains
+   `up / down  a line up or down in a draft with lines in it`.
+   Suite: 317 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
