@@ -2134,6 +2134,12 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
     let pending_g = app.pending_g;
     app.pending_g = false;
     match key.code {
+        // A delete waiting for its second press is cancelled by `esc` before `esc` means "leave the
+        // pane", which is the order the message list uses (review-log 489).
+        KeyCode::Esc if app.deleting.is_some() => {
+            app.deleting = None;
+            Action::None
+        }
         // Out of the pane, with the thread still open: 5.3's rule, and the reason `Esc` here is not
         // the `Esc` that closes things.
         KeyCode::Tab | KeyCode::Esc => {
@@ -2168,6 +2174,40 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
+            Action::None
+        }
+        // `d` or `⌫` deletes the reply under the cursor, on a second press, which is 10.4's key and
+        // the list's rule. It is the same two-press confirm, keyed on the pane's cursor rather than
+        // on the message selection behind it (review-log 489).
+        KeyCode::Char('d') | KeyCode::Backspace
+            if !key.modifiers.contains(KeyModifiers::CONTROL) =>
+        {
+            let mine = app
+                .thread_messages
+                .get(app.thread_cursor)
+                .map(|m| app.mine(m));
+            let ts = match mine {
+                Some(true) => app
+                    .thread_messages
+                    .get(app.thread_cursor)
+                    .map(|m| m.ts.clone()),
+                Some(false) => {
+                    app.status = "not your message".into();
+                    return Action::None;
+                }
+                None => None,
+            };
+            match (ts, app.deleting.clone()) {
+                (Some(ts), Some(pending)) if pending == ts => {
+                    app.deleting = None;
+                    return Action::Delete(ts);
+                }
+                (Some(ts), _) => {
+                    app.deleting = Some(ts);
+                    app.status = "press d again to delete this message".into();
+                }
+                (None, _) => app.status = "no message to delete".into(),
+            }
             Action::None
         }
         // `e` edits the reply under the cursor. The words go into the composer, so the keys go with
@@ -4111,6 +4151,44 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // `d` in the thread pane deletes the reply under its cursor on a second press, and `esc` cancels
+    // the confirm before it means "leave the pane" (review-log 489).
+    #[test]
+    fn d_in_the_thread_pane_deletes_the_reply_under_its_cursor() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(4).cloned().collect();
+        app.self_id = "U9".to_string();
+        app.thread_messages[2].user_id = Some("U9".to_string());
+        app.thread_messages[1].user_id = Some("U7".to_string());
+        app.msg_cursor = 0;
+        app.thread_cursor = 1;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        handle(&mut app, key(KeyCode::Char('d')));
+        assert_eq!(app.status, "not your message", "someone else's reply");
+        assert!(app.deleting.is_none());
+        app.thread_cursor = 2;
+        let want = app.thread_messages[2].ts.clone();
+        assert_eq!(handle(&mut app, key(KeyCode::Backspace)), Action::None);
+        assert_eq!(
+            app.deleting.as_deref(),
+            Some(want.as_str()),
+            "the first press arms"
+        );
+        // `esc` cancels the confirm and leaves the pane alone.
+        assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
+        assert!(app.deleting.is_none());
+        assert_eq!(app.focus, Focus::Thread, "the keys stayed in the pane");
+        // The second press deletes, and the pane stays open.
+        handle(&mut app, key(KeyCode::Char('d')));
+        match handle(&mut app, key(KeyCode::Char('d'))) {
+            Action::Delete(ts) => assert_eq!(ts, want),
+            other => panic!("the second press should delete, got {other:?}"),
+        }
     }
 
     // `e` in the thread pane edits the reply under its cursor, and the keys go to the composer with
