@@ -5195,6 +5195,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     `the_workspace_preferences_become_settings_rows` goes red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 235 tui.
 
+375. **10.7's attachment card: a box, the weight and pixel size on its right, the picture inside.**
+    The card was one dim line under the message - `▤ name  size  dims  o saves it` - and 10.7 draws a
+    box. It is a box now: `┌───┐` over `│ ▤ screen.png 1920x1080 · 20 KB │` over `└───┘`, the name on
+    the left and `1920x1080 · 20 KB` on the right, and the preview inside the box rather than loose
+    under it. The key that saves it is one dim line under the last card, and it says which file the
+    client actually saves: `o saves it` for one, `o saves the first of N` for more.
+    The box hugs its words: `left + right + 4`, floored at 20 and capped at the pane's width less
+    six, so a card never draws a border around the whole conversation. When there is a preview to
+    draw, the floor becomes `PREVIEW_COLS + 2` instead of 20, because a short file name would
+    otherwise shrink the box until its own picture no longer fit - which is how the preview test
+    failed the first time.
+    Two existing tests changed with it and neither was weakened: `an_expanded_message_shows_its_files`
+    now finds the key on its own line instead of on the card line, and `a_preview_is_drawn_as_blocks`
+    asserts the blocks sit inside the box, between two borders, rather than anywhere on screen.
+    Photographed at 100x30 from `fixtures/rich.jsonl`, the screenshot message read in full: the box
+    is square, `1920x1080 · 20 KB` ends one cell short of the right border, and `o saves it` sits
+    under it.
+    Plant watched failing: drawing the top border without its corners turns
+    `the_attachment_card_is_a_box_with_its_size_in_it` red at the corner it looks for.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 237 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
