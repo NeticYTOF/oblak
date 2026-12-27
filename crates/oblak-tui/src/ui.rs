@@ -1864,6 +1864,14 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         None => " react".to_string(),
     };
     let mut lines: Vec<Line> = Vec::new();
+    // The same query line as the composer's picker: 10.6 says the two modes share the overlay,
+    // and a filtered grid with nothing saying why is the worse half of that (review-log 418).
+    if !app.emoji_query.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" / {}", app.emoji_query),
+            Style::default().fg(palette::text()),
+        )));
+    }
     for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
         for (col, (_, glyph)) in chunk.iter().enumerate() {
@@ -1883,8 +1891,14 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
+    if rows.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" no emoji called \"{}\"", app.emoji_query),
+            Style::default().fg(palette::faint()),
+        )));
+    }
     lines.push(Line::from(Span::styled(
-        " ⏎ react · ⌫ unreact · arrows move · esc cancel",
+        " ⏎ react · type to filter · ⌫ unreact · arrows move · esc cancel",
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the grid; the box adds its own two.
@@ -1928,6 +1942,14 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // what the key would do was the one missing (review-log 417).
     let title = emoji_title(app);
     let mut lines: Vec<Line> = Vec::new();
+    // The query line, first, as 10.6 draws it: what has been typed has to be visible, or a grid
+    // that emptied looks like a grid that broke (review-log 418).
+    if !app.emoji_query.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" / {}", app.emoji_query),
+            Style::default().fg(palette::text()),
+        )));
+    }
     for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
         for (col, (_, glyph)) in chunk.iter().enumerate() {
@@ -1947,8 +1969,15 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
+    // 10.6's state: a query that matches nothing says so, in the words the spec gives it.
+    if rows.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" no emoji called \"{}\"", app.emoji_query),
+            Style::default().fg(palette::faint()),
+        )));
+    }
     lines.push(Line::from(Span::styled(
-        " \u{23ce} insert \u{00b7} arrows move \u{00b7} esc cancel",
+        " \u{23ce} insert \u{00b7} type to filter \u{00b7} arrows move \u{00b7} esc cancel",
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the grid; the box adds its own two.
@@ -6329,6 +6358,24 @@ mod tests {
         assert!(frame.contains(&title), "and the other mode too:\n{}", frame);
     }
 
+    // The overlay draws what has been typed, and a query that matches nothing says so in the words
+    // 10.6 gives it (review-log 418).
+    #[test]
+    fn the_emoji_overlay_draws_its_query_and_says_when_nothing_matches() {
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        app.emoji_query = "heart".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("/ heart"), "the line is drawn:\n{}", frame);
+        app.emoji_query = "zzzzz".to_string();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("no emoji called \"zzzzz\""),
+            "an empty grid says why:\n{}",
+            frame
+        );
+    }
+
     // A picture in the cache is drawn under the message being read, as blocks, and not
     // when previews are off: the setting reaches the pixels, not only the cache.
     #[test]
@@ -7271,11 +7318,13 @@ mod tests {
             }
             rows.push(line.trim_end().to_string());
         }
-        // The head names the mode now, so `insert` is on two rows: the footer is found by its own
-        // words instead (review-log 417).
+        // The head names the mode, so `insert` is on two rows and the footer is the lower one. It
+        // used to be found by `arrows move`, which is the first thing a narrow box cuts now that
+        // the footer says `type to filter` too (review-log 417, 418).
         let footer = rows
             .iter()
-            .find(|r| r.contains("arrows move"))
+            .rev()
+            .find(|r| r.contains("insert"))
             .expect("the grid has a footer")
             .clone();
         let inside = footer.trim_end_matches('\u{2502}').trim_end();

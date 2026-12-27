@@ -526,6 +526,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Char(':') => {
             app.emoji_picking = true;
             app.react_cursor = 0;
+            app.emoji_query.clear();
             if !app.emoji_asked {
                 app.emoji_wanted = true;
             }
@@ -1386,23 +1387,38 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
             app.emoji_picking = false;
+            app.emoji_query.clear();
             Action::None
         }
-        KeyCode::Left | KeyCode::Char('h') => {
+        // Typing narrows the grid, which 10.6 asks for and the overlay had no line for. The
+        // letters that used to walk the cursor now type, and the arrows move: the footer has
+        // always said `arrows move`, so this is the reading the screen already promised
+        // (review-log 418).
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.emoji_query.push(c);
+            app.react_cursor = 0;
+            Action::None
+        }
+        KeyCode::Backspace => {
+            app.emoji_query.pop();
+            app.react_cursor = 0;
+            Action::None
+        }
+        KeyCode::Left => {
             app.react_cursor = app.react_cursor.saturating_sub(1);
             Action::None
         }
-        KeyCode::Right | KeyCode::Char('l') => {
+        KeyCode::Right => {
             if app.react_cursor < last {
                 app.react_cursor += 1;
             }
             Action::None
         }
-        KeyCode::Up | KeyCode::Char('k') => {
+        KeyCode::Up => {
             app.react_cursor = app.react_cursor.saturating_sub(crate::app::EMOJI_COLS);
             Action::None
         }
-        KeyCode::Down | KeyCode::Char('j') => {
+        KeyCode::Down => {
             app.react_cursor = (app.react_cursor + crate::app::EMOJI_COLS).min(last);
             Action::None
         }
@@ -1428,24 +1444,40 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
             app.reacting = false;
+            app.emoji_query.clear();
             Action::None
         }
-        KeyCode::Left | KeyCode::Char('h') => {
+        // The same query line as the composer's picker, because 10.6 says the two modes share
+        // the overlay (review-log 418).
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.emoji_query.push(c);
+            app.react_cursor = 0;
+            Action::None
+        }
+        KeyCode::Left => {
             app.react_cursor = app.react_cursor.saturating_sub(1);
             Action::None
         }
-        KeyCode::Right | KeyCode::Char('l') => {
+        KeyCode::Right => {
             if app.react_cursor < last {
                 app.react_cursor += 1;
             }
             Action::None
         }
-        KeyCode::Up | KeyCode::Char('k') => {
+        KeyCode::Up => {
             app.react_cursor = app.react_cursor.saturating_sub(crate::app::EMOJI_COLS);
             Action::None
         }
-        KeyCode::Down | KeyCode::Char('j') => {
+        KeyCode::Down => {
             app.react_cursor = (app.react_cursor + crate::app::EMOJI_COLS).min(last);
+            Action::None
+        }
+        // Backspace takes back a character while there is one to take back, and takes the
+        // reaction away once the line is empty: the same key, the narrower meaning first, which
+        // is the rule the file picker already follows (review-log 418).
+        KeyCode::Backspace if !app.emoji_query.is_empty() => {
+            app.emoji_query.pop();
+            app.react_cursor = 0;
             Action::None
         }
         // Enter adds the reaction under the cursor; backspace takes it away, for
@@ -2174,6 +2206,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
             app.reacting = true;
             app.react_cursor = 0;
+            app.emoji_query.clear();
             if !app.emoji_asked {
                 app.emoji_wanted = true;
             }
@@ -4506,6 +4539,52 @@ mod tests {
         assert_eq!(app.react_cursor, 0);
         handle(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.reacting);
+    }
+
+    // Typing narrows the grid, which 10.6 asks for and the overlay had no line for: the letters
+    // that used to walk the cursor now type, and the arrows move (review-log 418).
+    #[test]
+    fn typing_narrows_the_emoji_grid() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Char(':')));
+        assert!(app.emoji_picking, "the picker is open");
+        let all = app.emoji_rows().len();
+        for c in "heart".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.emoji_query, "heart");
+        let rows = app.emoji_rows();
+        assert!(!rows.is_empty(), "something matches");
+        assert!(
+            rows.len() < all,
+            "and fewer than everything: {} of {}",
+            rows.len(),
+            all
+        );
+        assert!(rows.iter().all(|(n, _)| n.contains("heart")), "{:?}", rows);
+        // Backspace takes the line back and the grid widens again.
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_eq!(app.emoji_query, "hear");
+        assert!(app.emoji_rows().len() >= rows.len(), "and the grid widens");
+    }
+
+    // In react mode backspace takes the query back first and the reaction away only once the line
+    // is empty: the narrower meaning first, which is the rule the file picker already follows
+    // (review-log 418).
+    #[test]
+    fn react_backspace_takes_the_query_back_first() {
+        let mut app = fixture::app();
+        handle(&mut app, key(KeyCode::Char('r')));
+        assert!(app.reacting, "the picker is open");
+        handle(&mut app, key(KeyCode::Char('s')));
+        assert_eq!(app.emoji_query, "s");
+        let action = handle(&mut app, key(KeyCode::Backspace));
+        assert!(matches!(action, Action::None), "{:?}", action);
+        assert!(app.emoji_query.is_empty(), "the line gives way first");
+        assert!(app.reacting, "and the picker is still open");
+        let action = handle(&mut app, key(KeyCode::Backspace));
+        assert!(matches!(action, Action::Unreact(_, _)), "{:?}", action);
     }
 
     // Esc closes an open result pane and leaves the focus where it was; the plain

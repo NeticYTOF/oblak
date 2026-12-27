@@ -6039,6 +6039,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+418. **The emoji overlay had no query line.** 10.6: "typing a name filters by substring across
+   the emoji table already loaded", and a `no emoji called "xyz"` state for a name that matches
+   nothing. `emoji_rows` returned the whole table whatever was typed, and there was nowhere to
+   type: `h`, `j`, `k`, `l` walked the cursor, so every letter was a movement. The overlay now has
+   a query line, drawn first as ` / what you typed`; letters type, the arrows move - which is what
+   both footers already said - and backspace takes the line back before it does anything else. In
+   react mode that means backspace takes a character while there is one and removes the reaction
+   once the line is empty, the narrower-meaning-first rule the file picker already follows. A query
+   that matches nothing draws `no emoji called "<query>"` in both grids. Colons come off both sides
+   before the compare, so `:ship` and `ship` find the same row. Proved by three tests, two planted:
+   `typing_narrows_the_emoji_grid` (failed with the filter ignored, every row came back),
+   `react_backspace_takes_the_query_back_first` (failed with the guard inverted, backspace unreacted
+   on the first press) and `the_emoji_overlay_draws_its_query_and_says_when_nothing_matches`, which
+   reads a drawn 100x30 frame. One neighbouring test moved with it:
+   `a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis` found the footer by `arrows move`, which is
+   the first thing a narrow box cuts now that the footer also says `type to filter`, so it finds the
+   lowest row naming the mode instead; the assertion is unchanged.
+   Still open on this overlay: skin tones `1`-`6` (10.6) are not implemented anywhere.
 417. **The emoji overlay never said which mode it was in.** 10.6: "the header says `React` or
    `Insert`". The title read `emoji \u00b7 :tada:` in both modes, so the one fact that changes what
    enter does - write the shortcode into the draft, or react to the message the overlay was opened
