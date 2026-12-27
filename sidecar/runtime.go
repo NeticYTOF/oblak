@@ -1344,6 +1344,9 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	// sidecar sent neither (review-log 480).
 	errs := m.errorsFor(teamID)
 	depth := m.queueDepth()
+	// The sidecar's own working set, in KB, when the OS answers. Left out rather than sent as zero
+	// when it does not: a diagnostics screen saying `rss 0 KB` is making a claim it cannot keep.
+	rss, haveRSS := rssKB()
 	l := m.get(teamID)
 	if l == nil {
 		// Not an error: a workspace that is not connected is exactly the state a
@@ -1352,6 +1355,9 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 			"sidecar": version, "protocol": protocolVersion,
 			"team_id": teamID, "state": "idle", "socket": false,
 			"connected": false, "errors": errs, "queue_depth": depth,
+		}
+		if haveRSS {
+			out["rss_sidecar"] = rss
 		}
 		if e, ok := m.lastErrorFor(teamID); ok {
 			out["last_error"] = e
@@ -1406,6 +1412,9 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 	}
 	if e, ok := m.lastErrorFor(teamID); ok {
 		out["last_error"] = e
+	}
+	if haveRSS {
+		out["rss_sidecar"] = rss
 	}
 	return out, nil
 }

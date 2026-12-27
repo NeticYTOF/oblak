@@ -869,11 +869,20 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
         ("pages", "page_cache"),
         ("page messages", "page_messages"),
         ("threads", "followed_threads"),
+        ("rss", "rss_sidecar"),
         ("cache", "cache"),
         ("last error", "last_error"),
     ] {
         if let Some(v) = data.get(key) {
             if key == "last_error" && has_errors {
+                continue;
+            }
+            // 10.16 asks for the RSS of both processes. The sidecar sends its own in kilobytes, and
+            // the row says so: a bare `18432` is a number nobody can size (review-log 482).
+            if key == "rss_sidecar" {
+                if let Some(kb) = v.as_u64() {
+                    rows.push((label.to_string(), format!("{} KB", kb)));
+                }
                 continue;
             }
             rows.push((label.to_string(), show(v)));
@@ -2402,6 +2411,24 @@ mod tests {
         assert_eq!(app.workspaces[0].state, "live");
         assert_eq!(app.workspaces[1].team_id, "T2");
         assert_eq!(app.workspaces[1].name, "other");
+    }
+
+    // 10.16 asks for the RSS of both processes, and the sidecar's own arrives in kilobytes
+    // (review-log 482).
+    #[test]
+    fn a_diagnostics_reply_draws_the_sidecar_rss() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"rss_sidecar":18432}}"#,
+            ),
+        );
+        assert!(
+            app.diag.iter().any(|(l, v)| l == "rss" && v == "18432 KB"),
+            "the row says what the number is: {:?}",
+            app.diag
+        );
     }
 
     // 10.16 asks for the last 20 errors with codes. The pane drew the newest one and dropped the

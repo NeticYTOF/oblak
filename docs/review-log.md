@@ -6970,6 +6970,27 @@ unreads, seen failing with the mention count forced to 0), and
 `the_activity_header_does_not_count_before_the_answer` now looks for `unreads ?` instead of
 `? unread`, because the line grew two counts.
 
+## 482: the diagnostics screen gets the sidecar's own resident set
+
+The last row of 10.16's list. The sidecar reported nothing about its own memory, and the one
+number that answers "why is it slow" from outside a debugger was the one it never sent.
+
+`rssKB` reads the process's working set through psapi's `GetProcessMemoryInfo`, called on the
+pseudo handle `GetCurrentProcess` gives. It is not `runtime.MemStats`: the heap is what the
+allocator holds, the working set is what the OS has resident, and a screen that answered with the
+heap would be answering a different question and looking authoritative while it did. The call is
+in `rss_windows.go` behind `//go:build windows`, with a `!windows` file that has no answer, and a
+failed call reports nothing rather than zero - `rss 0 KB` is a claim the sidecar cannot keep.
+`diagnostics` adds `rss_sidecar` in kilobytes to both of its answers, connected and idle, because
+an idle workspace is a process too. The pane draws it as `rss  N KB`, the unit it arrives in.
+
+Tests: `TestRSSIsTheProcessesOwnWorkingSet` (a real answer is at least a megabyte and less than
+8 GB, and both diagnostics answers carry it) and `a_diagnostics_reply_draws_the_sidecar_rss`. Both
+seen failing: the OS call answering `0, true`, and the pane printing the bare number.
+
+What this does not do is the client's own RSS. That is the Rust process, and this package cannot
+see into it; 10.16's row for it stays open until the client reads its own working set.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
