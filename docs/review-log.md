@@ -7678,6 +7678,25 @@ silence when the wait is absent). Planted the hook call away and watched the Go 
 tui / 52 bin, sidecar green. Not tried on the built exe: it needs Slack to actually rate limit a
 live workspace.
 
+## 517: the thread header counts the thread, not the page
+
+**what it did.** The thread pane's header said `thread · N replies` with N taken from the replies
+loaded in the pane. That was right while a thread was one page, and stopped being right in 504, when
+the pane learned to page upward: a thread of forty replies said `20 replies` until the reader paged
+back through all of it, and there was no sign that it was a page rather than the whole thread.
+
+**what it does now.** The header prefers the root message's own `reply_count`, which every message
+row from a channel page carries, and falls back to the loaded count when the root says `0` (Slack's
+"not told") or claims fewer than are on screen - a stale count must not make the pane contradict the
+rows under it.
+
+**how it is proved.** `the_thread_header_counts_the_whole_thread_when_it_can`: a root carrying 40
+with one reply loaded says `40 replies`, and the same thread with the count unset says `1 replies`.
+Planted the count away and watched it fail, then put it back. `cargo fmt --all` clean; suite 393 tui,
+52 bin. Tried on the built exe and the pane draws (`thread · 0 replies · not follow…` on a thread
+the fake never answers), but the count itself needs a thread reply from a live workspace, so that
+half is tests only and is named here.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
