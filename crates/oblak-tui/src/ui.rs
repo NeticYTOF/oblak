@@ -814,14 +814,23 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     };
     let total = lines.len();
     let mut shown: Vec<Line> = lines.into_iter().skip(start).take(room).collect();
+    // The footer is written after the layout, because what it can say depends on the width the box
+    // ended up with (review-log 385).
     shown.push(Line::from(Span::styled(
-        settings_hint(start, room, total),
+        String::new(),
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
     let area = overlay_sized(f, pane, Some("settings"), (shown.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    fit_last_hint(&mut shown, body.width as usize);
+    // Built once the box has a width: what it says depends on how much room it has, and the numbers
+    // come before the keys (review-log 385).
+    if let Some(last) = shown.last_mut() {
+        *last = Line::from(Span::styled(
+            settings_hint(start, room, total, body.width as usize),
+            Style::default().fg(palette::faint()),
+        ));
+    }
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " settings",
@@ -878,15 +887,31 @@ fn fit_hint(text: &str, width: usize) -> String {
     format!("{}\u{2026}", head)
 }
 
-fn settings_hint(start: usize, room: usize, total: usize) -> String {
-    let mut hint = String::from(" j/k moves · enter changes · esc closes");
+fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> String {
+    let keys = " j/k moves · enter changes · esc closes";
+    let mut counts = String::new();
     if start > 0 {
-        hint.push_str(&format!(" · {} above", start));
+        counts.push_str(&format!(" · {} above", start));
     }
     if start + room < total {
-        hint.push_str(&format!(" · {} below", total - (start + room)));
+        counts.push_str(&format!(" · {} below", total - (start + room)));
     }
-    hint
+    let full = format!("{}{}", keys, counts);
+    if crate::text::width(&full) <= width {
+        return full;
+    }
+    // The numbers are the state of the list; the keys are documentation, and documentation is what
+    // gives way in a narrow box. A footer that dropped `11 below` to keep `esc closes` had the
+    // priority backwards (review-log 385).
+    let numbers = counts.trim_start_matches(" \u{00b7} ").trim();
+    if !numbers.is_empty() {
+        let numbers = format!(" {}", numbers);
+        if crate::text::width(&numbers) <= width {
+            return numbers;
+        }
+        return fit_hint(&numbers, width);
+    }
+    fit_hint(&full, width)
 }
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
@@ -3516,13 +3541,18 @@ mod tests {
     #[test]
     fn the_settings_hint_counts_what_is_out_of_sight() {
         assert_eq!(
-            settings_hint(0, 20, 13),
+            settings_hint(0, 20, 13, 80),
             " j/k moves · enter changes · esc closes"
         );
-        let both = settings_hint(3, 10, 20);
+        // A narrow box drops the keys and keeps the numbers: the numbers are state, the keys are
+        // documentation (review-log 385).
+        let narrow = settings_hint(0, 10, 14, 20);
+        assert!(narrow.contains("4 below"), "{}", narrow);
+        assert!(!narrow.contains("esc closes"), "{}", narrow);
+        let both = settings_hint(3, 10, 20, 80);
         assert!(both.contains("3 above"), "{}", both);
         assert!(both.contains("7 below"), "{}", both);
-        let below = settings_hint(0, 10, 14);
+        let below = settings_hint(0, 10, 14, 80);
         assert!(!below.contains("above"), "{}", below);
         assert!(below.contains("4 below"), "{}", below);
     }
@@ -5382,7 +5412,16 @@ mod tests {
             }
             text.push('\n');
         }
-        assert!(text.contains("esc closes"), "the hint is drawn");
+        // The footer is drawn whatever it has room for: at 60 columns it keeps the count and drops
+        // the keys, and either way something is there (review-log 385).
+        assert!(
+            text.contains("j/k moves")
+                || text.contains(" above")
+                || text.contains(" below")
+                || text.contains('\u{2026}'),
+            "the hint is drawn:\n{}",
+            text
+        );
         assert!(
             text.contains("oblak"),
             "the last row is on screen:\n{}",
