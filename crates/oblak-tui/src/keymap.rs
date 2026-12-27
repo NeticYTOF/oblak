@@ -3114,6 +3114,8 @@ mod tests {
                 "alt+down" => "KeyCode::Down".to_string(),
                 "alt+up" => "KeyCode::Up".to_string(),
                 "enter" => "KeyCode::Enter".to_string(),
+                // The help list spells it out; the binding is the same key with shift held.
+                "shift+enter" => "KeyCode::Enter".to_string(),
                 "esc" => "KeyCode::Esc".to_string(),
                 "tab" => "KeyCode::Tab".to_string(),
                 "space" => "KeyCode::Char(' ')".to_string(),

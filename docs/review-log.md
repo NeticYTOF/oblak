@@ -6289,6 +6289,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     both sorted (`pick_entries`), `⏎` walks into a folder and attaches a file, `esc` closes without
     attaching, and `backspace` on an empty line walks up.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 283 tui.
+432. **The composer's own help row named no newline, and neither did `?`.** 10.5's layout line has
+   read `Ctrl+O attach · ⏎ send · ⇧⏎ newline` since the spec was written, and 8.5 has listed
+   `Shift+Enter newline` all along; 400 and 401 made the key actually insert one. What the row under
+   the input said was `⏎ send · tab for the message list · ctrl+o attach` - no newline anywhere, and
+   the `?` pane's composer block listed `enter send`, `tab`, `ctrl+o`, `ctrl+e`, `:`, `#`, `@` and
+   nothing about a second line. A key that works and is named nowhere reads the same as a key that
+   does nothing. The row says `⏎ send · ⇧⏎ newline · tab to the list · ctrl+o attach` now, and `?`
+   gains `shift+enter` and `ctrl+j` under the composer, the spelled-out form living there because the
+   row has room for the glyph and not for the words.
+   The phrase `tab for the message list` became `tab to the list` for a reason worth keeping: the
+   spelled-out hint was 62 columns against 59 of room in an 80-column window, so `fit` was cutting
+   `ctrl+o attach` off the end - a help row that names four things and shows three.
+   Photographed at 80x25 from `fixture::app()` with `composer_focus` on: the row under
+   `Message #general` reads `⏎ send · ⇧⏎ newline · tab to the list · ctrl+o attach`.
+   `the_composer_says_how_to_get_a_new_line` finds that row by sitting under the input line rather than
+   by searching the frame for a word, and the plant - the hint without its newline half - was watched
+   failing before it was reverted.
+   `shift+enter` needed one line in `every_key_in_the_help_list_is_bound`, which reads an unknown key
+   as its first character and so looked for `KeyCode::Char('s')`; the arm maps it to `KeyCode::Enter`,
+   which is what the binding is with shift held. The guard did its job: it failed on the row before
+   the arm existed.
+   Suite: 303 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

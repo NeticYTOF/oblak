@@ -82,6 +82,11 @@ pub const KEYS: &[(&str, &str)] = &[
     ("", "composer: the keys are here by default"),
     ("any key", "text"),
     ("enter", "send"),
+    ("shift+enter", "a new line in the draft"),
+    (
+        "ctrl+j",
+        "a new line too, where the terminal swallows shift+enter",
+    ),
     ("tab", "hand the keys to the message list"),
     ("ctrl+o", "attach a file"),
     ("ctrl+e", "edit your last message"),
