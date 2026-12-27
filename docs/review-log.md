@@ -6483,6 +6483,24 @@ pay for the same missing users forever. Reverted, and the test stands.
    Limit: the memory is per process. A restart forgets it, which is right for a client that holds
    nothing but a token, and the store is where it would go if he ever wants it across restarts.
    Suite: 314 tui.
+442. **`m` only worked from the sidebar, and `u` called the person wrong when the page disagreed with
+   the count.** Two small ones on the same two keys.
+   `m` marked the channel under the *sidebar* cursor read, so marking the channel you were actually
+   reading meant leaving it, finding its row and pressing the key there. In the message list `m` now
+   marks the channel on screen and says `marked read`; with nothing open it does nothing rather than
+   marking somebody else's. The wire is the same `MarkRead` the sidebar sends, so the read state, the
+   badge and the divider all clear through the path that already existed.
+   `u` said `nothing unread here` whenever it could not find the divider - which happens when the
+   unread messages are older than the window that is loaded, and the sidebar row is still saying
+   three. It says `3 unread, further back than the page that is loaded` now and leaves the cursor
+   where it is: the client should not contradict a count it is drawing two inches away.
+   `m_marks_the_channel_being_read` and `u_says_when_the_unread_is_further_back`, plus the older `u`
+   test updated - it zeroes the row's count now, because the fixture's row carries an unread and a
+   mention of its own and a row saying four with no divider is the other branch. Plant watched
+   failing: the `m` arm returning `Action::None`. Reverted, green again.
+   8.4's key table gains `m` and `?` gains it in the message-list block, since a key that only works
+   from one pane is the kind of thing a person discovers by accident.
+   Suite: 316 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

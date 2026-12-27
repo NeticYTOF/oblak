@@ -428,6 +428,7 @@ p             pin/unpin
 l             copy permalink
 o             open the first file/attachment
 y             copy message text
+m             mark this channel read, from the message list (review-log 442)
 Space         expand a collapsed attachment or long message
 ```
 
