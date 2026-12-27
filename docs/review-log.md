@@ -7755,6 +7755,33 @@ three Go cases fail; planted the client's arm renamed and watched the Rust test 
 pre-existing `upload_cancel_test.go`), suite 396 tui / 52 bin, sidecar green. Not tried on the built
 exe: it needs the machine's own network to drop while the client runs.
 
+## 520: the thread opens over the list below 120 columns, and `Clear` is not a style
+
+**what it did.** 5.2 rule 1: below 120 columns the thread pane "opens *over* the main pane instead
+of beside it". The build split beside it whenever the list was 64 columns or wider - every window
+from 80 up - and showed the thread alone below that. At 100x20 the split left the list about thirty
+columns and the thread the same, where the spec wants the thread on top.
+
+**what it does now.** `draw_main` takes the window's width, and below 120 columns it draws the list
+and then the pane over it; at 120 and above the split is unchanged. The pane also paints its whole
+rect: its block carries the ground background, so a row the pane has no text for is still the pane's.
+
+**the thing that took two attempts.** Painting a `Block` with a style over the list's rect does not
+remove the list's text. `Block::style` applies the style to the cells and leaves their symbols, so
+the first attempt still showed a message's `2025-12-18` stamp on the thread header's line - and I
+reverted it as "the pane is not opaque". The fix is `Clear`, which resets the cells themselves.
+That is worth knowing for every overlay in 7.1 that expects to hide what is behind it.
+
+**how it is proved.** `the_thread_opens_over_the_list_below_120_columns`: at 100x30 the frame shows
+the thread header and not a list row the thread does not hold (`on it`), and at 140x30 it shows
+both. Planted `Block::default()` in place of `Clear` and watched it fail on exactly the stamp this
+entry describes, then put it back. `the_thread_header_is_cut_with_an_ellipsis` needed its premise
+corrected rather than its behaviour: it used a 70-wide window where the thread now takes the whole
+pane, so it renders at 130 with the pane at its narrowest (the setting is the *list's* share, so 80
+is the pane's narrowest) and the header is still cut with an ellipsis. `cargo fmt --all` clean; suite
+397 tui, 52 bin. Tried on the built exe: `--fake fixtures\rich.jsonl --keys
+"tab,...,enter" --dump-frame 100x20` shows the pane covering the list with no text bleeding through.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

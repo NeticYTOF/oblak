@@ -66,7 +66,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         );
         draw_edge(f, edge, app.focus == Focus::Sidebar);
     }
-    draw_main(f, main, app, area.width < 40);
+    draw_main(f, main, app, area.width < 40, area.width);
     draw_status(f, status, app);
 }
 
@@ -308,7 +308,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(p, area);
 }
 
-fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
+fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     // Below 40 columns of window the composer is one line with a `↵` marker and no key help
     // (ui-spec 5.2 rule 5): the help is the first thing that can go, and a composer that
     // keeps its help row costs a line of messages in a window that has twelve. The rule is
@@ -431,12 +431,16 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     if app.thread_open {
-        // The list keeps the left two thirds: a thread is read beside the channel it came from, not
-        // instead of it. Below that width there is nothing to read beside: at 40 columns the split
-        // left the list with an author and a stamp and no words at all, and the thread with a
-        // header cut to `no replies y` (review-log 382). So a narrow window shows the thread and
-        // nothing else.
-        if list.width < 64 {
+        // 5.2 rule 1: below 120 columns of window the thread opens *over* the main pane instead of
+        // beside it, and closes back to it. The split this replaces squeezed the list to an author
+        // and a stamp at 40 columns (review-log 382), and it was still splitting at 80, where 5.2
+        // says the thread should be on top (review-log 520).
+        if window < 120 {
+            draw_messages(f, list, app);
+            // `Clear` blanks the cells rather than restyling them: a style leaves the list's text
+            // in place under the pane, which is what put a message stamp on the thread header
+            // (review-log 520).
+            f.render_widget(Clear, list);
             draw_thread(f, list, app);
         } else {
             let [left, right] = Layout::horizontal([
@@ -2424,9 +2428,13 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // rule had nothing to colour, and the pane taking the keys had only its lit cursor to say so
     // (review-log 491). One column on the left, not a box: a box here and none around the list
     // beside it would read as two kinds of pane.
+    // The pane paints its whole rect, not only the lines it has text for: 5.2 opens it *over* the
+    // main pane below 120 columns, and a pane that let the list show through its blank rows was
+    // two panes in one column (review-log 520).
     let block = Block::default()
         .borders(Borders::LEFT)
-        .border_style(Style::default().fg(thread_edge_colour(app)));
+        .border_style(Style::default().fg(thread_edge_colour(app)))
+        .style(Style::default().bg(palette::ground()));
     let inner = block.inner(area);
     f.render_widget(block, area);
     let area = inner;
@@ -5017,6 +5025,27 @@ mod tests {
         );
     }
 
+    // 5.2 rule 1: below 120 columns the thread opens over the main pane rather than beside it, and
+    // the pane is opaque over the list (review-log 520).
+    #[test]
+    fn the_thread_opens_over_the_list_below_120_columns() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(2).cloned().collect();
+        // `on it` is a row of the list that the thread does not hold, so it is what tells a covered
+        // list from a list beside the pane.
+        let narrow = frame_text_at(&app, 100, 30);
+        assert!(narrow.contains("thread ·"), "{narrow}");
+        assert!(
+            !narrow.contains("on it"),
+            "the list is behind the pane, not beside it: {narrow}"
+        );
+        let wide = frame_text_at(&app, 140, 30);
+        assert!(wide.contains("thread ·"), "{wide}");
+        assert!(wide.contains("on it"), "the list is beside it: {wide}");
+    }
+
     // 6's offline row: the status line says it in his words, and Slack's side keeps its own
     // (review-log 519).
     #[test]
@@ -5193,15 +5222,17 @@ mod tests {
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
         app.thread_messages.clear();
-        // Wide enough to split, narrow enough that the header cannot fit in its pane: below 64
-        // columns the thread takes the whole window instead of sitting beside the list
-        // (review-log 382).
-        let mut term = Terminal::new(TestBackend::new(70, 16)).expect("backend");
+        // Wide enough to split - 5.2 rule 1 opens the pane over the list below 120 columns - and
+        // with the pane at its narrowest, so the header cannot fit in it (review-log 520).
+        // `thread pane width` is the share the *list* keeps, so its top value is the pane's
+        // narrowest: 80 leaves the thread about twenty columns of a 130-wide window.
+        app.ui.set_i64("thread pane width", 80);
+        let mut term = Terminal::new(TestBackend::new(130, 16)).expect("backend");
         term.draw(|f| draw(f, &app)).expect("draw");
         let buf = term.backend().buffer().clone();
         let mut out = String::new();
         for y in 0..16 {
-            for x in 0..70 {
+            for x in 0..130 {
                 out.push_str(buf[(x, y)].symbol());
             }
             out.push('\n');
