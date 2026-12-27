@@ -1940,9 +1940,19 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
             "  nothing here. backspace goes up.",
             Style::default().fg(palette::faint()),
         )));
+    } else if app.pick_visible().is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!("  nothing matches {}", app.pick_query),
+            Style::default().fg(palette::faint()),
+        )));
     }
+    let visible = app.pick_visible();
     let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
-    for (i, name) in app.pick_entries.iter().enumerate().skip(first) {
+    for (i, name) in visible
+        .iter()
+        .skip(first)
+        .filter_map(|i| app.pick_entries.get(*i).map(|n| (*i, n)))
+    {
         let selected = i == app.pick_cursor;
         let bg = if selected {
             palette::raised()
@@ -1970,10 +1980,19 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(
-                " pick a file · {}",
-                fit_tail(&app.pick_dir, (area.width as usize).saturating_sub(16))
-            ),
+            {
+                // The line being typed comes before the path, because it is what changed: a
+                // keystroke that narrowed the list has to be visible as a keystroke rather than as
+                // entries quietly vanishing, and the path is what gets cut to make room
+                // (review-log 415).
+                let typed = if app.pick_query.is_empty() {
+                    String::new()
+                } else {
+                    format!("[{}] ", app.pick_query)
+                };
+                let room = (area.width as usize).saturating_sub(16 + crate::text::width(&typed));
+                format!(" pick a file · {}{}", typed, fit_tail(&app.pick_dir, room))
+            },
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -3294,7 +3313,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
                 if app.reacting {
                     " ⏎ react · ⌫ unreact · arrows move · esc cancel"
                 } else {
-                    " ⏎ take · backspace up · esc cancel"
+                    " ⏎ take · type to narrow · backspace up · esc cancel"
                 },
                 Style::default().fg(palette::faint()),
             ))),
@@ -4348,6 +4367,30 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // 10.19: typing narrows the picker's list, and the line being typed is on the head so the
+    // entries vanishing are explained (review-log 415).
+    #[test]
+    fn typing_narrows_the_file_picker() {
+        let mut app = crate::fixture::app();
+        app.picking = true;
+        app.pick_dir = "C:/tmp".to_string();
+        app.pick_entries = vec![
+            "docs/".to_string(),
+            "a.txt".to_string(),
+            "b.log".to_string(),
+        ];
+        app.pick_query = "lo".to_string();
+        let frame = frame_text(&app);
+        let head = frame
+            .lines()
+            .find(|l| l.contains("pick a file"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(head.contains("[lo]"), "the line being typed: {:?}", head);
+        assert!(frame.contains("b.log"), "the match is drawn:\n{}", frame);
+        assert!(!frame.contains("a.txt"), "and the rest is not:\n{}", frame);
     }
 
     // The quick switcher marks unread rows with the sidebar's own glyph, which 10.18 asks for
