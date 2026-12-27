@@ -7337,6 +7337,20 @@ touched.
 
 Seen failing first with the edit loop's condition forced false.
 
+## 502: the typing hint was drawn all along, and the test now says so
+
+I went looking for 5.2's typing hint, grepped `ui.rs` for "typing", saw nothing in the part of the
+output I read, and concluded the painter never called `App::typing_hint` - then wrote a placeholder
+for it. Drawing a frame showed `alice is typing…` on the composer's help row, which is where it has
+been since the composer existed: `draw_composer` uses the hint in place of the key help, one row and
+one thing to read. The grep output had been truncated mid-list and I read the truncation as absence.
+
+So the code change is reverted and what is left is a test that pins the real behaviour: with nobody
+typing the row is the key help, with someone typing it is `alice is typing…`, and the hint replaces
+the help rather than sitting beside it. The review log keeps the wrong turn because it is the same
+mistake this log keeps recording in other clothes - reading part of an answer as all of it - and
+because the next person to wonder about this row should find the answer here.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
