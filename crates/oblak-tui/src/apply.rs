@@ -1276,6 +1276,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // Our own status, as Slack now holds it - set here, set from another client, or run
+            // out. The settings row draws this rather than what was last typed into it
+            // (review-log 514).
+            "user_upsert" => {
+                let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+                if !id.is_empty() && id == app.self_id {
+                    if let Some(text) = data.get("status_text").and_then(|v| v.as_str()) {
+                        app.own_status = text.to_string();
+                    }
+                }
+            }
             // Someone joined or left the channel on screen: the header's count moves with the
             // event, and the member list in the info pane moves too - but only when that list is
             // the one on the screen, because appending a name to a pane nobody asked for would
@@ -2591,6 +2602,36 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // Our own status comes back from the sidecar, and only ours: another person's upsert is not a
+    // status of this account (review-log 514).
+    #[test]
+    fn a_user_upsert_moves_our_own_status() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U1".to_string();
+        app.own_status = "old".to_string();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"user_upsert","data":{"id":"U1","status_text":"shipping","status_emoji":":rocket:"}}"#,
+            ),
+        );
+        assert_eq!(app.own_status, "shipping");
+        // Someone else's upsert is not this account's status.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"user_upsert","data":{"id":"U2","status_text":"lunch"}}"#,
+            ),
+        );
+        assert_eq!(app.own_status, "shipping");
+        // An upsert with no status text leaves what is there alone.
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":3,"event":"user_upsert","data":{"id":"U1"}}"#),
+        );
+        assert_eq!(app.own_status, "shipping");
     }
 
     // A membership change moves the header's count and the member list only when that is the

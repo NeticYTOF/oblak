@@ -7600,6 +7600,29 @@ add to this list" - that assertion is the one that matters here. Planted the mis
 and watched it fail again, then put it back. `cargo fmt --all` clean; suite 389 tui, 52 bin. Not
 tried on the built exe: it needs a second person joining a channel in a live workspace.
 
+## 514: `user_upsert` is a status, not a name
+
+**what it did.** The last client-side event from the audit. `user_upsert` was dropped, and the
+gaps row guessed it "would refresh `App::name_of` for a renamed person". Reading the sidecar's
+emit says otherwise: the only place it is emitted is `setStatus`, and it carries `id`,
+`status_text`, `status_emoji` and `status_expires` for the signed-in user and nobody else. A name
+would have to come from somewhere this event does not look.
+
+**what it does now.** `apply_line` answers `user_upsert` for our own id and nothing else: it takes
+`status_text` into `App::own_status`, which is what the settings row draws, so a status set from
+another client - or one that runs out - shows up here instead of the last thing typed into this
+one. Another person's upsert is ignored, and an upsert with no `status_text` leaves the row alone.
+
+**how it is proved.** `a_user_upsert_moves_our_own_status`: our own id moves it, `U2`'s does not,
+and an event with no text changes nothing. Planted the assignment away and watched it fail, then
+put it back. `cargo fmt --all` clean; suite 390 tui, 52 bin. Not tried on the built exe: setting a
+status needs a live workspace.
+
+**what the audit ends with.** Eighteen emitted names, seventeen matched. The one left is
+`presence_changed`, and it is not a client job: the sidebar row has no user id to match a presence
+to, and `channelRowOf` sends neither `user` nor `presence`, so the client cannot put a dot on a
+person it cannot name. The gaps row says what the sidecar half needs.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
