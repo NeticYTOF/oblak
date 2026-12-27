@@ -6812,6 +6812,14 @@ watching. The header now carries `N below` while the cursor is not on the last m
 same right-hand group as the member and pin counts, and it gives way at a narrow width the way
 the topic does.
 
+## 468: the parity page says what the client keeps to itself
+
+`docs/ui-parity-gaps.md` counts the commands the client never sends, and the four notification
+behaviours added this session are a different shape of the same question: `notify me`,
+`keywords`, `quiet hours` and `alt+u`'s unread mark are stored on this device and sent nowhere.
+The page now says so, with the reason (no verified command to send) and the first thing to check
+when a live session exists. Nothing was wired against a guess to make the count smaller.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
