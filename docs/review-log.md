@@ -7782,6 +7782,21 @@ is the pane's narrowest) and the header is still cut with an ellipsis. `cargo fm
 397 tui, 52 bin. Tried on the built exe: `--fake fixtures\rich.jsonl --keys
 "tab,...,enter" --dump-frame 100x20` shows the pane covering the list with no text bleeding through.
 
+## 521: the `\u21b5` marker survives the smallest window
+
+**what it did.** Found by dumping the built exe at 20x6, the smallest window the app draws at all:
+the composer showed `\u258c Message #genera` and no marker. 5.2 rule 5 says that below 40 columns the
+composer says what enter does with a `\u21b5` at the edge instead of a help row - and the marker was
+being pushed past the edge by the placeholder that shares the line.
+
+**what it does now.** When the composer is in its narrow form the label is fitted to one column less
+than the row, so the marker always has its column. At 20x6 the row reads `\u258c Message #gene\u2026\u21b5`.
+
+**how it is proved.** `the_narrowest_window_keeps_the_enter_marker` renders a 20x6 frame and looks
+for the glyph; planted the missing fit and watched it fail with the frame printed, then put it back.
+`cargo fmt --all` clean; suite 398 tui, 52 bin. Tried on the built exe: `--fake fixtures\rich.jsonl
+--keys "tab" --dump-frame 20x6` shows the marker at the edge.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

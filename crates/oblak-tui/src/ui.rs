@@ -4288,6 +4288,14 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     } else {
         format!("{} Message #{}  ", glyph::FOCUS, target)
     };
+    // 5.2 rule 5: below 40 columns the `\u21b5` is the only thing that says what enter does, so the
+    // label gives way to it rather than pushing it off the line - at 20 columns the placeholder
+    // filled the row and the marker fell past the edge (review-log 521).
+    let label = if narrow {
+        fit(&label, (area.width as usize).saturating_sub(1))
+    } else {
+        label
+    };
     let label_w = crate::text::width(&label);
     // Below 40 columns the composer says what enter does with a `↵` at the edge instead of a
     // help row (ui-spec 5.2 rule 5), so the marker has to be paid for out of the line.
@@ -5022,6 +5030,19 @@ mod tests {
             !f.contains("no messages"),
             "and not that the channel is empty: {}",
             f
+        );
+    }
+
+    // 5.2 rule 5: at the smallest window the composer still says what enter does, because that
+    // marker is the only thing that says it (review-log 521).
+    #[test]
+    fn the_narrowest_window_keeps_the_enter_marker() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        let frame = frame_text_at(&app, 20, 6);
+        assert!(
+            frame.contains('\u{21b5}'),
+            "the marker is on the line: {frame}"
         );
     }
 
