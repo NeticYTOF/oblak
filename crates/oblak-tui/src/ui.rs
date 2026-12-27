@@ -1104,25 +1104,54 @@ fn workspaces_keys(width: usize) -> String {
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let area = overlay(f, area, Some("help"));
-    // A page is what fits: the head, the keys, and the footer line.
-    let rows = (area.height as usize).saturating_sub(3).max(1);
+    // A page is what fits: the head, the query line when there is one, the keys, and the footer.
+    let query_line = app.help_searching || !app.help_query.is_empty();
+    let rows = (area.height as usize)
+        .saturating_sub(if query_line { 4 } else { 3 })
+        .max(1);
     app.help_rows.set(rows);
-    let pages = crate::app::KEYS.len().div_ceil(rows);
+    // 10.16: the keymap is searchable with `/`. The page counts what the query left, not the whole
+    // table, or a filtered page would say `page 1 of 4` with one page of rows (review-log 419).
+    let listed = app.help_lines();
+    let pages = listed.len().div_ceil(rows);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            format!(" keys · page {} of {}", app.help_page + 1, pages.max(1)),
+            if app.help_query.is_empty() {
+                format!(" keys · page {} of {}", app.help_page + 1, pages.max(1))
+            } else {
+                format!(
+                    " keys · {} matching · page {} of {}",
+                    listed.len(),
+                    app.help_page + 1,
+                    pages.max(1)
+                )
+            },
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
-    for (key, what) in crate::app::KEYS
-        .iter()
-        .skip(app.help_page * rows)
-        .take(rows)
-    {
+    // The line being typed, before the rows it filters, so a keystroke is visible as a keystroke
+    // rather than as rows quietly vanishing (review-log 415, 419).
+    if query_line {
+        lines.push(Line::from(Span::styled(
+            format!(
+                " / {}{}",
+                app.help_query,
+                if app.help_searching { "\u{258f}" } else { "" }
+            ),
+            Style::default().fg(palette::text()).bg(palette::panel()),
+        )));
+    }
+    if listed.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" nothing in the keymap matches \"{}\"", app.help_query),
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    for (key, what) in listed.iter().skip(app.help_page * rows).take(rows) {
         if key.is_empty() {
             lines.push(Line::from(Span::styled(
                 format!(" {}", what),
@@ -1141,10 +1170,18 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
     }
+    // The footer names the two keys the pane answers and the one it answered without saying so.
+    // While the line is open the keys are different, and it says those instead (review-log 419).
+    let hint = if app.help_searching {
+        " type to search · ⏎ keeps it · esc clears"
+    } else {
+        " j/k pages · / searches · esc closes"
+    };
     lines.push(Line::from(Span::styled(
-        " j/k pages · esc closes",
+        hint,
         Style::default().fg(palette::faint()),
     )));
+    fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -5063,6 +5100,12 @@ mod tests {
         let audit = include_str!("../../../docs/key-audit.md");
         let mut tokens: Vec<String> = Vec::new();
         for (key, _) in crate::app::KEYS.iter() {
+            // A key that is the slash itself cannot be split on the slash it is: `up / down` is
+            // two keys, `/` is one (review-log 419).
+            if *key == "/" {
+                tokens.push("/".to_string());
+                continue;
+            }
             for part in key.split('/') {
                 tokens.push(part.trim().to_string());
             }
@@ -6372,6 +6415,37 @@ mod tests {
         assert!(
             frame.contains("no emoji called \"zzzzz\""),
             "an empty grid says why:\n{}",
+            frame
+        );
+    }
+
+    // The help pane draws the line being typed, counts what the query left, names the key, and
+    // says when nothing matches (review-log 419).
+    #[test]
+    fn the_help_pane_draws_its_query() {
+        let mut app = crate::fixture::app();
+        app.help_open = true;
+        app.help_searching = true;
+        app.help_query = "unread".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("/ unread"), "the line is drawn:\n{}", frame);
+        assert!(
+            frame.contains("matching"),
+            "the head counts what is left:\n{}",
+            frame
+        );
+        app.help_searching = false;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("/ searches"),
+            "the footer names the key:\n{}",
+            frame
+        );
+        app.help_query = "zzzzz".to_string();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("nothing in the keymap matches"),
+            "an empty answer says so:\n{}",
             frame
         );
     }
