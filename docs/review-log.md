@@ -6337,6 +6337,32 @@ pay for the same missing users forever. Reverted, and the test stands.
    first character, so `left` was being checked as `KeyCode::Char('l')` and would have passed on a
    key nothing binds.
    Suite: 305 tui.
+434. **A selection: the anchor, the range, and the highlight.** Step 2 of the quoting work.
+   `App::anchor` is the fixed end and `caret` the moving one; shift+left and shift+right set it and
+   grow it, and `App::selection` returns the byte range or nothing - an empty range is no selection,
+   so shift+right then shift+left comes back to nothing rather than to a zero-width highlight. A
+   plain arrow, `Home` or `End` drops the selection, which is what a person expects once they have
+   stopped selecting.
+   The three writers replace it: `draft_insert`, `draft_insert_char` and `draft_backspace` take a
+   live range out first, so typing over a selection replaces it instead of landing beside it.
+   `composer_line` returns the line and the byte range it drew the range at, and `draw_composer`
+   splits the row into three spans with the middle on `raised`. The caret marker gives way while a
+   range is live: a marker inside a highlight is two things saying the same thing. The line is cut
+   from the right rather than the left here, because the start of the range is the part a person
+   needs to see, and a range past the cut is simply not on screen.
+   Proved by `a_selection_is_replaced_by_what_is_typed` - shift+right twice selects two characters,
+   typing replaces them, shift+right then shift+left is nothing again - and by
+   `the_composer_draws_the_selection_on_raised`, which reads the frame buffer and asserts the lit
+   cells spell the selected text. That second one is the only way to see a background colour in a
+   test, and the first version of the keymap test was wrong: it tried shift+left then shift+right at
+   the start of the draft, where shift+left cannot move, so the second press started a new range
+   rather than closing one. The suite caught it before the commit.
+   Plant watched failing: `draft_insert_char` without its `draft_delete_selection` reds the first of
+   those. Reverted, green again.
+   From the exe: `--keys "a,b,c,d,home,shift+right,shift+right" --dump-frame 100x30` reads
+   `\u258c Message #general  abcd` - the row the range is on, with no caret glyph, which is the design.
+   The dump is text, so it cannot show the `raised` background; the buffer test is what covers that.
+   Suite: 307 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
