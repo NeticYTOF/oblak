@@ -5397,6 +5397,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `a_code_span_does_not_double_its_space` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 252 tui. Sidecar unchanged.
 
+384. **an overlay footer stops cutting itself on a separator.**
+    Reading the emoji grid at 40 columns: its footer read `⏎ insert · arrows move ·` - cut in the
+    middle, ending on a separator, which reads as if the rest of it is missing rather than cut. The
+    settings list had the same defect at 80, where `· 11 below` came out as `· 1`: the count was
+    there, then it was not, with nothing saying so.
+    `fit_hint()` cuts a hint like `fit()` does, then drops the separator it stopped on and says `…`.
+    The three overlays that draw a footer - settings, the emoji grid and the reaction grid - pass it
+    through `fit_last_hint()`, which rewrites the last line once the box has a width. That order is
+    the awkward part and worth writing down: the box is sized from its lines, so the width is only
+    known after the layout, and the footer has to be fitted then rather than guessed at beforehand.
+    Photographed at 40x24 from `fixtures/custom-emoji.jsonl` with `--keys ":"`: the footer reads
+    `⏎ insert · arrows move…`, and at 80x24 the settings hint reads `j/k moves · enter changes · esc
+    closes…` instead of stopping on a count it did not finish.
+    Plant watched failing: dropping the emoji grid's `fit_last_hint` call turns
+    `a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis` red.
+    Honest note on the trade: at 80 columns the settings footer now loses `· 11 below` entirely
+    rather than showing `· 1`. The count is the thing I would rather keep, so a narrower footer that
+    keeps the count and drops the key list is the better next shape, and it is not built.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 253 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

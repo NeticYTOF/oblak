@@ -821,6 +821,7 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // One row for the head above the rows; the box adds its own two.
     let area = overlay_sized(f, pane, Some("settings"), (shown.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    fit_last_hint(&mut shown, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " settings",
@@ -839,6 +840,44 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
 /// reads as four short lists rather than thirty rows.
 /// The settings hint line, which says how much of the list is out of sight: a screen that
 /// silently hides half its rows looks like a screen that only has half the rows.
+/// The footer of an overlay, cut to the width the box ended up with. The box is sized from the
+/// lines, so its width is only known after the layout - which is why the footer is written first and
+/// fitted here rather than guessed at beforehand (review-log 384).
+fn fit_last_hint(lines: &mut [Line<'static>], width: usize) {
+    let Some(last) = lines.last_mut() else {
+        return;
+    };
+    let text: String = last.spans.iter().map(|s| s.content.clone()).collect();
+    *last = Line::from(Span::styled(
+        fit_hint(&text, width),
+        Style::default().fg(palette::faint()),
+    ));
+}
+
+/// A hint line cut to the width it has. `fit` would leave it ending on the separator it stopped
+/// at - `arrows move ·` - which reads as if the rest of it is missing rather than cut, so the cut
+/// lands before the last separator and says so with an ellipsis (review-log 384).
+fn fit_hint(text: &str, width: usize) -> String {
+    if crate::text::width(text) <= width {
+        return text.to_string();
+    }
+    let room = width.saturating_sub(1);
+    let mut head = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let w = crate::text::width(&ch.to_string());
+        if used + w > room {
+            break;
+        }
+        head.push(ch);
+        used += w;
+    }
+    let head = head
+        .trim_end_matches(|c: char| c == ' ' || c == '\u{00b7}' || c == ',' || c == '/')
+        .trim_end();
+    format!("{}\u{2026}", head)
+}
+
 fn settings_hint(start: usize, room: usize, total: usize) -> String {
     let mut hint = String::from(" j/k moves · enter changes · esc closes");
     if start > 0 {
@@ -1608,6 +1647,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // One row for the head above the grid; the box adds its own two.
     let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
@@ -1661,6 +1701,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // One row for the head above the grid; the box adds its own two.
     let area = overlay_sized(f, pane, Some("emoji"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
@@ -6187,6 +6228,41 @@ mod tests {
             text.contains("it ends with code"),
             "and at the end:\n{}",
             text
+        );
+    }
+    // A footer cut by a narrow box ends with an ellipsis, not on the separator it stopped at: at 40
+    // columns the emoji grid's hint read `arrows move ·` and looked truncated rather than cut
+    // (review-log 384).
+    #[test]
+    fn a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis() {
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        let mut term = Terminal::new(TestBackend::new(40, 24)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..24u16 {
+            let mut line = String::new();
+            for x in 0..40u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line.trim_end().to_string());
+        }
+        let footer = rows
+            .iter()
+            .find(|r| r.contains("insert"))
+            .expect("the grid has a footer")
+            .clone();
+        let inside = footer.trim_end_matches('\u{2502}').trim_end();
+        assert!(
+            inside.ends_with('\u{2026}'),
+            "the footer says it was cut: {:?}",
+            footer
+        );
+        assert!(
+            !footer.contains("\u{00b7}\u{2026}"),
+            "and not on a separator: {:?}",
+            footer
         );
     }
 }
