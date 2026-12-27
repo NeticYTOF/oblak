@@ -5049,6 +5049,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     say so when there is one workspace. Suite unchanged: 51 bin, 2 protocol, 15 store, 3
     store-scale, 215 tui.
 
+367. **A search result's date was cut to `2025-12-1`, which is a wrong date, not a short one.**
+    Found by re-photographing 10.8 at 40x20 against the store-backed paint path: the third result
+    read `2025-12-1`, because the row's fixed parts (edge, author, channel, the stamp's own two
+    spaces) came to one column more than the box had, `text_w` saturated to zero, and the last
+    column of the date fell off the edge.
+    The rule is the one the status line already follows for its unread count: give way whole.
+    When `edge + author + channel + stamp + two spaces` does not fit, the stamp and its spaces go
+    and the words of the answer keep the room. At 40x20 now, two rows drop the date and one keeps
+    it whole - the one whose author is shorter - which is per-row honesty rather than a tidier
+    table: each row shows what it can fit, and no row shows a date it does not have.
+    `a_search_result_never_shows_half_a_date` walks 40, 50 and 60 columns and fails on any line
+    holding `2025-12` that does not hold `2025-12-18`. It was seen failing first, on the real
+    frame, before the fix - which is the plant for this one and better than a synthetic one.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 216 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
