@@ -5668,6 +5668,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     still absent (answering a button), and the row left `functional-gaps.md`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 259 tui; sidecar `go vet` and `go test` green.
 
+394. **the list scrolls by line, not by message, so the newest extra line survives.**
+    393 ended with a note that at 40x16 the `app buttons` line fell off the bottom. The cause was not
+    the line: `draw_conversation` chose its first message as `messages.len() - height`, which is a
+    count of messages against a budget of lines. Every message that draws more than one line - an
+    expanded message, a thread row, the file cards, the new blocks note - pushed the newest line past
+    the bottom of the pane, and the terminal clipped it. So the one thing a short window hid was the
+    last thing that happened.
+    The rows are built as before and then cut to the window from the front: `lines.drain(0..overflow)`
+    before the render. The cost is written down in the comment because it is real - a message taller
+    than the window now shows its tail rather than its head, which is what a scroll does.
+    The note itself is fitted to the pane now as well: at 40 columns it read `app buttons can't be
+    pressed from o` because the terminal cut it, and it ends with an ellipsis instead.
+    Photographed at 40x16 (`app buttons can't be pressed from…`) and 100x30 (the whole line) from
+    `fixtures/rich.jsonl`. Plant watched failing: making the overflow zero again turns
+    `the_newest_extra_line_survives_a_short_window` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 260 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
