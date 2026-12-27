@@ -41,6 +41,9 @@ type api struct {
 	token  string // xoxc-…
 	cookie string // d=xoxd-…
 	hc     *http.Client
+	// notify, when set, hears the wait of a rate limit before it is waited out. This is the only
+	// place that knows the number, and 6's state table wants the client to say it (review-log 516).
+	notify func(wait int)
 }
 
 func newAPI(base, token, cookie string) *api {
@@ -639,6 +642,9 @@ func (a *api) callRetrying(ctx context.Context, method string, form url.Values, 
 	wait := retryAfterSeconds(err)
 	if wait > 30 {
 		wait = 30
+	}
+	if a.notify != nil {
+		a.notify(wait)
 	}
 	select {
 	case <-ctx.Done():

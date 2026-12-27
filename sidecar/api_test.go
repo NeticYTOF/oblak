@@ -64,6 +64,33 @@ func TestCallMapsRateLimit(t *testing.T) {
 	}
 }
 
+// A rate limit the sidecar waits out is told to the client before the wait, with the number, so
+// the status line can say what 6's state table asks for (review-log 516).
+func TestCallRetryingTellsTheClientAboutARateLimit(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits == 0 {
+			hits++
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+
+	a := newAPI(srv.URL+"/api", "t", "d=c")
+	got := -1
+	a.notify = func(wait int) { got = wait }
+	if err := a.callRetrying(context.Background(), "conversations.history", nil, nil); err != nil {
+		t.Fatalf("callRetrying: %v", err)
+	}
+	if got != 1 {
+		t.Fatalf("notify saw %d, want 1", got)
+	}
+}
+
 func TestCallRejectsHTML(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")

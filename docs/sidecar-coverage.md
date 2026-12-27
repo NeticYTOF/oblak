@@ -118,6 +118,7 @@ Slack adds them all the time and none of them may stop the socket.
 | `presence_change` | `presence_changed` | `user_id`, `presence`; the presence cache is updated first |
 | `user_typing` | `typing_start` | `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
 | `read_state_changed`, `channel_marked` | `read_state_changed` | `channel_id` and `latest`; the badge and the channel's hints are cleared first |
+| `-` (not a frame: any read Slack rate limits) | `rate_limited` | `wait`, the seconds Slack asked for, clamped to 30; emitted by `callRetrying` before it waits, because that is the only place that sees `retry_after` (review-log 516) |
 | `emoji_changed` | - | the emoji table is emptied, so the next picker asks again |
 | `user_change`, `team_join` | - | the person is dropped from the profile cache |
 | `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page and its cached name are dropped |
