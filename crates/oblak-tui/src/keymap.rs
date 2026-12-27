@@ -53,6 +53,12 @@ pub enum Action {
     SetPresence(String),
     /// Turn do not disturb on or off, from settings.
     Dnd(bool),
+    /// Set one of Slack's own preferences, from the settings list: the name is the workspace's,
+    /// and the value is a switch here (review-log 374).
+    SetPref {
+        name: String,
+        on: bool,
+    },
     /// Settings was opened: ask Slack for the account facts it shows.
     Settings,
     /// Ask the sidecar which workspaces it holds, for the picker.
@@ -914,6 +920,22 @@ fn settings_change(app: &mut App) -> Action {
             }
             app.sign_out_armed = false;
             Action::Logout(app.team_id.clone())
+        }
+        SettingKind::Pref => {
+            // A preference is Slack's dotted name and a JSON value; the ones this list draws are
+            // switches, so the new value is the old one flipped. The row flips in place as well,
+            // because the answer to `set_pref` carries nothing to draw (review-log 374).
+            let Some(name) = row.pref.clone() else {
+                return Action::None;
+            };
+            let mut on = true;
+            for pref in app.prefs.iter_mut() {
+                if pref.0 == name {
+                    pref.1 = !pref.1;
+                    on = pref.1;
+                }
+            }
+            Action::SetPref { name, on }
         }
         SettingKind::ReadOnly => Action::None,
     }
@@ -4463,5 +4485,26 @@ mod tests {
         assert!(app.sign_out_armed);
         handle(&mut app, key(KeyCode::Char('k')));
         assert!(!app.sign_out_armed, "moving off the row disarms it");
+    }
+    // Changing a preference row sends the preference back with the value flipped, and the row says
+    // so at once, because the answer carries nothing to draw (review-log 374).
+    #[test]
+    fn a_preference_row_flips_and_sends_the_preference() {
+        let mut app = crate::fixture::app();
+        app.prefs = vec![("notifications.mentions".to_string(), false)];
+        let at = app
+            .settings()
+            .iter()
+            .position(|s| matches!(s.kind, SettingKind::Pref))
+            .expect("the preference row is in the list");
+        app.settings_cursor = at;
+        assert_eq!(
+            settings_change(&mut app),
+            Action::SetPref {
+                name: "notifications.mentions".to_string(),
+                on: true,
+            }
+        );
+        assert!(app.prefs[0].1, "and the row says on");
     }
 }

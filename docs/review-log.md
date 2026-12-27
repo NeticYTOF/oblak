@@ -5166,6 +5166,35 @@ pay for the same missing users forever. Reverted, and the test stands.
     the edge assertion, and dropping the space between blocks turns the multi-line test red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 232 tui.
 
+374. **notification settings: the rows come from the workspace, not from a list in the client.**
+    The client sends `prefs` when the settings pane opens (the `Action::Settings` arm in main.rs) and
+    draws a switch for every boolean preference whose name says notification, sorted, under a
+    `notifications` group between the account rows and appearance. Changing one sends `set_pref`
+    with Slack's own dotted name and the flipped value, and the row flips at once, because the
+    answer is only `{"accepted": true}`.
+    The filter is the honest part. `users.prefs.get` answers with many names and most of them are
+    not switches (`muted_channels` and `all_notifications_prefs` are strings), and a row the client
+    cannot draw honestly is worse than no row. So the rule is a boolean value and a name containing
+    "notif"; everything else is left alone until a live answer says otherwise.
+    What this closes: the functional-gaps row said the real names "only a live session can give".
+    The sidecar has answered `prefs` from Slack's `users.prefs.get` for a while - the client was the
+    side that never asked. The rows exist without a login; a live session is needed now only to
+    curate the labels, since a row shows the pref's own dotted name.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--answers fixtures/answers.jsonl --keys
+    "ctrl+comma,down,down,down,down"`: `notifications` sits between account and appearance with
+    three rows, `notifications.thread_replies  off` and two on.
+    The frame caught a defect no unit test had asked about: the label column was a fixed 26, so a
+    28-character preference name ran into its value (`notifications.thread_repliesoff`). The column
+    is the longest label plus two now, capped at 32, and
+    `a_long_preference_name_keeps_its_value_apart` holds it. That test was watched failing twice
+    while the column was being fixed - once against a column that did not widen, once against a
+    widened column with no gap - before it went green.
+    `Setting.label` became a `String` for this, because a name off the wire is not `&'static str`,
+    and `Setting` gained `pref: Option<String>` so `SettingKind` stays `Copy`.
+    Plant watched failing: dropping the notification filter keeps `drafts_send_with_enter` and
+    `the_workspace_preferences_become_settings_rows` goes red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 235 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

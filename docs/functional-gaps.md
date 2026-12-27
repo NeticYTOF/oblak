@@ -15,7 +15,6 @@ have been fixed under it (review-log 364 and 365).
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
-| **Notification settings** | `set_pref` and `prefs` are never sent (`findstr "set_pref" crates\oblak\src\main.rs` finds nothing); the settings list has no notification rows. | the real pref names, which only a live session can give: `prefs` answers with them and the rows are built from that answer. This is handover item 1. |
 | **Activity mention rows** | the activity pane draws unreads and threads; mentions need Slack's own search modifier, which is not written down anywhere in the tree. | one live `search` with the modifier, then a third row kind. Handover item 2. |
 | **`disconnect`** | never sent, and deliberately: quitting closes the pipe, which drops every connection the same way. | nothing. It is a row on the parity page because it is answered and not sent, not because anything is missing. |
 
@@ -23,9 +22,13 @@ have been fixed under it (review-log 364 and 365).
 since review-log 333, and the client's settings row - `sign out <team>`, press twice - landed in
 364. The row was stale for a day, which is the drift this page exists to catch and did not.
 
-**Notification settings and activity mentions stay.** Both still need a live session: `prefs` has
-to come back with Slack's own names before a row is drawn from one, and the mention search modifier
-has to be seen against the real team. Handover items 1 and 2.
+**Notification settings left this list on 27 dec** (review-log 374). The row said the names "only a
+live session can give"; the sidecar has answered `prefs` from Slack's `users.prefs.get` for a while
+and the client was the side that never asked. The pane asks now and draws a switch per boolean
+preference whose name says notification, so a login is needed only to curate the labels.
+
+**Activity mentions stay.** The mention search modifier has to be seen against the real team.
+Handover item 2.
 ## the store wiring, in the order it has to happen
 
 `Store` bounds rows per channel (200 default, 2000 hard cap) and channels per process (eight), and

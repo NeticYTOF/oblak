@@ -951,6 +951,27 @@ fn apply_dnd(app: &mut App, data: &serde_json::Value) {
     };
 }
 
+/// The workspace's own preferences. The names are Slack's and there are many of them, most of
+/// which are not a switch; the client keeps the booleans whose name says notification and leaves
+/// the rest where they are, because a row it cannot draw honestly is worse than no row
+/// (review-log 374).
+fn apply_prefs(app: &mut App, data: &serde_json::Value) {
+    let Some(map) = data.get("prefs").and_then(|v| v.as_object()) else {
+        return;
+    };
+    let mut rows: Vec<(String, bool)> = Vec::new();
+    for (name, value) in map {
+        if !name.to_ascii_lowercase().contains("notif") {
+            continue;
+        }
+        if let Some(on) = value.as_bool() {
+            rows.push((name.clone(), on));
+        }
+    }
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    app.prefs = rows;
+}
+
 /// The presence answer for our own account, out of a map of ids. Only our own id is read:
 /// the rest of the map is whoever the sidebar is drawing. A value that is not a bare
 /// string is looked into once, because Slack has sent both shapes.
@@ -1075,6 +1096,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_diagnostics(app, data);
             } else if data.get("snooze").is_some() || data.get("snooze_remaining").is_some() {
                 apply_dnd(app, data);
+            } else if data.get("prefs").is_some_and(|v| v.is_object()) {
+                apply_prefs(app, data);
             } else if data.get("presence").is_some() {
                 apply_own_presence(app, data);
             } else if data.get("reactions").is_some() && data.get("ts").is_some() {
@@ -3077,5 +3100,39 @@ mod tests {
         assert_eq!(app.state, oblak_protocol::SessionState::Dead);
         assert_eq!(app.status, "signed out of T1; the history stays");
         assert!(!app.messages().is_empty(), "the store is untouched");
+    }
+    // The workspace's own notification preferences arrive as Slack's dotted names with a value per
+    // name. Only the switches whose name says notification are kept, sorted, and the settings list
+    // draws one row per preference (review-log 374).
+    #[test]
+    fn the_workspace_preferences_become_settings_rows() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"prefs":{"notifications.thread_replies":true,"notifications.mentions":false,"muted_channels":"C1","all_notifications_prefs":"{}","drafts_send_with_enter":true}}}"#,
+            ),
+        );
+        assert_eq!(
+            app.prefs,
+            vec![
+                ("notifications.mentions".to_string(), false),
+                ("notifications.thread_replies".to_string(), true),
+            ],
+            "the two switches are kept, sorted, and a value that is not a switch is left alone"
+        );
+        let rows: Vec<crate::app::Setting> = app
+            .settings()
+            .into_iter()
+            .filter(|s| s.group == "notifications")
+            .collect();
+        assert_eq!(rows.len(), 2, "one row per preference");
+        assert_eq!(rows[0].label, "notifications.mentions");
+        assert_eq!(rows[0].value, "off");
+        assert_eq!(rows[1].value, "on");
+        assert_eq!(
+            rows[1].pref.as_deref(),
+            Some("notifications.thread_replies")
+        );
     }
 }

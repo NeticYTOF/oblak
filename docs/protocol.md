@@ -225,7 +225,7 @@ upload_finish{upload_id, channel_id, text?, thread_ts?, client_id}   also upload
 
 delete_draft{draft_id, ts?}             remove one cloud draft
 set_presence{state}                    set_status{emoji?, text?, expires_at?}
-prefs_get{}                            prefs_set{field, value}
+prefs{} -> {prefs{}}                  set_pref{name, value}   also prefs_get/prefs_set
 snooze{minutes}                        unsnooze{}
 notify_settings_get{}                  notify_settings_set{...}
 
