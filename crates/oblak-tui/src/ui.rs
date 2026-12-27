@@ -977,6 +977,38 @@ fn search_hint(width: usize) -> String {
     fit_hint(short, width)
 }
 
+/// The key line under a search answer. The answer is a list with a focus edge, and it named
+/// neither key it answers: that enter opens the row and that j/k move through it was nowhere
+/// on the screen. The word on enter follows the kind, because a files answer saves the file
+/// rather than opening a channel, and an answer with no rows drops enter rather than
+/// promising a row that is not there (review-log 416).
+fn search_answer_hint(kind: &str, empty: bool, width: usize) -> String {
+    if empty {
+        return fit_hint(" esc close \u{00b7} ctrl+f search again", width);
+    }
+    let act = if kind == "files" {
+        " \u{23ce} save"
+    } else {
+        " \u{23ce} open"
+    };
+    let full = format!(
+        "{} \u{00b7} j/k move \u{00b7} esc close \u{00b7} ctrl+f search again",
+        act
+    );
+    if crate::text::width(&full) <= width {
+        return full;
+    }
+    let short = format!("{} \u{00b7} j/k move \u{00b7} esc close", act);
+    if crate::text::width(&short) <= width {
+        return short;
+    }
+    let least = format!("{} \u{00b7} esc close", act);
+    if crate::text::width(&least) <= width {
+        return least;
+    }
+    fit_hint(&least, width)
+}
+
 /// The parts of a search row - author, channel, words - fitted to the box the answer got. The words
 /// are the answer, so a third of the row is theirs before anything else is placed. The date goes
 /// whole, then the author is cut to a share, and the channel goes last: a result out of context is
@@ -3274,7 +3306,15 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                fit_hint(" esc close · ctrl+f search again", help.width as usize),
+                search_answer_hint(
+                    &app.search_kind,
+                    if app.search_kind == "files" {
+                        app.file_hits.is_empty()
+                    } else {
+                        app.search_hits.is_empty()
+                    },
+                    help.width as usize,
+                ),
                 Style::default().fg(palette::faint()),
             ))),
             help,
@@ -6209,6 +6249,54 @@ mod tests {
         assert!(
             !frame.contains("nothing matched"),
             "and it is not called empty:\n{}",
+            frame
+        );
+    }
+
+    // The answer's key line names the keys the box answers and never named: enter, and j/k.
+    // The word on enter follows the kind, and an empty answer does not promise a row
+    // (review-log 416).
+    #[test]
+    fn the_search_answer_names_its_keys() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_kind = "messages".to_string();
+        app.search_total = 12;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".into(),
+            channel_name: "general".into(),
+            user_id: Some("U1".into()),
+            ts: "1766000000.000100".into(),
+            text: "the deploy is green".into(),
+        }];
+        let frame = frame_text(&app);
+        let hint = frame
+            .lines()
+            .find(|l| l.contains("j/k move"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(hint.contains("\u{23ce} open"), "{:?}", hint);
+        assert!(hint.contains("esc close"), "{:?}", hint);
+        app.search_kind = "files".to_string();
+        app.file_hits = vec![crate::app::FileHit {
+            id: "F1".into(),
+            name: "runbook.pdf".into(),
+            bytes: 1,
+        }];
+        let frame = frame_text(&app);
+        let hint = frame
+            .lines()
+            .find(|l| l.contains("j/k move"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(hint.contains("\u{23ce} save"), "{:?}", hint);
+        assert!(!hint.contains("\u{23ce} open"), "{:?}", hint);
+        // Nothing to open: the line drops enter rather than promising a row.
+        app.file_hits.clear();
+        let frame = frame_text(&app);
+        assert!(
+            !frame.lines().any(|l| l.contains("\u{23ce} save")),
+            "an empty answer does not say save:\n{}",
             frame
         );
     }
