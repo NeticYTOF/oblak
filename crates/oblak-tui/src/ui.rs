@@ -1295,10 +1295,14 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
             Span::raw(" ")
         };
         let mark = if row.member { glyph::CHANNEL } else { " " };
+        // What 10.20 asks the row to say: whether the person is in it, and how many people are in
+        // it. The count comes off the same wire row as the name (review-log 413).
         let note = if row.archived {
             " archived".to_string()
         } else if !row.member {
             " join".to_string()
+        } else if row.members > 0 {
+            format!(" {} members", row.members)
         } else {
             String::new()
         };
@@ -4336,6 +4340,44 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The channel browser row says how many people are in a channel, which 10.20 asks for and the
+    // wire has always carried (review-log 413).
+    #[test]
+    fn a_browser_row_says_how_many_members() {
+        let mut app = crate::fixture::app();
+        app.browse = vec![
+            crate::app::BrowseRow {
+                id: "C2".to_string(),
+                name: "general".to_string(),
+                member: true,
+                archived: false,
+                members: 48,
+                topic: String::new(),
+            },
+            crate::app::BrowseRow {
+                id: "C9".to_string(),
+                name: "elsewhere".to_string(),
+                member: false,
+                archived: false,
+                members: 3,
+                topic: String::new(),
+            },
+        ];
+        app.browse_open = true;
+        app.browse_asked = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("48 members"),
+            "a channel you are in:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("elsewhere  join"),
+            "and one you are not says join, not a count:\n{}",
+            frame
+        );
     }
 
     // The diagnostics footer says the report can be copied, because it can (review-log 412).

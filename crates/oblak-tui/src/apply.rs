@@ -446,6 +446,7 @@ fn apply_browse(app: &mut App, data: &serde_json::Value) {
                             .to_string(),
                         member: flag(r, "member"),
                         archived: flag(r, "archived"),
+                        members: r.get("members").and_then(|v| v.as_i64()).unwrap_or(0),
                         topic: r
                             .get("topic")
                             .and_then(|v| v.as_str())

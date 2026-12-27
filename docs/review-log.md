@@ -5999,6 +5999,24 @@ pay for the same missing users forever. Reverted, and the test stands.
     bytes - the `cache` row is the sidecar's own users/counts cache, which is why it reads `2
     fields`. Recorded on `functional-gaps.md` as one row with what each would take.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 279 tui. Sidecar unchanged.
+413. **The channel browser never said how many members a channel has.** 10.20: "Every channel in the
+    workspace, paged, with whether the person is in it and how many members it has." The row drew the
+    `#` mark for a channel you are in, `join` for one you are not, and `archived` - and no count,
+    while `channelRowOf` in the sidecar has sent `members` (Slack's `num_members`) on every row all
+    along. The wire was never the problem: `BrowseRow` had no field for it and the drawing had no
+    branch for it.
+    `BrowseRow.members` now carries it, `apply_browse` reads it, and a row you are in says `48
+    members` after the name. A row you are not in still says `join` rather than a count, because the
+    count of a channel you cannot read is not the thing you are deciding.
+    `fixtures/answers.jsonl`'s Browse line gained the `members` values the wire actually carries, so
+    the frame and the test are reading the same shape the sidecar sends.
+    Photographed at 100x30, `esc,C`: `#general  48 members`, `a-very-long-channel-name-that-will-not-…
+    join`, `old-stuff  archived`, under `channels · 3 · more below`.
+    Plant watched failing: dropping the `members` branch reds `a_browser_row_says_how_many_members`.
+    The rest of 10.20 checked and true as written: `⏎` joins a channel you are not in and opens one
+    you are, `j`/`k` move, `esc` closes, and the header says how many came back and whether another
+    page is behind.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 280 tui. Sidecar unchanged.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
