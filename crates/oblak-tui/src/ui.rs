@@ -2423,7 +2423,15 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(block, area);
     let area = inner;
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    let count = app.thread_messages.len().saturating_sub(1);
+    // The count the root carries when it has one: a thread longer than one page would otherwise
+    // say how many replies are loaded and read as how many there are (review-log 517).
+    let loaded = app.thread_messages.len().saturating_sub(1);
+    let count = app
+        .thread_messages
+        .first()
+        .map(|m| m.reply_count as usize)
+        .filter(|n| *n >= loaded)
+        .unwrap_or(loaded);
     let who = if app.thread_participants.is_empty() {
         String::new()
     } else {
@@ -4975,6 +4983,25 @@ mod tests {
             "and not that the channel is empty: {}",
             f
         );
+    }
+
+    // The thread header says how many replies the thread has, not how many happen to be loaded,
+    // when the root knows the count (review-log 517).
+    #[test]
+    fn the_thread_header_counts_the_whole_thread_when_it_can() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        let mut rows: Vec<_> = app.messages().iter().take(2).cloned().collect();
+        rows[0].reply_count = 40;
+        app.thread_messages = rows;
+        let frame = frame_text(&app);
+        assert!(frame.contains("40 replies"), "{frame}");
+        // A root that does not know the count keeps the loaded one rather than inventing forty.
+        app.thread_messages[0].reply_count = 0;
+        let frame = frame_text(&app);
+        assert!(frame.contains("1 replies"), "{frame}");
+        assert!(!frame.contains("40 replies"), "{frame}");
     }
 
     // 6's state table: the message area says when this user is not in the channel, and says
