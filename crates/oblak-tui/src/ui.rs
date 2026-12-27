@@ -1778,7 +1778,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                     &fit(
                         &format!(
                             "{}{}{}",
-                            m.text,
+                            rendered(app, &m.text),
                             files_summary(&m.files),
                             reactions_summary(&m.reactions)
                         ),
@@ -2156,7 +2156,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             } else {
                 format!(
                     "{}{}{}{}",
-                    m.text,
+                    rendered(app, &m.text),
                     files_summary(&m.files),
                     reactions_summary(&m.reactions),
                     replies_summary(m.reply_count)
@@ -2199,7 +2199,10 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             if open && !deleted {
                 // A message longer than the setting says so and stops: filling the whole list
                 // with one message is the thing the setting exists to prevent.
-                let pieces = wrap(&m.text, (area.width as usize).saturating_sub(4));
+                let pieces = wrap(
+                    &rendered(app, &m.text),
+                    (area.width as usize).saturating_sub(4),
+                );
                 let room = app.collapse_lines();
                 let shown = pieces.len().min(room);
                 for piece in pieces.iter().take(shown) {
@@ -2282,6 +2285,53 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
 
 /// Break text into lines of at most `width` columns, on spaces where it can, so a long
 /// message reads in full instead of being cut at the pane's edge.
+/// Slack's wire syntax turned into what a person reads: `<@U123>` as `@name`, `<#C123|general>`
+/// as `#general`, and `:tada:` as the emoji when the built-in table has that name (ui-spec 7.5).
+/// Names come from the same table the sidebar uses, so an id nobody named stays the id it is -
+/// which is honest, where an empty `@` would not be. A message body is drawn as words, not as
+/// Slack's protocol, and before this it was drawn as `<@U123>` and `:tada:` (review-log 368).
+fn rendered(app: &App, text: &str) -> String {
+    if !text.contains('<') && !text.contains(':') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(ch) = rest.chars().next() {
+        if let Some(after) = rest.strip_prefix("<@") {
+            if let Some(end) = after.find('>') {
+                let id = &after[..end];
+                out.push('@');
+                out.push_str(&app.name_of(id));
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        if let Some(after) = rest.strip_prefix("<#") {
+            if let Some(end) = after.find('>') {
+                let inner = &after[..end];
+                let label = inner.split('|').nth(1).unwrap_or(inner);
+                out.push('#');
+                out.push_str(label);
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        if let Some(after) = rest.strip_prefix(':') {
+            if let Some(end) = after.find(':') {
+                let name = &after[..end];
+                if let Some((_, glyph)) = crate::app::EMOJI.iter().find(|(n, _)| *n == name) {
+                    out.push_str(glyph);
+                    rest = &after[end + 1..];
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
+}
+
 fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut line = String::new();
@@ -5042,5 +5092,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    // A message body is words, not Slack's protocol: `<@U1>` draws as the person's name, a channel
+    // reference as `#name`, and a shortcode as the emoji when the table has it (ui-spec 7.5). All
+    // three used to draw as the raw wire form (review-log 368).
+    #[test]
+    fn wire_syntax_is_drawn_as_words() {
+        let mut app = crate::fixture::app();
+        app.names.push(("U1".into(), "Alice Mehta".into()));
+        let mut m = oblak_store::Message::text(
+            "C2",
+            "1766700002.000100",
+            "U2",
+            "<@U1> look at <#C9|general> :tada:",
+        );
+        m.text = "<@U1> look at <#C9|general> :tada:".into();
+        app.set_messages(vec![m]);
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("@Alice Mehta"),
+            "the mention is a name:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("<@U1>"),
+            "and not the wire form:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("#general"),
+            "the channel is its name:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("<#C9|general>"),
+            "and not the wire form:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("\u{1f389}"),
+            "the shortcode is the emoji:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains(":tada:"),
+            "and not the shortcode:\n{}",
+            frame
+        );
     }
 }
