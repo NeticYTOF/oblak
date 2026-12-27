@@ -10,6 +10,7 @@ pub mod apply;
 pub mod fixture;
 pub mod imgcache;
 pub mod keymap;
+pub mod mrkdwn;
 pub mod palette;
 pub mod preview;
 pub mod text;
