@@ -5096,6 +5096,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     No plant beyond that: the test failed first on the width, and the code path it covers is the one
     already planted in 368. Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 218 tui.
 
+370. **The pins list was the last place a message body drew raw, so the sweep is done.**
+    `findstr ".text"` over the draw path now finds no site that is not either `rendered(...)` or a
+    test fixture. The pins pane's row was the last one: a pinned message is still a message, and its
+    mention drew as `<@U2>` until now.
+    What this sweep does not cover, and the roadmap already says so: Slack's mrkdwn as a whole -
+    `*bold*`, `_italic_`, code spans, quotes, fenced blocks. Item 14 on the roadmap's own list, and
+    not something these five commits claimed to fix. The three substitutions that did land are the
+    ones a person cannot read around: an id in angle brackets, a channel in angle brackets, and a
+    colon-wrapped name where an emoji belongs.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 218 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
