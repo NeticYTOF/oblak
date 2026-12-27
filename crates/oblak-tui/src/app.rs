@@ -860,11 +860,34 @@ impl App {
         !self.self_id.is_empty() && m.user_id.as_deref() == Some(self.self_id.as_str())
     }
 
+    /// The sidebar's width in columns when nothing has been stored, and the range 5.4's resize
+    /// keys may step it through. `ui.rs` draws from the same numbers so the first press steps
+    /// from what is on screen rather than from a different default (review-log 505).
+    pub const SIDEBAR_DEFAULT_W: u16 = 28;
+    pub const SIDEBAR_MIN_W: u16 = 18;
+    pub const SIDEBAR_MAX_W: u16 = 40;
+
     /// How much of the window the thread pane takes, as a percentage. Clamped: a value
     /// typed into the file by hand must not leave the channel a sliver.
     pub fn thread_pct(&self) -> u16 {
         let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
         pct.clamp(30, 80) as u16
+    }
+
+    /// The sidebar's width in columns, as 5.4's `Ctrl+Shift+←`/`→` left it, or `None` when
+    /// nothing has been stored and the frame still picks the width from the window.
+    pub fn sidebar_set(&self) -> Option<u16> {
+        let n = self.ui.get_i64("sidebar width").unwrap_or(0);
+        if n <= 0 {
+            None
+        } else {
+            Some((n as u16).clamp(Self::SIDEBAR_MIN_W, Self::SIDEBAR_MAX_W))
+        }
+    }
+
+    /// What a resize key steps the sidebar from: what is on screen, stored or defaulted.
+    pub fn sidebar_cols(&self) -> u16 {
+        self.sidebar_set().unwrap_or(Self::SIDEBAR_DEFAULT_W)
     }
 
     /// Whether the sidebar marks who is online. On unless it has been turned off: that is what

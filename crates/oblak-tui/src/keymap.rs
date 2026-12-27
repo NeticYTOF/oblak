@@ -150,6 +150,11 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+    // 5.4's resize keys come first: they are about the frame rather than about whichever pane has
+    // the keys, and they must win over the composer's own shift+arrow handling (review-log 505).
+    if let Some(action) = resize_key(app, key) {
+        return action;
+    }
 
     // The emoji picker takes the keys while it is open: it sits over the composer, where a
     // printable key would otherwise be a word.
@@ -2139,6 +2144,43 @@ fn open_or_close_thread(app: &mut App) -> Action {
 /// like the main list - `j`/`k`, the page keys, `g g` and `G` - over its own cursor, which is the
 /// whole point of giving it focus: a thread longer than the pane needs a cursor that is not the
 /// message selection behind it (review-log 486).
+/// 5.4's resize keys: `Ctrl+Shift+←`/`→` for the sidebar and `Ctrl+Shift+↑`/`↓` for the thread
+/// pane, in two-column steps, persisted. `↑` and `→` give the pane more room, `↓` and `←` less.
+/// `None` when the key is not one of them, so the rest of the dispatch is untouched.
+fn resize_key(app: &mut App, key: KeyEvent) -> Option<Action> {
+    let both = key.modifiers.contains(KeyModifiers::CONTROL)
+        && key.modifiers.contains(KeyModifiers::SHIFT);
+    if !both {
+        return None;
+    }
+    const STEP: i64 = 2;
+    match key.code {
+        KeyCode::Left | KeyCode::Right => {
+            let now = app.sidebar_cols() as i64;
+            let want = if matches!(key.code, KeyCode::Right) {
+                now + STEP
+            } else {
+                now - STEP
+            };
+            let clamped = want.clamp(App::SIDEBAR_MIN_W as i64, App::SIDEBAR_MAX_W as i64);
+            app.ui.set_i64("sidebar width", clamped);
+            Some(Action::None)
+        }
+        KeyCode::Up | KeyCode::Down => {
+            let now = app.thread_pct() as i64;
+            let want = if matches!(key.code, KeyCode::Up) {
+                now + STEP
+            } else {
+                now - STEP
+            };
+            let clamped = want.clamp(30, 80);
+            app.ui.set_i64("thread pane width", clamped);
+            Some(Action::None)
+        }
+        _ => None,
+    }
+}
+
 /// The older page of the open thread, when the sidecar said there is one: 10.4's "replies page
 /// upward like the main list", which the pane never asked for until review-log 504. One ask at a
 /// time, so a held `k` cannot queue a page per keystroke.
@@ -5336,6 +5378,65 @@ mod tests {
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.settings_open);
         assert_eq!(app.draft, "half a thought");
+    }
+
+    // 5.4's resize keys step each pane by two columns, persist what they set, work from any focus,
+    // and stop at the ends instead of squeezing a pane out of existence (review-log 505).
+    #[test]
+    fn ctrl_shift_arrows_resize_the_panes_in_two_column_steps() {
+        let mut app = crate::fixture::app();
+        let resize = |code| KeyEvent::new(code, KeyModifiers::CONTROL | KeyModifiers::SHIFT);
+        // The composer has the keys, and the frame still resizes: these keys are about the frame.
+        app.composer_focus = true;
+        assert_eq!(app.sidebar_cols(), crate::app::App::SIDEBAR_DEFAULT_W);
+        assert!(matches!(
+            handle(&mut app, resize(KeyCode::Right)),
+            Action::None
+        ));
+        assert_eq!(
+            app.sidebar_cols(),
+            crate::app::App::SIDEBAR_DEFAULT_W + 2,
+            "one step right is two more columns, stored rather than derived"
+        );
+        assert_eq!(app.draft, "", "and it types nothing into the composer");
+        assert!(matches!(
+            handle(&mut app, resize(KeyCode::Left)),
+            Action::None
+        ));
+        assert_eq!(app.sidebar_cols(), crate::app::App::SIDEBAR_DEFAULT_W);
+        // The ends are ends: a held key cannot collapse the sidebar or eat the channel.
+        for _ in 0..20 {
+            handle(&mut app, resize(KeyCode::Left));
+        }
+        assert_eq!(app.sidebar_cols(), crate::app::App::SIDEBAR_MIN_W);
+        for _ in 0..40 {
+            handle(&mut app, resize(KeyCode::Right));
+        }
+        assert_eq!(app.sidebar_cols(), crate::app::App::SIDEBAR_MAX_W);
+        // The thread pane takes the vertical pair, and up is more room.
+        let before = app.thread_pct();
+        assert!(matches!(
+            handle(&mut app, resize(KeyCode::Up)),
+            Action::None
+        ));
+        assert_eq!(app.thread_pct(), before + 2, "up widens the thread pane");
+        handle(&mut app, resize(KeyCode::Down));
+        assert_eq!(app.thread_pct(), before, "and down narrows it again");
+        for _ in 0..40 {
+            handle(&mut app, resize(KeyCode::Up));
+        }
+        assert_eq!(app.thread_pct(), 80, "the thread pane stops at the clamp");
+        for _ in 0..40 {
+            handle(&mut app, resize(KeyCode::Down));
+        }
+        assert_eq!(app.thread_pct(), 30);
+        // A shift+arrow without ctrl is still the composer's own key.
+        app.composer_focus = true;
+        app.thread_messages = app.messages().iter().take(2).cloned().collect();
+        let plain = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT);
+        assert_eq!(app.thread_pct(), 30, "the plain pair resized nothing");
+        let _ = handle(&mut app, plain);
+        assert_eq!(app.thread_pct(), 30);
     }
 
     // Ctrl+Shift+D opens diagnostics from either focus, and esc closes it. A read-only
