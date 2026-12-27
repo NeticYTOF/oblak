@@ -804,6 +804,20 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::CancelUpload(upload_id) => match side.ipc() {
+                        Some(c) => {
+                            // The sidecar stops the transfer as well as dropping the ticket, so a
+                            // big file stops going out now (review-log 377).
+                            let _ = c.send(
+                                "upload_cancel",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "upload_id": upload_id,
+                                }),
+                            );
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Workspaces => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("workspaces", serde_json::json!({}));

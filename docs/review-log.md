@@ -5244,6 +5244,26 @@ pay for the same missing users forever. Reverted, and the test stands.
     `go test ./...` in `sidecar/` is green; the Rust suite is unchanged at 51 bin, 2 protocol, 15
     store, 3 store-scale, 237 tui.
 
+377. **Enter on a card saves it, and an upload that is moving can be stopped.**
+    Two things from 10.7 and from the upload row, both about a key doing what the screen promises.
+    `Enter` on a message read in full now saves its first file, which is what 10.7 says a card does.
+    The key reaches the card only when that message is the open one - the card is on screen only
+    there - so a message nobody opened still opens its thread. `enter_on_a_card_saves_it_and_enter_on_a_row_opens_the_thread`
+    holds both halves, and dropping the open-message filter turns it red.
+    The upload: `esc` while a transfer is moving stops it. The client never saw the ticket, because
+    it asks for the one-shot `upload`, but the progress line carries `upload_id`, so the client keeps
+    that and sends `upload_cancel` with it. The sidecar change is the part that matters: a cancel
+    used to drop the ticket, and once the bytes had started there was nothing left to drop - the
+    POST ran to the end. Each transfer now registers its own stop function while it moves, and a
+    cancel calls it, so the transfer ends where it is. `TestUploadCancelStopsATransferInFlight`
+    holds a server that never answers and asserts the upload fails instead of finishing; replacing
+    the `stop()` with `_ = stop` makes it fail with "the transfer kept going after the cancel" after
+    five seconds, which is the honest demonstration.
+    The parity guard fired on the way, as it should: `upload_cancel` is named in `main.rs` now, so
+    `the_parity_page_lists_what_the_client_never_sends` failed until the page stopped claiming it
+    was never sent.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 239 tui. Sidecar `go test ./...` green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

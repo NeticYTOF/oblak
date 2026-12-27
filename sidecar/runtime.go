@@ -1828,6 +1828,20 @@ func (m *manager) putUploadBytes(l *live, up *pendingUpload, quiet bool) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	// The transfer can be stopped by file id while it is moving. A ticket alone is not enough to
+	// cancel once the bytes have started, and a big upload a person changed their mind about must
+	// not run to the end (review-log 377).
+	l.upMu.Lock()
+	if l.inflight == nil {
+		l.inflight = make(map[string]context.CancelFunc)
+	}
+	l.inflight[up.fileID] = cancel
+	l.upMu.Unlock()
+	defer func() {
+		l.upMu.Lock()
+		delete(l.inflight, up.fileID)
+		l.upMu.Unlock()
+	}()
 
 	// Progress is throttled to whole percents: a 40 MiB file would otherwise
 	// emit thousands of events the UI cannot draw anyway.
@@ -1985,19 +1999,28 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 	}, nil
 }
 
-// uploadCancel gives back a ticket the user decided not to use. No request goes
-// to Slack: a ticket that is never completed posts nothing.
+// uploadCancel gives back a ticket the user decided not to use, and stops a transfer that has
+// already started. No request goes to Slack: a ticket that is never completed posts nothing.
 func (m *manager) uploadCancel(teamID, uploadID string) error {
 	l := m.get(teamID)
 	if l == nil {
 		return errNoSuchWorkspace
 	}
 	l.upMu.Lock()
-	defer l.upMu.Unlock()
-	if _, ok := l.uploads[uploadID]; !ok {
+	stop, moving := l.inflight[uploadID]
+	_, waiting := l.uploads[uploadID]
+	delete(l.uploads, uploadID)
+	l.upMu.Unlock()
+	if moving {
+		// The bytes are already going out, so the ticket is not the thing to drop: the context
+		// behind the POST is, and cancelling it is what makes the transfer stop now rather than
+		// after the whole file has gone (review-log 377).
+		stop()
+		return nil
+	}
+	if !waiting {
 		return errUnknownUpload
 	}
-	delete(l.uploads, uploadID)
 	return nil
 }
 

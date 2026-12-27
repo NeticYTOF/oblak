@@ -45,6 +45,9 @@ type live struct {
 	emojis  map[string]string // the one emoji table this session keeps
 	emojiAt time.Time
 	upMu    sync.Mutex
+	// inflight holds the stop function of every transfer that is moving bytes right now, by file
+	// id, so a cancel can reach it (review-log 377).
+	inflight map[string]context.CancelFunc
 	uploads map[string]*pendingUpload
 	kindMu  sync.Mutex
 	kinds   map[string]string // channel id -> dm | mpdm, only where we know it

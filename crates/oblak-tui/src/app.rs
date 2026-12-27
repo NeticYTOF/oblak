@@ -443,6 +443,9 @@ pub struct App {
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
+    /// The file id of the upload that is moving, as the progress line named it: it is what a
+    /// cancel is sent with, and it is empty when nothing is going out (review-log 377).
+    pub upload_id: String,
     /// The path prompt for ctrl+o, and the upload it started: name and percent, so
     /// the composer can say what is happening while it happens.
     pub path_prompt: bool,
@@ -1080,6 +1083,7 @@ impl App {
             team: team.to_string(),
             team_id: String::new(),
             prefs: Vec::new(),
+            upload_id: String::new(),
             state: SessionState::Connecting,
             sections: Vec::new(),
             rows: Vec::new(),

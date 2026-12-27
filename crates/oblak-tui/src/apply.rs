@@ -1313,6 +1313,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 if let Some(p) = data.get("percent").and_then(|v| v.as_u64()) {
                     app.upload_percent = p as u32;
                 }
+                // The id on the progress line is what a cancel is sent with: the client never saw
+                // the ticket otherwise, because it asks for the one-shot upload (review-log 377).
+                if let Some(id) = data.get("upload_id").and_then(|v| v.as_str()) {
+                    app.upload_id = id.to_string();
+                }
                 if let Some(n) = data.get("name").and_then(|v| v.as_str()) {
                     app.upload_name = Some(n.to_string());
                 }
@@ -1325,10 +1330,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.status = format!("upload failed: {}", why);
                 app.upload_name = None;
                 app.upload_percent = 0;
+                app.upload_id.clear();
             }
             "send_result" => {
                 app.upload_name = None;
                 app.upload_percent = 0;
+                app.upload_id.clear();
             }
             // Someone is typing in the open channel: the composer hint says so. Slack
             // repeats this event about every five seconds while they type, so the loop
