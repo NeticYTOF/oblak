@@ -6039,6 +6039,16 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+429. **The tone key was a mystery key.** 428 gave both grids `1`-`6` and neither footer said so, which
+   is the one thing this project does not ship - a bound key that nobody is told about. Both footers
+   name it now: `\u23ce insert \u00b7 1-6 tone \u00b7 type to filter \u00b7 arrows move \u00b7 esc cancel` in the
+   composer's grid, and the same phrase after `\u232b unreact` in the reaction grid.
+   The first attempt put `1-6 tone` second, right after `\u23ce react`, and
+   `the_react_picker_says_its_keys_once` caught it: the footers are cut at the end in a narrow box, so
+   `unreact` was pushed off the line to make room for the new words. The tone now comes after the two
+   keys that do something to the message, which is the order the footer already worked in - what the
+   key does, then the other action, then the settings.
+   Proved by `both_emoji_footers_name_the_tone_key`, which reads a drawn frame in each mode.
 428. **Skin tones were not implemented.** 10.6: "`1`-`6` on a highlighted emoji pick a tone; the choice
    is remembered for the session." Nothing read a tone key or held a tone, and since 418 the digits
    went into the overlay's query line like any other character. Now `1`-`6` set the session's tone in

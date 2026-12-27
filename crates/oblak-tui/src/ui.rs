@@ -2016,7 +2016,10 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     lines.push(Line::from(Span::styled(
-        " ⏎ react · type to filter · ⌫ unreact · arrows move · esc cancel",
+        // The tone key again, in the grid that shares this overlay, and after the two things enter
+        // and backspace do: the footer is cut at the end in a narrow box, and `unreact` was the word
+        // that got pushed off by putting the tone first (review-log 429).
+        " ⏎ react · ⌫ unreact · 1-6 tone · type to filter · arrows move · esc cancel",
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the grid; the box adds its own two.
@@ -2095,7 +2098,9 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     lines.push(Line::from(Span::styled(
-        " \u{23ce} insert \u{00b7} type to filter \u{00b7} arrows move \u{00b7} esc cancel",
+        // The tone key is named because 428 gave the grid a key nobody was told about, and this
+        // project does not ship keys that are a mystery (review-log 429).
+        " \u{23ce} insert \u{00b7} 1-6 tone \u{00b7} type to filter \u{00b7} arrows move \u{00b7} esc cancel",
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the grid; the box adds its own two.
@@ -6665,6 +6670,28 @@ mod tests {
         app.cloud_drafts.clear();
         app.drafts = vec![("C3".to_string(), "   ".to_string())];
         assert!(app.draft_rows().is_empty(), "{:?}", app.draft_rows());
+    }
+
+    // 428 gave the grid a key nobody was told about; both footers name it now (review-log 429).
+    #[test]
+    fn both_emoji_footers_name_the_tone_key() {
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("1-6 tone"),
+            "insert mode names it:\n{}",
+            frame
+        );
+        app.emoji_picking = false;
+        app.reacting = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("1-6 tone"), "and react mode:\n{}", frame);
+        assert!(
+            frame.contains("unreact"),
+            "beside the key it already had:\n{}",
+            frame
+        );
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not
