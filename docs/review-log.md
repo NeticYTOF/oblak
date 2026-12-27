@@ -6513,6 +6513,20 @@ pay for the same missing users forever. Reverted, and the test stands.
    8.5's `↑` entry now says what `↑` and `↓` do with words in the draft, and `?` gains
    `up / down  a line up or down in a draft with lines in it`.
    Suite: 317 tui.
+444. **`Ctrl+O` opened in the sidecar's own directory every time.** The picker started at
+   `current_dir()` on every open, so attaching a second screenshot from the same folder meant walking
+   back to it again. `App::pick_last` remembers the directory the last attach came from, and
+   `open_picker` opens there when it still exists and in the sidecar's own directory when it does not.
+   The folder is remembered for the session and not on disk: a client that writes nothing but a token
+   should not start keeping a picker history.
+   The `Ctrl+O` arm in the composer had its own copy of the open-the-picker body, so the fix would
+   have reached one of the two ways in and not the other; both go through `open_picker` now.
+   `the_picker_opens_where_the_last_attach_happened`: a temporary folder in `pick_last` is where the
+   picker opens, and a remembered folder that is gone falls back instead of opening nothing.
+   The first plant was no plant at all: I rewrote the `pick_last` read as `None.or(pick_last)`, which
+   reads the same value, and the test passed with the "bug" in. The second one - the remembered folder
+   filtered to nothing - reds it, and that is the one that counts. Reverted, green again.
+   Suite: 318 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

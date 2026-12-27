@@ -484,9 +484,16 @@ fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
 /// picker either way.
 fn open_picker(app: &mut App) {
     app.picking = true;
-    app.pick_dir = std::env::current_dir()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    // Where the last attach happened, if it is still there, otherwise the sidecar's own directory.
+    app.pick_dir = app
+        .pick_last
+        .clone()
+        .filter(|d| std::path::Path::new(d).is_dir())
+        .unwrap_or_else(|| {
+            std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        });
     app.pick_entries = crate::app::pick_entries(&app.pick_dir);
     app.pick_cursor = 0;
 }
@@ -546,12 +553,9 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
             KeyCode::Char('o') => {
-                app.picking = true;
-                app.pick_dir = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                app.pick_entries = crate::app::pick_entries(&app.pick_dir);
-                app.pick_cursor = 0;
+                // One body for both ways in: the picker opens where the last attach ended
+                // (review-log 444).
+                open_picker(app);
                 Action::None
             }
             KeyCode::Char('f') => {
@@ -1760,6 +1764,8 @@ fn pick_keys(app: &mut App, key: KeyEvent) -> Action {
                 Action::None
             } else {
                 let path = join(app, &name);
+                // The next `Ctrl+O` opens where this one ended (review-log 444).
+                app.pick_last = Some(app.pick_dir.clone());
                 app.picking = false;
                 app.pick_entries.clear();
                 Action::Upload(path)
@@ -2668,6 +2674,40 @@ mod tests {
             "it says why instead: {}",
             app.status
         );
+    }
+
+    // The picker opens where the last attach happened, not in the sidecar's own directory, and falls
+    // back to that directory when the remembered one is gone (review-log 444).
+    #[test]
+    fn the_picker_opens_where_the_last_attach_happened() {
+        let dir = std::env::temp_dir().join("oblak-pick-last");
+        std::fs::create_dir_all(&dir).expect("a directory to remember");
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.pick_last = Some(dir.to_string_lossy().into_owned());
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL),
+        );
+        assert!(app.picking, "the picker opened");
+        assert_eq!(
+            app.pick_dir,
+            dir.to_string_lossy(),
+            "in the folder the last attach came from"
+        );
+        // A folder that is gone falls back to the sidecar's own directory rather than opening
+        // nothing.
+        app.picking = false;
+        app.pick_last = Some("C:/a/folder/that/is/not/there".to_string());
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL),
+        );
+        assert_ne!(
+            app.pick_dir, "C:/a/folder/that/is/not/there",
+            "a remembered folder that is gone is not opened"
+        );
+        assert!(app.picking, "and the picker still opens");
     }
 
     // Up and down move the caret between the lines of a draft and keep the column. The draft is
