@@ -415,18 +415,18 @@ fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Backspace => {
             if app.complete_query.is_empty() {
                 app.completing = None;
-                app.draft.pop();
+                app.draft_backspace();
                 Action::Typing
             } else {
                 app.complete_query.pop();
-                app.draft.pop();
+                app.draft_backspace();
                 app.complete_cursor = 0;
                 Action::Typing
             }
         }
         KeyCode::Char(c) => {
             app.complete_query.push(c);
-            app.draft.push(c);
+            app.draft_insert_char(c);
             app.complete_cursor = 0;
             Action::Typing
         }
@@ -452,7 +452,7 @@ fn edit_last_message(app: &mut App) -> Action {
     match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
         Some(m) => {
             app.editing = Some(m.ts.clone());
-            app.draft = m.text.clone();
+            app.draft_set(m.text.clone());
             app.composer_focus = true;
             app.status = "editing your last message".into();
         }
@@ -503,7 +503,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             // below said so in a comment and nothing pushed the newline, so the key did nothing
             // at all: the words after it were lost (review-log 401).
             KeyCode::Char('j') => {
-                app.draft.push('\n');
+                app.draft_insert("\n");
                 app.draft_dirty = true;
                 Action::Typing
             }
@@ -537,7 +537,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // line sent the first one instead (review-log 400). Most terminals report it as Enter with
         // SHIFT set, which is what this reads.
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
-            app.draft.push('\n');
+            app.draft_insert("\n");
             app.draft_dirty = true;
             Action::Typing
         }
@@ -557,13 +557,13 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::Send(text)
         }
         KeyCode::Backspace => {
-            app.draft.pop();
+            app.draft_backspace();
             app.draft_dirty = true;
             Action::Typing
         }
         // `@` opens a mention completion; the directory is asked for once and kept.
         KeyCode::Char('@') => {
-            app.draft.push('@');
+            app.draft_insert_char('@');
             app.draft_dirty = true;
             app.completing = Some('@');
             app.complete_query.clear();
@@ -576,7 +576,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // `#` opens channel completion on what follows it, which is how a person names
         // a channel without leaving the words they are writing.
         KeyCode::Char('#') => {
-            app.draft.push('#');
+            app.draft_insert_char('#');
             app.draft_dirty = true;
             app.completing = Some('#');
             app.complete_query.clear();
@@ -588,8 +588,27 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // review-log 397. Only when the draft is empty: a draft with lines in it needs the arrows for
         // the cursor, and one key that means two things is what 8.6 forbids.
         KeyCode::Up if app.draft.is_empty() => edit_last_message(app),
+        // The caret. Until review-log 433 the draft was append-only and the arrows did nothing, so
+        // a typo in the middle could only be fixed by retyping everything after it. 8.5's own
+        // comment on `\u{2191}` already says a draft with lines in it needs the arrows for the cursor.
+        KeyCode::Left => {
+            app.caret_left();
+            Action::None
+        }
+        KeyCode::Right => {
+            app.caret_right();
+            Action::None
+        }
+        KeyCode::Home => {
+            app.caret = Some(0);
+            Action::None
+        }
+        KeyCode::End => {
+            app.caret = None;
+            Action::None
+        }
         KeyCode::Char(c) => {
-            app.draft.push(c);
+            app.draft_insert_char(c);
             app.draft_dirty = true;
             Action::Typing
         }
@@ -1081,7 +1100,7 @@ pub fn paste(app: &mut App, text: &str) {
         app.react_cursor = 0;
         return;
     }
-    app.draft.push_str(&text);
+    app.draft_insert(&text);
 }
 
 /// The keymap: j/k or the arrows page it, `/` searches it, esc or `?` closes.
@@ -1325,7 +1344,7 @@ fn person_keys(app: &mut App, key: KeyEvent) -> Action {
         // keystroke belongs once a name has been dropped into a sentence.
         KeyCode::Char('@') => match app.person.as_ref().map(|p| p.id.clone()) {
             Some(id) if !id.is_empty() => {
-                app.draft.push_str(&format!("<@{}> ", id));
+                app.draft_insert(&format!("<@{}> ", id));
                 app.person_open = false;
                 app.composer_focus = true;
                 Action::Typing
@@ -1515,7 +1534,7 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
                 } else {
                     format!("{} ", app.emoji_shortcode(name))
                 };
-                app.draft.push_str(&shortcode);
+                app.draft_insert(&shortcode);
             }
             app.emoji_picking = false;
             Action::Typing
@@ -1978,7 +1997,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // Esc drops an edit or a pending delete before anything else.
         KeyCode::Esc if app.editing.is_some() => {
             app.editing = None;
-            app.draft.clear();
+            app.draft_set("");
             app.status = "edit cancelled".into();
             Action::None
         }
@@ -2200,7 +2219,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 Some(m) if !app.mine(&m) => app.status = "not your message".into(),
                 Some(m) => {
                     app.editing = Some(m.ts.clone());
-                    app.draft = m.text.clone();
+                    app.draft_set(m.text.clone());
                     app.composer_focus = true;
                     app.status = "editing · ⏎ saves · esc cancels".into();
                 }
@@ -2393,6 +2412,33 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Char('b')));
         assert_eq!(app.draft, "a\nb", "the words are on two lines");
+    }
+
+    // The caret: left and right move it and a character lands where it is, which the composer could
+    // not do while the draft was append-only - a typo in the middle meant retyping the rest
+    // (review-log 433). `None` is the end, so a draft nobody has moved in still appends.
+    #[test]
+    fn the_caret_moves_and_typing_lands_where_it_is() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        for c in "helo".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(
+            app.caret, None,
+            "a draft nobody has moved in types at the end"
+        );
+        handle(&mut app, key(KeyCode::Left));
+        handle(&mut app, key(KeyCode::Char('l')));
+        assert_eq!(app.draft, "hello", "the letter lands where the caret is");
+        handle(&mut app, key(KeyCode::Backspace));
+        assert_eq!(app.draft, "helo", "and backspace takes the one behind it");
+        handle(&mut app, key(KeyCode::Home));
+        handle(&mut app, key(KeyCode::Char('>')));
+        assert_eq!(app.draft, ">helo", "home is the front");
+        handle(&mut app, key(KeyCode::End));
+        handle(&mut app, key(KeyCode::Char('!')));
+        assert_eq!(app.draft, ">helo!", "and end is the back");
     }
 
     // Backspace takes a character off the picker's line before it walks up a directory: the
@@ -3114,6 +3160,10 @@ mod tests {
                 "alt+down" => "KeyCode::Down".to_string(),
                 "alt+up" => "KeyCode::Up".to_string(),
                 "enter" => "KeyCode::Enter".to_string(),
+                "left" => "KeyCode::Left".to_string(),
+                "right" => "KeyCode::Right".to_string(),
+                "home" => "KeyCode::Home".to_string(),
+                "end" => "KeyCode::End".to_string(),
                 // The help list spells it out; the binding is the same key with shift held.
                 "shift+enter" => "KeyCode::Enter".to_string(),
                 "esc" => "KeyCode::Esc".to_string(),
