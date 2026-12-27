@@ -12,8 +12,8 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
 const RAIL_W: u16 = 3;
-const SIDEBAR_W: u16 = 28;
-const SIDEBAR_MIN_W: u16 = 18;
+const SIDEBAR_W: u16 = App::SIDEBAR_DEFAULT_W;
+const SIDEBAR_MIN_W: u16 = App::SIDEBAR_MIN_W;
 
 pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
@@ -26,7 +26,7 @@ pub fn draw(f: &mut Frame, app: &App) {
 
     let [body, status] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
 
-    let sidebar_w = sidebar_width(area.width);
+    let sidebar_w = sidebar_width(area.width, app);
     let [rail, side, main] = Layout::horizontal([
         Constraint::Length(RAIL_W),
         Constraint::Length(sidebar_w),
@@ -111,7 +111,13 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn sidebar_width(total: u16) -> u16 {
+fn sidebar_width(total: u16, app: &App) -> u16 {
+    // 5.4's `Ctrl+Shift+←`/`→` store a column count, and the window still decides whether there
+    // is room for a sidebar at all: a narrow window collapses it whatever was stored.
+    if let Some(w) = app.sidebar_set() {
+        let room = total.saturating_sub(RAIL_W + 24).max(SIDEBAR_MIN_W);
+        return w.min(room);
+    }
     if total < 80 {
         0
     } else if total < 100 {

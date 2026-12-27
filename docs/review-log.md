@@ -7389,6 +7389,34 @@ on", then put it back and watched it pass. Not tried on the built exe: the pane 
 thread with more replies than one page, which is login-gated and listed in
 `docs/live-session-handover.md`. `cargo fmt --all` clean; suite 380 tui, 51 bin.
 
+## 505: 5.4's resize keys, which were written down and never bound
+
+**what it did.** 5.4 says `Ctrl+Shift+←`/`→` resize the sidebar and `Ctrl+Shift+↑`/`↓` the thread
+pane, "in two-column steps, persisted". Nothing bound any of the four. The thread pane's width
+could only be changed by walking the settings list to its own row and cycling it, and the sidebar's
+width was not stored at all: `sidebar_width(total)` picked 0, 18 or 28 columns from the window's
+width and nothing else, so no key could have changed it. `docs/functional-gaps.md` did not list
+either half.
+
+**what it does now.** `resize_key` runs at the top of `handle`, before any pane sees the key, so
+the frame can be resized from the composer or from a pane with the keys, and the composer's own
+shift+arrow handling cannot swallow the combination. `→` and `↑` give a pane more room and `←`
+and `↓` less, two columns a press, written straight to the same `ui` settings the settings list
+writes (`sidebar width`, `thread pane width`), so the change survives a restart. The sidebar is
+clamped to 18-40 columns and the thread pane to 30-80%, which are the clamps its settings row
+already used. `App::sidebar_set` reads what was stored and `App::sidebar_cols` steps from what is
+on screen, with `SIDEBAR_DEFAULT_W` shared with `ui.rs` so the first press cannot jump. A window
+too narrow for a sidebar still collapses it whatever was stored, which is 5.2's order.
+
+**how it is proved.** `ctrl_shift_arrows_resize_the_panes_in_two_column_steps`: a step right from
+the default is two columns and stores them, left comes back, twenty presses left stop at 18 and
+forty right at 40, `↑` widens the thread pane by two and `↓` narrows it back, both ends clamp at 80
+and 30, and a shift+arrow without ctrl resizes nothing. Planted a four-column step and watched the
+test fail on the two-column assertion, then put it back. `cargo fmt --all` clean; suite 381 tui, 51
+bin. Not tried on the built exe: the sidebar half needs a terminal wide enough to draw one (80
+columns or more) and neither half has a frame dump that would show a width change as text, so this
+one is proved in tests and named here as such.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
