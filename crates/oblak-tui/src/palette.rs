@@ -96,41 +96,197 @@ pub fn current() -> &'static Palette {
     }
 }
 
+/// How many colours the terminal on the other end of the pipe can draw. The design is written in
+/// RGB because that is what the colours are; a terminal that cannot draw 24-bit colour gets the
+/// nearest colour it has, rather than escape codes it will print as text (review-log 381).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Depth {
+    True,
+    Ansi256,
+    Ansi16,
+}
+
+static DEPTH: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_depth(d: Depth) {
+    DEPTH.store(
+        match d {
+            Depth::True => 0,
+            Depth::Ansi256 => 1,
+            Depth::Ansi16 => 2,
+        },
+        Ordering::Relaxed,
+    );
+}
+
+pub fn depth() -> Depth {
+    match DEPTH.load(Ordering::Relaxed) {
+        1 => Depth::Ansi256,
+        2 => Depth::Ansi16,
+        _ => Depth::True,
+    }
+}
+
+/// What the environment says the terminal can draw. `OBLAK_COLOR` names the depth outright and wins;
+/// a terminal that says 256 and does not say 24-bit gets 256; anything else gets 24-bit, which is
+/// what a terminal that says nothing has been getting until now, so nobody's screen changes by
+/// accident (review-log 381).
+pub fn depth_for(forced: &str, colorterm: &str, term: &str) -> Depth {
+    let forced = forced.trim().to_ascii_lowercase();
+    match forced.as_str() {
+        "24bit" | "truecolor" | "true" => return Depth::True,
+        "256" | "ansi256" => return Depth::Ansi256,
+        "16" | "ansi16" | "ansi" => return Depth::Ansi16,
+        _ => {}
+    }
+    let colorterm = colorterm.to_ascii_lowercase();
+    let term = term.to_ascii_lowercase();
+    let says_true = colorterm.contains("truecolor")
+        || colorterm.contains("24bit")
+        || term.contains("truecolor")
+        || term.contains("24bit")
+        || term.contains("direct");
+    if says_true {
+        return Depth::True;
+    }
+    if term.contains("256") || colorterm.contains("256") {
+        return Depth::Ansi256;
+    }
+    Depth::True
+}
+
+pub fn depth_from_env() -> Depth {
+    depth_for(
+        &std::env::var("OBLAK_COLOR").unwrap_or_default(),
+        &std::env::var("COLORTERM").unwrap_or_default(),
+        &std::env::var("TERM").unwrap_or_default(),
+    )
+}
+
+/// The nearest colour this terminal can draw. Anything that is not an RGB value passes through: a
+/// named colour or an index is already something every terminal understands.
+fn fit(c: Color) -> Color {
+    match (depth(), c) {
+        (Depth::True, _) => c,
+        (Depth::Ansi256, Color::Rgb(r, g, b)) => Color::Indexed(nearest_256(r, g, b)),
+        (Depth::Ansi16, Color::Rgb(r, g, b)) => Color::Indexed(nearest_16(r, g, b)),
+        (_, other) => other,
+    }
+}
+
+/// A colour from a picture, through the same fallback as the palette: a preview on a 256-colour
+/// terminal must not be the one thing on screen still asking for 24-bit colour (review-log 381).
+pub fn rgb(r: u8, g: u8, b: u8) -> Color {
+    fit(Color::Rgb(r, g, b))
+}
+
+const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+
+fn dist(a: (u8, u8, u8), b: (u8, u8, u8)) -> i32 {
+    let d = |x: u8, y: u8| (x as i32 - y as i32) * (x as i32 - y as i32);
+    d(a.0, b.0) + d(a.1, b.1) + d(a.2, b.2)
+}
+
+/// The nearest of the 256-colour space's two halves: the 6x6x6 cube and the 24-step grey ramp. A
+/// grey that only ever went through the cube comes out with a colour cast, which on a dark theme is
+/// the whole screen (review-log 381).
+fn nearest_256(r: u8, g: u8, b: u8) -> u8 {
+    let step = |v: u8| -> usize {
+        let mut best = 0usize;
+        let mut best_d = i32::MAX;
+        for (i, level) in LEVELS.iter().enumerate() {
+            let d = (*level as i32 - v as i32).abs();
+            if d < best_d {
+                best_d = d;
+                best = i;
+            }
+        }
+        best
+    };
+    let (ri, gi, bi) = (step(r), step(g), step(b));
+    let cube_rgb = (LEVELS[ri], LEVELS[gi], LEVELS[bi]);
+    let cube = (16 + 36 * ri as i32 + 6 * gi as i32 + bi as i32) as u8;
+
+    let avg = (r as i32 + g as i32 + b as i32) / 3;
+    let grey_i = ((avg - 8).clamp(0, 230) + 5) / 10;
+    let grey_level = (8 + 10 * grey_i) as u8;
+    let grey_rgb = (grey_level, grey_level, grey_level);
+    let grey = (232 + grey_i) as u8;
+
+    if dist((r, g, b), grey_rgb) < dist((r, g, b), cube_rgb) {
+        grey
+    } else {
+        cube
+    }
+}
+
+/// The nearest of the sixteen colours every terminal has, from their standard RGB values.
+fn nearest_16(r: u8, g: u8, b: u8) -> u8 {
+    const SIXTEEN: [(u8, u8, u8); 16] = [
+        (0x00, 0x00, 0x00),
+        (0x80, 0x00, 0x00),
+        (0x00, 0x80, 0x00),
+        (0x80, 0x80, 0x00),
+        (0x00, 0x00, 0x80),
+        (0x80, 0x00, 0x80),
+        (0x00, 0x80, 0x80),
+        (0xc0, 0xc0, 0xc0),
+        (0x80, 0x80, 0x80),
+        (0xff, 0x00, 0x00),
+        (0x00, 0xff, 0x00),
+        (0xff, 0xff, 0x00),
+        (0x00, 0x00, 0xff),
+        (0xff, 0x00, 0xff),
+        (0x00, 0xff, 0xff),
+        (0xff, 0xff, 0xff),
+    ];
+    let mut best = 0u8;
+    let mut best_d = i32::MAX;
+    for (i, c) in SIXTEEN.iter().enumerate() {
+        let d = dist((r, g, b), *c);
+        if d < best_d {
+            best_d = d;
+            best = i as u8;
+        }
+    }
+    best
+}
+
 pub fn ground() -> Color {
-    current().ground
+    fit(current().ground)
 }
 pub fn panel() -> Color {
-    current().panel
+    fit(current().panel)
 }
 pub fn raised() -> Color {
-    current().raised
+    fit(current().raised)
 }
 pub fn line() -> Color {
-    current().line
+    fit(current().line)
 }
 pub fn text() -> Color {
-    current().text
+    fit(current().text)
 }
 pub fn dim() -> Color {
-    current().dim
+    fit(current().dim)
 }
 pub fn faint() -> Color {
-    current().faint
+    fit(current().faint)
 }
 pub fn accent() -> Color {
-    current().accent
+    fit(current().accent)
 }
 pub fn mention() -> Color {
-    current().mention
+    fit(current().mention)
 }
 pub fn ok() -> Color {
-    current().ok
+    fit(current().ok)
 }
 pub fn warn() -> Color {
-    current().warn
+    fit(current().warn)
 }
 pub fn danger() -> Color {
-    current().danger
+    fit(current().danger)
 }
 
 #[cfg(test)]
@@ -151,6 +307,69 @@ mod tests {
         set_theme("chartreuse");
         assert_eq!(theme_name(), "slack dark");
         assert_eq!(text(), DARK.text);
+    }
+    // The terminal's depth comes from what it says about itself, and an explicit `OBLAK_COLOR` wins
+    // over all of it (review-log 381).
+    #[test]
+    fn the_depth_follows_the_terminal_and_the_override() {
+        assert_eq!(depth_for("", "truecolor", "xterm-256color"), Depth::True);
+        assert_eq!(depth_for("", "", "xterm-256color"), Depth::Ansi256);
+        assert_eq!(depth_for("", "", "screen-256color"), Depth::Ansi256);
+        assert_eq!(depth_for("", "", "xterm-direct"), Depth::True);
+        // A terminal that says nothing keeps what it has always had.
+        assert_eq!(depth_for("", "", ""), Depth::True);
+        // The override is the last word, in either direction.
+        assert_eq!(
+            depth_for("256", "truecolor", "xterm-direct"),
+            Depth::Ansi256
+        );
+        assert_eq!(depth_for("24bit", "", "xterm-256color"), Depth::True);
+        assert_eq!(depth_for("16", "", ""), Depth::Ansi16);
+    }
+
+    // A grey stays grey on a 256-colour terminal: the grey ramp is half of that space, and a grey
+    // pushed through the cube alone comes out with a colour cast over the whole screen
+    // (review-log 381).
+    #[test]
+    fn a_grey_stays_grey_in_256_colours() {
+        for (r, g, b) in [
+            (0x1a, 0x1d, 0x21),
+            (0x22, 0x25, 0x29),
+            (0x9b, 0x9c, 0x9e),
+            (0xd1, 0xd2, 0xd3),
+        ] {
+            let i = nearest_256(r, g, b);
+            let back = if i >= 232 {
+                let v = 8 + 10 * (i as i32 - 232);
+                (v as u8, v as u8, v as u8)
+            } else {
+                let n = (i - 16) as usize;
+                (LEVELS[n / 36], LEVELS[(n % 36) / 6], LEVELS[n % 6])
+            };
+            let d = dist((r, g, b), back);
+            assert!(d < 400, "{:?} came back as {:?} ({})", (r, g, b), back, d);
+        }
+    }
+
+    // Sixteen colours still pick a red for a red, and the palette asks for no 24-bit colour when the
+    // terminal cannot draw one (review-log 381).
+    #[test]
+    fn sixteen_colours_pick_the_nearest_and_the_palette_obeys_the_depth() {
+        let red = nearest_16(0xe0, 0x1e, 0x5a);
+        assert!(red == 1 || red == 9, "red came back as {}", red);
+
+        let _guard = test_lock::take();
+        let before = depth();
+        set_depth(Depth::Ansi256);
+        assert!(
+            matches!(text(), Color::Indexed(_)),
+            "the palette asks for an index: {:?}",
+            text()
+        );
+        assert!(matches!(rgb(0x36, 0xc5, 0xf0), Color::Indexed(_)));
+        set_depth(Depth::True);
+        assert!(matches!(text(), Color::Rgb(..)), "and for RGB when it can");
+        set_depth(before);
     }
 }
 
