@@ -573,6 +573,8 @@ pub struct App {
     /// to pick one to attach: one prompt, two questions, and the answer goes somewhere
     /// different.
     pub save_to_prompt: bool,
+    /// The keyword prompt, sharing the one-line path prompt the attach key and `save to` use.
+    pub keywords_prompt: bool,
     /// The file picker ctrl+o opens when no path is typed: the directory it is
     /// showing, its entries, and where the cursor is in them.
     pub picking: bool,
@@ -776,6 +778,9 @@ pub enum SettingKind {
     /// The screen's colours, which live in the palette rather than in `ui_state` alone:
     /// the row changes the theme in force as well as remembering it.
     Theme,
+    /// The keyword list: words that count as a mention, typed once as a comma-separated line
+    /// and kept in `ui_state` (10.13, review-log 458).
+    Keywords,
     /// A row that opens another pane instead of changing a value.
     Diagnostics,
     /// A preference of the workspace's own: the name and the value come off the wire, not from a
@@ -1165,6 +1170,17 @@ impl App {
             },
             Setting {
                 pref: None,
+                group: "notifications",
+                label: "keywords".to_string(),
+                value: if self.keywords().is_empty() {
+                    "none".to_string()
+                } else {
+                    self.keywords().join(", ")
+                },
+                kind: SettingKind::Keywords,
+            },
+            Setting {
+                pref: None,
                 group: "files",
                 label: "image previews".to_string(),
                 value: (if self.previews_on() { "on" } else { "off" }).to_string(),
@@ -1444,6 +1460,7 @@ impl App {
             emoji_wanted: false,
             path_prompt: false,
             save_to_prompt: false,
+            keywords_prompt: false,
             path_input: String::new(),
             picking: false,
             pick_dir: String::new(),
@@ -2290,6 +2307,52 @@ impl App {
             }
         }
         self.status = "nothing unread".into();
+    }
+
+    /// The keywords that count as a mention, from the comma-separated line the settings row
+    /// stores. Empty entries are dropped, so `a,,b` is two words and not three.
+    pub fn keywords(&self) -> Vec<String> {
+        self.ui
+            .get("keywords")
+            .unwrap_or_default()
+            .split(',')
+            .map(|k| k.trim().to_lowercase())
+            .filter(|k| !k.is_empty())
+            .collect()
+    }
+
+    /// Whether a message text counts as a mention: the user's own id, or one of the keywords on
+    /// word boundaries, case-insensitively (10.13). Boundaries are found by flattening every
+    /// run of non-alphanumerics to one space, so `deploy` does not match `deployment` and a
+    /// two-word keyword still matches across a line break.
+    pub fn mentions_me(&self, text: &str) -> bool {
+        if !self.self_id.is_empty() && text.contains(&format!("<@{}>", self.self_id)) {
+            return true;
+        }
+        let words = self.keywords();
+        if words.is_empty() {
+            return false;
+        }
+        let mut flat = String::with_capacity(text.len() + 2);
+        flat.push(' ');
+        let mut last_space = true;
+        for c in text.chars().flat_map(|c| c.to_lowercase()) {
+            if c.is_alphanumeric() {
+                flat.push(c);
+                last_space = false;
+            } else if !last_space {
+                flat.push(' ');
+                last_space = true;
+            }
+        }
+        flat.push(' ');
+        words.iter().any(|k| {
+            let k = k
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+                .collect::<String>();
+            flat.contains(&format!(" {} ", k.trim()))
+        })
     }
 
     /// Mentions across the channels that are not muted, for the title's `(3)` prefix.

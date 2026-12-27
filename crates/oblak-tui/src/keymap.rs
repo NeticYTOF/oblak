@@ -1040,6 +1040,16 @@ fn settings_change(app: &mut App) -> Action {
             app.settings_open = false;
             Action::None
         }
+        SettingKind::Keywords => {
+            // The same one-line prompt the attach key and `save to` use, with the list that is
+            // stored already in it: a person changing keywords is editing a list, not typing
+            // one from nothing.
+            app.path_prompt = true;
+            app.keywords_prompt = true;
+            app.path_input = app.ui.get("keywords").unwrap_or_default().to_string();
+            app.settings_open = false;
+            Action::None
+        }
         SettingKind::Workspaces => {
             // One workspace is a fact, not a choice: the row says how many there are and
             // only opens the picker when there is something to pick.
@@ -1824,6 +1834,7 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Esc => {
             app.path_prompt = false;
             app.save_to_prompt = false;
+            app.keywords_prompt = false;
             app.status_prompt = false;
             app.topic_prompt = false;
             app.name_prompt = false;
@@ -1863,6 +1874,19 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
                     return Action::None;
                 }
                 return Action::Rename(path);
+            }
+            if app.keywords_prompt {
+                app.keywords_prompt = false;
+                // An empty line is an empty list, which is a thing a person may want: it turns
+                // keyword matching off without leaving a stray word behind.
+                app.ui.set("keywords", &path);
+                app.save_ui();
+                app.status = if app.keywords().is_empty() {
+                    "no keywords".into()
+                } else {
+                    format!("keywords: {}", app.keywords().join(", "))
+                };
+                return Action::None;
             }
             if app.save_to_prompt {
                 app.save_to_prompt = false;
@@ -2848,6 +2872,55 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 458: a keyword counts as a mention, on word boundaries and case-insensitively, and the
+    // settings row stores the list the prompt types.
+    #[test]
+    fn a_keyword_counts_as_a_mention() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
+        assert!(!app.mentions_me("nothing here"), "no keyword, no mention");
+        app.ui.set("keywords", "Deploy, on call");
+        assert!(
+            app.mentions_me("please deploy tonight"),
+            "a keyword matches"
+        );
+        assert!(
+            app.mentions_me("the DEPLOY is late"),
+            "and it is case-insensitive"
+        );
+        assert!(
+            !app.mentions_me("deployment is fine"),
+            "but not inside a longer word"
+        );
+        assert!(
+            app.mentions_me("are you on call?"),
+            "a two-word keyword matches across punctuation"
+        );
+        assert!(
+            app.mentions_me("<@U9> look"),
+            "and the user's own id still counts"
+        );
+        // The settings row opens the same one-line prompt, with the list already in it, and
+        // enter stores what was typed.
+        app.settings_open = true;
+        app.settings_cursor = app
+            .settings()
+            .iter()
+            .position(|r| r.kind == crate::app::SettingKind::Keywords)
+            .expect("the keywords row exists");
+        let _ = handle(&mut app, key(KeyCode::Enter));
+        assert!(app.keywords_prompt, "the prompt is open");
+        assert_eq!(app.path_input, "Deploy, on call", "with the list in it");
+        app.path_input = "release, outage".to_string();
+        let _ = handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.keywords_prompt, "enter closes it");
+        assert_eq!(
+            app.keywords(),
+            vec!["release".to_string(), "outage".to_string()],
+            "and the list is what was typed"
         );
     }
 
