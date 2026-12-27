@@ -7824,6 +7824,29 @@ dropping the case that carried the shift. Its photograph is reproducible again: 
 "ctrl+shift+d"` on `fixtures/diagnostics.jsonl` at 80x20 draws `sidecar 0.1.0`, `protocol 1`,
 `state connected`, `socket yes`, `page messages 120` and `and 4 more`.
 
+## 523: the drafts pane is a box, not a pane
+
+**what it did.** 7.1 says an overlay is a centred box on `raised` with one column of padding, and
+calls the full-pane drawing of several panes interim. The drafts pane was one of them: it drew a
+header row and a body over the whole main pane, while the settings list beside it had already become
+a box.
+
+**what it does now.** `draw_drafts` opens with `box_draw(f, box_rect(pane, None), Some("drafts"))`
+and builds its rows in what that returns, which is the same two calls the settings list makes. The
+header line keeps the count (`drafts · 3`), because the box's title has no room for one.
+
+**how it is proved.** `the_drafts_pane_draws_in_the_overlay_box` (a corner and the word `drafts` at
+80x20), planted the missing `box_draw` and watched it fail with the pane printed, then put it back.
+One existing test needed its matcher narrowed rather than its behaviour changed:
+`the_drafts_header_does_not_count_before_the_answer` found the first line containing `drafts`, which
+is now the box's title, so it looks for `drafts ·` - the line with the count - instead.
+`cargo fmt --all` clean; suite 399 tui, 52 bin. Tried on the built exe: `--keys "tab,D"
+--dump-frame 80x20` draws `┌ drafts ─────...` around the three rows.
+
+**one flake seen, not caused here.** `sidecar::tests::a_dead_sidecar_is_spawned_again` failed once in
+a full run and passed when run alone, twice. It spawns a process, so the full run is racing
+something. Worth watching: a flake in the gate can refuse a push for no reason.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -1454,6 +1454,11 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
 /// The drafts list: one line per cloud draft with the channel it belongs to and the
 /// first of its words, which is how a person recognises their own half-written message.
 fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
+    // 7.1: an overlay is a centred box on `raised`, and the drafts pane was still one of the
+    // interim full-pane views the spec names. The rows come first and the box is drawn to them,
+    // the way settings does it (review-log 523).
+    let pane = area;
+    let area = box_draw(f, box_rect(pane, None), Some("drafts"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -5033,6 +5038,19 @@ mod tests {
         );
     }
 
+    // 7.1: the drafts pane is a box now, not a full-pane view (review-log 523).
+    #[test]
+    fn the_drafts_pane_draws_in_the_overlay_box() {
+        let mut app = crate::fixture::app();
+        app.drafts_open = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(frame.contains('\u{250c}'), "a box, not a pane: {frame}");
+        assert!(
+            frame.contains("drafts"),
+            "and it still says what it is: {frame}"
+        );
+    }
+
     // 5.2 rule 5: at the smallest window the composer still says what enter does, because that
     // marker is the only thing that says it (review-log 521).
     #[test]
@@ -5280,9 +5298,11 @@ mod tests {
         app.drafts_open = false;
         app.cloud_drafts.clear();
         let frame = frame_text(&app);
+        // The line with the count, not any line saying `drafts`: the box's own title says it too
+        // (review-log 523).
         let head = frame
             .lines()
-            .find(|l| l.contains("drafts"))
+            .find(|l| l.contains("drafts \u{b7}"))
             .unwrap_or_default()
             .to_string();
         assert!(
