@@ -6039,6 +6039,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+428. **Skin tones were not implemented.** 10.6: "`1`-`6` on a highlighted emoji pick a tone; the choice
+   is remembered for the session." Nothing read a tone key or held a tone, and since 418 the digits
+   went into the overlay's query line like any other character. Now `1`-`6` set the session's tone in
+   both grids - the digits come before the typing arm, because a tone is the one thing a digit means
+   there - and the tone reaches three places: the glyph the grid draws (the Unicode modifier after the
+   base), the shortcode a pick writes (`:thumbsup::skin-tone-3:`, which is how Slack spells it), and
+   the reaction name the sidecar takes (`thumbsup::skin-tone-3`).
+   Only the emoji Unicode gives a tone to take one: `TONEABLE` names the five in the table - thumbsup,
+   pray, wave, clap, muscle - rather than guessing from the glyph, because a modifier after an emoji
+   that takes none draws as a box. Everything else keeps its glyph and its plain shortcode whatever
+   the tone says.
+   A bug I made and the test caught before the commit: the modifier base was `0x1F3FA`, which is a
+   tone light every time, because `skin-tone-2` is `U+1F3FB`. The planted revert of that line is one
+   of the two plants below.
+   Proved by `a_skin_tone_is_picked_and_remembered`: `3` in the picker sets the tone, leaves the query
+   empty, tones the glyph, the shortcode and the reaction name, leaves `tada` alone, and Enter writes
+   `:thumbsup::skin-tone-3: ` into the draft; then the other grid still has tone 3. Failed on purpose
+   with the modifier base back to the off-by-one, and with the toneable guard removed so every emoji
+   took a tone.
 427. **The drafts list had no local half.** 1.x says drafts sync to Slack's cloud drafts "only if the
    workspace has them; otherwise local, and the draft list says `on this device`". `draw_drafts` read
    `app.cloud_drafts` and nothing else, so a workspace without cloud drafts said `no drafts` while

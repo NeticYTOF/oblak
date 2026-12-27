@@ -1992,7 +1992,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     }
     for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
-        for (col, (_, glyph)) in chunk.iter().enumerate() {
+        for (col, (name, glyph)) in chunk.iter().enumerate() {
             let i = row * crate::app::EMOJI_COLS + col;
             let bg = if i == app.react_cursor {
                 palette::raised()
@@ -2000,7 +2000,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(glyph.as_str()),
+                emoji_cell(app.emoji_glyph(name, glyph).as_str()),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -2070,7 +2070,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     }
     for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
         let mut spans: Vec<Span> = Vec::new();
-        for (col, (_, glyph)) in chunk.iter().enumerate() {
+        for (col, (name, glyph)) in chunk.iter().enumerate() {
             let i = row * crate::app::EMOJI_COLS + col;
             let bg = if i == app.react_cursor {
                 palette::raised()
@@ -2078,7 +2078,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(glyph.as_str()),
+                emoji_cell(app.emoji_glyph(name, glyph).as_str()),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
