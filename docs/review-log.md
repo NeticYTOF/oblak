@@ -55,15 +55,11 @@ pass saw and did not fix, with the reason it was left.
   path that works. What makes it survivable either way is that `drafts` now carries
   Slack's error code instead of an unexplained empty list, so the first real sign-in
   settles it in one look.
-- **`ctrl+d` / `ctrl+u` step by a message count, not by a screen.** `msg_page` is set each frame from
-  the pane's height in rows (`ui.rs`, `draw_messages`), and the keys move the cursor by that many
-  messages. Since 394 the pane draws lines, and since 395 the window follows the cursor, so the two
-  agree in the common case of one line per message. They stop agreeing on a screen that carries extra
-  lines - an expanded message, a thread row, the file cards, the note under a message with app
-  buttons - where a "page" is a few lines short of a screen. Left alone because the drift is bounded
-  by the number of extra lines on one screen and because the honest fix is to count the messages the
-  pane actually drew, which means measuring rows during the draw and feeding that back; that is a
-  shape change worth doing on its own, not at the end of a pass.
+- **`ctrl+d` / `ctrl+u` step by a message count, not by a screen** - done in 396, kept here because the
+  reasoning is what the change was built from: `msg_page` was the pane's height in rows, the pane
+  draws lines since 394, and the two stopped agreeing on a screen carrying extra lines. The fix is
+  the shape change this note asked for: the draw counts the messages it actually put on the screen
+  and reports them.
 - `thread` orders replies by comparing Slack timestamps as strings. That is correct
   while the integer part is ten digits, which it has been since 2001 and stops being
   true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
@@ -5713,6 +5709,29 @@ pay for the same missing users forever. Reverted, and the test stands.
     bottom of a live channel - and it went red without that, which is the cut telling me the two
     rules meet exactly there.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 261 tui. Sidecar unchanged.
+
+396. **the page step counts the messages the pane drew.** The last shape change in this corner of
+    the client, and the one 395 wrote down instead of doing: `msg_page` was the pane's height in rows
+    minus two, so `ctrl+d` moved the cursor by a count of rows while the pane drew lines. On a screen
+    carrying an expanded message, a thread row, the file cards or the note under a message with app
+    buttons, a "page" was a few lines short of a screen.
+    `draw_conversation` now records where each message's lines begin, and after the window is cut to
+    the pane it counts the messages that actually reached the screen - `starts` filtered to those
+    between what was dropped and what was drawn - and sets `msg_page` to that. One message is the
+    floor, so a key still moves on a screen too short to fit any. The draw is no longer a pure read
+    of the app: it reports one number back, which is the cost of the change and the reason it was
+    left for its own pass rather than bolted onto 395.
+    Photographed at 100x20 from `fixtures/perf_200.jsonl` with `--keys "esc,tab,g,g"`: the pane draws
+    messages 0 to 14 and the page is 15, which is what the next `ctrl+d` moves by. The frame also
+    shows a limit of the harness rather than of the client: keys are pressed before the first frame
+    is drawn, so the first `ctrl+d` in a `--keys` run moves by the app's default page of 10 - visible
+    in the second frame, where the cursor lands on message 10 with the window unchanged. A live
+    client draws every frame, so it is never in that state, and the number it moves by is the one
+    the last frame reported.
+    Plant watched failing: putting `height - 2` back in place of the count turns
+    `the_page_step_counts_the_messages_the_pane_drew` red on its second assertion (an expanded
+    message leaves room for fewer).
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 262 tui. Sidecar unchanged.
 
 ## process note, 24 dec
 
