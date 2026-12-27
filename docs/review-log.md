@@ -7506,7 +7506,9 @@ screen, and a member row has neither). Planted the guard away and watched the ke
 
 **what is not proved.** The `join` arm in `main.rs` is not driven through the real IPC loop in a
 test, which rule 3 asks for; the arm is three lines and a `send`, and the next run should cover it
-with the same harness the other commands use. Not tried on the built exe either: it needs a live
+with the same harness the other commands use. **Corrected 28 dec:** the loop half is covered by
+510, and the clearing half was not true until 511 - the client did not apply `channel_upsert` at
+all, so the note this entry says clears on that event had nothing to clear it. Not tried on the built exe either: it needs a live
 workspace and a channel this user can be removed from, which is a handover item.
 
 ## 510: the join command through the pipe, and a test that was too weak to notice
@@ -7530,6 +7532,32 @@ then put it back. A test whose plant does not fail is not yet a test.
 **how it is proved.** The plant above, in both directions. `cargo fmt --all` clean; suite 386 tui,
 52 bin. Still not tried on the built exe: it needs a live workspace and a channel this user can be
 removed from, which stays on the handover list.
+
+## 511: the client never applied `channel_upsert`, so 509's note would never have cleared
+
+**what it did.** Writing 509 down as done left a claim in it that was not checked: that the note
+clears when the sidecar's own `channel_upsert` says `is_member: true`. The sidecar does emit that
+event - `joinChannel` and `leaveChannel` both send one - and the client's event match had no
+`channel_upsert` arm at all. Grepping `crates/` for the string returned one hit, and it was a
+comment in `main.rs` that 510 had just written. So the join note would have stayed on the screen
+after a successful join, and the same was true of a channel this user left: the sidebar row would
+have kept saying member for the rest of the session.
+
+**what it does now.** `apply_line` answers `channel_upsert`: it finds the row by id and takes
+`is_member` and `name` when they are there, one field at a time, so an event that carries only one
+of them changes only that. An id that is not in the list changes nothing - the next `channels`
+reply is what adds a channel - and an event with no `is_member` leaves the row as it was, which is
+rule 1 applied to an event rather than to a reply.
+
+**how it is proved.** `a_channel_upsert_moves_a_rows_membership`: the join answer moves the row, an
+id that is not in the list invents nothing, and an event with no membership field changes nothing.
+Planted the assignment away and watched the first assertion fail on "the join answer moves the
+row", then put it back. `cargo fmt --all` clean; suite 387 tui, 52 bin. Not tried on the built exe:
+joining a channel needs a live workspace, which stays on the handover list.
+
+**the lesson.** 509's own sentence about what clears the note was an assumption written in the past
+tense, and it survived because no test covered the clearing half. A claim about what an event will
+do belongs in the same test as the thing that waits for it, or it is a hope.
 
 ## process note, 24 dec
 

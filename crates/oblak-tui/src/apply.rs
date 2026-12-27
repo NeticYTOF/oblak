@@ -1276,6 +1276,22 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // The sidecar's own answer to a join or a leave, and the only thing that moves a row's
+            // membership after the channel list has been read. 509's join note relied on this event
+            // and nothing applied it, so the note would never have cleared (review-log 511).
+            "channel_upsert" => {
+                let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+                if let Some(row) = app.rows.iter_mut().find(|r| r.id == id) {
+                    if let Some(member) = data.get("is_member").and_then(|v| v.as_bool()) {
+                        row.member = member;
+                    }
+                    if let Some(name) = data.get("name").and_then(|v| v.as_str()) {
+                        if !name.is_empty() {
+                            row.name = name.to_string();
+                        }
+                    }
+                }
+            }
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
@@ -2517,6 +2533,44 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // The sidecar's answer to a join is what clears 509's note: `channel_upsert` moves the row's
+    // membership, a channel that is not in the list is not invented, and an event that says nothing
+    // about membership leaves the row as it was (review-log 511).
+    #[test]
+    fn a_channel_upsert_moves_a_rows_membership() {
+        let mut app = crate::fixture::app();
+        let id = app.rows[0].id.clone();
+        app.rows[0].member = false;
+        let joined = format!(
+            r#"{{"kind":"event","seq":1,"event":"channel_upsert","data":{{"id":"{}","is_member":true}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&joined));
+        assert!(app.rows[0].member, "the join answer moves the row");
+        let before = app.rows.len();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"channel_upsert","data":{"id":"C404","is_member":true}}"#,
+            ),
+        );
+        assert_eq!(
+            app.rows.len(),
+            before,
+            "a row that is not there is not invented"
+        );
+        app.rows[0].member = false;
+        let quiet = format!(
+            r#"{{"kind":"event","seq":3,"event":"channel_upsert","data":{{"id":"{}"}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&quiet));
+        assert!(
+            !app.rows[0].member,
+            "an event with no membership says nothing"
+        );
     }
 
     // An older page goes in front of the replies already there, and the cursor stays on the reply the
