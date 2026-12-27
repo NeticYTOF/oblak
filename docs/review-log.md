@@ -7173,6 +7173,23 @@ column at the pane's left, from the header row to the composer's divider, with `
 not fo…` and `no replies yet` inside it. What the photograph cannot show is the colour, which is the
 part `thread_edge_colour` answers; the two together are the evidence.
 
+## 492: the flaky spawn test gets a name that cannot collide
+
+`sidecar::tests::a_dead_sidecar_is_spawned_again` failed once during 488's pass and passed on the
+re-run. The same run printed cmd.exe saying the fake script "is not recognized as an internal or
+external command", which is a file that was not there when the spawn looked for it.
+
+The script was named `oblak-fake-sidecar-<pid>.cmd`. A pid is reused, and the test removes its file
+on the way out, so a leftover process from an earlier run of the same test can delete the file a
+later run has just written - between the write and the spawn, which is exactly what cmd.exe
+reported. The name carries the clock now as well, so two runs cannot name the same file, and the
+test asserts the file exists after writing it, so a broken write says so instead of looking like a
+spawn that could not find its script.
+
+Said plainly: the flake was not reproduced. What this removes is one mechanism that fits the
+evidence, and what it adds is a failure that distinguishes the two halves next time. If it comes back
+with the file proven present, the next suspect is Defender holding a freshly written `.cmd`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

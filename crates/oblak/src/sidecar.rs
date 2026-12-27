@@ -149,13 +149,31 @@ mod tests {
     // so the real spawn path runs - no mock, no terminal, and the process really is gone.
     #[test]
     fn a_dead_sidecar_is_spawned_again() {
-        let script =
-            std::env::temp_dir().join(format!("oblak-fake-sidecar-{}.cmd", std::process::id()));
+        // The name carries the clock as well as the pid. A pid is reused, and a leftover run of this
+        // same test removing the file this run had just written is one way it failed with cmd.exe
+        // saying the script "is not recognized" - the file was gone between the write and the spawn
+        // (review-log 492).
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let script = std::env::temp_dir().join(format!(
+            "oblak-fake-sidecar-{}-{}.cmd",
+            std::process::id(),
+            nanos
+        ));
         std::fs::write(
             &script,
             "@echo off\r\necho {\"kind\":\"event\",\"seq\":1,\"event\":\"hello\",\"data\":{}}\r\n",
         )
         .expect("write the fake sidecar");
+        // It is there before it is run: if this ever fails, the write is what broke, and the failure
+        // says so instead of looking like a spawn that could not find its script.
+        assert!(
+            script.exists(),
+            "the fake sidecar is on disk: {}",
+            script.display()
+        );
         let mut side = Sidecar::new(script.to_string_lossy().into_owned());
         side.start().expect("the fake sidecar starts");
         assert!(side.alive());
