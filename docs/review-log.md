@@ -6631,6 +6631,22 @@ pay for the same missing users forever. Reverted, and the test stands.
    attempts at a plant were not plants - one did not compile and one never matched the file after
    `cargo fmt` reflowed the `format!` - and the one that counts is the third.
    Suite: 326 tui.
+## 452: `/` filters the messages already loaded
+
+`ctrl+f` asks the server and needs a live session; between the two there was nothing that
+found a word in the conversation on the screen. `/` in the message list opens a filter line
+that narrows the list to the messages whose text contains the query, lowercased both sides.
+The header says `filter deploy · 3 of 214`, the composer row says the same and offers the two
+ways out, and a filter that matches nothing says so instead of falling back to the empty-channel
+note. Enter puts the keys back on the list and keeps the filter, esc clears it, and the cursor
+settles on the nearest match so typing never leaves it on a row that is not drawn. A filtered
+list is a list of matches, not a run: the compact-density name drop and the narrow-width stamp
+drop are both off while a filter runs, because the message above a match in the channel is not
+the message above it on the screen.
+
+What it does not do: it does not search past what is loaded, it does not match the author, and
+it does not jump between hits. Those are `ctrl+f`'s job or nobody's yet.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

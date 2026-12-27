@@ -2421,6 +2421,16 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             if app.head_bookmarks >= 0 {
                 parts.push(format!("{} bookmarks", app.head_bookmarks));
             }
+            // 452: a running filter says so in the header, where the counts live: the list on
+            // the screen is not the whole channel and the header is what says which it is.
+            if app.filter_on() {
+                parts.push(format!(
+                    "filter {} · {} of {}",
+                    app.filter,
+                    app.filter_hits(),
+                    app.messages().len()
+                ));
+            }
             let right = if parts.is_empty() {
                 " ".to_string()
             } else {
@@ -2682,10 +2692,19 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // rather than what the height could have held (review-log 396).
     let mut starts: Vec<usize> = Vec::new();
 
-    if app.messages().is_empty() {
+    // 452: a filter that matches nothing says so. Falling back to the empty-channel note would
+    // tell a person the channel has no messages when it has plenty and none of them match.
+    if app.messages().is_empty() || (app.filter_on() && app.filter_hits() == 0) {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
-            app.empty_note(),
+            if app.filter_on() {
+                fit(
+                    " nothing in the loaded messages matches that filter",
+                    area.width as usize,
+                )
+            } else {
+                app.empty_note()
+            },
             Style::default().fg(palette::faint()),
         )));
     } else {
@@ -2693,12 +2712,20 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         // up, and a pane that always drew the last `height` messages left the cursor on a message
         // nobody could see - with 200 rows and a 25-row pane, `g g` moved the cursor to message 0
         // and the screen still showed 175 to 199 (review-log 395).
-        let len = app.messages().len();
-        let first = app
-            .msg_cursor
+        // 452: a filter narrows the list to the messages that match, and the window follows the
+        // cursor through what is left rather than through everything that was loaded.
+        let shown: Vec<usize> = (0..app.messages().len())
+            .filter(|i| app.filter_keeps(*i))
+            .collect();
+        let at = shown
+            .iter()
+            .position(|i| *i == app.msg_cursor)
+            .unwrap_or_else(|| shown.len().saturating_sub(1));
+        let first = at
             .saturating_sub(height.saturating_sub(1))
-            .min(len.saturating_sub(height));
-        for (i, m) in app.messages().iter().enumerate().skip(first) {
+            .min(shown.len().saturating_sub(height));
+        for &i in shown.iter().skip(first) {
+            let m = &app.messages()[i];
             starts.push(lines.len());
             // The unread divider sits above the first message past the read marker,
             // and only when that message is actually on screen.
@@ -2747,7 +2774,11 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // Compact density names a run of messages from one person once: the space is
             // kept so the text still lines up column for column, and the first row of the
             // run is the one that says who it is.
-            let repeat = i > 0
+            // A filtered list is a list of matches, not a run: dropping the name because the
+            // message above it in the channel happens to be by the same person would leave a
+            // row with an empty author column and nothing to say who wrote it.
+            let repeat = !app.filter_on()
+                && i > 0
                 && app.density() == "compact"
                 && app
                     .messages()
@@ -2775,7 +2806,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // window leaves the words four characters. A run is a message after another from
             // the same person, which is also where the name is dropped in compact density.
             let narrow = (area.width as usize) < 60;
-            let first_of_run = i == 0
+            let first_of_run = app.filter_on()
+                || i == 0
                 || app
                     .messages()
                     .get(i - 1)
@@ -3666,6 +3698,56 @@ fn composer_line(
 }
 
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
+    // 452: the filter line is not the composer. It narrows the messages already loaded and
+    // sends nothing, so it says `/`, the query and the two ways out, and never "send".
+    if app.filtering || app.filter_on() {
+        let [rule, input, help] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "─".repeat(area.width as usize),
+                Style::default().fg(palette::faint()),
+            ))),
+            rule,
+        );
+        let caret = if app.filtering { "\u{258f}" } else { "" };
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!(
+                    " /{}{}",
+                    fit_tail(&app.filter, (input.width as usize).saturating_sub(4)),
+                    caret
+                ),
+                Style::default().fg(palette::text()),
+            ))),
+            input,
+        );
+        let how = if app.filtering {
+            "enter keeps it · esc clears it"
+        } else {
+            "`/` changes it · esc clears it"
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                fit(
+                    &format!(
+                        " filter: {} of {} loaded · {}",
+                        app.filter_hits(),
+                        app.messages().len(),
+                        how
+                    ),
+                    help.width as usize,
+                ),
+                Style::default().fg(palette::faint()),
+            ))),
+            help,
+        );
+        return;
+    }
     // A search answer leaves nothing to type into: saying "send" over a list of
     // results is an instruction that does the wrong thing.
     if app.search_open {
@@ -4465,6 +4547,39 @@ mod tests {
             "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
              was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
+        );
+    }
+
+    // 452: `/` narrows the message list to what matches, the header says how much of the
+    // channel is on the screen, and a filter that matches nothing says that rather than
+    // claiming the channel is empty.
+    #[test]
+    fn a_filter_narrows_the_message_list() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        assert!(app.messages().len() >= 2, "the fixture has two messages");
+        app.messages_mut()[0].text = "the deploy went out".to_string();
+        app.messages_mut()[1].text = "lunch at one".to_string();
+        app.msg_cursor = 0;
+        app.filter = "deploy".to_string();
+        let f = frame_text(&app);
+        assert!(f.contains("deploy went out"), "the match stays: {}", f);
+        assert!(!f.contains("lunch at one"), "the rest is gone: {}", f);
+        let count = format!("1 of {} loaded", app.messages().len());
+        assert!(f.contains(&count), "and the count says so: {}", f);
+        // A filter that matches nothing says so, rather than falling back to the empty-channel
+        // note: a channel with two hundred messages is not empty because none of them match.
+        app.filter = "nothing-like-this".to_string();
+        let f = frame_text(&app);
+        assert!(
+            f.contains("nothing in the loaded messages matches"),
+            "it says nothing matched: {}",
+            f
+        );
+        assert!(
+            !f.contains("no messages"),
+            "and not that the channel is empty: {}",
+            f
         );
     }
 

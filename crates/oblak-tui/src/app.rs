@@ -51,7 +51,10 @@ pub const KEYS: &[(&str, &str)] = &[
     ("alt+down / alt+up", "next / previous unread channel"),
     ("esc", "back one level"),
     ("?", "this list"),
-    ("/", "in this list: search the keymap"),
+    (
+        "/",
+        "in this list: search the keymap; in a channel: filter what is loaded",
+    ),
     ("ctrl+,", "settings"),
     ("ctrl+shift+d", "diagnostics"),
     ("", "sidebar"),
@@ -614,6 +617,11 @@ pub struct App {
     /// author and no ts - so it has its own list rather than a `SearchHit` full of blanks.
     pub file_hits: Vec<FileHit>,
     pub search_kind: String,
+    /// 452: `/` in the message list filters the messages already loaded in the open channel.
+    /// `filtering` means the filter line has the keys; `filter` is the query, and an empty one
+    /// is no filter at all.
+    pub filtering: bool,
+    pub filter: String,
     /// The settings pane: whether it is open, which row the cursor is on, and the two
     /// account facts it shows. Presence and do-not-disturb are Slack's, so the pane shows
     /// what Slack last answered and never a guess.
@@ -992,6 +1000,51 @@ impl App {
                 ActivityFilter::Unreads => row.kind == ActivityKind::Unread,
             })
             .collect()
+    }
+
+    /// 452: whether a filter is narrowing the message list right now. An empty query is no
+    /// filter: `/` then enter on nothing is the same as never having pressed it.
+    pub fn filter_on(&self) -> bool {
+        !self.filter.trim().is_empty()
+    }
+
+    /// Whether message `i` survives the filter. It matches the message text, lowercased on both
+    /// sides, so `deploy` finds `Deploy`.
+    pub fn filter_keeps(&self, i: usize) -> bool {
+        if !self.filter_on() {
+            return true;
+        }
+        let q = self.filter.to_lowercase();
+        self.messages()
+            .get(i)
+            .map(|m| m.text.to_lowercase().contains(&q))
+            .unwrap_or(false)
+    }
+
+    /// How many of the loaded messages match.
+    pub fn filter_hits(&self) -> usize {
+        (0..self.messages().len())
+            .filter(|i| self.filter_keeps(*i))
+            .count()
+    }
+
+    /// Keep the cursor on a message that is still on the screen: the nearest match above it, and
+    /// the nearest below when there is none above.
+    pub fn filter_settle(&mut self) {
+        if !self.filter_on() {
+            return;
+        }
+        let len = self.messages().len();
+        if len == 0 || self.filter_keeps(self.msg_cursor) {
+            return;
+        }
+        let above = (0..self.msg_cursor.min(len))
+            .rev()
+            .find(|i| self.filter_keeps(*i));
+        let below = (self.msg_cursor + 1..len).find(|i| self.filter_keeps(*i));
+        if let Some(i) = above.or(below) {
+            self.msg_cursor = i;
+        }
     }
 
     pub fn empty_note(&self) -> String {
@@ -1403,6 +1456,8 @@ impl App {
             search_page: 1,
             file_hits: Vec::new(),
             search_kind: "messages".to_string(),
+            filtering: false,
+            filter: String::new(),
             quit: false,
         }
     }
