@@ -6618,6 +6618,17 @@ pay for the same missing users forever. Reverted, and the test stands.
    already been unescaped once. The middle dot is a literal character there now.
    5.1 in the spec says what the title contains, since the spec is what someone builds this from.
    Suite: 325 tui.
+451. **Nothing measured how long a frame took.** The promise this client is built against is key to
+   paint under 16 ms at 200x60, and the diagnostics pane showed the sidecar's numbers and none of this
+   side's: the one thing only this process can know was the one thing it did not say.
+   `App::frame_ms` is the draw and its flush, measured around `terminal.draw` in the loop, and
+   `diag_lines` gains a `frame` row: `3.2 ms to draw (the promise is under 16)`. The loop's own work
+   is outside the measurement on purpose - the promise is about painting, not about the poll around
+   it.
+   `the_diagnostics_say_how_long_the_frame_took` and the box-sizing test updated: the pane is one row
+   taller, and that test counts rows rather than trusting the draw.
+   Plant watched failing: the row short-circuited off. Reverted, green again.
+   Suite: 326 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
