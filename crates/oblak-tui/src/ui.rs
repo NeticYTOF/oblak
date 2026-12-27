@@ -1455,8 +1455,16 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
+    // Every key this pane answers, not three of the six: `o`, `m` and `f` work here and a footer
+    // naming only the cursor keys hid all three (review-log 409).
     lines.push(Line::from(Span::styled(
-        " ⏎ open · j/k move · esc close",
+        format!(
+            " {}",
+            fit(
+                "⏎ open · o channel · m read · f filter · j/k move · esc close",
+                (area.width as usize).saturating_sub(1)
+            )
+        ),
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
@@ -4295,6 +4303,24 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The activity footer names every key the pane answers, not just the cursor keys
+    // (review-log 409).
+    #[test]
+    fn the_activity_footer_names_its_keys() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_loaded = true;
+        let frame = frame_text(&app);
+        for key in ["o channel", "m read", "f filter"] {
+            assert!(
+                frame.contains(key),
+                "the footer names {:?}:\n{}",
+                key,
+                frame
+            );
+        }
     }
 
     // The person card names the keys it answers: `Enter` opens the DM and `@` mentions, and a

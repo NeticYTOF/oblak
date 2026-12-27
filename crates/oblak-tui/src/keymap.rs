@@ -1202,6 +1202,13 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             None => Action::None,
         },
+        // `m` marks the row's channel read, which 10.11 names in the same breath as Enter and `o`.
+        // The sidebar has had `m` for the same job since it existed; Activity is the other place a
+        // person is looking at the thing they want gone (review-log 409).
+        KeyCode::Char('m') => match app.activity_visible().get(app.activity_cursor) {
+            Some(row) => Action::MarkRead(row.channel_id.clone()),
+            None => Action::None,
+        },
         _ => Action::None,
     }
 }
@@ -2227,6 +2234,30 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Char('b')));
         assert_eq!(app.draft, "a\nb", "the words are on two lines");
+    }
+
+    // `m` marks the activity row's channel read, which 10.11 names beside Enter and `o`
+    // (review-log 409).
+    #[test]
+    fn m_marks_the_activity_row_read() {
+        let mut app = crate::fixture::app();
+        app.activity = vec![crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Unread,
+            channel_id: "C2".to_string(),
+            channel_name: "general".to_string(),
+            mentions: 1,
+            muted: false,
+            last_read: "1.0".to_string(),
+            root_ts: String::new(),
+            last_ts: "2.0".to_string(),
+        }];
+        app.activity_open = true;
+        app.activity_loaded = true;
+        app.activity_cursor = 0;
+        match handle(&mut app, key(KeyCode::Char('m'))) {
+            Action::MarkRead(id) => assert_eq!(id, "C2"),
+            _ => panic!("m should mark the activity row read"),
+        }
     }
 
     // `Shift+Enter` is a newline and plain `Enter` still sends, which is 8.5's two lines

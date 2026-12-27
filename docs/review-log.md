@@ -5924,6 +5924,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     list?) and what the label looks like beside a channel name. That is a design call, and the row
     says what closing it takes.
     Docs only. Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 274 tui.
+409. **The activity pane did not answer `m`, and named three of its six keys.** 10.11 says `m`
+    marks the row read, in the same breath as `Enter` and `o`; `activity_keys` had arms for `esc`,
+    `j`/`k`, `f`, `Enter` and `o` and nothing for `m`, so the key fell through to the do-nothing arm.
+    The sidebar has had `m` for that job since it existed, and Activity is the other place a person
+    is looking at the thing they want gone. Bound now, to the same `Action::MarkRead` the sidebar
+    sends, so there is one command for one job.
+    The footer was the second half: it read `⏎ open · j/k move · esc close` while `o`, `m` and
+    `f` all work in that pane, which is 8.6's "no key is a mystery" broken by omission. It reads
+    `⏎ open · o channel · m read · f filter · j/k move · esc close`, cut with an ellipsis when
+    the pane is narrow rather than run past its edge.
+    Photographed from `fixtures/rich.jsonl` with `fixtures/answers.jsonl`, `esc,A`: at 100x30 the
+    whole footer under `general ⊙ 2`, at 40x24 `⏎ open · o channel · m read · f fil…`.
+    Plants watched failing: removing the `m` arm reds `m_marks_the_activity_row_read`, and the old
+    three-key footer reds `the_activity_footer_names_its_keys`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 276 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
