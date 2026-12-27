@@ -1317,6 +1317,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                                 };
                                 // The toast says which of the two it was: a direct message that
                                 // claimed to be a mention would be a small lie about who spoke.
+                                app.toast_jump = Some((channel.clone(), m.ts.clone()));
                                 app.raise_toast(if mentioned {
                                     format!("{} mentioned you in #{}", who, name)
                                 } else {

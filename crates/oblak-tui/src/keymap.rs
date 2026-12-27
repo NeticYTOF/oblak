@@ -167,6 +167,21 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
 
     // Global keys first.
     match (key.code, ctrl) {
+        // 461: 7.4 says `Ctrl+G` jumps to the mention the toast announced. It works from the
+        // composer too, because the toast is about a message in another channel and the keys
+        // are usually in the draft when it arrives.
+        (KeyCode::Char('g'), true) => match app.toast_jump.clone() {
+            Some((channel, ts)) => {
+                app.land_ts = if ts.is_empty() { None } else { Some(ts) };
+                app.toast = None;
+                app.toast_jump = None;
+                return Action::OpenChannel(channel);
+            }
+            None => {
+                app.status = "nothing to jump to".into();
+                return Action::None;
+            }
+        },
         (KeyCode::Char('q'), true) => {
             app.quit = true;
             return Action::Quit;
@@ -2910,6 +2925,39 @@ mod tests {
             "a muted channel does not raise it: {:?}",
             app.title()
         );
+    }
+
+    // 461: ctrl+g jumps to the message the toast announced, and says so when there is none.
+    #[test]
+    fn ctrl_g_jumps_to_what_the_toast_announced() {
+        let mut app = crate::fixture::app();
+        let action = handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        );
+        assert!(matches!(action, Action::None), "nothing to jump to yet");
+        assert!(
+            app.status.contains("nothing to jump to"),
+            "and it says so: {}",
+            app.status
+        );
+        app.toast_jump = Some(("C7".to_string(), "1700000000.000200".to_string()));
+        app.raise_toast("alice mentioned you in #pxl");
+        let action = handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        );
+        assert!(
+            matches!(action, Action::OpenChannel(ref id) if id == "C7"),
+            "it opens the channel the toast named: {:?}",
+            action
+        );
+        assert_eq!(
+            app.land_ts.as_deref(),
+            Some("1700000000.000200"),
+            "and lands on the message"
+        );
+        assert!(app.toast.is_none(), "the toast goes away with the jump");
     }
 
     // 460: the quiet window wraps midnight, a window inside one day works, and a malformed line
