@@ -5372,6 +5372,32 @@ mod tests {
         );
     }
 
+    // 5.2's typing hint takes the composer's help row, and it takes it from the key help rather than
+    // sitting beside it: one row, one thing to read. Pinned here because I claimed it was never drawn
+    // and was wrong - it has been drawn on this row all along (review-log 502).
+    #[test]
+    fn the_composer_shows_who_is_typing() {
+        let mut app = crate::fixture::app();
+        let frame = frame_text_at(&app, 100, 20);
+        assert!(
+            frame.contains("⏎ thread · u unread"),
+            "with nobody typing the row is the key help:\n{}",
+            frame
+        );
+        app.typing = vec![("U1".to_string(), "alice".to_string())];
+        let frame = frame_text_at(&app, 100, 20);
+        assert!(
+            frame.contains("alice is typing\u{2026}"),
+            "the hint is on the composer's help row:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains("⏎ thread · u unread"),
+            "and it is not beside the key help, it replaces it:\n{}",
+            frame
+        );
+    }
+
     // The diagnostics footer says the report can be copied, because it can (review-log 412).
     #[test]
     fn the_diagnostics_footer_says_y_copies() {
