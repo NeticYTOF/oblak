@@ -414,8 +414,10 @@ fn run(
                             (Ok(args), Some(c)) => {
                                 let _ = c.send("send", args);
                             }
-                            (Ok(_), None) => app.status = "no sidecar".into(),
-                            (Err(why), _) => app.status = why.into(),
+                            // 473: the words go back into the composer rather than being
+                            // dropped: a send that never left is not a sent message.
+                            (Ok(_), None) => app.send_failed(&text, "no sidecar"),
+                            (Err(why), _) => app.send_failed(&text, &why),
                         }
                     }
                     Action::SendToThread(text, root) => {

@@ -2463,6 +2463,18 @@ impl App {
         self.quiet_at(now.hour() * 60 + now.minute())
     }
 
+    /// A send that never left the client puts the words back. 473: the composer was emptied
+    /// before the send, so `no sidecar` or a bad argument took the message with it - the same
+    /// loss 471 fixed for the length limit, on the path that fails when the socket is down.
+    /// A draft already in the composer is left alone: it is newer than the words that failed.
+    pub fn send_failed(&mut self, text: &str, why: &str) {
+        if self.draft.trim().is_empty() && !text.trim().is_empty() {
+            self.draft = text.to_string();
+            self.draft_dirty = false;
+        }
+        self.status = why.to_string();
+    }
+
     /// What is worth interrupting for. `mentions` is the default, which is what the client did
     /// before the setting existed; an unknown value falls back to it rather than to silence.
     pub fn notify_mode(&self) -> String {
