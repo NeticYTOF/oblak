@@ -227,6 +227,27 @@ pub struct Row {
     pub member: bool,
 }
 
+/// Whether every letter of `q` appears in `name`, in order but not necessarily together: the fuzzy
+/// half of 10.18's "fuzzy-matched", so `gnrl` still finds `general` (review-log 423).
+fn subsequence(name: &str, q: &str) -> bool {
+    let mut rest = name.chars();
+    q.chars().all(|c| rest.any(|n| n == c))
+}
+
+/// Whether row `a` moved more recently than row `b`. Slack ts are "seconds.micros", so the numeric
+/// compare is the right one, and a row whose ts never arrived sorts last rather than first.
+fn newer_first(app: &App, a: usize, b: usize) -> std::cmp::Ordering {
+    let ts = |i: usize| -> f64 {
+        app.rows
+            .get(i)
+            .map(|r| r.latest.parse::<f64>().unwrap_or(0.0))
+            .unwrap_or(0.0)
+    };
+    ts(a)
+        .partial_cmp(&ts(b))
+        .unwrap_or(std::cmp::Ordering::Equal)
+}
+
 #[derive(Debug, Clone)]
 pub struct Section {
     pub name: String,
@@ -1698,17 +1719,41 @@ impl App {
         self.draft_dirty = true;
     }
 
-    /// The rows the quick switcher is offering: every row whose name holds what has
-    /// been typed, in sidebar order. An empty query offers everything, because the
-    /// switcher is also the way to see the whole list at once.
+    /// The rows the quick switcher is offering. 10.18: "channels and DMs fuzzy-matched, most recent
+    /// first". The first version matched by substring in sidebar order, so the list read
+    /// alphabetically rather than by what moved last, and a name typed with letters missing found
+    /// nothing at all (review-log 423). A hit scores by how well the name answers the query - a
+    /// prefix beats a substring beats a subsequence - and equal scores sort by the row's newest ts,
+    /// then by sidebar order so the list never wobbles between keystrokes.
     pub fn switch_hits(&self) -> Vec<usize> {
-        let q = self.switch_query.to_lowercase();
-        self.rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| q.is_empty() || r.name.to_lowercase().contains(&q))
-            .map(|(i, _)| i)
-            .collect()
+        let q = self.switch_query.trim().to_lowercase();
+        // Nothing typed is the whole list, most recent first: that is the "where was that
+        // channel" case the switcher exists for.
+        if q.is_empty() {
+            let mut all: Vec<usize> = (0..self.rows.len()).collect();
+            all.sort_by(|a, b| newer_first(self, *b, *a).then_with(|| a.cmp(b)));
+            return all;
+        }
+        let mut hits: Vec<(u8, usize)> = Vec::new();
+        for (i, r) in self.rows.iter().enumerate() {
+            let name = r.name.to_lowercase();
+            let score = if name.starts_with(&q) {
+                0
+            } else if name.contains(&q) {
+                1
+            } else if subsequence(&name, &q) {
+                2
+            } else {
+                continue;
+            };
+            hits.push((score, i));
+        }
+        hits.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| newer_first(self, b.1, a.1))
+                .then_with(|| a.1.cmp(&b.1))
+        });
+        hits.into_iter().map(|(_, i)| i).collect()
     }
 
     /// Move the cursor to the next row with something unread, wrapping at the end.

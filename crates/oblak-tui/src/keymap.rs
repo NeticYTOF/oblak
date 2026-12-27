@@ -4668,6 +4668,36 @@ mod tests {
         assert!(!app.help_open);
     }
 
+    // 10.18: the switcher matches fuzzily and puts what moved last at the top, so the list answers
+    // "where was that channel" rather than reading alphabetically (review-log 423).
+    #[test]
+    fn the_switcher_ranks_by_match_then_recency() {
+        let mut app = fixture::app();
+        let base = app.rows[0].clone();
+        let row = |id: &str, name: &str, latest: &str| {
+            let mut r = base.clone();
+            r.id = id.to_string();
+            r.name = name.to_string();
+            r.latest = latest.to_string();
+            r
+        };
+        app.rows = vec![
+            row("C1", "gen", "100.0"),
+            row("C2", "general", "900.0"),
+            row("C3", "backend-gen", "999.0"),
+        ];
+        // A prefix beats a substring, and inside a score the newer row comes first: `backend-gen`
+        // is the newest of the three and still sorts last because its match is weaker.
+        app.switch_query = "gen".to_string();
+        assert_eq!(app.switch_hits(), vec![1, 0, 2]);
+        // Nothing typed is everything, most recent first.
+        app.switch_query.clear();
+        assert_eq!(app.switch_hits(), vec![2, 1, 0]);
+        // Letters with a gap still find the name: `gnrl` is `general`.
+        app.switch_query = "gnrl".to_string();
+        assert_eq!(app.switch_hits(), vec![1]);
+    }
+
     // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a
     // line the screen showed is one somebody has to correct (review-log 420).
     #[test]
