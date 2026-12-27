@@ -6450,6 +6450,23 @@ pay for the same missing users forever. Reverted, and the test stands.
    No frame for this one: no fixture carries a read marker for the open channel, so `rich.jsonl` has
    no divider for `u` to find. `fixtures/unread.jsonl` is the next thing to add.
    Suite: 312 tui.
+440. **A draft was invisible from the sidebar.** `app.drafts` holds one half-written message per
+   channel and the only place it showed was the `D` pane, which is not where a person looks while
+   deciding where to go next. A channel row now carries `\u270e` when this device has a draft for it.
+   It gets its own column rather than the badge's: a draft on an unread channel is exactly when the
+   mark is worth seeing, and the badge slot is already taken by the unread dot there. The name
+   column gives up one character for it, which at 18 columns of sidebar is the difference between
+   `announcem\u2026` and `announc\u2026` - worth it, and visible if it turns out not to be.
+   `the_sidebar_marks_a_channel_with_a_draft` puts a draft on the open channel and asserts the mark
+   is on that row and not on `pxl`'s. Plant watched failing: the `has_draft` check short-circuited to
+   false. Reverted, green again.
+   Two mistakes of mine the test caught: it first found the *header* rather than the sidebar row,
+   because the header draws `#general` and the row draws `# general`, and a search for the name alone
+   matches both. The needle is `# {name}` now, and the comment says why.
+   No exe frame: putting a draft on one channel and opening another needs two keys that the frame
+   harness did not accept in the time I had, and a frame that shows nothing would have been a worse
+   record than none. The buffer test is the proof.
+   Suite: 313 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

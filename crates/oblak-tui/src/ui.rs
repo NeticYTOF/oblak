@@ -228,13 +228,22 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 " ".to_string()
             };
             let badge_w = crate::text::width(&badge);
+            // A draft gets its own column rather than sharing the badge's: a half-written message on
+            // an unread channel is exactly when the mark is worth seeing, and the badge slot is
+            // already taken by the unread dot there (review-log 440).
+            let draft = if app.has_draft(&row.id) {
+                format!("{}", "\u{270e}")
+            } else {
+                " ".to_string()
+            };
             let name_w =
-                (area.width as usize).saturating_sub(3 + crate::text::width(&lead) + badge_w);
+                (area.width as usize).saturating_sub(4 + crate::text::width(&lead) + badge_w);
             lines.push(Line::from(vec![
                 edge,
                 Span::styled(lead, Style::default().fg(palette::faint()).bg(bg)),
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
                 Span::styled(badge, Style::default().fg(palette::mention()).bg(bg)),
+                Span::styled(draft, Style::default().fg(palette::accent()).bg(bg)),
             ]));
             flat += 1;
         }
@@ -5259,6 +5268,42 @@ mod tests {
             .map(|x| buf[(x, row)].symbol().to_string())
             .collect();
         assert_eq!(lit, "he", "the selected characters are the ones lit");
+    }
+
+    // A channel with a half-written message on this device carries a mark in the sidebar, and a
+    // channel without one does not: the draft was only visible in the `D` pane, which is not where a
+    // person looks while deciding where to go (review-log 440).
+    #[test]
+    fn the_sidebar_marks_a_channel_with_a_draft() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let id = app.rows[open].id.clone();
+        let name = app.rows[open].name.clone();
+        app.drafts.push((id.clone(), "half a thought".to_string()));
+        let frame = frame_text(&app);
+        // The sidebar draws `# general` with a space; the header draws `#general` without one, so
+        // the space is what tells the row from the header of the channel it is a row for.
+        let needle = format!("# {}", name);
+        let row = frame
+            .lines()
+            .find(|l| l.contains(&needle))
+            .unwrap_or_else(|| panic!("no sidebar row for {} in:\n{}", name, frame));
+        assert!(
+            row.contains("\u{270e}"),
+            "the row for {} carries the mark:\n{}",
+            name,
+            row
+        );
+        // A channel with no draft has none.
+        let other = frame
+            .lines()
+            .find(|l| l.contains("pxl"))
+            .unwrap_or_else(|| panic!("no row for pxl in:\n{}", frame));
+        assert!(
+            !other.contains("\u{270e}"),
+            "and the one without a draft does not:\n{}",
+            other
+        );
     }
 
     // The keymap behind `?` names the key that opens 10.12's action list: a key that works and is

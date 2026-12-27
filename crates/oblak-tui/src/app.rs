@@ -1587,6 +1587,13 @@ impl App {
     /// holding for channels Slack has no draft for. A channel with a cloud draft is listed once -
     /// the cloud copy is the one Slack keeps - and an empty local draft is not a draft
     /// (review-log 427).
+    /// Whether this channel has a half-written message on this device. The sidebar draws a mark
+    /// for it: a draft was invisible from the one place a person switches channels, and the `D`
+    /// pane is not where you look while deciding where to go (review-log 440).
+    pub fn has_draft(&self, channel_id: &str) -> bool {
+        self.drafts.iter().any(|(id, _)| id == channel_id)
+    }
+
     pub fn draft_rows(&self) -> Vec<DraftRow> {
         let mut rows: Vec<DraftRow> = self
             .cloud_drafts
