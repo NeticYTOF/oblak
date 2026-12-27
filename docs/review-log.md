@@ -5762,6 +5762,27 @@ pay for the same missing users forever. Reverted, and the test stands.
     every key was bound says which one was not and why the grep missed it.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 263 tui. Sidecar unchanged.
 
+398. **`Alt+Enter` sends into a thread, which was the other key in 8.5 that was not bound.** Same
+    audit as 397, one line further down the table: 8.5 lists "`Alt+Enter` send to thread (when in main,
+    quotes the selection)" and the keymap handled `ALT` only for `↑`/`↓` - next and previous unread -
+    so the key did nothing at all in the composer.
+    The action is `Action::SendToThread(text, root)`: the composer takes the draft, works out the
+    thread from the message under the cursor (its `thread_ts` when it is a reply, its own ts when it
+    is a root), and the loop sends `send` with that `thread_ts` set. Naming the thread in the action
+    rather than reading `app.thread_root` is what makes the key work with the thread pane closed,
+    which is the case the spec describes.
+    The other half of that line is not built and is not pretended to be: nothing quotes a selection
+    into the draft, and the composer has no selection to quote - the draft is a plain string with no
+    cursor. The spec line now says so, and `functional-gaps.md` carries it as a gap with what it
+    would take (a caret and an anchor in the draft first, then a quote format).
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--keys "h,i,alt+enter"`: the harness
+    prints `action: SendToThread("hi", "1766001400.001500")` and the status line reads `sent into the
+    thread 1766001400.001500`.
+    Plant watched failing: `&& false` on the arm turns
+    `alt_enter_sends_into_the_thread_of_the_message_under_the_cursor` red. The test covers a reply
+    (the root it belongs to), a root (the thread it starts) and an empty draft (nothing sent).
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 264 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -390,6 +390,18 @@ fn run(
                             (Err(why), _) => app.status = why.into(),
                         }
                     }
+                    Action::SendToThread(text, root) => {
+                        match (send_args(&app, &text), side.ipc()) {
+                            (Ok(mut args), Some(c)) => {
+                                // The thread is named by the action rather than by the pane, which is
+                                // what makes `Alt+Enter` work with the pane closed (review-log 398).
+                                args["thread_ts"] = serde_json::Value::String(root);
+                                let _ = c.send("send", args);
+                            }
+                            (Ok(_), None) => app.status = "no sidecar".into(),
+                            (Err(why), _) => app.status = why.into(),
+                        }
+                    }
                     Action::OpenChannel(id) => {
                         // The composer's text belongs to the channel it was typed in,
                         // so it is kept before the open replaces it.

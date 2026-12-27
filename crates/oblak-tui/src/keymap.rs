@@ -43,6 +43,9 @@ pub enum Action {
     Activity,
     MarkAllRead,
     Browse(String),
+    /// Send the draft into a thread without opening its pane: `Alt+Enter` on a message, with the
+    /// root ts it belongs to (review-log 398).
+    SendToThread(String, String),
     JoinChannel(String),
     Drafts,
     Copy(String),
@@ -447,6 +450,25 @@ fn edit_last_message(app: &mut App) -> Action {
 }
 
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
+    // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
+    // which is 8.5's "send to thread". The other half of that line - quoting the selection - is not
+    // built, and `functional-gaps.md` says so (review-log 398).
+    if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
+        let root = match app.messages().get(app.msg_cursor) {
+            Some(m) => m.thread_ts.clone().unwrap_or_else(|| m.ts.clone()),
+            None => {
+                app.status = "open a channel first".into();
+                return Action::None;
+            }
+        };
+        let text = std::mem::take(&mut app.draft);
+        if text.trim().is_empty() {
+            return Action::None;
+        }
+        app.draft_dirty = true;
+        app.status = format!("sent into the thread {}", root);
+        return Action::SendToThread(text, root);
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
             KeyCode::Char('o') => {
@@ -2150,6 +2172,44 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
+    // which is 8.5's "send to thread" (review-log 398).
+    #[test]
+    fn alt_enter_sends_into_the_thread_of_the_message_under_the_cursor() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        // A reply: the action names the root it belongs to, not the reply's own ts.
+        app.messages_mut()[0].thread_ts = Some("100.0".to_string());
+        app.msg_cursor = 0;
+        app.draft = "in the thread".to_string();
+        match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
+            Action::SendToThread(text, root) => {
+                assert_eq!(text, "in the thread");
+                assert_eq!(root, "100.0");
+            }
+            other => panic!("expected SendToThread, got {:?}", other),
+        }
+        assert!(app.draft.is_empty(), "the draft goes with it");
+        // A root message: the thread it starts.
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.msg_cursor = 0;
+        app.draft = "a new thread".to_string();
+        let ts = app.messages()[0].ts.clone();
+        match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
+            Action::SendToThread(_, root) => assert_eq!(root, ts),
+            other => panic!("expected SendToThread, got {:?}", other),
+        }
+        // An empty draft sends nothing.
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.msg_cursor = 0;
+        assert_eq!(
+            handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)),
+            Action::None
+        );
+    }
+
     // `↑` on an empty composer edits the last message you sent, which 8.5 has promised since the
     // spec was written and the tree did not do until review-log 397.
     #[test]
