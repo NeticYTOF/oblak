@@ -7797,6 +7797,29 @@ for the glyph; planted the missing fit and watched it fail with the frame printe
 `cargo fmt --all` clean; suite 398 tui, 52 bin. Tried on the built exe: `--fake fixtures\rich.jsonl
 --keys "tab" --dump-frame 20x6` shows the marker at the edge.
 
+## 522: `--keys` can press shift+d, so the diagnostics pane is reachable from the exe
+
+**what it did.** The `--keys` token parser split a token into modifiers and a key and produced
+`KeyCode::Char('d')` for `ctrl+shift+d`, keeping the letter lowercase. A terminal sends shift+d as
+`D`, and the diagnostics arm reads `(KeyCode::Char('D'), true)`, so `--keys "ctrl+shift+d"` pressed a
+key no arm matched: the pane that `docs/ui-coverage.md` says was "photographed at 80x20 and 180x50
+from fixtures/diagnostics.jsonl" could not be opened from the built exe at all. The unit test
+`a_key_token_can_carry_two_modifiers` had pinned the lowercase letter, which is how it went unnoticed.
+
+**what it does now.** A shift token with a single letter produces the uppercase character, which is
+what the terminal sends. The test that pinned the lowercase letter now pins the uppercase one and
+says why.
+
+**how it is proved.** `target\debug\oblak.exe --fake fixtures\rich.jsonl --keys "ctrl+shift+d"
+--dump-frame 100x24` now prints `action: Diagnostics` and draws the 7.1 box with `diagnostics`,
+`asking the sidecar`, `y copies · esc closes`. Planted the lowercase path back and watched the token
+test fail with `left: Char('d')`, `right: Char('D')`. `cargo fmt --all` clean; suite 398 tui, 52 bin.
+
+**what it says about the rest.** Any other dump or photograph in `docs/ui-coverage.md` that needed a
+shifted letter has the same doubt; the panes that need one are the ones whose keys are uppercase
+(`D` diagnostics, `I` channel info, `C` browser). Their photographs should be retaken with this
+build before they are believed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
