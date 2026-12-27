@@ -4264,9 +4264,6 @@ mod tests {
         );
     }
 
-    // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
-    // for the name in front of the text.
-    #[test]
     // A pin row names its author: an id is not a name, and the member list has drawn names for the
     // same reason (review-log 405).
     #[test]
@@ -4289,6 +4286,9 @@ mod tests {
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
     }
 
+    // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
+    // for the name in front of the text.
+    #[test]
     fn a_long_pin_is_cut_with_an_ellipsis() {
         let mut app = crate::fixture::app();
         app.pins_open = true;
