@@ -402,6 +402,9 @@ pub struct App {
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
     /// who is in it. A thread is a page of its own, not a filter over the list.
     pub thread_root: Option<String>,
+    /// The channel the open thread lives in, kept so an older page can be asked for from the pane's
+    /// own keys (review-log 504).
+    pub thread_channel: Option<String>,
     /// Whether the thread on screen is followed, as the sidecar last said. A followed thread's
     /// replies reach Activity; the header says which it is.
     pub thread_following: bool,
@@ -414,6 +417,11 @@ pub struct App {
     /// a line above the composer with `Enter` jumping to them, so a reply cannot move the window
     /// under someone reading the top of a long thread (review-log 499).
     pub new_replies: usize,
+    /// The cursor for the next page of replies, when the sidecar says there is one, and whether the
+    /// page on its way is an older one. 10.4: "replies page upward like the main list", and the
+    /// reply's `next_cursor` was being dropped on the floor (review-log 504).
+    pub thread_next: Option<String>,
+    pub thread_paging: bool,
     pub thread_participants: Vec<String>,
     /// Who is typing in the open channel, by id and name, in the order they started. The
     /// hint is built from this at draw time: the spec names two people, and a
@@ -1407,10 +1415,13 @@ impl App {
             status: String::new(),
             thread_open: false,
             thread_root: None,
+            thread_channel: None,
             thread_following: false,
             thread_messages: Vec::new(),
             thread_cursor: 0,
             new_replies: 0,
+            thread_next: None,
+            thread_paging: false,
             thread_participants: Vec::new(),
             typing: Vec::new(),
             self_id: String::new(),

@@ -549,6 +549,23 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::ThreadOlder(channel_id, root_ts, cursor) => match side.ipc() {
+                        Some(c) => {
+                            let _ = c.send(
+                                "thread",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "root_ts": root_ts,
+                                    "cursor": cursor,
+                                }),
+                            );
+                        }
+                        None => {
+                            app.thread_paging = false;
+                            app.status = "no sidecar".into();
+                        }
+                    },
                     Action::Logout(team) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("logout", serde_json::json!({ "team_id": team }));
