@@ -6039,6 +6039,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+422. **The channel browser said there was another page and never said which key fetched it.** 10.20:
+   "Every channel in the workspace, paged". The head said `channels \u00b7 3 \u00b7 more below` and the
+   footer said `\u23ce open or join \u00b7 j/k move \u00b7 esc close`, so the one key that loads the rest was
+   the one key the pane did not name - the member list has said `more members \u00b7 j loads them` since
+   341. The footer is `browse_footer` now: the keys, then `\u00b7 j loads more` when a page is behind
+   the last row, then `N above` and `N below` for what the window is not showing. At a narrow width
+   the state survives and the keys give way, the rule 385 set for the settings footer, because
+   losing `j loads more` hides rows while losing `esc close` hides documentation.
+   A bug in my own first version, found by the test I wrote for it: `below` counted from the list's
+   length rather than from the window's start, so a list of 80 with 20 rows drawn from row 30 said
+   `60 below` instead of `30 below`. Fixed before the commit, and the planted revert of that line is
+   one of the two plants below.
+   Proved by `the_channel_browser_footer_says_what_is_out_of_sight`, which asserts the helper at
+   four states and then finds `j loads more` in a drawn 100x30 frame, and failed twice on purpose:
+   with the next-page key dropped, and with the below count taken from the wrong end.
 421. **Three settings rows promised arrows and opened something.** 10.16: "A row that only reads
    has no arrows, so the list never looks like it is hiding a control." The draw already gave
    `Diagnostics` and `SignOut` a `\u{23ce}` and `ReadOnly` nothing, and every other kind got `  < >` -

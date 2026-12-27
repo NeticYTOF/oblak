@@ -1103,6 +1103,42 @@ fn browse_keys(width: usize) -> String {
     fit_hint(least, width)
 }
 
+/// The channel browser's footer: the keys, then the state of the list - whether a page is behind the
+/// last row and how much of the list is out of sight. 10.20 asks for a paged list, and the head said
+/// `more below` while nothing on the screen said which key fetched it: the member list has said
+/// `more members \u00b7 j loads them` since 341 (review-log 422). `j loads more` travels with the state
+/// rather than with the keys, because losing it in a narrow box hides rows rather than hides
+/// documentation.
+fn browse_footer(start: usize, shown: usize, total: usize, more: bool, width: usize) -> String {
+    let mut state = String::new();
+    if more {
+        state.push_str(" \u{00b7} j loads more");
+    }
+    if start > 0 {
+        state.push_str(&format!(" \u{00b7} {} above", start));
+    }
+    // What is below the window is the rest of the list after the rows that were drawn, not the rest
+    // after the rows in the list: `start` is where the window began, and the first version of this
+    // said `60 below` on a list of 80 with 20 rows drawn from row 30 (review-log 422).
+    if start + shown < total {
+        state.push_str(&format!(" \u{00b7} {} below", total - (start + shown)));
+    }
+    let keys = browse_keys(width);
+    let full = format!("{}{}", keys, state);
+    if crate::text::width(&full) <= width {
+        return full;
+    }
+    let state = state.trim_start_matches(" \u{00b7} ").trim();
+    if !state.is_empty() {
+        let state = format!(" {}", state);
+        if crate::text::width(&state) <= width {
+            return state;
+        }
+        return fit_hint(&state, width);
+    }
+    fit_hint(&full, width)
+}
+
 /// The workspace picker's key line: what the line does, then the way out, then the extras that only
 /// fit in a wide box (review-log 389).
 fn workspaces_keys(width: usize) -> String {
@@ -1378,6 +1414,8 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     let first = app.browse_cursor.saturating_sub(height.saturating_sub(2));
+    // How many rows actually reached the screen, so the footer can say how many did not.
+    let mut shown = 0usize;
     for (i, row) in app.browse.iter().enumerate().skip(first) {
         let selected = i == app.browse_cursor;
         let bg = if selected {
@@ -1410,12 +1448,19 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(bg),
             ),
         ]));
+        shown += 1;
         if lines.len() + 1 >= height {
             break;
         }
     }
     lines.push(Line::from(Span::styled(
-        browse_keys(area.width as usize),
+        browse_footer(
+            first,
+            shown,
+            app.browse.len(),
+            !app.browse_next.is_empty(),
+            area.width as usize,
+        ),
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the channels; the box adds its own two.
@@ -6526,6 +6571,47 @@ mod tests {
             !density.contains("\u{23ce}"),
             "and not the enter key: {:?}",
             density
+        );
+    }
+
+    // The channel browser's footer says a page is behind the last row and how much of the list is
+    // out of sight: the head said `more below` and nothing said which key fetched it (review-log
+    // 422).
+    #[test]
+    fn the_channel_browser_footer_says_what_is_out_of_sight() {
+        let whole = browse_footer(0, 20, 20, false, 80);
+        assert!(whole.contains("esc close"), "{:?}", whole);
+        assert!(
+            !whole.contains("below"),
+            "nothing is out of sight: {:?}",
+            whole
+        );
+        let more = browse_footer(0, 20, 20, true, 80);
+        assert!(more.contains("j loads more"), "{:?}", more);
+        let scrolled = browse_footer(30, 20, 80, false, 80);
+        assert!(
+            scrolled.contains("30 above") && scrolled.contains("30 below"),
+            "{:?}",
+            scrolled
+        );
+        // A narrow box keeps the state and drops the keys: the state is what the list is doing.
+        let narrow = browse_footer(30, 20, 80, true, 24);
+        assert!(!narrow.contains("esc close"), "{:?}", narrow);
+        assert!(
+            narrow.contains("more") || narrow.contains("above"),
+            "{:?}",
+            narrow
+        );
+        // And the drawn pane carries it, not only the helper.
+        let mut app = crate::fixture::app();
+        app.browse_open = true;
+        app.browse_asked = true;
+        app.browse_next = "p2".to_string();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("j loads more"),
+            "the pane says the key:\n{}",
+            frame
         );
     }
 
