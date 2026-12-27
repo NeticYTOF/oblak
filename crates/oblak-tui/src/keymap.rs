@@ -3040,6 +3040,23 @@ mod tests {
         );
     }
 
+    // 473: a send that never left the client puts the words back in the composer.
+    #[test]
+    fn a_send_that_failed_keeps_the_words() {
+        let mut app = crate::fixture::app();
+        app.draft_set("");
+        app.send_failed("the words I wrote", "no sidecar");
+        assert_eq!(app.draft, "the words I wrote", "the words come back");
+        assert_eq!(app.status, "no sidecar", "and the line says why");
+        // A draft already typed is newer than the message that failed, so it stays.
+        app.draft_set("something newer");
+        app.send_failed("the words I wrote", "no sidecar");
+        assert_eq!(
+            app.draft, "something newer",
+            "a newer draft is not overwritten"
+        );
+    }
+
     // 472: the same limit on an edit, and the edit stays armed so the words are not stranded in
     // a composer that has forgotten what it was editing.
     #[test]

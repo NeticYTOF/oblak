@@ -6854,6 +6854,17 @@ took the draft out of the composer before Slack could refuse it. It refuses the 
 the words back and leaves the edit armed, so a person is still editing the message they started
 on rather than holding an orphaned draft.
 
+## 473: a send that never left puts the words back
+
+471 and 472 stopped the client losing a message the server would refuse. This is the other path:
+`Action::Send` empties the composer before the send, so `no sidecar` or a bad argument - the
+socket down, the channel gone - took the message with it. `App::send_failed` puts the text back
+and says why, and it leaves a draft that has been typed since alone, because that draft is newer
+than the message that failed.
+
+Limit: this covers the send that never leaves the client. A send the sidecar accepts and the
+server then refuses is a reply, and putting the words back from a reply is not wired yet.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
