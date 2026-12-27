@@ -2950,6 +2950,41 @@ mod tests {
         );
     }
 
+    // 464: `n` skips a channel that is muted, by Slack or by alt+m.
+    #[test]
+    fn n_skips_a_muted_channel() {
+        let mut app = crate::fixture::app();
+        assert!(app.rows.len() >= 2, "the fixture has two rows");
+        for r in app.rows.iter_mut() {
+            r.unread = 0;
+            r.mention = 0;
+            r.muted = false;
+        }
+        // Three rows with the cursor on the first: the walk starts at the second, so the muted
+        // row has to be the one in the middle or the test proves nothing about the skip.
+        let mut third = app.rows[1].clone();
+        third.id = "C99".to_string();
+        third.name = "third".to_string();
+        app.rows.push(third);
+        app.rows[0].unread = 0;
+        app.rows[1].unread = 3;
+        app.rows[2].unread = 3;
+        app.cursor = 0;
+        app.move_unread(true);
+        assert_eq!(app.cursor, 1, "the next unread row is where n goes");
+        app.cursor = 0;
+        let middle = app.rows[1].id.clone();
+        app.toggle_mute(&middle);
+        app.move_unread(true);
+        assert_eq!(app.cursor, 2, "a muted row in between is skipped");
+        // The same with Slack's own mute, which arrives on the row rather than in the local list.
+        app.muted_local.clear();
+        app.rows[1].muted = true;
+        app.cursor = 0;
+        app.move_unread(true);
+        assert_eq!(app.cursor, 2, "a row Slack muted is skipped too");
+    }
+
     // 463: alt+u marks the open channel unread from the selected message.
     #[test]
     fn alt_u_marks_unread_from_the_selected_message() {
