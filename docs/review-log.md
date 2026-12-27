@@ -5216,6 +5216,34 @@ pay for the same missing users forever. Reverted, and the test stands.
     `the_attachment_card_is_a_box_with_its_size_in_it` red at the corner it looks for.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 237 tui.
 
+376. **the upload flow, read against Slack's docs: the percent comes from the byte POST, and the
+    path the client uses was throwing it away.**
+    Slack documents three steps: `files.getUploadURLExternal` with `length` (minimum 1) and
+    `filename` returns an `upload_url` and a `file_id`; the bytes go to that URL as raw bytes or
+    multipart, and "Slack will return HTTP 200 if the upload is successful; a non-200 response
+    indicates a failure"; then `files.completeUploadExternal` takes `files` as an array of ids and
+    finishes it, and "if `files.completeUploadExternal` is not called, the upload will be aborted".
+    The sidecar already follows that: `uploadTicket` asks, `putStream` POSTs the body with
+    `application/octet-stream` and fails on a non-2xx, `completeUpload` finishes with
+    `channel_id`, `initial_comment` and `thread_ts` (`api.go:1064`, `1165`, `runtime.go:1758`). No
+    disagreement there, so nothing to fix in the flow itself.
+    Two things did come out of reading it. **Which protocol carries the percent: neither.** It is
+    the POST to the `upload_url` - the one step that is not a Slack method and takes no token - and
+    the sidecar counts it as the body is read (`countingReader`), throttled to whole percents. That
+    is now written in `docs/protocol.md` beside `UploadProgress` and in the parity row.
+    And the path the client actually sends was suppressing it: `m.upload` moved the bytes with
+    `quiet = true`, so `upload_progress` was emitted only by `upload_commit`, which the client never
+    sends. The composer has drawn `⇡ name 40%` all along (`ui.rs:2926`) and the client has applied
+    `upload_progress` all along (`apply.rs:1309`); the events simply never arrived. The one-shot
+    reports now, and two tests that enshrined the silence were changed to demand the opposite -
+    `TestOldUploadStillWorks` and `TestUploadSendsBytesThenCompletes`, which now wants a progress
+    event before the send result.
+    The docs also name a rule the sidecar was not keeping: `length` is at least 1, so a zero-byte
+    file was being asked for and refused by Slack. `uploadBegin` refuses it here, with
+    `... is empty`, and `TestAnEmptyFileIsRefusedBeforeTheTicket` holds that.
+    `go test ./...` in `sidecar/` is green; the Rust suite is unchanged at 51 bin, 2 protocol, 15
+    store, 3 store-scale, 237 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -174,6 +174,10 @@ Event (pushed to the UI)
   error is why it did not
   UploadProgress{upload_id, name, sent, total, percent}
   UploadFailed{upload_id, name, error}
+  UploadProgress is emitted by `upload` and by `upload_commit`, and its percent counts the bytes
+  POSTed to the URL `files.getUploadURLExternal` handed back. Neither Slack method carries a
+  percent: the byte POST does, which is why the sidecar counts it as the body is read
+  (review-log 376).
   Hello{protocol, sidecar}
   Error{code, message}
 

@@ -1782,7 +1782,10 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 		if !ok {
 			return nil, errUnknownUpload
 		}
-		if err := m.putUploadBytes(l, pending, true); err != nil {
+		// Not quiet: this is the path the client sends, and its composer draws a bar for it.
+		// Suppressing the events left that bar empty for the whole upload, which is the one
+		// thing a person watching a big file needs (review-log 376).
+		if err := m.putUploadBytes(l, pending, false); err != nil {
 			return nil, err
 		}
 		ids = append(ids, pending.fileID)
@@ -1886,6 +1889,12 @@ func (m *manager) uploadBegin(teamID, path, name string) (map[string]interface{}
 	}
 	if st.IsDir() {
 		return nil, fmt.Errorf("%s is a directory", path)
+	}
+	if st.Size() == 0 {
+		// Slack's `files.getUploadURLExternal` takes a length of at least one byte, so an empty
+		// file is refused here, with a sentence, rather than being asked for and rejected there
+		// with `invalid_arguments` (review-log 376).
+		return nil, fmt.Errorf("%s is empty", path)
 	}
 	if st.Size() > maxUploadBytes {
 		return nil, fmt.Errorf("%s is over the %d MiB upload limit", path, maxUploadBytes/(1024*1024))
