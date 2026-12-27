@@ -62,6 +62,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `u` | message list | the first unread message, where the `new` divider is; `Ctrl+U` is still up one screen | 8.4, 8.7 | added 27 dec: the divider was drawn and nothing reached it (review-log 439) |
 | `t` | 1342 | open or close the thread | 8.4 | keep |
 | `x` | 1245 | leave the channel under the cursor, with a confirm | 8.3 | keep |
+| `v` | message list | the message's exact ts, author, thread and contents, in an overlay any key closes | 8.7 | added 27 dec: the list draws the clock and the name, and quoting elsewhere needs the ts (review-log 446) |
 | `y` | 1485 | copy the message text | 8.4 | keep |
 
 ## what this found
