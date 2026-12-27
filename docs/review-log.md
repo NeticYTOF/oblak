@@ -6039,6 +6039,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     sidebar row beside it reading `# general             1`.
     Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
+419. **The help pane could not be searched.** 10.16: "the keymap in the same groups as section 8,
+   paged, searchable with `/`". `help_keys` answered j/k and esc and nothing else, and the footer
+   said `j/k pages \u00b7 esc closes`. `/` now opens a line over the list; letters narrow it by key or by
+   words, case folded, and a section heading is kept only when something under it matched. Enter
+   keeps the answer and hands the keys back to paging, esc takes the query back before it closes
+   the pane, and the head counts what is left (`keys \u00b7 3 matching \u00b7 page 1 of 1`) instead of
+   counting the whole table. A query that matches nothing says `nothing in the keymap matches
+   "<query>"`, and the footer names `/` - and, while the line is open, says `type to search \u00b7
+   \u23ce keeps it \u00b7 esc clears` instead.
+   Two guards fired on the way, both correctly, and both needed a real change rather than a waiver:
+   `every_bound_key_has_an_audit_row` refused the new binding until `docs/key-audit.md` had a row
+   for `/`, and `the_help_pane_names_every_key_in_the_audit` then refused that row until the pane
+   itself named the key in `KEYS` - and that guard split every key on `/`, so a key that is the
+   slash itself produced two empty tokens and could never match. The split is skipped for `/` now,
+   with the reason in the test.
+   Proved by `help_searches_the_keymap`, which failed twice on purpose (the query ignored - every
+   row came back; the esc guard disabled - the pane closed with the query still set), and by
+   `the_help_pane_draws_its_query`, which reads a drawn 100x30 frame for the line, the count, the
+   footer and the empty answer.
 418. **The emoji overlay had no query line.** 10.6: "typing a name filters by substring across
    the emoji table already loaded", and a `no emoji called "xyz"` state for a name that matches
    nothing. `emoji_rows` returned the whole table whatever was typed, and there was nowhere to

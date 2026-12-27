@@ -1046,12 +1046,51 @@ fn settings_change(app: &mut App) -> Action {
     }
 }
 
-/// The keymap: j/k or the arrows page it, esc or `?` closes.
+/// The keymap: j/k or the arrows page it, `/` searches it, esc or `?` closes.
 fn help_keys(app: &mut App, key: KeyEvent) -> Action {
-    let pages = crate::app::KEYS.len().div_ceil(app.help_rows.get().max(1));
+    let pages = app.help_lines().len().div_ceil(app.help_rows.get().max(1));
+    // The search line takes the keys while it is open, the way every other prompt in this client
+    // does (review-log 419).
+    if app.help_searching {
+        return match key.code {
+            KeyCode::Esc => {
+                app.help_searching = false;
+                app.help_query.clear();
+                app.help_page = 0;
+                Action::None
+            }
+            KeyCode::Enter => {
+                app.help_searching = false;
+                Action::None
+            }
+            KeyCode::Backspace => {
+                app.help_query.pop();
+                app.help_page = 0;
+                Action::None
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.help_query.push(c);
+                app.help_page = 0;
+                Action::None
+            }
+            _ => Action::None,
+        };
+    }
     match key.code {
+        // Esc takes the query back before it closes the pane: a filtered list left behind is a
+        // list a person has to explain to themselves the next time they open it.
+        KeyCode::Esc if !app.help_query.is_empty() => {
+            app.help_query.clear();
+            app.help_page = 0;
+            Action::None
+        }
         KeyCode::Esc | KeyCode::Char('?') => {
             app.help_open = false;
+            Action::None
+        }
+        // 10.16: the keymap is searchable with `/`, and the pane only paged it (review-log 419).
+        KeyCode::Char('/') => {
+            app.help_searching = true;
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
@@ -4585,6 +4624,46 @@ mod tests {
         assert!(app.reacting, "and the picker is still open");
         let action = handle(&mut app, key(KeyCode::Backspace));
         assert!(matches!(action, Action::Unreact(_, _)), "{:?}", action);
+    }
+
+    // 10.16: the keymap is searchable with `/`, and it only ever paged (review-log 419).
+    #[test]
+    fn help_searches_the_keymap() {
+        let mut app = fixture::app();
+        handle(&mut app, key(KeyCode::Char('?')));
+        assert!(app.help_open);
+        handle(&mut app, key(KeyCode::Char('/')));
+        assert!(app.help_searching, "the line is open");
+        for c in "search".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        assert_eq!(app.help_query, "search");
+        assert_eq!(app.help_page, 0, "a new query starts at the first page");
+        let rows = app.help_lines();
+        assert!(!rows.is_empty(), "something matches");
+        assert!(
+            rows.len() < crate::app::KEYS.len(),
+            "and fewer than the whole table: {} of {}",
+            rows.len(),
+            crate::app::KEYS.len()
+        );
+        assert!(
+            rows.iter().all(|(k, d)| k.is_empty()
+                || k.to_lowercase().contains("search")
+                || d.to_lowercase().contains("search")),
+            "{:?}",
+            rows
+        );
+        // Enter keeps the answer and hands the keys back to paging.
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.help_searching);
+        assert_eq!(app.help_query, "search", "the query stays");
+        // Esc takes the query back before it closes the pane.
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(app.help_query.is_empty(), "the query goes first");
+        assert!(app.help_open, "and the pane is still open");
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.help_open);
     }
 
     // Esc closes an open result pane and leaves the focus where it was; the plain

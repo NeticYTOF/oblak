@@ -37,6 +37,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("alt+down / alt+up", "next / previous unread channel"),
     ("esc", "back one level"),
     ("?", "this list"),
+    ("/", "in this list: search the keymap"),
     ("ctrl+,", "settings"),
     ("ctrl+shift+d", "diagnostics"),
     ("", "sidebar"),
@@ -379,6 +380,11 @@ pub struct App {
     /// that is not wired is not in here.
     pub help_open: bool,
     pub help_page: usize,
+    /// What has been typed into the help pane's `/` line, and whether that line has the keys.
+    /// 10.16 says the keymap is "paged, searchable with `/`"; the pane only ever paged it
+    /// (review-log 419).
+    pub help_query: String,
+    pub help_searching: bool,
     /// How many key rows the help pane had on the last frame: a page is what fits, so a tall
     /// screen pages less often than a short one.
     pub help_rows: std::cell::Cell<usize>,
@@ -1229,6 +1235,8 @@ impl App {
             expanded: None,
             help_open: false,
             help_page: 0,
+            help_query: String::new(),
+            help_searching: false,
             help_rows: std::cell::Cell::new(HELP_ROWS),
             completing: None,
             complete_query: String::new(),
@@ -1466,6 +1474,34 @@ impl App {
         }
         rows.retain(|(name, _)| name.trim_matches(':').to_lowercase().contains(&q));
         rows
+    }
+
+    /// The keymap with the query applied: a key or its words matching, case folded. A section
+    /// heading is kept only when something under it matched, so a filtered page never opens with
+    /// a heading and nothing beneath it (ui-spec 10.16, review-log 419).
+    pub fn help_lines(&self) -> Vec<(String, String)> {
+        let q = self.help_query.trim().to_lowercase();
+        if q.is_empty() {
+            return KEYS
+                .iter()
+                .map(|(k, d)| ((*k).to_string(), (*d).to_string()))
+                .collect();
+        }
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut heading: Option<String> = None;
+        for (k, d) in KEYS {
+            if k.is_empty() {
+                heading = Some((*d).to_string());
+                continue;
+            }
+            if k.to_lowercase().contains(&q) || d.to_lowercase().contains(&q) {
+                if let Some(h) = heading.take() {
+                    out.push((String::new(), h));
+                }
+                out.push(((*k).to_string(), (*d).to_string()));
+            }
+        }
+        out
     }
 
     /// How long a toast stays up (ui-spec 7.4).
