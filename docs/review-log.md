@@ -5913,6 +5913,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     paged", and the pane draws every reaction and every name in one box with no page cursor and no
     `next_cursor` in the answer. Recorded on `functional-gaps.md`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 274 tui.
+408. **The drafts list has no local half, and the spec says it has.** 1.x: drafts sync to Slack's
+    cloud drafts "only if the workspace has them; otherwise local, and the draft list says `on this
+    device`". `draw_drafts` reads `app.cloud_drafts` and nothing else, so a workspace without cloud
+    drafts draws `no drafts` while half-written messages sit in `app.drafts`, one per channel,
+    unlisted. The local list is already kept - switching channels stashes and restores it - and
+    nothing draws it.
+    Recorded on `functional-gaps.md` rather than half-built: merging the two lists means deciding
+    what `enter` does on a local draft (put it back in the composer, and does it then leave the
+    list?) and what the label looks like beside a channel name. That is a design call, and the row
+    says what closing it takes.
+    Docs only. Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 274 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
