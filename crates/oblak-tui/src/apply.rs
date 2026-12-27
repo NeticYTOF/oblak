@@ -1797,6 +1797,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     };
     app.composer_focus = true;
     app.drafts_wanted = true;
+
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
         app.open_channel = Some(idx);
     }
@@ -1808,6 +1809,13 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     }
     app.history_asked = false;
     app.history_cursor = None;
+    // 10.5's `draft restored` state, set after the page's own line: the words came back with the
+    // channel and the line says why they are there, rather than leaving a person to wonder whether
+    // they typed them (review-log 445). It goes last because `beginning of the channel` is the
+    // status this reply sets otherwise, and the draft is the more surprising of the two.
+    if !was_open && !app.draft.trim().is_empty() {
+        app.status = "draft restored".into();
+    }
     // The row being read survives the page if the same message is in it; otherwise the newest
     // row is the only honest place to be.
     // Where to put the reader: the row they were on if this is the same channel, otherwise where
@@ -2642,6 +2650,24 @@ mod tests {
             app.search_hits.is_empty(),
             "a file hit is not a message hit"
         );
+    }
+
+    // A channel that comes back with a half-written message says so: 10.5 lists `draft restored` and
+    // the words appearing in the composer with no explanation is the state it is there for
+    // (review-log 445).
+    #[test]
+    fn a_restored_draft_says_so() {
+        let mut app = crate::fixture::app();
+        app.drafts
+            .push(("C1".to_string(), "half a thought".to_string()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C1","name":"pxl"},"messages":[{"ts":"1766000000.000100","user_id":"alice","text":"one"}],"reached_start":true}}"#,
+            ),
+        );
+        assert_eq!(app.draft, "half a thought", "the words are back");
+        assert_eq!(app.status, "draft restored", "and the line says why");
     }
 
     // Leaving a channel and coming back puts the reader where they were, not on the newest message:
