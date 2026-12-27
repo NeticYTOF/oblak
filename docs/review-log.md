@@ -6838,6 +6838,15 @@ unread total ask. It is a function because the first two versions of the test hu
 channel's name in a whole frame that the sidebar draws too, and one of them passed with the fix
 removed; a test on the decision itself cannot make that mistake.
 
+## 471: a message over the limit is refused here, not by the server
+
+Slack refuses a message over 4000 characters. The client took the draft out of the composer and
+sent it, so the refusal came back as an error and the words were gone with the draft - the one
+failure in this client that loses what a person wrote. Both send paths, the channel and the
+thread reply, now count the characters first and refuse over the limit, putting the text back in
+the composer and saying `4123 characters, the limit is 4000` in the status line. At the limit
+itself it sends.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
