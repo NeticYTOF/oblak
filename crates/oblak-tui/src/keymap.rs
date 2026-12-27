@@ -473,7 +473,24 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                 return Action::None;
             }
         };
-        let text = std::mem::take(&mut app.draft);
+        // 8.5's other half, quoting the selection: the selected words go above the message as
+        // `> ` lines, which is Slack's own syntax and the reason the composer has no toolbar
+        // (review-log 435). The selection is taken out of the words and put back as the quote.
+        let sel = app.selection();
+        let quote = sel.map(|(from, to)| {
+            app.draft[from..to]
+                .lines()
+                .map(|l| format!("> {}\n", l))
+                .collect::<String>()
+        });
+        let mut text = std::mem::take(&mut app.draft);
+        app.caret = None;
+        app.anchor = None;
+        if let (Some((from, to)), Some(q)) = (sel, quote) {
+            text.replace_range(from..to, "");
+            text = format!("{}\n{}", q.trim_end(), text.trim_start_matches('\n'));
+        }
+        let text = text.trim_end().to_string();
         if text.trim().is_empty() {
             return Action::None;
         }
@@ -2453,6 +2470,34 @@ mod tests {
         handle(&mut app, key(KeyCode::End));
         handle(&mut app, key(KeyCode::Char('!')));
         assert_eq!(app.draft, ">helo!", "and end is the back");
+    }
+
+    // 8.5: `Alt+Enter` sends to the thread and quotes the selection, the selected words going above
+    // the message as `> ` lines (review-log 435).
+    #[test]
+    fn alt_enter_quotes_the_selection_into_the_thread_message() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        for c in "hi there".chars() {
+            handle(&mut app, key(KeyCode::Char(c)));
+        }
+        handle(&mut app, key(KeyCode::Home));
+        for _ in 0..3 {
+            handle(&mut app, KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT));
+        }
+        assert_eq!(
+            app.selection(),
+            Some((0, 3)),
+            "the first three are selected"
+        );
+        match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
+            Action::SendToThread(text, _) => {
+                assert_eq!(text, "> hi\nthere", "the quote sits above the words");
+            }
+            other => panic!("not a thread send: {:?}", other),
+        }
+        assert_eq!(app.draft, "", "and the composer is empty");
+        assert_eq!(app.selection(), None, "with nothing selected");
     }
 
     // A selection: shift+right twice takes two characters, and typing replaces them rather than

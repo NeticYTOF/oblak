@@ -6363,6 +6363,19 @@ pay for the same missing users forever. Reverted, and the test stands.
    `\u258c Message #general  abcd` - the row the range is on, with no caret glyph, which is the design.
    The dump is text, so it cannot show the `raised` background; the buffer test is what covers that.
    Suite: 307 tui.
+435. **`Alt+Enter` sends to the thread and quotes nothing.** 8.5's line is "sends to the thread and
+   quotes the selection": the send half landed in 398, the selection in 434, and the quote itself was
+   the last piece. `Alt+Enter` with a live range now takes the selected words out of the message and
+   puts them above it as `> ` lines, one per line of the range, which is Slack's own syntax and the
+   reason the composer draws `*bold*` as typed instead of carrying a toolbar. The composer empties,
+   the selection drops, and the words that were not selected stay in the message underneath.
+   `alt_enter_quotes_the_selection_into_the_thread_message`: "hi there" with `hi ` selected sends
+   `> hi` over `there` as a `SendToThread`. Plant watched failing: the quote written without its
+   `> ` marker. Reverted, green again.
+   What this does not do is quote from the message list: 8.5 says the selection, and the only
+   selection this client has is in the composer. Quoting a message from the list would be a second
+   feature and it is not in the spec's wording.
+   Suite: 308 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
