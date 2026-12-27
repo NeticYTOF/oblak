@@ -7655,6 +7655,29 @@ tried on the built exe: it needs a second person changing presence in a live wor
 (`channel_upsert`, `read_state_changed`, `members_changed`, `user_upsert`) plus this one are all
 applied, each with a test that was seen failing.
 
+## 516: the status line says a rate limit is being waited out
+
+**what it did.** 6's state table gives the status line `slack is rate limiting us, retrying in 12s`.
+Nothing could draw it: the sidecar waits a rate limit out inside `callRetrying`, which parses
+`retry_after` and sleeps, and tells the client nothing. For up to thirty seconds a read simply took
+longer and the screen said nothing about why.
+
+**what it does now.** `api` carries a `notify func(wait int)` hook, set where each session is built,
+and `callRetrying` calls it with the clamped wait before it sleeps. The manager's hook emits
+`rate_limited` with `wait`; `apply_line` answers it by putting 6's sentence in `app.status`, and
+says nothing when there is no number rather than `retrying in 0s`. The frame table in
+`docs/sidecar-coverage.md` gains a row for the event, because `TestTheFramesTableNamesOnlyRealEvents`
+refuses an emitted event the file never mentions - the guard caught this before I did.
+
+**how it is proved.** `TestCallRetryingTellsTheClientAboutARateLimit` (a fake Slack that rate limits
+once, then answers; the hook sees `1`) and `a_rate_limit_says_how_long_it_waits` (the sentence, and
+silence when the wait is absent). Planted the hook call away and watched the Go test fail with
+`notify saw -1, want 1`; planted the missing guard and watched the Rust test fail with
+`no number, no line: slack is rate limiting us, retrying in 0s`. Both reverted and re-run green.
+`cargo fmt --all` clean, `gofmt -l` clean except the pre-existing `upload_cancel_test.go`, suite 392
+tui / 52 bin, sidecar green. Not tried on the built exe: it needs Slack to actually rate limit a
+live workspace.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

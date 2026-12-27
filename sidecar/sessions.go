@@ -333,6 +333,9 @@ func (m *manager) connect(teamID string) error {
 		pages: newPageCache(),
 		state: "connecting",
 	}
+	l.api.notify = func(wait int) {
+		m.emit("rate_limited", map[string]interface{}{"wait": wait})
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	info, err := l.api.authTest(ctx)
@@ -346,6 +349,9 @@ func (m *manager) connect(teamID string) error {
 	if info.URL != "" {
 		l.rec.APIBase = apiBaseFrom(info.URL)
 		l.api = newAPI(l.rec.APIBase, l.rec.Token, l.rec.Cookie)
+		l.api.notify = func(wait int) {
+			m.emit("rate_limited", map[string]interface{}{"wait": wait})
+		}
 	}
 	if info.TeamID != "" {
 		l.rec.TeamID = info.TeamID

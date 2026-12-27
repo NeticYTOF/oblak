@@ -1303,6 +1303,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // 6's state table: a rate limit the sidecar is waiting out, with the number of seconds
+            // it is waiting. The number is the sidecar's, because it is the only side that sees
+            // Slack's `retry_after` (review-log 516).
+            "rate_limited" => {
+                let wait = data.get("wait").and_then(|v| v.as_i64()).unwrap_or(0);
+                if wait > 0 {
+                    app.status = format!("slack is rate limiting us, retrying in {}s", wait);
+                }
+            }
             // Our own status, as Slack now holds it - set here, set from another client, or run
             // out. The settings row draws this rather than what was last typed into it
             // (review-log 514).
@@ -2630,6 +2639,26 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // 6's state table: the status line says a rate limit is being waited out, and says nothing when
+    // there is no number to wait (review-log 516).
+    #[test]
+    fn a_rate_limit_says_how_long_it_waits() {
+        let mut app = crate::fixture::app();
+        app.status.clear();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"rate_limited","data":{"wait":12}}"#),
+        );
+        assert_eq!(app.status, "slack is rate limiting us, retrying in 12s");
+        // A limit with no wait says nothing rather than "retrying in 0s".
+        app.status.clear();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"rate_limited","data":{}}"#),
+        );
+        assert!(app.status.is_empty(), "no number, no line: {}", app.status);
     }
 
     // The sidebar row says whose DM it is, so a presence event has a row to land on - and lands on
