@@ -30,6 +30,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `a` (workspace picker) | 517 connect | connect every workspace the sidecar holds | 10.1 | one key: switching is one at a time, connecting everything is not |
 | `/` | help | the keymap: searches it, esc takes the query back before it closes | 10.16 | keep |
 | `ctrl+g` | everywhere | jump to the channel and message the last toast announced | 7.4 | keep |
+| `alt+u` | channel | mark the open channel unread from the selected message; local until the next sidebar reply | 8.4 | keep |
 | `/` | channel | the message list: filters the messages already loaded, offline; enter keeps the filter, esc clears it | 8.4 | keep |
 | `alt+m` | sidebar, channel | mute or unmute the open channel on this device; a muted channel stops counting in the unread total and the title | 10.13 | keep |
 | `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |

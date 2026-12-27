@@ -6766,6 +6766,18 @@ the wire and move the rows under an index.
 Limit: a row that disappears between visits (a preference the workspace stops sending) falls
 back to the top of the list rather than to its neighbour.
 
+## 463: alt+u marks the channel unread from the selected message
+
+The inverse of `u` and of `m`, and the thing a person wants after reading something they have
+to come back to. `Alt+u` moves the open channel's read cursor to the message before the
+selection, puts the unread divider on it, sets the count to what is on the screen, and spends
+the mention count, since a mention that has been read is not a mention waiting.
+
+Limits: the count is what the client has loaded, not what the channel holds, and it is local -
+Slack has no channel-level unread command, so the next sidebar reply overwrites it. That is
+said in the key audit too, because a key that looks like it tells the server something and does
+not is worse than one that says it is local.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
