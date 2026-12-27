@@ -60,14 +60,18 @@ pass saw and did not fix, with the reason it was left.
   draws lines since 394, and the two stopped agreeing on a screen carrying extra lines. The fix is
   the shape change this note asked for: the draw counts the messages it actually put on the screen
   and reports them.
-- **A thread longer than the pane cannot be scrolled.** `draw_thread` pins the root on the top line
-  and draws the last `room` replies - `first = 1 + (len - 1).saturating_sub(room)` - and there is no
-  cursor, no offset and no key for it: `thread_cursor`, `thread_first` and `thread_scroll` do not
-  exist anywhere in the crate. So a thread whose replies are one page long (the sidecar answers one
-  page) shows its newest replies and the older ones are unreachable from the keyboard. Not fixed here
-  because it is a feature rather than a slip: it needs a cursor with its own focus, keys that mean it
-  while the pane is open, a visible mark on the row, and the same window-follows-cursor rule the
-  message list now has (395) - one pass with its own frames, not a patch at the end of another.
+- **A thread longer than the pane cannot be scrolled - and the fix is a spec decision, not a patch.**
+  `draw_thread` pins the root on the top line and draws the last `room` replies -
+  `first = 1 + (len - 1).saturating_sub(room)` - and there is no cursor, no offset and no key for it:
+  `thread_cursor`, `thread_first` and `thread_scroll` do not exist anywhere in the crate. A thread
+  whose replies run past one screen shows its newest and the older ones are unreachable from the
+  keyboard. The reason it is not a slip: `ui-spec.md` line 246 says "two focusable panes: sidebar and
+  main. The thread pane is never a separate focus", so there is no focus for a cursor to live in. Two
+  ways out and they are his to choose - make the thread pane focusable (a spec change, and then j/k
+  mean the thread while it is open, with the same window-follows-cursor rule the list got in 395), or
+  keep the pane unfocusable and give it a scroll key that means only that (a new key in 8.7, which the
+  project's own rule about no mysterious keys allows only if it is written down). Either is a small
+  piece of work once the choice is made.
 - `thread` orders replies by comparing Slack timestamps as strings. That is correct
   while the integer part is ten digits, which it has been since 2001 and stops being
   true in 2286. Written down so nobody "fixes" it by parsing floats, which loses the
