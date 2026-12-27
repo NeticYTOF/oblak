@@ -47,6 +47,32 @@ fn main() -> std::io::Result<()> {
         app.raise_toast(text);
     }
 
+    // A real session asks a fixed set of questions the moment it is live - connect, then the
+    // sidebar, then which workspaces exist - and the first frame is drawn from those answers. A
+    // `--fake` dump applied the fixture's session event and stopped there, so the workspace list
+    // stayed empty and the picker could be neither opened nor photographed (review-log 389). These
+    // are the same asks, answered out of the same `--answers` file.
+    let answers = match arg_value(&args, "--answers") {
+        Some(path) => answers_from_file(&path)?,
+        None => Vec::new(),
+    };
+    if arg_value(&args, "--fake").is_some() && !answers.is_empty() {
+        let mut done = Connected::default();
+        // Two passes: `connect` first, then the asks that need a live session.
+        for _ in 0..3 {
+            let asks = connect_requests(&app, &mut done);
+            if asks.is_empty() {
+                break;
+            }
+            for (command, _) in asks {
+                let answered = answer_command(&mut app, command, &answers);
+                if answered > 0 {
+                    eprintln!("boot: {} answered with {} line(s)", command, answered);
+                }
+            }
+        }
+    }
+
     // `--keys` runs keystrokes through the same `handle` the live loop uses, so a
     // frame can be dumped from any state the keyboard reaches, and any action a key
     // returns is printed above the frame.
@@ -56,10 +82,6 @@ fn main() -> std::io::Result<()> {
             // key can only change what the app already holds, which is why the thread pane, the
             // person card, activity and the channel info rows had no photograph: their ask goes
             // out to a sidecar that a `--fake` dump does not have (review-log 354).
-            let answers = match arg_value(&args, "--answers") {
-                Some(path) => answers_from_file(&path)?,
-                None => Vec::new(),
-            };
             for tok in spec.split(',').filter(|t| !t.is_empty()) {
                 match key_event(tok) {
                     Some(k) => {
@@ -1188,6 +1210,40 @@ fn answer_action(
     answers: &[(String, oblak_protocol::Line)],
 ) -> usize {
     let name = action_name(action);
+    let mut applied = 0;
+    for (want, reply) in answers {
+        if *want == name {
+            oblak_tui::apply_line(app, reply);
+            applied += 1;
+        }
+    }
+    applied
+}
+
+/// The name `--answers` keys a boot request by: `conversation_open` is `ConversationOpen`, so a
+/// reply file names a command the same way it names an action (review-log 389).
+fn command_name(command: &str) -> String {
+    command
+        .split('_')
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect()
+}
+
+/// Apply every reply that names this boot request, and answer how many landed. The live loop sends
+/// these before any key is pressed, so a frame drawn without them showed a state a real session
+/// never shows - an empty workspace list behind a picker that then refused to open (review-log 389).
+fn answer_command(
+    app: &mut oblak_tui::App,
+    command: &str,
+    answers: &[(String, oblak_protocol::Line)],
+) -> usize {
+    let name = command_name(command);
     let mut applied = 0;
     for (want, reply) in answers {
         if *want == name {
