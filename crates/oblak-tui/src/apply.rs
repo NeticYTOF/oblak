@@ -1276,6 +1276,44 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // Someone joined or left the channel on screen: the header's count moves with the
+            // event, and the member list in the info pane moves too - but only when that list is
+            // the one on the screen, because appending a name to a pane nobody asked for would
+            // make it claim one member of a channel it never read (review-log 513).
+            "members_changed" => {
+                let ids = |v: Option<&serde_json::Value>| -> Vec<String> {
+                    v.and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                let id = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let added = ids(data.get("added"));
+                let removed = ids(data.get("removed"));
+                // The pane is the open channel's list, so an event about another channel must not
+                // touch it even when the pane is on the screen.
+                let here = app.open_row().map(|r| r.id.as_str()) == Some(id);
+                if here {
+                    app.head_members += added.len() as i64 - removed.len() as i64;
+                    app.head_members = app.head_members.max(0);
+                }
+                if app.members_open && here {
+                    app.members.retain(|m| !removed.contains(m));
+                    for who in added {
+                        if !app.members.contains(&who) {
+                            app.members.push(who);
+                        }
+                    }
+                    app.members_cursor =
+                        app.members_cursor.min(app.members.len().saturating_sub(1));
+                }
+            }
             // A read marker that moved, here or on another device: the channel is read up to that
             // ts, so its counts go with it. Without a marker the event says nothing and the row is
             // left alone (review-log 512).
@@ -2553,6 +2591,48 @@ mod tests {
             "the page is everything, so nothing waits"
         );
         assert_eq!(app.thread_cursor, 1, "and the cursor is inside the page");
+    }
+
+    // A membership change moves the header's count and the member list only when that is the
+    // channel on screen, and only when the list is the one being shown (review-log 513).
+    #[test]
+    fn a_membership_change_moves_the_count_and_the_list() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let id = app.rows[0].id.clone();
+        app.head_members = 2;
+        app.members = vec!["U1".to_string(), "U2".to_string()];
+        app.members_open = true;
+        let ev = format!(
+            r#"{{"kind":"event","seq":1,"event":"members_changed","data":{{"channel_id":"{}","added":["U3"],"removed":["U2"]}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&ev));
+        assert_eq!(app.members, vec!["U1".to_string(), "U3".to_string()]);
+        assert_eq!(app.head_members, 2, "one in, one out, the same count");
+        // A change in another channel leaves this one alone.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"members_changed","data":{"channel_id":"C404","added":["U9"]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.members.len(),
+            2,
+            "another channel does not add to this list"
+        );
+        assert_eq!(app.head_members, 2);
+        // With the list closed the count still moves and no list is invented.
+        app.members_open = false;
+        app.members.clear();
+        let more = format!(
+            r#"{{"kind":"event","seq":3,"event":"members_changed","data":{{"channel_id":"{}","added":["U4","U5"]}}}}"#,
+            id
+        );
+        apply_line(&mut app, &line(&more));
+        assert_eq!(app.head_members, 4, "the count moves");
+        assert!(app.members.is_empty(), "and no list is built behind it");
     }
 
     // A read marker that moved clears that row's counts and leaves every other row alone
