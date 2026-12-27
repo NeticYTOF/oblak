@@ -53,7 +53,15 @@ the answer is the check: a modifier that returns a superset is not the one.
 section of `docs/ui-spec.md`, with the count it returned against the count Slack
 itself shows.
 
-## 3. sign out
+## 3. sign out - built 27 dec, review-log 364
+
+The client offers it now: the settings `session` group carries `sign out <team>`, a press-twice
+confirm, and `logout{team_id}` on the second press. The reply says `signed out of <team>; the
+history stays` and the session state goes to `dead`. What is still worth one live look: whether the
+running client behaves after its own workspace is forgotten - the store is untouched, so the pane
+should keep drawing what it has while every new request answers `no_such_workspace`.
+
+## 3a. what was missing before that
 
 **what is missing**: a command the client can send. Signing out exists as a CLI:
 `oblak-sidecar.exe logout <team id>` forgets one workspace and refuses without an id
