@@ -5875,6 +5875,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     reactions boxes, which are 10.12's outcomes and not its menu.
     Docs only. Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 271 tui.
 
+405. **The pin pane drew user ids.** A pinned row read `U0AB12: the deploy is green`, the one
+    thing this client has decided never to draw: the member list got names for exactly this reason,
+    and `name_of()` has been on `App` since the people reply landed. The row draws the name now and
+    falls back to the id only when nobody has named that person yet, which is still better than an
+    empty row.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `fixtures/answers.jsonl`, `esc,P`:
+    `Alice Mehta: the deploy is green ...`, `Bob Chen: deploy went out at four`, `Carol Diaz: a
+    third pin so the list has to scroll`.
+    Plant watched failing: drawing `pin.user_id` again reds `a_pin_row_names_its_author`.
+    Correction: the commit that landed this (4c759ab) also broke a neighbour. Inserting the new
+    test above `a_long_pin_is_cut_with_an_ellipsis` left that test's `#[test]` on top of the new
+    one, so the compiler warned `duplicated attribute` and the ellipsis test stopped being
+    compiled. Fixed in the next commit. That is the second time in two items, and the cause is the
+    same both times: a test inserted by an anchor that sits between a `#[test]` and its function.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 272 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
