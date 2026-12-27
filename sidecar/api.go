@@ -1056,6 +1056,13 @@ func (a *api) searchMessages(ctx context.Context, query string, count, page int,
 
 // ---- files ----
 
+// tooLarge is a file past the byte limit the sidecar will move, in either direction. It is a type of
+// its own so the UI can say `too big` plainly instead of `failed` with a sentence about a number,
+// and so no internal token ends up in a message a person reads (review-log 380).
+type tooLarge struct{ msg string }
+
+func (e tooLarge) Error() string { return e.msg }
+
 type uploadTicket struct {
 	UploadURL string `json:"upload_url"`
 	FileID    string `json:"file_id"`
@@ -1245,7 +1252,7 @@ func (a *api) downloadTo(ctx context.Context, target string, w io.Writer, limit 
 		return n, err
 	}
 	if n > limit {
-		return n, fmt.Errorf("file is larger than the %d byte limit", limit)
+		return n, tooLarge{fmt.Sprintf("file is larger than the %d byte limit", limit)}
 	}
 	return n, nil
 }

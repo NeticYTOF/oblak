@@ -5313,6 +5313,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     `a_save_answer_lands_on_the_card_that_asked` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 243 tui. Sidecar unchanged.
 
+380. **10.7's `too big` and `unsupported preview`: the last two card states, and a code of their own.**
+    A picture the terminal cannot draw - a gif, a webp - used to look exactly like a picture whose
+    preview had not arrived yet: no picture, no explanation. Its card says `no preview in a terminal`
+    now, which is the spec's own sentence, and keeps the key that opens it. That needed no state at
+    all: it is a fact about the file, decided from the mimetype and the name by the same
+    `is_image_name` the preview uses, so it cannot drift from what the decoder will try.
+    `too big` needed a code. The sidecar refused an oversized file with a sentence about a byte
+    count, which the client could only report as `failed`, and offering `⏎ retry` on a file that will
+    be too big every time is a key that lies. A `tooLarge` error type now carries that refusal,
+    `errorCode` answers `too_large` for it, and the client reads that as: say `too big for Slack` in
+    its own words, offer no key. The sentence stays about bytes in the status line, where the detail
+    belongs, and the card stays plain.
+    A type rather than a wrapped sentinel on purpose: `%w` puts the sentinel's text on the end of the
+    message, so the first version would have shown a person `... is over the 100 MiB upload limit:
+    too_large`. The type keeps the message clean and the classification exact.
+    Photographed at 100x30 from `fixtures/rich.jsonl`, which gained a gif message at the end: the box
+    reads `▤ loop.gif  20 KB`, and under it `no preview in a terminal · ⏎ open`.
+    Plants watched failing: `false &&` on the `errors.As` case turns
+    `TestAFileOverTheLimitIsItsOwnCode` red with `code = "failed", want too_large`; making the card's
+    `undrawable` false turns `a_picture_that_cannot_be_drawn_says_so` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 246 tui. Sidecar `go test ./...` green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
