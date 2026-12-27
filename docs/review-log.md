@@ -7313,6 +7313,16 @@ What the photograph cannot do here: the line only appears when a reply arrives w
 which the `--keys` dump cannot stage. The frame test asserts the exact line in the drawn frame
 instead, at 140x30, which is the same evidence the dump would give.
 
+## 500: the count of new replies belongs to one opening of the pane
+
+499's own loose end: `new_replies` was never cleared when a thread was opened or closed, so a count
+left over from one thread would be shown on the next one - a line saying three replies are waiting in
+a thread nobody has written in yet.
+
+Opening and closing both clear it now. Tested by closing a thread that has two waiting, opening
+another, and checking the count is zero at each step; seen failing first with the close's clear
+removed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

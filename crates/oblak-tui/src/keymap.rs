@@ -2106,6 +2106,9 @@ fn open_or_close_thread(app: &mut App) -> Action {
         app.thread_messages.clear();
         app.thread_participants.clear();
         app.thread_cursor = 0;
+        // The count belonged to that opening of the pane: a new thread starts with nothing waiting
+        // (review-log 500).
+        app.new_replies = 0;
         // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
         // the thing the next keystroke goes to.
         if app.focus == Focus::Thread {
@@ -2125,6 +2128,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
     app.thread_messages.clear();
     app.thread_participants.clear();
     app.thread_cursor = 0;
+    app.new_replies = 0;
     app.thread_open = true;
     Action::OpenThread(channel, root)
 }
@@ -4197,6 +4201,29 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // The count is of one opening of the pane: opening or closing a thread clears it, so a thread
+    // opened fresh never says replies are waiting (review-log 500).
+    #[test]
+    fn the_new_reply_count_belongs_to_one_opening_of_the_pane() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.new_replies = 2;
+        app.composer_focus = false;
+        app.focus = Focus::Main;
+        // `t` closes the open thread.
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(!app.thread_open);
+        assert_eq!(app.new_replies, 0, "closing forgets what was waiting");
+        // And opening one starts at zero.
+        app.new_replies = 3;
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(app.thread_open);
+        assert_eq!(app.new_replies, 0, "a new thread has nothing waiting");
     }
 
     // 10.4's `↓ N new replies` line promises that Enter jumps to them (review-log 499).
