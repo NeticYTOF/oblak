@@ -6847,6 +6847,13 @@ thread reply, now count the characters first and refuse over the limit, putting 
 the composer and saying `4123 characters, the limit is 4000` in the status line. At the limit
 itself it sends.
 
+## 472: the same limit on an edit
+
+471 put the 4000-character refusal on both send paths; an edit is a message too, and the edit arm
+took the draft out of the composer before Slack could refuse it. It refuses the same way, puts
+the words back and leaves the edit armed, so a person is still editing the message they started
+on rather than holding an orphaned draft.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
