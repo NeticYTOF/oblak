@@ -1519,8 +1519,16 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     if person.deleted {
         fact("kind", "deactivated");
     }
+    // The card's own keys, the way every other pane states its own. `Enter` and `@` work on this
+    // card and a footer naming only `esc` hid both of them (review-log 406).
+    // The card's own keys, the way every other pane states its own. `Enter` and `@` work on this
+    // card and a footer naming only `esc` hid both of them (review-log 406).
     lines.push(Line::from(Span::styled(
-        " esc closes",
+        if person.id.is_empty() {
+            " esc closes"
+        } else {
+            " ⏎ message · @ mention · esc closes"
+        },
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
@@ -4284,6 +4292,26 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The person card names the keys it answers: `Enter` opens the DM and `@` mentions, and a
+    // footer saying only `esc` hid both (review-log 406).
+    #[test]
+    fn the_person_card_names_the_keys_it_answers() {
+        let mut app = crate::fixture::app();
+        app.person = Some(crate::app::Person {
+            id: "U7".to_string(),
+            display_name: "Dana Reed".to_string(),
+            ..Default::default()
+        });
+        app.person_open = true;
+        app.person_asked = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("⏎ message") && frame.contains("@ mention"),
+            "the card says what its keys do:\n{}",
+            frame
+        );
     }
 
     // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
