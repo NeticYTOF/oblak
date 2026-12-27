@@ -5047,10 +5047,6 @@ mod tests {
         );
     }
 
-    // A page key steps by what the pane drew, not by its height in rows: a screen carrying an
-    // expanded message holds fewer messages than it has rows, and `ctrl+d` should move by the
-    // messages a reader can see (review-log 396).
-    #[test]
     // 10.3: the reaction line sits under the message rather than glued onto its row, so a message
     // with reactions takes two rows and the reaction has styles of its own (review-log 403).
     #[test]
@@ -5149,6 +5145,10 @@ mod tests {
         );
     }
 
+    // A page key steps by what the pane drew, not by its height in rows: a screen carrying an
+    // expanded message holds fewer messages than it has rows, and `ctrl+d` should move by the
+    // messages a reader can see (review-log 396).
+    #[test]
     fn the_page_step_counts_the_messages_the_pane_drew() {
         let mut app = crate::fixture::app();
         let rows: Vec<oblak_store::Message> = (0..40)
