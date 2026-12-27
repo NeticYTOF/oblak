@@ -5038,6 +5038,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     No code changed, so the suite is where 364 left it: 51 bin, 2 protocol, 15 store, 3 store-scale,
     215 tui.
 
+366. **The spec's own settings claims, after 364 made one of them false.**
+    `ui-spec.md` 10.15 said `sign out` was not drawn because it "needs the login flow". It does not
+    need the login flow - it needs a `logout` command, which the sidecar has had since 333 - and it
+    is drawn now, so the sentence was wrong twice over. The `Wired today` list gained the row, and
+    the 10.15 note on what `sign out` does now says what actually happens on the second press and in
+    the reply.
+    The rest of the spec's claims survived the pass: the 256-colour fallback really is not built,
+    the notification group really does still wait on `prefs`, and the workspaces picker really does
+    say so when there is one workspace. Suite unchanged: 51 bin, 2 protocol, 15 store, 3
+    store-scale, 215 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
