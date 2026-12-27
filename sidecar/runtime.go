@@ -1338,6 +1338,12 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 // against the caps. It answers from memory only, so it is safe to call when
 // something is already broken.
 func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
+	// Both of these are facts about the process rather than about one workspace: the error
+	// ring is keyed by workspace, the frame queue is the one queue the socket has. 10.16 asks
+	// the screen for the last 20 errors with codes and for the event queue depth, and the
+	// sidecar sent neither (review-log 480).
+	errs := m.errorsFor(teamID)
+	depth := m.queueDepth()
 	l := m.get(teamID)
 	if l == nil {
 		// Not an error: a workspace that is not connected is exactly the state a
@@ -1345,7 +1351,7 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		out := map[string]interface{}{
 			"sidecar": version, "protocol": protocolVersion,
 			"team_id": teamID, "state": "idle", "socket": false,
-			"connected": false,
+			"connected": false, "errors": errs, "queue_depth": depth,
 		}
 		if e, ok := m.lastErrorFor(teamID); ok {
 			out["last_error"] = e
@@ -1387,6 +1393,8 @@ func (m *manager) diagnostics(teamID string) (map[string]interface{}, error) {
 		"page_cache":       pages,
 		"page_messages":    pageMessages,
 		"followed_threads": threads,
+		"errors":           errs,
+		"queue_depth":      depth,
 		"caps": map[string]interface{}{
 			"channels": maxCachedChannels, "messages_per_channel": maxMessagesPerCache,
 			"users": maxCachedUsers, "channel_ids": maxCachedChannelIDs,

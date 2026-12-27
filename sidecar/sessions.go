@@ -48,9 +48,9 @@ type live struct {
 	// inflight holds the stop function of every transfer that is moving bytes right now, by file
 	// id, so a cancel can reach it (review-log 377).
 	inflight map[string]context.CancelFunc
-	uploads map[string]*pendingUpload
-	kindMu  sync.Mutex
-	kinds   map[string]string // channel id -> dm | mpdm, only where we know it
+	uploads  map[string]*pendingUpload
+	kindMu   sync.Mutex
+	kinds    map[string]string // channel id -> dm | mpdm, only where we know it
 }
 
 func (l *live) stateNow() string {
@@ -108,9 +108,11 @@ type manager struct {
 	conn     *conn
 	sessions map[string]*live
 	seq      int
-	// lastErrs is the newest Slack error per workspace. It is kept here and not
-	// on live because a refused sign-in leaves no live session behind.
-	lastErrs map[string]lastError
+	// lastErrs is each workspace's recent Slack errors, newest first and capped at
+	// maxKeptErrors. It is kept here and not on live because a refused sign-in
+	// leaves no live session behind. 10.16 asks the diagnostics screen for the last
+	// 20 with codes; this held one, which is the row the screen already drew.
+	lastErrs map[string][]lastError
 
 	// frames is the socket's queue of frames waiting to be handled, drained by
 	// one goroutine. See queueFrame for why the read loop must not handle them
@@ -158,6 +160,19 @@ func (m *manager) queueFrame(teamID string, f frame) {
 	}
 }
 
+// queueDepth is how many socket frames are waiting to be handled right now. It is
+// the one queue in this process that can grow, so it is what 10.16's "event queue
+// depth" means here: a number above zero is the UI not reading, which is the thing
+// that used to block the socket.
+func (m *manager) queueDepth() int {
+	m.frameMu.Lock()
+	defer m.frameMu.Unlock()
+	if m.frames == nil {
+		return 0
+	}
+	return len(m.frames)
+}
+
 // frameLoop handles queued frames in arrival order, one at a time.
 func (m *manager) frameLoop(ch chan frameJob, quit chan struct{}) {
 	for {
@@ -179,6 +194,11 @@ type lastError struct {
 
 // maxErrorText bounds each field of a lastError, in characters.
 const maxErrorText = 200
+
+// maxKeptErrors is how many of a workspace's errors are kept for the diagnostics
+// screen. ui-spec 10.16 says "last 20 errors with codes", so the ring is that long
+// and its front is the single error the screen drew before it existed.
+const maxKeptErrors = 20
 
 // secretRE matches what must not reach a diagnostics screen: URLs, and Slack
 // tokens and cookies (xoxc-, xoxd-, xoxe.xoxp-, xapp-).
@@ -204,18 +224,40 @@ func (m *manager) noteError(teamID string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.lastErrs == nil {
-		m.lastErrs = make(map[string]lastError)
+		m.lastErrs = make(map[string][]lastError)
 	}
-	m.lastErrs[teamID] = lastError{
+	// Newest first, so the screen reads the ring from the front and the oldest falls
+	// off the back once it is full.
+	ring := make([]lastError, 0, maxKeptErrors)
+	ring = append(ring, lastError{
 		Code: safeErrorText(errorCode(err)), Message: safeErrorText(err.Error()), At: time.Now().Unix(),
+	})
+	ring = append(ring, m.lastErrs[teamID]...)
+	if len(ring) > maxKeptErrors {
+		ring = ring[:maxKeptErrors]
 	}
+	m.lastErrs[teamID] = ring
 }
 
 func (m *manager) lastErrorFor(teamID string) (lastError, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e, ok := m.lastErrs[teamID]
-	return e, ok
+	ring := m.lastErrs[teamID]
+	if len(ring) == 0 {
+		return lastError{}, false
+	}
+	return ring[0], true
+}
+
+// errorsFor is the diagnostics screen's list: every error this workspace has kept,
+// newest first. It is a copy, so a caller cannot watch the ring change under it.
+func (m *manager) errorsFor(teamID string) []lastError {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ring := m.lastErrs[teamID]
+	out := make([]lastError, len(ring))
+	copy(out, ring)
+	return out
 }
 
 func newManager(c *conn) *manager {

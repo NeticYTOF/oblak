@@ -6920,6 +6920,37 @@ process numbers its requests from zero, so the stale pair could match a reply th
 do with it and put an old message back over a newer draft. The dead-connection branch now calls
 `App::connection_lost`, which is where anything else tied to the old process belongs as well.
 
+## 480: the diagnostics screen gets the error ring and the queue depth
+
+ui-spec 10.16 asks diagnostics for "last 20 errors with codes" and "event queue depth". The
+sidecar sent neither: `noteError` overwrote one `lastError` per workspace, so three refusals in
+a session looked like one, and the frame queue - the one queue in this process that can grow, the
+thing that used to block the socket - was never reported at all.
+
+`sessions.go` keeps a ring per workspace, newest first, capped at `maxKeptErrors` (20). The front
+of the ring still answers `lastErrorFor`, so the `last error` row is the newest error and not a
+second copy of it, and `errorsFor` hands out a copy. `queueDepth` reads `len(m.frames)` under the
+frame lock. `diagnostics` sends `errors` and `queue_depth` in both of its answers, the connected
+one and the idle one, because both are facts about the process rather than about a workspace.
+
+The client drew a fixed list of twelve keys, so `errors` would have arrived as a field nobody saw.
+The pane draws one row per kept error, labelled `error` with `<code> · <message>` for its value,
+and drops the single `last error` row when the ring is there, because the ring's front is that
+error. A full ring is twenty rows and 7.1 caps this box at its share of the screen, so the rows
+that fit are drawn and the rest are counted as `and N more` - the promise the member list already
+makes - which is what keeps the `y copies` footer on the screen. The first cut of that reserved
+the footer and forgot the head row, and the test caught the footer going off the bottom.
+
+Tests: `TestDiagnosticsKeepsTheLastTwentyErrors` (25 errors in, 20 kept, newest first, the single
+row still the newest), `TestDiagnosticsReportsTheFrameQueueDepth` (a queue of two with no loop
+draining it), `a_diagnostics_reply_draws_its_error_ring`, and
+`a_long_diagnostics_report_is_cut_with_a_count`. Both halves were seen failing first: the Go ring
+with its cap set to 1 (`kept 1 errors, want 20`), and the client with `has_errors` forced false.
+
+What is still not sent is the RSS of either process, the other half of 10.16's list. The client's
+own image cache row was drawn in 420. That leaves one row of the four, and it is the sidecar's own
+working set, which needs an OS call this package does not make.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

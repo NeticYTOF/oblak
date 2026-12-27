@@ -844,6 +844,12 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
         format!("{} fields", v.as_object().map(|o| o.len()).unwrap_or(0))
     };
     let mut rows: Vec<(String, String)> = Vec::new();
+    // 10.16 asks for the last 20 errors with codes, not only the newest one. The sidecar keeps
+    // the ring and sends it; each entry gets its own row so the label column says what it is and
+    // `y` copies the lot. The ring's front is the error the single row used to carry, so when the
+    // ring is here that row would say it twice (review-log 480).
+    let errors = data.get("errors").and_then(|v| v.as_array());
+    let has_errors = errors.map(|a| !a.is_empty()).unwrap_or(false);
     // The keys are the sidecar's own, from `runtime.go`'s `diagnostics`: `page_cache` and
     // `followed_threads`, not `pages` and `threads`. The pane read the wrong two names and drew
     // neither row for as long as it has existed, which a fixed row list hides completely - the
@@ -863,7 +869,17 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
         ("last error", "last_error"),
     ] {
         if let Some(v) = data.get(key) {
+            if key == "last_error" && has_errors {
+                continue;
+            }
             rows.push((label.to_string(), show(v)));
+        }
+    }
+    if let Some(list) = errors {
+        for e in list {
+            let code = e.get("code").and_then(|v| v.as_str()).unwrap_or("-");
+            let msg = e.get("message").and_then(|v| v.as_str()).unwrap_or("");
+            rows.push(("error".to_string(), format!("{} · {}", code, msg)));
         }
     }
     app.diag = rows;
@@ -2382,6 +2398,33 @@ mod tests {
         assert_eq!(app.workspaces[0].state, "live");
         assert_eq!(app.workspaces[1].team_id, "T2");
         assert_eq!(app.workspaces[1].name, "other");
+    }
+
+    // 10.16 asks for the last 20 errors with codes. The pane drew the newest one and dropped the
+    // rest, so three refusals in a session looked like one (review-log 480).
+    #[test]
+    fn a_diagnostics_reply_draws_its_error_ring() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"last_error":{"code":"ratelimited","message":"slow down","at":1},"errors":[{"code":"ratelimited","message":"slow down","at":1},{"code":"channel_not_found","message":"no such channel","at":2}]}}"#,
+            ),
+        );
+        let codes: Vec<&str> = app
+            .diag
+            .iter()
+            .filter(|(l, _)| l == "error")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(codes.len(), 2, "one row per kept error: {:?}", app.diag);
+        assert_eq!(codes[0], "ratelimited · slow down");
+        assert_eq!(codes[1], "channel_not_found · no such channel");
+        assert!(
+            !app.diag.iter().any(|(l, _)| l == "last error"),
+            "the ring's front is the newest error, so the single row would say it twice: {:?}",
+            app.diag
+        );
     }
 
     // The sidecar's report becomes rows in a fixed order, and a field of a type nobody

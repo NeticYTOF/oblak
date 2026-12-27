@@ -620,7 +620,21 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     }
     // The report, which is the sidecar's rows and the one row this side answers: 10.16 asks for
     // the image cache's bytes and only this process knows them (review-log 420).
-    for (label, value) in &app.diag_lines() {
+    //
+    // 10.16 also asks for the last 20 errors, and 7.1 caps this box at its share of the screen, so
+    // a full ring is cut with a count instead of pushing the footer off the bottom, which is the
+    // promise the member list already makes (review-log 480).
+    let rows = app.diag_lines();
+    // The head above the rows and the footer below are rows of this box too, so the room for facts
+    // is what is left after both: the first cut forgot the head and the footer went off the bottom,
+    // which is the failure the test caught.
+    let room = (area.height as usize).saturating_sub(lines.len() + 2);
+    let show = if rows.len() > room {
+        room.saturating_sub(1)
+    } else {
+        rows.len()
+    };
+    for (label, value) in rows.iter().take(show) {
         lines.push(Line::from(vec![
             Span::styled(
                 format!(" {:<16}", label),
@@ -631,6 +645,12 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
+    }
+    if show < rows.len() {
+        lines.push(Line::from(Span::styled(
+            format!(" and {} more", rows.len() - show),
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
     }
     // `y` copies the report, so the footer says so: a pane that is copyable and does not say it is
     // a pane nobody copies (review-log 412).
@@ -5206,6 +5226,29 @@ mod tests {
         app.diag = vec![("sidecar".to_string(), "0.1.0".to_string())];
         let frame = frame_text(&app);
         assert!(frame.contains("y copies"), "the footer says so:\n{}", frame);
+    }
+
+    // 10.16 asks for the last 20 errors and 7.1 caps the box at its share of the screen, so a full
+    // ring is cut with a count rather than pushing the footer off the bottom (review-log 480).
+    #[test]
+    fn a_long_diagnostics_report_is_cut_with_a_count() {
+        let mut app = crate::fixture::app();
+        app.diag_open = true;
+        app.diag = (0..30)
+            .map(|i| ("error".to_string(), format!("code{}", i)))
+            .collect();
+        let frame = frame_text(&app);
+        assert!(frame.contains(" more"), "the cut is counted:\n{}", frame);
+        assert!(
+            !frame.contains("code29"),
+            "and the rows that did not fit are not drawn:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("y copies"),
+            "the footer still fits:\n{}",
+            frame
+        );
     }
 
     // The member list's footer names the keys it answers, in both of its states (review-log 410).

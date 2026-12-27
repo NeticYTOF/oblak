@@ -228,6 +228,71 @@ func TestDiagnosticsReportsStateAndCaps(t *testing.T) {
 	if idle["state"] != "idle" || idle["connected"] != false {
 		t.Errorf("idle = %+v", idle)
 	}
+	if got["queue_depth"] != 0 {
+		t.Errorf("queue_depth on an idle sidecar = %v", got["queue_depth"])
+	}
+	if errs, ok := got["errors"].([]lastError); !ok || len(errs) != 0 {
+		t.Errorf("errors before anything was refused = %v", got["errors"])
+	}
+}
+
+// 10.16 asks the diagnostics screen for the last 20 errors with codes, and the
+// sidecar kept one: three refusals in a session looked like one. The ring is capped
+// so a long session cannot grow it, and its front is still the single error the
+// screen drew before the ring existed.
+func TestDiagnosticsKeepsTheLastTwentyErrors(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	for i := 0; i < maxKeptErrors+5; i++ {
+		m.noteError("T1", &apiError{Code: "code" + strconv.Itoa(i)})
+	}
+	got, err := m.diagnostics("T1")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	errs, ok := got["errors"].([]lastError)
+	if !ok {
+		t.Fatalf("errors = %T, want the ring", got["errors"])
+	}
+	if len(errs) != maxKeptErrors {
+		t.Fatalf("kept %d errors, want %d", len(errs), maxKeptErrors)
+	}
+	if errs[0].Code != "code24" || errs[len(errs)-1].Code != "code5" {
+		t.Errorf("ring = %s .. %s, want code24 .. code5", errs[0].Code, errs[len(errs)-1].Code)
+	}
+	if last, ok := m.lastErrorFor("T1"); !ok || last.Code != "code24" {
+		t.Errorf("last error = %+v, %v; want the newest", last, ok)
+	}
+	// The row the screen already drew is the same error, not a second one.
+	if got["last_error"].(lastError).Code != errs[0].Code {
+		t.Errorf("last_error = %+v, front of the ring = %+v", got["last_error"], errs[0])
+	}
+}
+
+// The frame queue is the one queue this process has that can grow, so it is what
+// 10.16's "event queue depth" reports.
+func TestDiagnosticsReportsTheFrameQueueDepth(t *testing.T) {
+	f := newFakeSlack(t)
+	buf := newSafeBuf()
+	m := managerWithUser(f, buf, "U1")
+
+	if d := m.queueDepth(); d != 0 {
+		t.Errorf("depth before any frame = %d", d)
+	}
+	// A queue with no loop draining it, so the count is the queue and not a race
+	// with the dispatcher.
+	m.frames = make(chan frameJob, frameQueueMax)
+	m.frames <- frameJob{teamID: "T1"}
+	m.frames <- frameJob{teamID: "T1"}
+	got, err := m.diagnostics("T1")
+	if err != nil {
+		t.Fatalf("diagnostics: %v", err)
+	}
+	if got["queue_depth"] != 2 {
+		t.Errorf("queue_depth = %v, want 2", got["queue_depth"])
+	}
 }
 
 // The spec names commands slightly differently from the sidecar (before/after,
