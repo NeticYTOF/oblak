@@ -1,7 +1,7 @@
 # what the client never sends
 
 Every command the sidecar answers is on `docs/sidecar-coverage.md`. This page is the
-other direction: the commands the UI never names, and why. It exists because "26
+other direction: the commands the UI never names, and why. It exists because "14
 never sent" is a number, and a number is not a work list.
 
 Two rules keep it honest, and `the_parity_page_lists_what_the_client_never_sends`
@@ -36,11 +36,9 @@ rest are not gaps.
 
 ## covered another way
 
-`own_profile` was on this page as "one line somewhere - who this session is signed in
-as". It is not needed: every `sidebar` reply already carries `me` with the user's name,
-the team and this session's presence (`runtime.go:99`), and the client draws the name in
-the sidebar's heading now - `hackclub · aarav` when the sidebar is wide enough and
-`aarav` alone when it is not (264). The command itself is still never sent.
+| command | why it is not sent |
+| --- | --- |
+| `own_profile` | every `sidebar` reply already carries `me` with the user's name, the team and this session's presence (`runtime.go:99`), and the client draws the name in the sidebar's heading - `hackclub · aarav` when the sidebar is wide enough and `aarav` alone when it is not (264). It was a sentence on this page rather than a row until 391, which is why the guard could not see it: the test reads rows. |
 
 ## not wired, and what it would take
 
@@ -59,8 +57,9 @@ Ordered by what a person would miss first.
   with the weight and the pixel size on the right, and the preview inside it. It took a sidecar
   change that has since landed: `original_w` and `original_h` reach the client as `width` and
   `height` on `wireFile` (`runtime.go:175`, `api.go:526`), which is what puts `1920x1080` on the
-  card. The one thing the spec asks for and the card does not do is `⏎ open` on a non-image: the
-  key that saves a file is `o`, and `Enter` on a card is not wired.
+  card. `⏎` on a card saves it and `⏎` on a row opens the thread, which is what the spec asks
+  for and what 377 wired; `o` still saves from the composer. Before 377 this bullet said `Enter` on
+  a card was not wired, which stopped being true the day it landed.
 
 ## the two that used to need a session
 
