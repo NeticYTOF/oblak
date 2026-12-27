@@ -7283,6 +7283,36 @@ That is the third test in this pane whose first version measured the frame inste
 the thing being asserted is a colour, a position, or "which row is this", put it in a function and
 ask the function.
 
+## 499: a live reply lands in the open thread, or is counted
+
+10.4: "new replies while open append at the bottom if you are at the bottom; otherwise a
+`↓ 3 new replies` line appears above the composer and Enter jumps." Neither half existed, and the
+first half was worse than the missing line: a live `message_new` went into the channel's list and
+nothing appended it to `thread_messages`, so a reply to the thread on screen stayed in the list
+behind the pane until the thread was reopened.
+
+A live message now checks whether it belongs to the open thread - its `thread_ts`, or its own ts when
+it is a root - and if it does it is pushed into the pane. If the pane's cursor was on the last row the
+cursor follows the reply, because that is being at the bottom; otherwise the reply is counted and the
+window does not move, because moving the window under someone reading the top of a long thread is the
+thing the line exists to prevent.
+
+`App::new_replies` is that count. `Enter` jumps to the last reply and clears it; so does walking there
+with `j` or `G`, since being at the end is what the count is about. The line is drawn at the foot of
+the pane's body - `↓ 2 new replies · ⏎ jumps`, singular for one - because this pane has no composer of
+its own: the one composer serves the thread, and 10.4's "above the composer" lands at the body's last
+row here.
+
+Tests: `a_live_reply_lands_in_the_open_thread_or_is_counted` (counted while reading the top, followed
+at the end, and a reply in another thread ignored),
+`enter_jumps_to_the_new_replies_and_clears_the_count`, and
+`the_thread_pane_says_how_many_new_replies_are_waiting` (both the plural and the singular line).
+Seen failing first: the count with `+= 0`.
+
+What the photograph cannot do here: the line only appears when a reply arrives while the pane is open,
+which the `--keys` dump cannot stage. The frame test asserts the exact line in the drawn frame
+instead, at 140x30, which is the same evidence the dump would give.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

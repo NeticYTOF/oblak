@@ -1378,7 +1378,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                     if !m.ts.is_empty() && !channel.is_empty() {
                         let me = app.self_id.clone();
-                        app.push_message(oblak_store::Message {
+                        let row = oblak_store::Message {
                             channel_id: channel,
                             ts: m.ts,
                             thread_ts: m.thread_ts,
@@ -1391,7 +1391,24 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             reactions: reactions_of(m.reactions, &me),
                             files: files_of(m.files),
                             blocks: m.blocks,
-                        });
+                        };
+                        // 10.4: a reply to the thread that is open lands in the pane. Nothing did
+                        // this before, so a reply arriving while the pane was open stayed in the
+                        // channel list behind it until the thread was reopened. If the pane is not
+                        // at its end the reply is counted instead of shown, because moving the
+                        // window under a person reading the top of a thread is the thing the line
+                        // exists to prevent (review-log 499).
+                        let root = row.thread_ts.clone().unwrap_or_else(|| row.ts.clone());
+                        if app.thread_open && app.thread_root.as_deref() == Some(root.as_str()) {
+                            let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len();
+                            app.thread_messages.push(row.clone());
+                            if at_bottom {
+                                app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+                            } else {
+                                app.new_replies += 1;
+                            }
+                        }
+                        app.push_message(row);
                         // A live message at the cap drops the oldest, which is the end furthest
                         // from the person reading; the store owns that rule now.
                         let rows = app.take_messages();
@@ -2428,6 +2445,59 @@ mod tests {
             app.diag.iter().any(|(l, v)| l == "rss" && v == "18432 KB"),
             "the row says what the number is: {:?}",
             app.diag
+        );
+    }
+
+    // 10.4: a reply to the open thread lands in the pane, and one that arrives while the pane is not
+    // at its end is counted instead of shown (review-log 499).
+    #[test]
+    fn a_live_reply_lands_in_the_open_thread_or_is_counted() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        // Reading the top of the thread: the cursor is on the first row, not the last.
+        app.thread_cursor = 0;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"4.0","user_id":"U1","text":"while you read","thread_ts":"1.1"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 4, "the reply is in the pane");
+        assert_eq!(app.new_replies, 1, "and it is counted, not shown");
+        assert_eq!(
+            app.thread_cursor, 0,
+            "the window did not move under the reader"
+        );
+        // At the end of the thread, the next reply is shown and the cursor follows it.
+        app.thread_cursor = app.thread_messages.len() - 1;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C2","ts":"5.0","user_id":"U1","text":"and this one","thread_ts":"1.1"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 5);
+        assert_eq!(
+            app.new_replies, 1,
+            "the count is of the ones you have not reached"
+        );
+        assert_eq!(
+            app.thread_cursor, 4,
+            "at the end, the cursor follows the new reply"
+        );
+        // A reply in a thread that is not the open one changes nothing in the pane.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":3,"event":"message_new","data":{"channel_id":"C2","ts":"6.0","user_id":"U1","text":"other thread","thread_ts":"9.9"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.thread_messages.len(),
+            5,
+            "another thread is another thread"
         );
     }
 

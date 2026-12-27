@@ -2509,6 +2509,25 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             lines.push(Line::from(reaction_line(&m.reactions, palette::panel())));
         }
     }
+    // 10.4's `↓ N new replies`, on the pane's last row: the pane has no composer of its own - the one
+    // composer serves the thread - so the foot of the body is where the line goes (review-log 499).
+    if app.new_replies > 0 && (lines.len() as u16) < body.height {
+        lines.push(Line::from(Span::styled(
+            fit(
+                &format!(
+                    " ↓ {} new {} · ⏎ jumps",
+                    app.new_replies,
+                    if app.new_replies == 1 {
+                        "reply"
+                    } else {
+                        "replies"
+                    }
+                ),
+                body.width as usize,
+            ),
+            Style::default().fg(palette::accent()).bg(palette::panel()),
+        )));
+    }
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -5695,6 +5714,30 @@ mod tests {
         let frame = frame_text_at(&app, 140, 30);
         let edge_rows = frame.lines().filter(|l| l.contains('\u{2502}')).count();
         assert!(edge_rows > 3, "the edge is drawn down the pane:\n{}", frame);
+    }
+
+    // 10.4's line above the composer, at the foot of the pane, naming how many replies are waiting
+    // and the key that goes to them (review-log 499).
+    #[test]
+    fn the_thread_pane_says_how_many_new_replies_are_waiting() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.new_replies = 2;
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(
+            frame.contains("↓ 2 new replies · ⏎ jumps"),
+            "the line says how many and how to reach them:\n{}",
+            frame
+        );
+        app.new_replies = 1;
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(
+            frame.contains("↓ 1 new reply · ⏎ jumps"),
+            "and one reply is not `replies`:\n{}",
+            frame
+        );
     }
 
     // 10.4 says the root is drawn in a `raised` band so it is never lost among the replies; it was

@@ -410,6 +410,10 @@ pub struct App {
     /// nothing to do with `msg_cursor`: walking a thread must not move the message selection
     /// underneath it (review-log 486).
     pub thread_cursor: usize,
+    /// Replies that landed in the open thread while the pane was not at its end. 10.4 puts them on
+    /// a line above the composer with `Enter` jumping to them, so a reply cannot move the window
+    /// under someone reading the top of a long thread (review-log 499).
+    pub new_replies: usize,
     pub thread_participants: Vec<String>,
     /// Who is typing in the open channel, by id and name, in the order they started. The
     /// hint is built from this at draw time: the spec names two people, and a
@@ -1406,6 +1410,7 @@ impl App {
             thread_following: false,
             thread_messages: Vec::new(),
             thread_cursor: 0,
+            new_replies: 0,
             thread_participants: Vec::new(),
             typing: Vec::new(),
             self_id: String::new(),
