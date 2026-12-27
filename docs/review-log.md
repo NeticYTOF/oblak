@@ -5890,6 +5890,18 @@ pay for the same missing users forever. Reverted, and the test stands.
     compiled. Fixed in the next commit. That is the second time in two items, and the cause is the
     same both times: a test inserted by an anchor that sits between a `#[test]` and its function.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 272 tui.
+406. **The person card named one of its three keys.** `Enter` opens the DM and `@` puts a mention
+    in the composer - both are bound on this card - and the footer said `esc closes` alone, so the
+    two keys a person would actually want on a card were the two it did not mention. It reads
+    `⏎ message · @ mention · esc closes` now, and a card with no id yet (the answer has not
+    landed) still says only `esc closes`, because there is nobody to message.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `fixtures/answers.jsonl`, `esc,i`.
+    Plant watched failing: `esc closes` alone again reds `the_person_card_names_the_keys_it_answers`.
+    **Two things 10.9 draws that the wire does not carry**, recorded on `functional-gaps.md` rather
+    than drawn as blanks: the card shows `● active` and `local 14:32`, and `person{user_id}` sends
+    neither a presence flag nor the person's UTC offset - only Slack's timezone label (`IST`),
+    which cannot be turned into a clock time.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 273 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
