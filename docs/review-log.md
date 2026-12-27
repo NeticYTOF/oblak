@@ -6572,6 +6572,18 @@ pay for the same missing users forever. Reverted, and the test stands.
    A mistake the test caught: I asserted the cursor would be 0, and the divider is above the first
    message *past* the read marker, which is not the same row. The test reads `divider_at` now.
    Suite: 322 tui.
+448. **The message list's hint row did not name `u`.** It said `\u23ce thread \u00b7 t thread \u00b7 r react \u00b7 i person \u00b7
+   tab to type`: a third of it spent saying thread twice, since `\u23ce` and `t` do the same thing, and no
+   room left for the first-unread key. `u` takes that space, so the row names four distinct things
+   instead of three and a duplicate. A key that only `?` names is a key most people never press, and
+   `u` is the one a person wants most on opening a busy channel.
+   `the_list_hint_names_the_unread_key` reads the row that says `react` and asserts `u unread` is on it
+   and `t thread` is not. Plant watched failing: the row put back as it was. Reverted, green again.
+   Two failed edits before this one: I anchored on the whole hint string with `\u{23ce}` escapes when
+   the file holds the literal glyph, so `replace_in_file` refused twice and the test I had already
+   added sat red until I anchored on the `\u00b7`-delimited fragment instead. The suite was red for one
+   run, not committed red.
+   Suite: 323 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
