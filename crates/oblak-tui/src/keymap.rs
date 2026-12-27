@@ -318,7 +318,15 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             return Action::None;
         }
         app.settings_open = true;
-        app.settings_cursor = 0;
+        // 462: the cursor lands on the row that was changed last. The list is long and the rows
+        // a person actually uses are near the bottom, so reopening on row zero meant arrowing
+        // down the whole list every time.
+        let last = app.ui.get("settings row").unwrap_or_default().to_string();
+        app.settings_cursor = app
+            .settings()
+            .iter()
+            .position(|r| !last.is_empty() && r.label == last)
+            .unwrap_or(0);
         return Action::Settings;
     }
 
@@ -986,6 +994,10 @@ fn settings_change(app: &mut App) -> Action {
     let Some(row) = rows.get(app.settings_cursor) else {
         return Action::None;
     };
+    // 462: remember which row this was, for the next time the pane opens.
+    let label = row.label.clone();
+    app.ui.set("settings row", &label);
+    app.save_ui();
     match row.kind {
         SettingKind::Presence => {
             let next = if app.own_presence == "away" {
@@ -2924,6 +2936,44 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 462: the settings pane opens on the row that was changed last.
+    #[test]
+    fn the_settings_pane_reopens_on_the_last_row_changed() {
+        let mut app = crate::fixture::app();
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char(','), KeyModifiers::CONTROL),
+        );
+        assert!(app.settings_open, "the pane opened");
+        let at = app
+            .settings()
+            .iter()
+            .position(|r| r.label == "notify me")
+            .expect("the notify row exists");
+        app.settings_cursor = at;
+        let before = app.notify_mode();
+        handle(&mut app, key(KeyCode::Right));
+        assert_ne!(app.notify_mode(), before, "the value changed");
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char(','), KeyModifiers::CONTROL),
+        );
+        assert!(!app.settings_open, "it closed");
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char(','), KeyModifiers::CONTROL),
+        );
+        let again = app
+            .settings()
+            .iter()
+            .position(|r| r.label == "notify me")
+            .expect("still there");
+        assert_eq!(
+            app.settings_cursor, again,
+            "and it opens on the row that was changed"
         );
     }
 

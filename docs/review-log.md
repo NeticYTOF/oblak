@@ -6755,6 +6755,17 @@ Limit: the toast and the jump target are forgotten once the toast's three second
 key only works while the toast is up or after it, until another toast replaces it; and a
 mention older than the channel's loaded page lands on the newest message, as everywhere else.
 
+## 462: the settings pane reopens on the last row changed
+
+The notification settings pushed the useful rows towards the bottom of the list, and `ctrl+,`
+always opened on row zero, so every visit meant arrowing past the same rows. Changing a row now
+records its label in `ui_state` and opening the pane puts the cursor back on it. The label is
+what is remembered rather than the index, because the workspace's own preferences arrive from
+the wire and move the rows under an index.
+
+Limit: a row that disappears between visits (a preference the workspace stops sending) falls
+back to the top of the list rather than to its neighbour.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
