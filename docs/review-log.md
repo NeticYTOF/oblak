@@ -7081,6 +7081,22 @@ Not built yet, and on functional-gaps: `r`, `e`, `⌫` and `i` inside the pane s
 list's selection rather than the reply under the cursor, and the focused pane's border edge is not
 `accent` yet because this pane draws no border of its own.
 
+## 487: the person card in the thread pane is about the reply under its cursor
+
+486 gave the thread pane a cursor. 10.4 lists `i` among the pane's keys, and it still asked for the
+card of whatever was selected in the message list behind the pane - an answer about a different
+message, on a pane that had just been given the keys.
+
+`thread_keys` answers `i` from `thread_messages[thread_cursor]`, and opens the card on the press
+with `loading`, which is what the list does and for the same reason: a key that waits for the reply
+with nothing on screen looks broken. The test puts the list's selection on one message and the
+pane's cursor on another, and checks the card asks about the pane's.
+
+Seen failing first: the arm reading `app.msg_cursor`.
+
+Still on functional-gaps from this pane: `r`, `e` and `⌫` act on the list's selection rather than the
+reply under the cursor, and the pane has no border to draw `accent` on while it has the keys.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
