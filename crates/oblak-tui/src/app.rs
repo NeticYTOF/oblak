@@ -341,6 +341,10 @@ pub struct App {
     pub anchor: Option<usize>,
     /// 10.12's action list: `Some(row)` while it is open, `None` when it is not (review-log 437).
     pub menu: Option<usize>,
+    /// Where the reader was in a channel the last time they left it, keyed by channel id and held as
+    /// the ts of the message rather than its index: the window moves under an index, and a ts still
+    /// names the same message after a reload (review-log 441).
+    pub read_pos: std::collections::HashMap<String, String>,
     pub status: String,
     pub thread_open: bool,
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
@@ -1222,6 +1226,7 @@ impl App {
             caret: None,
             anchor: None,
             menu: None,
+            read_pos: std::collections::HashMap::new(),
             status: String::new(),
             thread_open: false,
             thread_root: None,
