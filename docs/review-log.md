@@ -7417,6 +7417,29 @@ bin. Not tried on the built exe: the sidebar half needs a terminal wide enough t
 columns or more) and neither half has a frame dump that would show a width change as text, so this
 one is proved in tests and named here as such.
 
+## 506: the list says where the channel begins
+
+**what it did.** 6's state table gives the message list a `start of channel` line at its top once
+the channel's beginning has been reached. Nothing drew it, although `App::reached_start` had been
+kept and correct since paging landed: set from the reply's own `reached_start` and from a page that
+comes back short. The list simply never said anything about it, so the top of a channel looked the
+same as the top of a page.
+
+**what it does now.** `draw_conversation` splits one row off the top of its area when
+`app.reached_start` and the channel has messages, and draws ` start of channel` there in `faint`.
+The row is above the list rather than a line inside it: a line pushed into the list's own buffer
+would move every row that `msg_cursor`, the unread divider and the page step are counted against.
+An empty channel keeps its own note and does not also claim to be at a start it never left, which
+is why the condition asks for messages as well as the flag.
+
+**how it is proved.** `the_top_of_the_list_says_when_the_channel_began`: nothing before the flag,
+the line once it is set, and nothing on an empty channel even with the flag set. Planted the
+missing flag test (the line drawn unconditionally) and watched the first assertion fail, then put
+it back and watched it pass. `cargo fmt --all` clean; suite 382 tui, 51 bin. Not tried on the built
+exe: it needs a channel paged back to its first message, which is a live session and is listed in
+`docs/live-session-handover.md`. The `↑ loading older…` half of the same table row is still missing and stays on
+`docs/functional-gaps.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

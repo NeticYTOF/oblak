@@ -2863,6 +2863,25 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
 /// message. Search used to live at the top of this function and take the pane; it is an overlay
 /// now, so the list is drawn whatever else is open.
 fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize>) {
+    // 6's state table gives the list a `start of channel` line at its top once the channel's
+    // beginning has been reached. It is a row of its own above the list rather than a line pushed
+    // into the list's buffer: a line at the top of that buffer moves every row the cursor, the
+    // divider and the page step are counted against (review-log 506).
+    let area = if app.reached_start && !app.messages().is_empty() {
+        let [mark, rest] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                fit(" start of channel", area.width as usize),
+                Style::default().fg(palette::faint()),
+            )))
+            .style(Style::default().bg(palette::panel())),
+            mark,
+        );
+        rest
+    } else {
+        area
+    };
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     // Where each message's lines begin, so the page step can count what actually reached the screen
@@ -4914,6 +4933,29 @@ mod tests {
             !f.contains("no messages"),
             "and not that the channel is empty: {}",
             f
+        );
+    }
+
+    // 6's state table: once the channel's beginning has been reached the list says so at its top,
+    // and it says nothing before then (review-log 506).
+    #[test]
+    fn the_top_of_the_list_says_when_the_channel_began() {
+        let mut app = crate::fixture::app();
+        assert!(
+            !frame_text(&app).contains("start of channel"),
+            "nothing is claimed before the start has been reached"
+        );
+        app.reached_start = true;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("start of channel"),
+            "the top row says where the list ends: {frame}"
+        );
+        // An empty channel has its own note and does not also claim to be at a start it never left.
+        app.rows.clear();
+        assert!(
+            !frame_text(&app).contains("start of channel"),
+            "an empty channel says its own thing"
         );
     }
 
