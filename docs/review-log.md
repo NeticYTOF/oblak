@@ -6376,6 +6376,21 @@ pay for the same missing users forever. Reverted, and the test stands.
    selection this client has is in the composer. Quoting a message from the list would be a second
    feature and it is not in the spec's wording.
    Suite: 308 tui.
+436. **Three spec lines that promised what the wire or the client cannot do, all three amended by
+   decision.** 10.9's person card drew `\u25cf active \u00b7 \ud83c\udf34 On holiday` and `local 14:32`; `person{user_id}` carries no presence
+   flag and no UTC offset, `timezone` is Slack's label (`IST`), and presence reaches the client on DM
+   rows through `PresenceChanged`. The card now draws the status line and the timezone label it has,
+   and 10.9 says where presence actually lives - the DM rows - and why the card has no clock.
+   The surface table called the reaction detail pane "paged"; the pane draws every reaction in one
+   box and the `reactions` answer carries no cursor to page by. The word is gone and the pane is
+   unchanged: a tall box is honest, a cursor nobody asked for is not.
+   10.19 said "Drag-and-drop paths arrive here as if they had been typed". That holds only on a
+   terminal that types the path when a file is dropped onto it, which is a fact about the terminal
+   rather than about this client. The sentence says so now, and the file picker's row on the surface
+   table says "where the terminal types them".
+   All three were rows `functional-gaps.md` had carried since 26 dec. The two that were open
+   questions are recorded there as decided rather than deleted, so the reasoning survives the fix.
+   Suite: 308 tui, unchanged - this entry is documents only.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
