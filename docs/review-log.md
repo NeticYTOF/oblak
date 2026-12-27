@@ -6674,6 +6674,19 @@ Limit: if the message is older than the page the channel loads, the cursor falls
 newest message, because the client cannot land on a row it does not have. That is the same
 limit the activity rows have.
 
+## 455: the mention toast, and the mute that silences it
+
+The bell and the title for a mention elsewhere were already wired through
+`mention_notice`; 7.4's toast was defined and never raised. A mention in a channel that is not
+the open one now raises it as `alice mentioned you in #pxl`, naming who and where, and a
+channel muted either by Slack or with `alt+m` raises nothing: 10.13's promise, now that the
+client has a mute of its own to honour.
+
+Limits: the toast fires for mentions only, not for DMs or keywords, which are still unbuilt;
+quiet hours and the settings that 10.15 lists for this are unbuilt too; and the toast is raised
+whether or not the window is focused, because the client cannot tell - the spec's "while the
+window is not focused" is a fact about the terminal that a sidecar does not get.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
