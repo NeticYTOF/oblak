@@ -2225,9 +2225,42 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                     app.msg_cursor = i;
                     app.status = "first unread".into();
                 }
-                None => app.status = "nothing unread here".into(),
+                // The count and the page can disagree: the unread messages may be older than the
+                // window that is loaded. Saying `nothing unread here` over a row that says three is
+                // the client calling the person wrong (review-log 442).
+                None => {
+                    let unread = app
+                        .open_channel
+                        .and_then(|i| app.rows.get(i))
+                        .map(|r| r.unread + r.mention)
+                        .unwrap_or(0);
+                    app.status = if unread > 0 {
+                        format!(
+                            "{} unread, further back than the page that is loaded",
+                            unread
+                        )
+                    } else {
+                        "nothing unread here".into()
+                    };
+                }
             }
             Action::None
+        }
+        // `m` marks the channel being read, without a trip to the sidebar to find its row: reading a
+        // channel is when a person wants it marked, and the key only worked from the sidebar
+        // (review-log 442).
+        KeyCode::Char('m') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app
+                .open_channel
+                .and_then(|i| app.rows.get(i))
+                .map(|r| r.id.clone())
+            {
+                Some(id) => {
+                    app.status = "marked read".into();
+                    Action::MarkRead(id)
+                }
+                None => Action::None,
+            }
         }
         KeyCode::Char('p') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             let Some(ts) = app.messages().get(app.msg_cursor).map(|m| m.ts.clone()) else {
@@ -2608,8 +2641,12 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Char('u')));
         assert_eq!(app.msg_cursor, 1, "u lands on the first unread");
-        // Nothing new: it says so rather than moving the cursor somewhere that is not unread.
+        // Nothing new: it says so rather than moving the cursor somewhere that is not unread. The
+        // count is zeroed too, because the fixture's row carries an unread and a mention of its own
+        // and a row that says four with no divider is the other branch (review-log 442).
         app.rows[open].last_read = String::new();
+        app.rows[open].unread = 0;
+        app.rows[open].mention = 0;
         app.msg_cursor = 0;
         handle(&mut app, key(KeyCode::Char('u')));
         assert_eq!(
@@ -2619,6 +2656,47 @@ mod tests {
         assert!(
             app.status.contains("nothing unread"),
             "it says why instead: {}",
+            app.status
+        );
+    }
+
+    // `m` marks the channel being read, from the message list: the key only worked from the sidebar,
+    // which meant a trip to the sidebar to mark the channel you were looking at (review-log 442).
+    #[test]
+    fn m_marks_the_channel_being_read() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let id = app.rows[open].id.clone();
+        app.composer_focus = false;
+        match handle(&mut app, key(KeyCode::Char('m'))) {
+            Action::MarkRead(marked) => assert_eq!(marked, id, "the channel on screen"),
+            other => panic!("not a mark read: {:?}", other),
+        }
+        // With no channel open it does nothing rather than marking somebody else's.
+        app.open_channel = None;
+        assert!(
+            matches!(handle(&mut app, key(KeyCode::Char('m'))), Action::None),
+            "nothing to mark when nothing is open"
+        );
+    }
+
+    // `u` does not claim there is nothing unread while the row says there is: the unread messages
+    // can be older than the page that is loaded (review-log 442).
+    #[test]
+    fn u_says_when_the_unread_is_further_back() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        // No read marker to compare against, and a count that says three.
+        app.rows[open].last_read = String::new();
+        app.rows[open].unread = 3;
+        app.rows[open].mention = 0;
+        app.composer_focus = false;
+        app.msg_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('u')));
+        assert_eq!(app.msg_cursor, 0, "the cursor does not move");
+        assert!(
+            app.status.contains("3 unread") && app.status.contains("further back"),
+            "and the line says where they are: {}",
             app.status
         );
     }

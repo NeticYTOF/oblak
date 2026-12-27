@@ -93,6 +93,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("l", "copy the permalink"),
     ("space", "read the message in full"),
     ("u", "the first unread message"),
+    ("m", "mark this channel read, from here"),
     ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
     ("", "composer: the keys are here by default"),

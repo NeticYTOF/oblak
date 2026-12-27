@@ -50,7 +50,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `L` | 106 | channel browser, the alias of `Ctrl+Shift+L` | 8.7 | named in 8.7 |
 | `l` | 1521 | copy the message's permalink; on a settings row, the next value | 8.4 | keep |
 | `M` | 138 | mark every unread channel read, pressed twice, which is the confirm | 8.7 | named in 8.7 |
-| `m` | 1238 | mark the channel under the cursor read | 8.3 | keep |
+| `m` | 1238 | mark the channel under the cursor read in the sidebar, or the channel being read in the message list (added 27 dec, review-log 442) | 8.3, 8.7 | keep |
 | `n` | 1218 | next row with something unread | 8.7 | named in 8.7 |
 | `N` | 1218 | previous row with something unread | 8.7 | named in 8.7 |
 | `o` | 364 | attach a file in the composer, open the first attachment elsewhere | 8.2, 8.4 | keep |
