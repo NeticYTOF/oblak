@@ -2469,8 +2469,20 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         KeyCode::Char('u') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app.divider_at() {
                 Some(i) => {
-                    app.msg_cursor = i;
-                    app.status = "first unread".into();
+                    // 466: with a filter running, `u` lands on the first unread message the filter
+                    // keeps, or says there is none, rather than on a row the filter hides.
+                    let at = if app.filter_on() {
+                        (i..app.messages().len()).find(|k| app.filter_keeps(*k))
+                    } else {
+                        Some(i)
+                    };
+                    match at {
+                        Some(k) => {
+                            app.msg_cursor = k;
+                            app.status = "first unread".into();
+                        }
+                        None => app.status = "no unread match under this filter".into(),
+                    }
                 }
                 // The count and the page can disagree: the unread messages may be older than the
                 // window that is loaded. Saying `nothing unread here` over a row that says three is
@@ -2963,6 +2975,45 @@ mod tests {
             !app.title().starts_with("(2)"),
             "a muted channel does not raise it: {:?}",
             app.title()
+        );
+    }
+
+    // 466: `u` lands on the first unread message the filter keeps, and says so when there is
+    // none rather than moving the cursor to a row that is not on the screen.
+    #[test]
+    fn u_follows_a_running_filter() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        let open = app.open_channel.expect("a channel is open");
+        // Three messages with ts the divider can compare: the read marker sits on the first, so
+        // the unread ones are 1 and 2, and the filter keeps 0 and 2.
+        let base = app.messages()[0].clone();
+        let mut a = base.clone();
+        a.ts = "100.0".to_string();
+        a.text = "deploy one".to_string();
+        let mut b = base.clone();
+        b.ts = "200.0".to_string();
+        b.text = "lunch at one".to_string();
+        let mut c = base.clone();
+        c.ts = "300.0".to_string();
+        c.text = "deploy three".to_string();
+        app.set_messages(vec![a, b, c]);
+        app.rows[open].last_read = "100.0".to_string();
+        app.rows[open].unread = 2;
+        app.rows[open].mention = 0;
+        assert_eq!(app.divider_at(), Some(1), "the divider is above message 1");
+        app.filter = "deploy".to_string();
+        handle(&mut app, key(KeyCode::Char('u')));
+        assert_eq!(
+            app.msg_cursor, 2,
+            "the unread row is hidden, so u lands on the first match it keeps"
+        );
+        app.filter = "nothing-like-this".to_string();
+        handle(&mut app, key(KeyCode::Char('u')));
+        assert!(
+            app.status.contains("no unread match"),
+            "and it says so rather than moving: {}",
+            app.status
         );
     }
 
