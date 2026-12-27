@@ -8,6 +8,7 @@
 pub enum Piece {
     Text(String),
     Code(String),
+    Bold(String),
 }
 
 /// One block of a message: a line of runs, or a fenced block, which is the one thing that cannot
@@ -37,6 +38,53 @@ pub fn inline(text: &str) -> Vec<Piece> {
     }
     plain.push_str(rest);
     if !plain.is_empty() || out.is_empty() {
+        out.push(Piece::Text(plain));
+    }
+    // Emphasis is only looked for in the text runs: inside a code span an asterisk is an asterisk,
+    // which is the one place a person means it literally.
+    let mut out: Vec<Piece> = out
+        .into_iter()
+        .flat_map(|piece| match piece {
+            Piece::Text(t) => emphasis(&t),
+            other => vec![other],
+        })
+        .collect();
+    if out.is_empty() {
+        out.push(Piece::Text(String::new()));
+    }
+    out
+}
+
+/// `*bold*` becomes a bold run; `_italic_` becomes plain text with its markers gone, because a
+/// terminal has no italic to draw (ui-spec 7.5). A marker with no partner is the character.
+fn emphasis(text: &str) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(at) = rest[..].find(['*', '_']) {
+        let marker = rest[at..].chars().next().unwrap_or('*');
+        let after = &rest[at + marker.len_utf8()..];
+        let Some(end) = after.find(marker) else { break };
+        if end == 0 {
+            // `**` is not an empty span: keep the character and move on.
+            plain.push_str(&rest[..at + marker.len_utf8()]);
+            rest = after;
+            continue;
+        }
+        plain.push_str(&rest[..at]);
+        if !plain.is_empty() {
+            out.push(Piece::Text(std::mem::take(&mut plain)));
+        }
+        let inner = after[..end].to_string();
+        if marker == '*' {
+            out.push(Piece::Bold(inner));
+        } else {
+            out.push(Piece::Text(inner));
+        }
+        rest = &after[end + marker.len_utf8()..];
+    }
+    plain.push_str(rest);
+    if !plain.is_empty() {
         out.push(Piece::Text(plain));
     }
     out
@@ -83,7 +131,7 @@ pub fn flat(text: &str) -> String {
                 let mut line = String::new();
                 for piece in pieces {
                     match piece {
-                        Piece::Text(t) | Piece::Code(t) => line.push_str(&t),
+                        Piece::Text(t) | Piece::Code(t) | Piece::Bold(t) => line.push_str(&t),
                     }
                 }
                 parts.push(line);

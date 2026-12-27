@@ -5125,6 +5125,25 @@ pay for the same missing users forever. Reverted, and the test stands.
     what bold and italic need anyway, so it comes with them rather than as a separate job.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 225 tui.
 
+372. **mrkdwn second pass: bold is bold, italic is plain, and a line is now styled runs.**
+    `mrkdwn::Piece` gained `Bold`, and `inline()` runs an emphasis pass over the text runs only -
+    inside a code span an asterisk is an asterisk, which is the one place a person means it
+    literally. `*bold*` becomes a bold run; `_italic_` becomes plain text with its markers gone,
+    because a terminal has no italic to draw (ui-spec 7.5).
+    The row carries it: `body_spans()` builds the body as styled runs cut to the row's width and
+    padded to it, so a code span keeps its background and a bold word is bold. That was the limit
+    371 named, and it is gone.
+    Two things this cost, both worth knowing. `flat()` drops markers as it joins, so a row built
+    through `flat()` then parsed again has no bold left to find - `body_spans()` flattens blocks to
+    runs itself, and the comment in the code says why. And the collapsed row had to stop composing
+    its body through `body_text()`, which is the flat door, for the same reason.
+    Photographed at 100x30 from `fixtures/rich.jsonl`, whose last row now reads
+    `this is important and this is quiet and this is code` with the markers gone and the three
+    styles drawn. `bold_is_bold_and_the_markers_are_gone` checks the pixels rather than the words:
+    it finds the word's cell in the buffer and asserts the modifier is BOLD, and that the italic
+    word's is not.
+    Quotes are the next pass. Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 226 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
