@@ -1132,16 +1132,20 @@ dms | all | nothing`, keywords, quiet hours.
   `%TEMP%`), `image previews` and `image cache budget` (16 / 32 / 64 / 128 MiB, applied
   to the live cache and clamped to 4-256 when read from the file) and the `about` row.
   `workspaces` (how many the sidecar holds; enter opens the picker when there is more
-  than one, and says so when there is not).
+  than one, and says so when there is not), and `sign out` (`logout` for the workspace on
+  screen, on the second press, with a confirm because it throws a stored session away and
+  nothing in the client can undo that - review-log 364).
 - What is still not drawn: the notification group, which waits on what the `prefs` reply
-  actually carries from a real workspace, and `sign out`, which needs the login flow. A row
-  appears when it can move, so the list never shows a value that will not change. Ctrl+, opens over an open list (the list is
+  actually carries from a real workspace. A row appears when it can move, so the list never
+  shows a value that will not change. Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
 - `theme` offers `slack dark` and `slack light`; nothing else in v1.
 - Changing `history per channel` or `image cache budget` takes effect
   immediately, and the store trims to the new bound without a restart.
 - `sign out` removes that workspace's session record and asks the sidecar to
-  forget it; it does not touch the store, and the UI says the history stays.
+  forget it; it does not touch the store, and the UI says the history stays. Built 27 dec:
+  the second press sends `logout{team_id}`, the reply puts `signed out of <team>; the history
+  stays` on the status line and the session state to `dead` (review-log 364).
 - `manage workspaces` opens the login flow again (10.1) for adding, not a fake
   list.
 
