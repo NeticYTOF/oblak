@@ -2236,6 +2236,13 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             Action::None
         }
+        // `f` follows or unfollows the thread from inside the pane too. 485 wrote 10.4's line as
+        // "from either focus" and only the list's arm existed, so the key did nothing with the keys
+        // in the pane (review-log 496).
+        KeyCode::Char('f') => match app.thread_root.clone() {
+            Some(root) => Action::FollowThread(root, !app.thread_following),
+            None => Action::None,
+        },
         // `e` edits the reply under the cursor. The words go into the composer, so the keys go with
         // them: editing from a pane that does not take typing would leave the composer focused and
         // every keystroke still going to the pane (review-log 488).
@@ -4178,6 +4185,31 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // `f` follows and unfollows from inside the thread pane, which is what 10.4 says now that the
+    // pane takes the keys (review-log 496).
+    #[test]
+    fn f_in_the_thread_pane_toggles_following() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        app.thread_following = false;
+        match handle(&mut app, key(KeyCode::Char('f'))) {
+            Action::FollowThread(root, follow) => {
+                assert_eq!(root, "1.1");
+                assert!(follow, "it asks to follow when it is not following");
+            }
+            other => panic!("f should follow the thread, got {other:?}"),
+        }
+        app.thread_following = true;
+        match handle(&mut app, key(KeyCode::Char('f'))) {
+            Action::FollowThread(_, follow) => assert!(!follow, "and to unfollow when it is"),
+            other => panic!("f should unfollow the thread, got {other:?}"),
+        }
     }
 
     // `r` in the thread pane reacts to the reply under its cursor, and the picker remembers that
