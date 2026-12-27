@@ -1504,6 +1504,30 @@ impl App {
         out
     }
 
+    /// The diagnostics report: what the sidecar sent, then the one row only this side can answer.
+    /// 10.16 asks for the image cache's bytes and the sidecar cannot know them - the cache belongs
+    /// to this process, with its own budget and its own count - so the row is built here and says
+    /// whose it is (review-log 420). The screen and `y` both read this, so a paste says what the
+    /// pane showed.
+    pub fn diag_lines(&self) -> Vec<(String, String)> {
+        let mut rows = self.diag.clone();
+        if rows.is_empty() {
+            return rows;
+        }
+        let held = self.previews.bytes();
+        let budget = self.previews.budget();
+        rows.push((
+            "image cache".to_string(),
+            format!(
+                "{} KB of {} KB, {} pictures",
+                held.div_ceil(1024),
+                budget.div_ceil(1024),
+                self.previews.len()
+            ),
+        ));
+        rows
+    }
+
     /// How long a toast stays up (ui-spec 7.4).
     pub const TOAST_SECONDS: u64 = 3;
 

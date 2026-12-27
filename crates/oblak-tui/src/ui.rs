@@ -582,7 +582,9 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
     }
-    for (label, value) in &app.diag {
+    // The report, which is the sidecar's rows and the one row this side answers: 10.16 asks for
+    // the image cache's bytes and only this process knows them (review-log 420).
+    for (label, value) in &app.diag_lines() {
         lines.push(Line::from(vec![
             Span::styled(
                 format!(" {:<16}", label),
@@ -5843,10 +5845,12 @@ mod tests {
             ("version".to_string(), "0.1".to_string()),
             ("protocol".to_string(), "1".to_string()),
         ];
+        // One row more than the two facts: the image cache line this side draws for itself
+        // (review-log 420).
         assert_eq!(
             box_rows(&frame_text(&app)),
-            5,
-            "two facts, a head, a footer, two of border"
+            6,
+            "two facts, the image cache, a head, a footer, two of border"
         );
         app.diag_open = false;
         app.info_open = true;
