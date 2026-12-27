@@ -508,6 +508,9 @@ pub struct App {
     /// the shortcode into the draft instead of sending a reaction.
     pub emoji_picking: bool,
     pub react_cursor: usize,
+    /// The skin tone picked with `1`-`6`, remembered for the session. `1` is the default, which is
+    /// what Slack calls the absence of a `skin-tone` shortcode (ui-spec 10.6, review-log 428).
+    pub emoji_tone: u8,
     /// What has been typed into the emoji overlay's query line. 10.6 filters the table by
     /// substring as a name is typed, and the overlay had no line to type into (review-log 418).
     pub emoji_query: String,
@@ -645,6 +648,11 @@ pub const EMOJI: &[(&str, &str)] = &[
     ("sob", "😭"),
     ("muscle", "💪"),
 ];
+
+/// The emoji a skin tone applies to: the ones in the table that Unicode gives a tone to. Named one
+/// by one rather than guessed at from the glyph, because a modifier after an emoji that takes none
+/// draws as a box (ui-spec 10.6, review-log 428).
+pub const TONEABLE: &[&str] = &["thumbsup", "pray", "wave", "clap", "muscle"];
 
 /// How many emoji sit on one row of the picker.
 pub const EMOJI_COLS: usize = 4;
@@ -1305,6 +1313,7 @@ impl App {
             emoji_picking: false,
             react_cursor: 0,
             emoji_query: String::new(),
+            emoji_tone: 1,
             last_saved: None,
             upload_name: None,
             upload_percent: 0,
@@ -1505,6 +1514,41 @@ impl App {
         }
         rows.retain(|(name, _)| name.trim_matches(':').to_lowercase().contains(&q));
         rows
+    }
+
+    /// The glyph to draw for an emoji, with the session's skin tone on the ones that take one. A
+    /// tone is a modifier character after the base glyph, which is what Unicode and Slack both do
+    /// (ui-spec 10.6, review-log 428).
+    pub fn emoji_glyph(&self, name: &str, glyph: &str) -> String {
+        let bare = name.trim_matches(':');
+        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
+            return glyph.to_string();
+        }
+        // U+1F3FB is the lightest tone, and Slack's `skin-tone-2` is the first one it names.
+        // Skin-tone-2 is U+1F3FB, so the base is one below that: 0x1F3F9 + the tone number. The
+        // first version of this line used 0x1F3FA, which is a tone light every time.
+        let modifier = char::from_u32(0x1F3F9 + self.emoji_tone as u32).unwrap_or('\u{1F3FB}');
+        format!("{}{}", glyph, modifier)
+    }
+
+    /// The shortcode a pick writes into the draft: Slack spells a tone as a second shortcode,
+    /// `:thumbsup::skin-tone-3:`, rather than as one name with the tone in it.
+    pub fn emoji_shortcode(&self, name: &str) -> String {
+        let bare = name.trim_matches(':');
+        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
+            return format!(":{}:", bare);
+        }
+        format!(":{}::skin-tone-{}:", bare, self.emoji_tone)
+    }
+
+    /// The reaction name the sidecar takes for an emoji: the same two-shortcode shape without the
+    /// colons, which is how Slack names a toned reaction.
+    pub fn emoji_reaction(&self, name: &str) -> String {
+        let bare = name.trim_matches(':');
+        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
+            return bare.to_string();
+        }
+        format!("{}::skin-tone-{}", bare, self.emoji_tone)
     }
 
     /// The drafts list: Slack's cloud drafts first, then the half-written messages this client is

@@ -1467,6 +1467,13 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
             app.emoji_query.clear();
             Action::None
         }
+        // `1`-`6` pick a skin tone for the emoji under the cursor, and the choice is remembered for
+        // the session (10.6). The digits come before the typing arm, because a tone is the one thing
+        // a digit means here (review-log 428).
+        KeyCode::Char(c @ '1'..='6') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.emoji_tone = c as u8 - b'0';
+            Action::None
+        }
         // Typing narrows the grid, which 10.6 asks for and the overlay had no line for. The
         // letters that used to walk the cursor now type, and the arrows move: the footer has
         // always said `arrows move`, so this is the reading the screen already promised
@@ -1501,10 +1508,12 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Enter => {
             if let Some((name, _)) = rows.get(app.react_cursor) {
+                // The workspace's own emoji are already `:name:` and take no tone; the built-ins go
+                // through the session's tone (review-log 428).
                 let shortcode = if name.starts_with(':') {
                     format!("{} ", name)
                 } else {
-                    format!(":{}: ", name)
+                    format!("{} ", app.emoji_shortcode(name))
                 };
                 app.draft.push_str(&shortcode);
             }
@@ -1526,6 +1535,12 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         // The same query line as the composer's picker, because 10.6 says the two modes share
         // the overlay (review-log 418).
+        // `1`-`6` pick a skin tone, the same key and the same session memory as the composer's
+        // picker, because 10.6 says the two modes share the overlay (review-log 428).
+        KeyCode::Char(c @ '1'..='6') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.emoji_tone = c as u8 - b'0';
+            Action::None
+        }
         KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.emoji_query.push(c);
             app.react_cursor = 0;
@@ -1565,8 +1580,8 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
             match (ts, name) {
-                (Some(ts), Some(name)) if remove => Action::Unreact(ts, name.clone()),
-                (Some(ts), Some(name)) => Action::React(ts, name),
+                (Some(ts), Some(name)) if remove => Action::Unreact(ts, app.emoji_reaction(&name)),
+                (Some(ts), Some(name)) => Action::React(ts, app.emoji_reaction(&name)),
                 _ => Action::None,
             }
         }
@@ -4801,6 +4816,42 @@ mod tests {
             other => panic!("expected an open, got {:?}", other),
         }
         assert!(!app.drafts_open);
+    }
+
+    // 10.6: `1`-`6` pick a skin tone for the emoji under the cursor, the choice is remembered for
+    // the session, and it reaches the glyph, the shortcode and the reaction name (review-log 428).
+    #[test]
+    fn a_skin_tone_is_picked_and_remembered() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        handle(&mut app, key(KeyCode::Char(':')));
+        assert!(app.emoji_picking, "the picker is open");
+        assert_eq!(
+            crate::app::EMOJI[0].0,
+            "thumbsup",
+            "the cursor starts on a toneable one"
+        );
+        handle(&mut app, key(KeyCode::Char('3')));
+        assert_eq!(app.emoji_tone, 3);
+        assert_eq!(app.emoji_query, "", "a digit is a tone, not a query");
+        let glyph = app.emoji_glyph("thumbsup", "\u{1F44D}");
+        assert!(
+            glyph.ends_with('\u{1F3FC}'),
+            "skin-tone-3 is the third modifier: {:?}",
+            glyph
+        );
+        assert_eq!(app.emoji_shortcode("thumbsup"), ":thumbsup::skin-tone-3:");
+        assert_eq!(app.emoji_reaction("thumbsup"), "thumbsup::skin-tone-3");
+        // An emoji Unicode gives no tone keeps its glyph and its plain shortcode.
+        assert_eq!(app.emoji_glyph("tada", "\u{1F389}"), "\u{1F389}");
+        assert_eq!(app.emoji_shortcode("tada"), ":tada:");
+        // Enter writes the toned shortcode into the draft.
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, ":thumbsup::skin-tone-3: ");
+        // And the choice is still there in the other grid: 10.6 says it lasts the session.
+        app.emoji_picking = false;
+        app.reacting = true;
+        assert_eq!(app.emoji_tone, 3);
     }
 
     // `y` pastes what the pane showed, the image cache row included: a paste that leaves out a
