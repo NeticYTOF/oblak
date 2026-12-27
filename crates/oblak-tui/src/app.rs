@@ -474,6 +474,15 @@ pub struct App {
     /// (review-log 378).
     pub save_name: Option<String>,
     pub save_percent: Option<u32>,
+    /// The file a `save_file` was sent for, while the answer is outstanding: the reply carries a
+    /// path and not an id, so the id has to be remembered on this side (review-log 379).
+    pub save_asked: Option<(String, String)>,
+    /// Where a file was saved, by file id, so its card can say `✓ path` rather than leaving the
+    /// answer in the status line at the bottom of the window (review-log 379).
+    pub saved: Option<(String, String)>,
+    /// A save that failed, by file id, with what the sidecar said. The card says `✕ failed` and
+    /// `⏎ retry`, because the key that failed is the key that tries again (review-log 379).
+    pub save_error: Option<(String, String)>,
     pub searching: bool,
     pub search_query: String,
     /// The last answer: `search_open` says the pane is showing it, `search_total` is
@@ -1091,6 +1100,9 @@ impl App {
             upload_id: String::new(),
             save_name: None,
             save_percent: None,
+            save_asked: None,
+            saved: None,
+            save_error: None,
             state: SessionState::Connecting,
             sections: Vec::new(),
             rows: Vec::new(),

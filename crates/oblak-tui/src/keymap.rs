@@ -756,6 +756,13 @@ fn settings_keys(app: &mut App, key: KeyEvent) -> Action {
 /// What changing the row under the cursor does. Presence has two states, so either
 /// direction gives the other one; an unknown presence counts as active, because that is
 /// Slack's default and a first press should land somewhere the account can be.
+/// Asking to save a file remembers which file it was: the answer carries a path and not an id, so
+/// the card that asked is the only thing that can show `✓ path` when it lands (review-log 379).
+fn save_action(app: &mut App, file: &oblak_store::FileRef) -> Action {
+    app.save_asked = Some((file.id.clone(), file.name.clone()));
+    Action::SaveFile(file.id.clone(), file.name.clone())
+}
+
 fn settings_change(app: &mut App) -> Action {
     let rows = app.settings();
     let Some(row) = rows.get(app.settings_cursor) else {
@@ -1690,7 +1697,12 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                         let (id, name) = (hit.id.clone(), hit.name.clone());
                         app.search_open = false;
                         if !id.is_empty() {
-                            return Action::SaveFile(id, name);
+                            let file = oblak_store::FileRef {
+                                id,
+                                name,
+                                ..Default::default()
+                            };
+                            return save_action(app, &file);
                         }
                     }
                     return Action::None;
@@ -1839,7 +1851,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .get(app.msg_cursor)
                 .and_then(|m| m.files.first().cloned())
             {
-                Some(file) => Action::SaveFile(file.id, file.name),
+                Some(file) => save_action(app, &file),
                 None => {
                     app.status = "no file on this message".into();
                     Action::None
@@ -2099,7 +2111,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 .filter(|m| app.expanded.as_deref() == Some(m.ts.as_str()))
                 .and_then(|m| m.files.first().cloned());
             if let Some(file) = card {
-                return Action::SaveFile(file.id, file.name);
+                return save_action(app, &file);
             }
             // In the list, enter opens the thread the selected message belongs to, which
             // is what the spec says and what Slack does. Sending is the composer's key.
