@@ -7243,6 +7243,17 @@ same thing, which is the only state this project's docs are allowed to be in.
 
 The functional-gaps row for the list's edge is gone with it.
 
+## 496: `f` follows the thread from inside the pane
+
+485 wrote 10.4's key line as "`f` follows and unfollows from either focus", and only the list's arm
+existed: with the keys in the thread pane, `f` fell through to nothing. A spec line the build does
+not keep, written by me four entries ago and caught by reading the key list back against the pane's
+own handler.
+
+The pane's `f` answers `FollowThread(root, !following)`, the same action the list's arm answers, from
+the root the pane is showing. Tested both ways round - unfollowing when following, following when
+not - and seen failing first with the arm returning `Action::None`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
