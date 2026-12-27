@@ -7351,6 +7351,16 @@ the help rather than sitting beside it. The review log keeps the wrong turn beca
 mistake this log keeps recording in other clothes - reading part of an answer as all of it - and
 because the next person to wonder about this row should find the answer here.
 
+## 503: a thread page clears the waiting count and keeps the cursor inside itself
+
+`apply_thread` replaced the pane's rows and left two things behind: the count of replies waiting, and
+a cursor that could point past the end of a page shorter than the one it was placed in. A page is the
+whole thread as the sidecar sees it, so nothing is waiting once one arrives, and the cursor belongs
+inside the rows that replaced the old ones.
+
+Tested with a five-row thread, the cursor on its last row and two replies waiting, then a two-row page:
+the count is zero and the cursor is on row one. Seen failing first with the count's clear removed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
