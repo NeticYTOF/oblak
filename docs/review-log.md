@@ -6729,6 +6729,20 @@ that would be a small lie about who spoke and how.
 Limit: quiet hours are still unbuilt, so the mode is the only switch; and like the keywords it
 is stored on this device with the rest of `ui_state`.
 
+## 460: quiet hours
+
+10.15's last notification setting: a `quiet hours` row that opens the same one-line prompt as
+`save to`, `keywords` and the attach key, takes a window like `22:00-08:00`, and stores it in
+`ui_state`. `App::quiet_hours` parses it to minutes since midnight and `App::quiet_at` answers
+whether a given minute is inside, so the window that runs over midnight is the case it is built
+for and a window inside one day still works. `quiet_now` reads the machine's own clock. Inside
+the window the live-message path raises no toast and no bell; the unread total and the title
+keep moving, because silence is about interrupting, not about counting.
+
+Limits: the test covers the pure window (`quiet_at`) at chosen minutes, not the clock; nothing
+sets a quiet window other than the prompt; and like the keywords and the notify mode it is
+stored on this device, not in Slack.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
