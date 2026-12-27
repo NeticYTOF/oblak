@@ -2164,7 +2164,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             } else {
                 format!(
                     "{}{}{}{}",
-                    body_text(app, &m.text),
+                    m.text,
                     files_summary(&m.files),
                     reactions_summary(&m.reactions),
                     replies_summary(m.reply_count)
@@ -2180,28 +2180,32 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     + crate::text::width(&suffix)
                     + 3,
             );
-            lines.push(Line::from(vec![
+            // The body as styled runs, so a code span keeps its background and a bold word is
+            // bold; everything else on the row is one span each (review-log 372).
+            let mut row: Vec<Span> = vec![
                 edge,
                 Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
-                Span::styled(
-                    pad(&fit(&body, text_w), text_w),
-                    Style::default()
-                        .fg(if deleted {
-                            palette::faint()
-                        } else {
-                            palette::text()
-                        })
-                        .bg(bg),
-                ),
-                Span::styled(
-                    if narrow {
-                        suffix
-                    } else {
-                        format!(" {} ", stamp)
-                    },
-                    Style::default().fg(palette::dim()).bg(bg),
-                ),
-            ]));
+            ];
+            row.extend(body_spans(
+                app,
+                &body,
+                text_w,
+                if deleted {
+                    palette::faint()
+                } else {
+                    palette::text()
+                },
+                bg,
+            ));
+            row.push(Span::styled(
+                if narrow {
+                    suffix
+                } else {
+                    format!(" {} ", stamp)
+                },
+                Style::default().fg(palette::dim()).bg(bg),
+            ));
+            lines.push(Line::from(row));
             // A message being read in full: its text wrapped under the row, so nothing is
             // cut at the pane's edge.
             if open && !deleted {
@@ -2217,7 +2221,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                             let mut code = false;
                             for run in runs {
                                 match run {
-                                    crate::mrkdwn::Piece::Text(t) => {
+                                    crate::mrkdwn::Piece::Text(t)
+                                    | crate::mrkdwn::Piece::Bold(t) => {
                                         line.push_str(&rendered(app, &t))
                                     }
                                     crate::mrkdwn::Piece::Code(t) => {
@@ -2336,6 +2341,68 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
 /// A message body on one line: mrkdwn flattened (a row is one line, so a fence cannot be drawn
 /// there) and the wire syntax rendered. Everything that draws a message as a single string goes
 /// through this, so a backtick never reaches the screen (review-log 371).
+/// A message body as styled runs, cut to `width` and padded to it: a code span keeps its own
+/// background and `*bold*` is bold, which is what one styled span could not do (review-log 372).
+/// Everything the row draws beyond the body - the file chip, the reactions, the reply count - comes
+/// in as part of `text` and is drawn in the row's own colour.
+fn body_spans(
+    app: &App,
+    text: &str,
+    width: usize,
+    fg: ratatui::style::Color,
+    bg: ratatui::style::Color,
+) -> Vec<Span<'static>> {
+    use ratatui::style::Modifier;
+    let mut out: Vec<Span<'static>> = Vec::new();
+    let mut used = 0usize;
+    // The blocks are flattened to runs here rather than through `flat()`, which drops the markers
+    // as it joins: a bold run has to survive to this loop to be drawn bold.
+    let runs: Vec<crate::mrkdwn::Piece> = crate::mrkdwn::blocks(text)
+        .into_iter()
+        .flat_map(|block| match block {
+            crate::mrkdwn::Block::Line(runs) => runs,
+            crate::mrkdwn::Block::Fence { body, .. } => {
+                vec![crate::mrkdwn::Piece::Text(body.join(" "))]
+            }
+        })
+        .collect();
+    for piece in runs {
+        if used >= width {
+            break;
+        }
+        let (raw, bold, code) = match piece {
+            crate::mrkdwn::Piece::Text(t) => (rendered(app, &t), false, false),
+            crate::mrkdwn::Piece::Bold(t) => (rendered(app, &t), true, false),
+            crate::mrkdwn::Piece::Code(t) => (format!(" {} ", t), false, true),
+        };
+        let room = width - used;
+        let wide = crate::text::width(&raw);
+        let (shown, taken) = if wide > room {
+            (fit(&raw, room), room)
+        } else {
+            (raw, wide)
+        };
+        used += taken;
+        let mut style = Style::default()
+            .fg(if code { palette::text() } else { fg })
+            .bg(if code { palette::raised() } else { bg });
+        if bold {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        out.push(Span::styled(shown, style));
+        if taken < wide {
+            break;
+        }
+    }
+    if used < width {
+        out.push(Span::styled(
+            " ".repeat(width - used),
+            Style::default().bg(bg),
+        ));
+    }
+    out
+}
+
 fn body_text(app: &App, text: &str) -> String {
     rendered(app, &crate::mrkdwn::flat(text))
 }
@@ -5267,6 +5334,60 @@ mod tests {
             !frame.contains("```"),
             "and the fence markers are gone:\n{}",
             frame
+        );
+    }
+
+    // `*bold*` is bold on screen and its markers are gone; `_italic_` loses its markers and draws
+    // plain, because a terminal has no italic to give it (ui-spec 7.5, review-log 372).
+    #[test]
+    fn bold_is_bold_and_the_markers_are_gone() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C2",
+            "1766700005.000100",
+            "alice",
+            "this is *important* and this is _quiet_",
+        )]);
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(text.contains("important"), "the word is there:\n{}", text);
+        assert!(!text.contains('*'), "and no marker is:\n{}", text);
+        assert!(
+            text.contains("quiet"),
+            "the italic words are there:\n{}",
+            text
+        );
+        assert!(!text.contains('_'), "and its markers are gone:\n{}", text);
+        // The bold word is bold where it is drawn, not only missing its asterisks.
+        let y = rows
+            .iter()
+            .position(|r| r.contains("important"))
+            .expect("the row is on screen") as u16;
+        let x = rows[y as usize]
+            .find("important")
+            .expect("the word is in the row") as u16;
+        assert!(
+            buf[(x, y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD),
+            "the word is bold on screen"
+        );
+        let quiet = rows[y as usize].find("quiet").expect("the quiet word") as u16;
+        assert!(
+            !buf[(quiet, y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD),
+            "and the italic one is plain"
         );
     }
 }
