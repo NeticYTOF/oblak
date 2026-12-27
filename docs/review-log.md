@@ -7097,6 +7097,21 @@ Seen failing first: the arm reading `app.msg_cursor`.
 Still on functional-gaps from this pane: `r`, `e` and `⌫` act on the list's selection rather than the
 reply under the cursor, and the pane has no border to draw `accent` on while it has the keys.
 
+## 488: editing from the thread pane puts the words and the keys in the composer
+
+The third of the pane's own actions. `e` now edits the reply under the pane's cursor, and refuses
+someone else's with `not your message`, the same as the list.
+
+The part that is not just a copy of the list's arm: the keys move to the composer with the words.
+Editing from the pane without that leaves `composer_focus` true while `focus` is still `Thread`, and
+`typing_now` asks for both - so the composer would be lit and every keystroke would still go to the
+pane. The test presses `e` and checks `focus` came back to the main pane as well as the draft and the
+editing id.
+
+Seen failing first: the arm without the focus change.
+
+Left on functional-gaps: `r` and `⌫` in the pane, and the `accent` edge the pane has no border for.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
