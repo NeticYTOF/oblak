@@ -6731,12 +6731,12 @@ mod tests {
             ("version".to_string(), "0.1".to_string()),
             ("protocol".to_string(), "1".to_string()),
         ];
-        // Two rows more than the two facts: the frame time and the image cache line, the two this
-        // side draws for itself (review-log 420, 451).
+        // Three rows more than the two facts: the frame time, the image cache line and this
+        // process's resident set, the three this side draws for itself (review-log 420, 451, 483).
         assert_eq!(
             box_rows(&frame_text(&app)),
-            7,
-            "two facts, the frame time, the image cache, a head, a footer, two of border"
+            8,
+            "two facts, the frame time, the image cache, the rss, a head, a footer, two of border"
         );
         app.diag_open = false;
         app.info_open = true;
