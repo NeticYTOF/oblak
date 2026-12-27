@@ -1012,7 +1012,10 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply {
-            ok: false, error, ..
+            id,
+            ok: false,
+            error,
+            ..
         }) => {
             // A failure is the one thing a person must never have to guess at. The sidecar
             // carries Slack's own code and words through, so the status line shows what Slack
@@ -1037,6 +1040,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
             ) {
                 app.state = oblak_protocol::SessionState::Expired;
+            }
+            // 474: a message Slack refused is not a sent message. If this refusal is the answer
+            // to the send that is waiting, the words go back into the composer and the status
+            // keeps Slack's own sentence for why.
+            if let Some((want, text)) = app.send_wait.clone() {
+                if want == *id {
+                    app.send_wait = None;
+                    let why = app.status.clone();
+                    app.send_failed(&text, &why);
+                }
             }
             // A save that failed says so on its own card as well as in the status line: the card is
             // where the person pressed the key, and `⏎ retry` there is the same key that failed
@@ -3044,6 +3057,40 @@ mod tests {
             toast.contains("direct message"),
             "a DM says so: {:?}",
             toast
+        );
+    }
+
+    // 474: a send Slack refuses is not a sent message: the words come back and the status keeps
+    // Slack's own sentence. A refusal for some other request leaves the draft alone.
+    #[test]
+    fn a_refused_send_puts_the_words_back() {
+        let mut app = App::new("x");
+        app.send_wait = Some((7, "the words I wrote".to_string()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"msg_too_long","message":"message too long"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.draft, "the words I wrote",
+            "the words are back in the composer"
+        );
+        assert_eq!(app.status, "message too long", "with Slack's own words");
+        assert!(app.send_wait.is_none(), "and the send is no longer waiting");
+        // A refusal that belongs to something else does not touch the composer.
+        let mut app = App::new("x");
+        app.send_wait = Some((9, "still in flight".to_string()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":11,"ok":false,"error":{"code":"channel_not_found","message":"no channel"}}"#,
+            ),
+        );
+        assert_eq!(app.draft, "", "an unrelated refusal leaves the draft alone");
+        assert!(
+            app.send_wait.is_some(),
+            "and the send is still waiting for its own answer"
         );
     }
 
