@@ -6655,10 +6655,13 @@ about one key. Mute moves to `alt+m` and the spec says so now. A muted channel d
 `unread_total`, which is what the terminal title reads, so the title stops changing for it, and
 the key says which way it went in the status line.
 
+The sidebar row carries the mark where the unread dot would be and keeps its mention count: a
+mute that hid a mention would be the wrong trade, and the mark shows for Slack's own mute and
+for one set here.
+
 What it does not do yet: it is the client's own list, not Slack's preference, so it does not
-survive a restart and no other device knows about it; the sidebar row does not draw the muted
-mark; and the bell and the toast are not written yet, so the half of 10.13 they would carry is
-still unbuilt rather than broken.
+survive a restart and no other device knows about it, and the bell and the toast are not written
+yet, so the half of 10.13 they would carry is still unbuilt rather than broken.
 
 ## process note, 24 dec
 

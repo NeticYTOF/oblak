@@ -218,12 +218,16 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 Style::default().fg(palette::dim()).bg(bg)
             };
+            // A muted channel carries the mark where the unread dot would be, and keeps its
+            // mention count: a mute that hid a mention would be the wrong trade. The mark shows
+            // for Slack's own mute and for one set here with alt+m (review-log 453).
+            let muted = row.muted || app.is_muted(&row.id);
             let badge = if row.mention > 0 {
                 format!("{} ", row.mention)
+            } else if muted {
+                format!("{} ", glyph::MUTED)
             } else if row.unread > 0 {
                 format!("{} ", glyph::DOT)
-            } else if row.muted {
-                format!("{} ", glyph::MUTED)
             } else {
                 " ".to_string()
             };
@@ -4547,6 +4551,30 @@ mod tests {
             "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
              was measured, and the budget is 96 KiB because that is the measured floor plus room",
             bytes
+        );
+    }
+
+    // 453: a muted channel carries the mark in the sidebar, on its own row.
+    #[test]
+    fn a_muted_channel_carries_the_mark() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let id = app.rows[open].id.clone();
+        let name = app.rows[open].name.clone();
+        app.rows[open].mention = 0;
+        app.rows[open].unread = 1;
+        // Counted across the frame rather than looked for on the line with the name: the
+        // header draws the same name, and a test that finds the header passes with the bug in.
+        let before = frame_text(&app).matches(glyph::MUTED).count();
+        app.toggle_mute(&id);
+        assert!(app.is_muted(&id), "the channel is muted");
+        let f = frame_text(&app);
+        assert_eq!(
+            f.matches(glyph::MUTED).count(),
+            before + 1,
+            "the row for {} carries one more mark than before: {}",
+            name,
+            f
         );
     }
 
