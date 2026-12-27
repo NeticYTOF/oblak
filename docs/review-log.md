@@ -7014,6 +7014,26 @@ With this, every row 10.16 asks for is sent and drawn: version, protocol, state,
 20 errors with codes, the queue depth, the RSS of both processes, the image cache's bytes and the
 store's row counts.
 
+## 484: the arrow on an activity row does what the spec draws on it
+
+10.11 draws `→` beside an unread row and says the row "expands with `→`". Only `Enter` was bound,
+so the gesture the spec puts on the row, and the one a person tries first, did nothing.
+
+`activity_keys` gets a `Right` arm that expands the row under the cursor exactly as `Enter`'s
+unread branch does: the expansion is set, the message list is cleared and the cursor lands on its
+first message, which is what asks the sidecar for the messages since that channel's read cursor.
+A second press asks for nothing - the row is already open, and a second history call for the same
+row is a page nobody asked for. A thread row is left alone: 10.11 opens a thread with `Enter`,
+because a thread is a place and not a pile of unread messages.
+
+The pane's footer names the arrow now (`⏎ open · → expand · o channel · ...`), because a pane that
+answers a key and does not say so is the failure review-log 409 was written about, and `key-audit`
+has a row for the binding beside the sidebar's own `right`.
+
+Test: `right_expands_the_unread_row_under_the_cursor` - expands C2, lands the cursor on the first
+message, a second press is `Action::None`, and a thread row is untouched. Seen failing first: the
+arm guarded with `false &&`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

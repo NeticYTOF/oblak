@@ -33,6 +33,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `alt+u` | channel | mark the open channel unread from the selected message; local until the next sidebar reply | 8.4 | keep |
 | `left` | sidebar | close the section the cursor is in, remembered on this device | 8.4 | keep |
 | `right` | sidebar | open the section the cursor is in, or the one closed last when it took the last row | 8.4 | keep |
+| `right` | activity | expand the unread row under the cursor, the arrow 10.11 draws on the row (added 28 dec, review-log 484) | 10.11 | keep: a thread row is opened with Enter, not expanded |
 | `/` | channel | the message list: filters the messages already loaded, offline; enter keeps the filter, esc clears it | 8.4 | keep |
 | `alt+m` | sidebar, channel | mute or unmute the open channel on this device; a muted channel stops counting in the unread total and the title | 10.13 | keep |
 | `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |

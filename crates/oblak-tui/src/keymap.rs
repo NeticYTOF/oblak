@@ -1488,6 +1488,30 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
         // Enter on a selected message inside an expansion opens its channel with the cursor on that
         // message: reading a mention here and answering it should not mean finding it again
         // (review-log 449).
+        // 10.11 says an unread row "expands with →", and only Enter was bound: the arrow is the
+        // gesture the spec draws on the row, so it is the one a person tries first (review-log 484).
+        // A thread row is opened, not expanded, so the arrow does nothing on one.
+        KeyCode::Right => {
+            let row = app
+                .activity_visible()
+                .get(app.activity_cursor)
+                .map(|r| (*r).clone());
+            match row {
+                Some(row) if row.kind != crate::app::ActivityKind::Thread => {
+                    let id = row.channel_id.clone();
+                    // Already open: the arrow asks for it open, and it is. Nothing to ask the
+                    // sidecar for, and no second page of history for the same row.
+                    if app.activity_expanded.as_deref() == Some(id.as_str()) {
+                        return Action::None;
+                    }
+                    app.activity_expanded = Some(id.clone());
+                    app.activity_messages.clear();
+                    app.activity_msg = Some(0);
+                    Action::ExpandUnread(id)
+                }
+                _ => Action::None,
+            }
+        }
         KeyCode::Enter if app.activity_msg.is_some() => {
             let picked = app
                 .activity_msg
@@ -3881,6 +3905,52 @@ mod tests {
             Action::MarkRead(id) => assert_eq!(id, "C2"),
             _ => panic!("m should mark the activity row read"),
         }
+    }
+
+    // 10.11 draws `→` on an unread row and only Enter was bound, so the arrow a person tries
+    // first did nothing (review-log 484).
+    #[test]
+    fn right_expands_the_unread_row_under_the_cursor() {
+        let mut app = crate::fixture::app();
+        app.activity = vec![crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Unread,
+            channel_id: "C2".to_string(),
+            channel_name: "general".to_string(),
+            mentions: 1,
+            muted: false,
+            last_read: "1.0".to_string(),
+            root_ts: String::new(),
+            last_ts: "2.0".to_string(),
+        }];
+        app.activity_open = true;
+        app.activity_loaded = true;
+        app.activity_cursor = 0;
+        match handle(&mut app, key(KeyCode::Right)) {
+            Action::ExpandUnread(id) => assert_eq!(id, "C2"),
+            other => panic!("right should expand the row, got {other:?}"),
+        }
+        assert_eq!(app.activity_expanded.as_deref(), Some("C2"));
+        assert_eq!(
+            app.activity_msg,
+            Some(0),
+            "the cursor lands on its first message"
+        );
+        // Asking again asks for nothing: the row is already open, and a second history call for
+        // the same row is a page of messages nobody asked for.
+        assert_eq!(handle(&mut app, key(KeyCode::Right)), Action::None);
+        // A thread row is opened with Enter, not expanded: the arrow leaves it alone.
+        app.activity = vec![crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Thread,
+            channel_id: "C3".to_string(),
+            channel_name: "pxl".to_string(),
+            mentions: 0,
+            muted: false,
+            last_read: String::new(),
+            root_ts: "3.0".to_string(),
+            last_ts: "4.0".to_string(),
+        }];
+        app.activity_cursor = 0;
+        assert_eq!(handle(&mut app, key(KeyCode::Right)), Action::None);
     }
 
     // `Shift+Enter` is a newline and plain `Enter` still sends, which is 8.5's two lines
