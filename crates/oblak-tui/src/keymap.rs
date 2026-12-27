@@ -2170,6 +2170,28 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
             Action::None
         }
+        // `i` is the person card for the reply the cursor is on. 10.4's key list names it, and with
+        // the pane focused that reply is the message the keys are about - asking for the card of
+        // whatever is selected in the list behind the pane is answering about something else
+        // (review-log 487).
+        KeyCode::Char('i') => match app
+            .thread_messages
+            .get(app.thread_cursor)
+            .and_then(|m| m.user_id.clone())
+        {
+            Some(id) if !id.is_empty() => {
+                // Open on the press and say `loading`, the same as the list: waiting with nothing on
+                // the screen is what makes a key look broken.
+                app.person_open = true;
+                app.person_asked = false;
+                app.person = None;
+                Action::Person(id)
+            }
+            _ => {
+                app.status = "no author on this message".into();
+                Action::None
+            }
+        },
         // `t` closes the thread from inside it too, which is 10.4's key and the one a person
         // presses when they are done reading.
         KeyCode::Char('t') => open_or_close_thread(app),
@@ -4068,6 +4090,28 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('t')));
         assert!(!app.thread_open);
         assert_eq!(app.focus, Focus::Main);
+    }
+
+    // 10.4 lists `i` among the thread pane's keys, and with the pane focused it is the reply under
+    // the cursor that the card is about (review-log 487).
+    #[test]
+    fn i_in_the_thread_pane_asks_about_the_reply_under_its_cursor() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(4).cloned().collect();
+        app.thread_messages[2].user_id = Some("U9".to_string());
+        // The list's selection is on another message, which is the mistake this guards against.
+        app.msg_cursor = 0;
+        app.thread_cursor = 2;
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        match handle(&mut app, key(KeyCode::Char('i'))) {
+            Action::Person(id) => assert_eq!(id, "U9", "the reply under the pane's cursor"),
+            other => panic!("i should ask for the card, got {other:?}"),
+        }
+        assert!(app.person_open, "the card opens on the press");
+        assert!(!app.person_asked, "and says loading until the answer lands");
     }
 
     // `Shift+Enter` is a newline and plain `Enter` still sends, which is 8.5's two lines

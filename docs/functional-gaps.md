@@ -11,7 +11,7 @@ Checked 26 dec by grepping the tree and reading the coverage page, not by readin
 own claims about itself, and checked again on 27 dec, which is when three rows below turned out to
 have been fixed under it (review-log 364 and 365).
 
-| **the thread pane's own actions** | 485 gave the pane a cursor and 486 moves it, but `r`, `e`, `⌫` and `i` inside the pane still act on the main list's selection, and the pane draws no border so 5.3's `accent` edge has nowhere to go. | the four actions take the message under the pane's cursor when the pane has the keys - one accessor that answers "the message the keys would act on", used by both paths - and a border on the pane drawn `accent` while it has them. |
+| **the thread pane's own actions** | 485 gave the pane a cursor, 486 moves it, and 487 made `i` ask about the reply under it; `r`, `e` and `⌫` inside the pane still act on the main list's selection, and the pane draws no border so 5.3's `accent` edge has nowhere to go. | the four actions take the message under the pane's cursor when the pane has the keys - one accessor that answers "the message the keys would act on", used by both paths - and a border on the pane drawn `accent` while it has them. |
 
 ## the gaps, worst first
 
