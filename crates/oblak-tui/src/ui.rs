@@ -2101,9 +2101,9 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 }
 
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
-    // A page key moves by what is on the screen: the list records its own height each frame.
-    app.msg_page
-        .set((area.height as usize).saturating_sub(2).max(1));
+    // A page key moves by what is on the screen, and the list reports that itself now: only the draw
+    // knows how many lines each message took, so only the draw can say how many messages a screen
+    // holds (review-log 396).
     // Where the read marker falls, so the first unread message has a line above it.
     let divider = app.divider_at();
     draw_conversation(f, area, app, divider);
@@ -2235,6 +2235,9 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
 fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize>) {
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
+    // Where each message's lines begin, so the page step can count what actually reached the screen
+    // rather than what the height could have held (review-log 396).
+    let mut starts: Vec<usize> = Vec::new();
 
     if app.messages().is_empty() {
         lines.push(Line::from(""));
@@ -2253,6 +2256,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             .saturating_sub(height.saturating_sub(1))
             .min(len.saturating_sub(height));
         for (i, m) in app.messages().iter().enumerate().skip(first) {
+            starts.push(lines.len());
             // The unread divider sits above the first message past the read marker,
             // and only when that message is actually on screen.
             if Some(i) == divider {
@@ -2675,11 +2679,13 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // (review-log 394). The cost is that a message taller than the window shows its tail, which is
     // what a scroll does.
     let overflow = lines.len().saturating_sub(height);
+    let mut dropped = 0usize;
     if overflow > 0 {
         if app.msg_cursor + 1 >= app.messages().len() {
             // At the bottom of the list the newest lines are the ones to keep, so the extra line
             // under the last message survives a short window (review-log 394).
             lines.drain(0..overflow);
+            dropped = overflow;
         } else {
             // Higher up, the window is following the cursor and the rows below it are the ones
             // that fall off; draining the front here would push the cursor off the screen, which
@@ -2687,6 +2693,16 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             lines.truncate(height);
         }
     }
+    // The page a key steps by is what the pane drew, not what its height could hold: a screen
+    // carrying an expanded message, a thread row or a note under a message holds fewer messages than
+    // it has rows, and `ctrl+d` should move by the messages a reader can actually see (review-log
+    // 396). One message is the floor, so a key still moves on a screen that fits none of them.
+    let shown = starts
+        .iter()
+        .filter(|&&at| at >= dropped && at < dropped + lines.len())
+        .count()
+        .max(1);
+    app.msg_page.set(shown);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -4965,6 +4981,44 @@ mod tests {
                 last
             );
         }
+    }
+
+    // A page key steps by what the pane drew, not by its height in rows: a screen carrying an
+    // expanded message holds fewer messages than it has rows, and `ctrl+d` should move by the
+    // messages a reader can see (review-log 396).
+    #[test]
+    fn the_page_step_counts_the_messages_the_pane_drew() {
+        let mut app = crate::fixture::app();
+        let rows: Vec<oblak_store::Message> = (0..40)
+            .map(|i| {
+                oblak_store::Message::text(
+                    "C2",
+                    &format!("17660000{:02}.000100", i),
+                    "U1",
+                    &format!(
+                        "row {} with enough words in it to wrap when it is read in full",
+                        i
+                    ),
+                )
+            })
+            .collect();
+        app.set_messages(rows);
+        app.msg_cursor = app.messages().len() - 1;
+        let _ = frame_text_at(&app, 80, 24);
+        let plain = app.msg_page.get();
+        assert!(plain > 1, "a page is more than one message: {}", plain);
+        // Read the third-from-last message in full: it takes several lines, so the same screen
+        // holds fewer messages.
+        let at = app.messages().len() - 3;
+        app.expanded = Some(app.messages()[at].ts.clone());
+        let _ = frame_text_at(&app, 80, 24);
+        let expanded = app.msg_page.get();
+        assert!(
+            expanded < plain,
+            "an expanded message leaves room for fewer: {} vs {}",
+            expanded,
+            plain
+        );
     }
 
     // The window follows the cursor: `g g` puts the first message on screen instead of moving the
