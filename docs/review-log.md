@@ -6412,6 +6412,10 @@ pay for the same missing users forever. Reverted, and the test stands.
    so. It has its own branch now, before `picking`, and returns early unless `app.menu` is `Some`.
    Limit: the box sits over the pane rather than beside the message row, which is where the other
    overlays sit; the spec's "next to it" is a position this client does not compute for any box.
+   Photographed after the fact, from the exe at 100x30: `tab,ctrl+enter` on `fixtures/rich.jsonl`
+   draws `actions` over five rows ending `p pin` and no `edit`/`delete`, because the message under
+   the cursor is Bob's; the same keys on `fixtures/own-message.jsonl` with four `j` presses draw all
+   seven with the cursor on `p pin`. The two frames are the own-only rule from both sides.
    Suite: 310 tui.
 ## process note, 24 dec
 
