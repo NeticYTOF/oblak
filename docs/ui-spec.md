@@ -295,7 +295,7 @@ One vocabulary, used everywhere, so the user learns it once.
 | sending | message row, right | `✓` dim |
 | send failed | message row, right | `✕ failed, press Enter to retry` in `danger` |
 | someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` |
-| offline | status line left | `⚠ no network` |
+| offline | status line left | `⚠ no network`, for connection failures only - DNS, dial, refused, timeout reaching Slack - and `⚠ reconnecting` for everything else including a Slack 5xx. **Decided 28 dec** by him: a person reading "no network" needs it to mean their side, and a Slack outage is not their side |
 | empty channel | message area centre | `nothing here yet. say something.` |
 | no results | results pane centre | `no results for "<query>"` |
 | not a member | message area centre | `you're not in this channel. press ↵ to join.` |
