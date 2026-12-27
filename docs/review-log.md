@@ -5576,6 +5576,21 @@ pay for the same missing users forever. Reverted, and the test stands.
     whatever the width turns `the_workspace_picker_fits_a_narrow_box` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui. Sidecar unchanged.
 
+390. **three doc claims that the tree had outgrown.** Found by grepping the docs for `not built`,
+    `not yet` and `not photographed` and checking each against the code, which is how 388 found the
+    browse head and how this page is meant to be audited (rule 8):
+    - `ui-spec.md` said "the 256-colour fallback is not built: every colour is `Color::Rgb`". It was
+      built in 381: `palette::set_depth` chooses a depth at start-up from `OBLAK_COLOR`, `COLORTERM`
+      and `TERM`, and `fit()` hands an 8-bit terminal `nearest_256()` and a 16-colour one
+      `nearest_16()`. The spec now says that, and names the review-log entry.
+    - `ui-coverage.md` 10.15 listed `set_pref (not yet)` among the commands the settings pane does
+      not send. It sends it: the notification rows are `Action::SetPref` and `apply_prefs` reads the
+      answer (374). The `(not yet)` is gone.
+    - `ui-coverage.md` 7.3 opened with **not photographed** and then, in the same cell, described the
+      100x30 photograph taken in 359. The bold claim is gone; the photograph stays.
+    No code changed, so the suite is unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui.
+    Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
