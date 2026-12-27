@@ -3823,7 +3823,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 
     let hint = app.typing_hint().unwrap_or_else(|| {
         if app.composer_focus {
-            "⏎ send · tab for the message list · ctrl+o attach".to_string()
+            "⏎ send · ⇧⏎ newline · tab to the list · ctrl+o attach".to_string()
         } else {
             "⏎ thread · t thread · r react · i person · tab to type".to_string()
         }
@@ -5055,6 +5055,35 @@ mod tests {
             !frame.contains("Edit #"),
             "and says Message when it is not:\n{}",
             frame
+        );
+    }
+
+    // The composer's own help row names how to get a new line: since 400 and 401 the key inserts one
+    // instead of sending, and 10.5's layout line has said `⇧⏎ newline` all along. A key that works
+    // and is named nowhere reads the same as a key that does nothing.
+    #[test]
+    fn the_composer_says_how_to_get_a_new_line() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        let frame = frame_text(&app);
+        // The help row sits directly under the input line, and that is how it is found: the input
+        // line is the one that names the channel it is writing to.
+        let lines: Vec<&str> = frame.lines().collect();
+        let input = lines
+            .iter()
+            .position(|l| l.contains("Message #"))
+            .unwrap_or_else(|| panic!("no composer input line in:\n{}", frame));
+        let row = lines
+            .get(input + 1)
+            .unwrap_or_else(|| panic!("nothing under the composer's input line:\n{}", frame));
+        assert!(
+            row.contains("⇧⏎ newline"),
+            "the composer's help row names the newline key:\n{}",
+            row
+        );
+        assert!(
+            crate::app::KEYS.iter().any(|(k, _)| *k == "shift+enter"),
+            "and the keymap behind `?` names it too"
         );
     }
 
