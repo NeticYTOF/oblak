@@ -5545,6 +5545,37 @@ pay for the same missing users forever. Reverted, and the test stands.
     read-only-at-wide.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 257 tui. Sidecar unchanged.
 
+389. **`--fake` now runs the boot asks, and the workspace picker is read at 40.**
+    The picker was the one pane the sweep could not photograph: the settings row said `none stored`
+    and `enter` refused, because nothing under `--fake` ever asked which workspaces the sidecar
+    holds. The client was not at fault - `connect_requests()` asks `workspaces{}` once the session
+    is live - but the fake path applied the fixture's session event and stopped, never running
+    that request loop (388).
+    `--fake` now runs the same asks: the answers file is read once, `connect_requests()` is driven
+    until it has nothing left to send, and each request is answered by name through
+    `answer_command()`, which keys a reply by the command in CamelCase (`conversation_open` is
+    `ConversationOpen`) so one file names commands and actions the same way. A dump prints
+    `boot: workspaces answered with 1 line(s)` above the frame, so a reader can see the ask landed.
+    With that, the picker opens and is read at both widths, and it had two defects at 40: the name
+    column was fitted to a fixed 24 and then clipped by the box, so `a-very-long-workspace-` ended
+    mid-word with no ellipsis, and the key line was cut to `enter switches · a conne`, losing
+    `esc closes`. The name now takes what the box has (24 at most, 8 at least) and the user and
+    state columns appear only when there is room for them (`room >= 32` and `>= 44`).
+    `workspaces_keys()` answers full, then ` enter switches · a connects all`, then
+    ` enter switches`, then ` esc closes`, then that cut. Both keys the pane exists for survive
+    before the way out does: a picker that says only `esc closes` is a list with no visible way to
+    pick from it, and `a key nobody is told about is a key that does not exist` is this project's
+    own rule.
+    Photographed at 40x20: `workspaces · 2`, `● hackclub`, `a-very-long-workspace…`,
+    `enter switches`. At 180x24 the full row (`● hackclub   aarav live`) and the full key line
+    are unchanged.
+    One existing expectation moved and for the right reason: `the_workspace_picker_says_a_connects_all`
+    draws a frame one column narrower than the full key line, so with the line fitted it lost
+    `a connects all` - the priority order now keeps both keys before `esc closes`, and that test
+    passes unchanged. Plant watched failing: making `workspaces_keys()` return the full line
+    whatever the width turns `the_workspace_picker_fits_a_narrow_box` red.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

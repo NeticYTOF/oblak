@@ -396,13 +396,18 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         } else {
             ws.name.clone()
         };
-        lines.push(Line::from(vec![
+        // The columns go in the order they matter least: the name is what a person picks by, then
+        // who is signed in, then the state. The name used to be fitted to a fixed 24 and then
+        // clipped by the box, so at 40 columns it ended mid-word with no ellipsis (review-log 389).
+        let room = area.width as usize;
+        let name_w = 24.min(room.saturating_sub(3)).max(8);
+        let mut spans: Vec<Span> = vec![
             Span::styled(
                 if current { " ● " } else { "   " }.to_string(),
                 Style::default().fg(palette::accent()).bg(bg),
             ),
             Span::styled(
-                format!("{:<24}", fit(&name, 24)),
+                format!("{:<w$}", fit(&name, name_w), w = name_w),
                 Style::default()
                     .fg(if here {
                         palette::text()
@@ -411,18 +416,23 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
                     })
                     .bg(bg),
             ),
-            Span::styled(
+        ];
+        if room >= 32 {
+            spans.push(Span::styled(
                 format!(" {} ", fit(&ws.user, 18)),
                 Style::default().fg(palette::faint()).bg(bg),
-            ),
-            Span::styled(
+            ));
+        }
+        if room >= 44 {
+            spans.push(Span::styled(
                 format!("{} ", ws.state),
                 Style::default().fg(palette::faint()).bg(bg),
-            ),
-        ]));
+            ));
+        }
+        lines.push(Line::from(spans));
     }
     lines.push(Line::from(Span::styled(
-        " enter switches · a connects all · esc closes",
+        workspaces_keys(area.width as usize),
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
@@ -1003,6 +1013,32 @@ fn browse_keys(width: usize) -> String {
         return short.to_string();
     }
     let least = " \u{23ce} open \u{00b7} esc close";
+    if crate::text::width(least) <= width {
+        return least.to_string();
+    }
+    fit_hint(least, width)
+}
+
+/// The workspace picker's key line: what the line does, then the way out, then the extras that only
+/// fit in a wide box (review-log 389).
+fn workspaces_keys(width: usize) -> String {
+    let full = " enter switches \u{00b7} a connects all \u{00b7} esc closes";
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    // Both keys this pane exists for survive before the way out does: a picker that says only
+    // `esc closes` is a list of workspaces with no visible way to pick one, and `a key nobody is
+    // told about is a key that does not exist` is a rule this project already holds to
+    // (review-log 389).
+    let keys = " enter switches \u{00b7} a connects all";
+    if crate::text::width(keys) <= width {
+        return keys.to_string();
+    }
+    let switch = " enter switches";
+    if crate::text::width(switch) <= width {
+        return switch.to_string();
+    }
+    let least = " esc closes";
     if crate::text::width(least) <= width {
         return least.to_string();
     }
@@ -3640,6 +3676,25 @@ mod tests {
             "the message behind the emoji grid is still on screen:\n{}",
             frame
         );
+    }
+
+    // The workspace picker keeps its name column inside the box and its way out in the key line at
+    // 40 columns, instead of clipping both mid-word (review-log 389).
+    #[test]
+    fn the_workspace_picker_fits_a_narrow_box() {
+        assert!(
+            workspaces_keys(80).contains("esc closes"),
+            "{}",
+            workspaces_keys(80)
+        );
+        assert!(
+            workspaces_keys(44).contains("a connects all"),
+            "{}",
+            workspaces_keys(44)
+        );
+        let narrow = workspaces_keys(21);
+        assert!(narrow.contains("enter switches"), "{}", narrow);
+        assert!(!narrow.contains("connects"), "{}", narrow);
     }
 
     // The browse head shortens its note before it drops a fact, and the key line keeps the way out
