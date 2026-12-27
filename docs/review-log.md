@@ -5335,6 +5335,30 @@ pay for the same missing users forever. Reverted, and the test stands.
     `undrawable` false turns `a_picture_that_cannot_be_drawn_says_so` red.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 246 tui. Sidecar `go test ./...` green.
 
+381. **256 colours: the screen is written in RGB and now asks for the nearest colour the terminal has.**
+    Every colour in the client was `Color::Rgb`, which is 24-bit colour, and nothing ever asked the
+    terminal whether it could draw one. On a 256-colour terminal that is either an approximation by
+    the terminal itself or, worse, a terminal that prints the escape sequence as text.
+    `palette` now has a depth: `True`, `Ansi256` or `Ansi16`, decided once at start-up and applied in
+    `fit()`, which every palette accessor goes through. The rule is what the terminal says about
+    itself, with `OBLAK_COLOR=24bit|256|16` winning over all of it: `COLORTERM` or `TERM` saying
+    truecolor, 24bit or direct means 24-bit; a `TERM` saying 256 means 256; and a terminal that says
+    nothing keeps what it has always had, which is 24-bit. That last part is deliberate - a person
+    whose screen works today must not find it changed because the client started guessing.
+    Two details worth keeping. The 256 mapping checks both halves of that space - the 6x6x6 cube and
+    the 24-step grey ramp - because a grey pushed through the cube alone comes out with a colour
+    cast, and on a dark theme that cast is the whole screen. And a picture's pixels go through the
+    same `palette::rgb()`, so a preview is not the one thing on screen still asking for 24-bit
+    colour.
+    What proves it is a whole frame, not a colour: `a_256_colour_terminal_gets_no_rgb_in_the_frame`
+    draws 100x30 at depth 256 and walks every cell's foreground and background, and the plant - a
+    `fit()` that returns its input - makes it fail with `the frame asked for 24-bit colour 3676
+    times`.
+    Honest limits: 16 colours is mapped but no terminal has been seen using it, and `OBLAK_COLOR` is
+    not in the settings list - it is an environment variable, because a terminal's capability is not
+    something the app can find out later, and the choice has to be made before the first frame.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 250 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -17,6 +17,11 @@ fn main() -> std::io::Result<()> {
     let use_fixture = args.iter().any(|a| a == "--fixture");
     let sidecar = sidecar_path(&args);
 
+    // How many colours the terminal can draw, decided once before anything is painted: a
+    // 256-colour terminal gets the nearest colour it has instead of escape codes it will print as
+    // text (review-log 381).
+    oblak_tui::palette::set_depth(oblak_tui::palette::depth_from_env());
+
     let mut app = match arg_value(&args, "--fake") {
         Some(path) => app_from_fake(&path)?,
         None => fixture::app(),

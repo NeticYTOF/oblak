@@ -2383,12 +2383,12 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                                         spans.push(Span::styled(
                                             glyph::BLOCK,
                                             Style::default()
-                                                .fg(Color::Rgb(
+                                                .fg(palette::rgb(
                                                     cell.top[0],
                                                     cell.top[1],
                                                     cell.top[2],
                                                 ))
-                                                .bg(Color::Rgb(
+                                                .bg(palette::rgb(
                                                     cell.bottom[0],
                                                     cell.bottom[1],
                                                     cell.bottom[2],
@@ -6025,5 +6025,31 @@ mod tests {
             "and offers no key that cannot help:\n{}",
             text
         );
+    }
+    // A frame drawn on a 256-colour terminal asks for no 24-bit colour anywhere: the palette and a
+    // picture's pixels go through the same fallback, so the screen cannot be half-converted
+    // (review-log 381).
+    #[test]
+    fn a_256_colour_terminal_gets_no_rgb_in_the_frame() {
+        let _turn = crate::palette::test_lock::take();
+        let before = crate::palette::depth();
+        crate::palette::set_depth(crate::palette::Depth::Ansi256);
+        let app = crate::fixture::app();
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rgb = 0;
+        for y in 0..30u16 {
+            for x in 0..100u16 {
+                let cell = &buf[(x, y)];
+                for colour in [cell.fg, cell.bg] {
+                    if matches!(colour, ratatui::style::Color::Rgb(..)) {
+                        rgb += 1;
+                    }
+                }
+            }
+        }
+        crate::palette::set_depth(before);
+        assert_eq!(rgb, 0, "the frame asked for 24-bit colour {} times", rgb);
     }
 }
