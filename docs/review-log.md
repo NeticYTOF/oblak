@@ -6602,6 +6602,22 @@ pay for the same missing users forever. Reverted, and the test stands.
    Limit: this lands on the message and leaves the composer to the person; it does not open a reply
    box inside the pane, because a second composer is a second set of states to keep in step.
    Suite: 323 tui.
+450. **The terminal's title said nothing.** A person running this in one window and something else in
+   another had no way to see where they were or whether anything had arrived without switching back,
+   and a terminal title is free: the emulator already draws it.
+   `App::title` is `oblak \u00b7 <team> \u00b7 #<channel> \u00b7 <n> unread`, with each part left out when the client
+   does not have it - no channel when none is open, no count when nothing is unread, because `0
+   unread` is noise in a tab bar. The loop writes `\x1b]2;<title>\x07` after the frame and only when
+   the string changed, tracked by `App::title_sent`: a title written every frame is a write per frame.
+   `the_title_says_where_you_are_and_what_is_unread` covers the parts, the quiet title and the case
+   with no channel open. Plant watched failing: the count short-circuited off. Reverted, green again.
+   A mistake the test caught: I set the open row's counts and expected three, and the fixture carries
+   unreads on other rows, so the title counted them all. Every row is zeroed first now, which is also
+   the more honest test of a total.
+   A compile error on the way: a `\u00b7` written into the source as an escape in a string that had
+   already been unescaped once. The middle dot is a literal character there now.
+   5.1 in the spec says what the title contains, since the spec is what someone builds this from.
+   Suite: 325 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

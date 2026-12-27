@@ -2816,6 +2816,54 @@ mod tests {
         );
     }
 
+    // The terminal's title says where the reader is and what is unread, and leaves out what the
+    // client does not have rather than showing it empty (review-log 450).
+    #[test]
+    fn the_title_says_where_you_are_and_what_is_unread() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let name = app.rows[open].name.clone();
+        // Every row zeroed first: the title counts the whole sidebar, and the fixture carries unreads
+        // of its own on other rows.
+        for r in app.rows.iter_mut() {
+            r.unread = 0;
+            r.mention = 0;
+        }
+        app.rows[open].unread = 2;
+        app.rows[open].mention = 1;
+        app.team = "hackclub".to_string();
+        let title = app.title();
+        assert!(
+            title.starts_with("oblak"),
+            "it says what this is: {}",
+            title
+        );
+        assert!(title.contains("hackclub"), "and the team: {}", title);
+        assert!(
+            title.contains(&format!("#{}", name)),
+            "and the channel: {}",
+            title
+        );
+        assert!(title.contains("3 unread"), "and the count: {}", title);
+        // Nothing unread: no count, rather than `0 unread`.
+        for r in app.rows.iter_mut() {
+            r.unread = 0;
+            r.mention = 0;
+        }
+        let quiet = app.title();
+        assert!(
+            !quiet.contains("unread"),
+            "a quiet title has no count: {}",
+            quiet
+        );
+        // Nothing open: no channel.
+        app.open_channel = None;
+        assert!(
+            !app.title().contains('#'),
+            "and no channel when none is open"
+        );
+    }
+
     // `v` opens the message detail and any key closes it (review-log 446).
     #[test]
     fn v_opens_the_message_detail_and_a_key_closes_it() {

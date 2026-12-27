@@ -384,6 +384,14 @@ fn run(
             app.typing_at = None;
         }
         terminal.draw(|f| ui::draw(f, app))?;
+        // The terminal's title, written only when it changes: a title written every frame is a
+        // write per frame, and a title nobody reads is not worth one (review-log 450).
+        let title = app.title();
+        if title != app.title_sent {
+            print!("\u{1b}]2;{}\u{7}", title);
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            app.title_sent = title;
+        }
         if event::poll(Duration::from_millis(16))? {
             match event::read()? {
                 // A paste arrives as text, and used to be dropped: the loop answered key presses
