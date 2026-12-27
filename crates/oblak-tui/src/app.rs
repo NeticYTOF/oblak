@@ -446,6 +446,11 @@ pub struct App {
     pub activity_cursor: usize,
     pub activity_stale: bool,
     pub activity_filter: ActivityFilter,
+    /// What Slack counted for the header: the channels it calls unread and the mentions in them.
+    /// 10.11 draws all three numbers, and the pane drew the number of rows it happened to hold,
+    /// which is neither of them (review-log 481).
+    pub activity_unreads: u32,
+    pub activity_mentions: u32,
     /// The unread row that has been opened into its messages, and those messages. Loaded on
     /// demand: opening Activity never walks history, which is what keeps it cheap.
     pub activity_expanded: Option<String>,
@@ -1446,6 +1451,8 @@ impl App {
             activity_cursor: 0,
             activity_stale: false,
             activity_filter: ActivityFilter::All,
+            activity_unreads: 0,
+            activity_mentions: 0,
             activity_expanded: None,
             activity_messages: Vec::new(),
             activity_asked: false,
