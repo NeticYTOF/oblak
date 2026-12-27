@@ -6804,6 +6804,14 @@ moving somewhere invisible. The test builds its own three-message page with nume
 the fixture's two messages put the only match behind the divider and the first version of this
 test proved nothing.
 
+## 467: the header says how much is below the cursor
+
+The message list draws the window around the cursor and nothing else, so a reader halfway up a
+busy channel had no way to tell that from being at the bottom except by pressing `G` and
+watching. The header now carries `N below` while the cursor is not on the last message, in the
+same right-hand group as the member and pin counts, and it gives way at a narrow width the way
+the topic does.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
