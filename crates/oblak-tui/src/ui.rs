@@ -2338,6 +2338,17 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
 
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
 /// whole page including the root, so this draws what it was given in ts order.
+/// The colour of the thread pane's left edge. 5.3: the focused pane's edge is `accent`, the others
+/// `faint`. A function so a test can ask it, because the frame text carries glyphs and not colours
+/// (review-log 491).
+fn thread_edge_colour(app: &App) -> ratatui::style::Color {
+    if app.focus == crate::app::Focus::Thread {
+        palette::accent()
+    } else {
+        palette::faint()
+    }
+}
+
 /// Whether a thread row is the pane's cursor. Only while the pane has the keys: a highlight on a
 /// pane that is not listening is a promise that the next keystroke goes there, and it would not
 /// (review-log 486). A function of its own so a test can ask it, instead of hunting the frame for a
@@ -2347,6 +2358,17 @@ fn thread_row_picked(app: &App, idx: usize) -> bool {
 }
 
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
+    // 5.3: the focused pane's border edge is `accent`, the others `faint`. The thread pane had no
+    // edge at all - the two panes were separated by nothing but the end of the list's text - so the
+    // rule had nothing to colour, and the pane taking the keys had only its lit cursor to say so
+    // (review-log 491). One column on the left, not a box: a box here and none around the list
+    // beside it would read as two kinds of pane.
+    let block = Block::default()
+        .borders(Borders::LEFT)
+        .border_style(Style::default().fg(thread_edge_colour(app)));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let area = inner;
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let count = app.thread_messages.len().saturating_sub(1);
     let who = if app.thread_participants.is_empty() {
@@ -5595,6 +5617,25 @@ mod tests {
             "and it has no timestamp: {:?}",
             row
         );
+    }
+
+    // 5.3: the focused pane's border edge is `accent` and the others `faint`. The thread pane had no
+    // edge, so this is the edge that rule was about (review-log 491).
+    #[test]
+    fn the_thread_pane_edge_is_accent_only_while_it_has_the_keys() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.focus = crate::app::Focus::Main;
+        assert_eq!(thread_edge_colour(&app), palette::faint());
+        app.focus = crate::app::Focus::Thread;
+        assert_eq!(thread_edge_colour(&app), palette::accent());
+        // And the edge is on the screen: one column of it at the pane's left, on every row the pane
+        // draws.
+        let frame = frame_text_at(&app, 140, 30);
+        let edge_rows = frame.lines().filter(|l| l.contains('\u{2502}')).count();
+        assert!(edge_rows > 3, "the edge is drawn down the pane:\n{}", frame);
     }
 
     // 5.3: the thread pane's cursor is drawn only while the pane has the keys, and the window

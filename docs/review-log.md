@@ -7150,6 +7150,29 @@ only once this time, because it carried the `let remove` line below it.
 That closes the pane's action list from functional-gaps. What is left there for this pane is the
 `accent` edge: the pane draws no border of its own, so 5.3's rule has nowhere to land.
 
+## 491: the thread pane has the edge 5.3 was talking about
+
+5.3 says the focused pane's border edge is `accent` and the others `faint`. The thread pane drew no
+edge at all: it was a header, the root, the replies and nothing else, so the two panes were
+separated by nothing but the end of the list's text, and the pane taking the keys had only its lit
+cursor to say so.
+
+It draws one column on the left now, `accent` while `focus` is `Thread` and `faint` otherwise. One
+column and not a box: a box around this pane and none around the list beside it would read as two
+kinds of pane, and the rule is about an edge. The inner area loses that column, so every line in the
+pane is one character narrower and `fit` cuts there - which is why the row counts in the pane's tests
+did not move.
+
+`thread_edge_colour` is the decision on its own, because a frame carries glyphs and not colours. The
+test asks it directly for both foci, and then checks the edge is actually drawn down the pane in a
+frame.
+
+Photographed with the built exe: `target\debug\oblak.exe --fake fixtures\rich.jsonl --keys
+"esc,t,tab" --dump-frame 110x30` at 110x30, thread open and focused. The edge is a full-height
+column at the pane's left, from the header row to the composer's divider, with `thread · 0 replies ·
+not fo…` and `no replies yet` inside it. What the photograph cannot show is the colour, which is the
+part `thread_edge_colour` answers; the two together are the evidence.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

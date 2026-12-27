@@ -11,7 +11,7 @@ Checked 26 dec by grepping the tree and reading the coverage page, not by readin
 own claims about itself, and checked again on 27 dec, which is when three rows below turned out to
 have been fixed under it (review-log 364 and 365).
 
-| **the thread pane's accent edge** | 5.3 says the focused pane's border edge is `accent`. The thread pane draws no border of its own - it is a header, the root, the replies and nothing else - so there is no edge to colour while it has the keys. `i`, `e`, `⌫` and `r` all act on the reply under its cursor now (487, 488, 489, 490); the cursor row is lit, which is the only sign the pane is listening. | a `Block` around the pane drawn `accent` while `focus` is `Thread` and `faint` otherwise, with the inner area shrunk for it - which moves every row count in the pane's tests by two and needs a photographed frame at 80x20 and 180x50. |
+
 
 ## the gaps, worst first
 
