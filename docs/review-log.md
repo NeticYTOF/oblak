@@ -6865,6 +6865,17 @@ than the message that failed.
 Limit: this covers the send that never leaves the client. A send the sidecar accepts and the
 server then refuses is a reply, and putting the words back from a reply is not wired yet.
 
+## 474: a send Slack refuses is not a sent message
+
+473 stopped the client losing a message the socket never carried. This is the other half: the
+sidecar accepts the send, Slack refuses it, and the words were gone with the draft. `c.send`
+returns the request id, the client keeps it with the text in `send_wait`, and a refusal carrying
+that id puts the text back through `send_failed` and keeps Slack's own sentence in the status
+line. A refusal for any other request leaves the composer alone and the send still waiting.
+
+Limit: one send in flight at a time is what is tracked; two sends racing would keep only the
+last id, which is the same order the composer sends them in.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

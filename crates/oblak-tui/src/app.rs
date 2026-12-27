@@ -568,6 +568,10 @@ pub struct App {
     /// What the toast was about: the channel and the message, so `ctrl+g` can go there
     /// (ui-spec 7.4, review-log 461).
     pub toast_jump: Option<(String, String)>,
+    /// The send waiting for an answer, as its request id and its text. 474: a send the sidecar
+    /// accepted and Slack then refused is a reply, and the words were gone with the draft; the id
+    /// is what ties the refusal to the message it is about.
+    pub send_wait: Option<(u64, String)>,
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
@@ -1524,6 +1528,7 @@ impl App {
             filtering: false,
             filter: String::new(),
             quit: false,
+            send_wait: None,
         }
     }
 

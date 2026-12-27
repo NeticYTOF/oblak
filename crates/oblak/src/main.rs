@@ -412,7 +412,12 @@ fn run(
                         // composer is pointing at while the pane is on screen.
                         match (send_args(&app, &text), side.ipc()) {
                             (Ok(args), Some(c)) => {
-                                let _ = c.send("send", args);
+                                // 474: keep the request id and the words, so a refusal from
+                                // Slack can put them back where they came from.
+                                match c.send("send", args) {
+                                    Ok(id) => app.send_wait = Some((id, text.clone())),
+                                    Err(why) => app.send_failed(&text, &why.to_string()),
+                                }
                             }
                             // 473: the words go back into the composer rather than being
                             // dropped: a send that never left is not a sent message.
