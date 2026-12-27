@@ -5861,6 +5861,20 @@ pay for the same missing users forever. Reverted, and the test stands.
     the drawn line reds `the_reaction_line_is_its_own_row_under_the_message`.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 271 tui. Sidecar unchanged.
 
+404. **10.12's action menu was never built, and the keys it lists are.** 10.12 draws a compact
+    list next to the message - `r react`, `t reply in thread`, `y copy text`, `l copy link`, `p pin`,
+    `e edit`, `⌫ delete`, `⋯ more` - opened by `⋯` or `Ctrl+Enter`. Nothing draws it. `Ctrl+Enter`
+    falls through to the arm that does nothing, `⋯` is not a key, and no field on `App` remembers a
+    menu being open. Every action in the list is bound as its own 8.4 key, so what is missing is the
+    menu rather than any of the things it offers.
+    Recorded as a gap on `functional-gaps.md` with both ways to close it, because which one is right
+    is not mine to pick: 10.12 came from the brief, and "build the menu" and "say the keys are the
+    route" are different promises to the person reading the spec. The row says so in those words.
+    Found by reading the spec against the tree rather than the tree against itself: the coverage
+    pages list 10.12 as photographed, and what 360 and 361 photographed was the edit, delete and
+    reactions boxes, which are 10.12's outcomes and not its menu.
+    Docs only. Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 271 tui.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
