@@ -1599,17 +1599,30 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
     // number the pane has not been told.
-    let count = if app.activity_asked {
-        app.activity.len().to_string()
+    //
+    // 10.11 draws three counts here - `threads 3 · mentions 2 · unreads 14` - and the pane drew the
+    // number of rows it happened to hold, which is Slack's unread channel count only by accident
+    // and says nothing about mentions (review-log 481). The threads are counted from the rows,
+    // because the reply's thread list is what those rows are.
+    let threads = app
+        .activity
+        .iter()
+        .filter(|r| r.kind == crate::app::ActivityKind::Thread)
+        .count();
+    let counts = if app.activity_asked {
+        format!(
+            "threads {} · mentions {} · unreads {}",
+            threads, app.activity_mentions, app.activity_unreads
+        )
     } else {
-        "?".to_string()
+        "threads ? · mentions ? · unreads ?".to_string()
     };
     let title = if app.activity_stale {
-        format!(" activity · {} unread · counts may be behind", count)
+        format!(" activity · {} · counts may be behind", counts)
     } else {
         format!(
-            " activity · {} unread · filter {}",
-            count,
+            " activity · {} · filter {}",
+            counts,
             app.activity_filter.name()
         )
     };
@@ -4970,13 +4983,14 @@ mod tests {
             .find(|l| l.contains("unread"))
             .unwrap_or_default()
             .to_string();
+        // Three counts since 481, and all three are unknown until the answer lands.
         assert!(
-            head.contains("? unread"),
+            head.contains("unreads ?"),
             "the count is not known yet: {:?}",
             head
         );
         assert!(
-            !head.contains("0 unread"),
+            !head.contains("0 unreads"),
             "and it does not say zero: {:?}",
             head
         );
@@ -5214,6 +5228,34 @@ mod tests {
         assert!(
             frame.contains("elsewhere  join"),
             "and one you are not says join, not a count:\n{}",
+            frame
+        );
+    }
+
+    // 10.11 draws three counts in the activity header and the pane drew one number, the rows it
+    // held, which is neither Slack's unread channel count nor its mention count (review-log 481).
+    #[test]
+    fn the_activity_header_draws_the_three_counts() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_asked = true;
+        app.activity_loaded = true;
+        app.activity_mentions = 2;
+        app.activity_unreads = 14;
+        app.activity = vec![crate::app::ActivityRow {
+            kind: crate::app::ActivityKind::Thread,
+            channel_id: "C1".to_string(),
+            channel_name: "pxl".to_string(),
+            mentions: 0,
+            muted: false,
+            last_read: String::new(),
+            root_ts: "1.1".to_string(),
+            last_ts: "2.2".to_string(),
+        }];
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("threads 1 · mentions 2 · unreads 14"),
+            "the header says what Slack counted:\n{}",
             frame
         );
     }

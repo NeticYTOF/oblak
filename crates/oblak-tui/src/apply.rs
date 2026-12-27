@@ -597,6 +597,10 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
         })
     }));
     app.activity_stale = data.get("stale").and_then(|v| v.as_bool()).unwrap_or(false);
+    // The two totals the reply carries and the header draws: channels Slack calls unread, and the
+    // mentions in them. They are Slack's counts, not the length of the list this pane built.
+    app.activity_unreads = num(data.get("unread_channels"));
+    app.activity_mentions = num(data.get("mentions"));
     app.activity_open = true;
     app.activity_loaded = true;
     app.activity_asked = true;

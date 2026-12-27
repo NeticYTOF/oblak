@@ -6951,6 +6951,25 @@ What is still not sent is the RSS of either process, the other half of 10.16's l
 own image cache row was drawn in 420. That leaves one row of the four, and it is the sidecar's own
 working set, which needs an OS call this package does not make.
 
+## 481: the activity header says the three counts 10.11 draws
+
+10.11 draws `Activity        threads 3 · mentions 2 · unreads 14` and the pane drew
+`activity · 2 unread · filter all`, where the number was the length of the list it had built. That
+is Slack's unread channel count only when no row is filtered out and no thread row is in the list,
+and it says nothing about mentions at all - the one number on the line that tells a person whether
+anything on the page needs them.
+
+The reply already carried both totals: `unread_channels` and `mentions`, which the sidecar sums
+over the channels it calls unread. `apply_activity` stores them on `App`, and the header draws
+`threads N · mentions M · unreads K` from them, with the threads counted off the rows because the
+reply's thread list is what those rows are. Before the answer lands all three are `?`, which is
+what the pane already promised: a number the pane has not been told is not zero.
+
+Tests: `the_activity_header_draws_the_three_counts` (one thread row, two mentions, fourteen
+unreads, seen failing with the mention count forced to 0), and
+`the_activity_header_does_not_count_before_the_answer` now looks for `unreads ?` instead of
+`? unread`, because the line grew two counts.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
