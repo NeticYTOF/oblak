@@ -5497,8 +5497,12 @@ pay for the same missing users forever. Reverted, and the test stands.
     `--keys "ctrl+o"` and `esc,tab,P`, and neither has a defect at that width: the picker's head is
     tail-fitted (`pick a file …instinct` at 40, the whole path at 180), its rows and the
     `⏎ take · backspace up · esc cancel` key line fit, and the pins pane draws
-    `pinned · 0` over `loading` because `--answers` carries no pins reply - a fixture gap, not
-    a width one, so the pane still needs a reading at 40 with rows in it.
+    `pinned · 0` over `loading`, because `--answers` carried no pins reply. That was a fixture
+    gap rather than a width one, so `fixtures/answers.jsonl` now carries a pins reply with three
+    pins, and the pane is read at 40x20 and 180x24 with rows in it: `pinned · 3`, three rows
+    (`alice: the deploy is green 🎉  an…` at 40), the footer fits, no defect. The
+    doubled space after the emoji is the wide glyph's second cell in a cell dump, not a doubled
+    space in the text: `rendered()` writes the glyph and nothing after it.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 256 tui. Sidecar unchanged.
 
 ## process note, 24 dec
