@@ -10,6 +10,20 @@ none of them is named in `crates/oblak/src/main.rs`, which is where every comman
 the client sends is written. The day one of these is wired, the test fails and this
 page has to change with it.
 
+## settings and keys the client keeps on this device
+
+Four things the client now does itself, stored in its own `ui_state` and never sent anywhere:
+`notify me`, `keywords`, `quiet hours` (review-log 459, 458, 460) and `alt+u`'s unread mark
+(463). They survive a restart on this machine and no other device sees them. The workspace's
+own preferences still arrive over the wire and sit under the same `notifications` heading, so
+the pane mixes two kinds of row; the review log says which is which and the key audit marks the
+unread mark as local.
+
+Why they are not sent: the sidecar has no verified command for any of the four, and a command
+written against a guess would be a claim nobody tested. When a live session is available the
+first thing to check is whether the preferences command carries them; until then the honest
+state is "local, and the row says so".
+
 ## aliases: nothing to wire
 
 The sidecar answers several names from one arm. The client sends one of them, so the
