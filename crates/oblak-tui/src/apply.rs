@@ -843,15 +843,21 @@ fn apply_diagnostics(app: &mut App, data: &serde_json::Value) {
         format!("{} fields", v.as_object().map(|o| o.len()).unwrap_or(0))
     };
     let mut rows: Vec<(String, String)> = Vec::new();
+    // The keys are the sidecar's own, from `runtime.go`'s `diagnostics`: `page_cache` and
+    // `followed_threads`, not `pages` and `threads`. The pane read the wrong two names and drew
+    // neither row for as long as it has existed, which a fixed row list hides completely - the
+    // pane simply looks shorter (review-log 412).
     for (label, key) in [
         ("sidecar", "sidecar"),
         ("protocol", "protocol"),
         ("state", "state"),
         ("socket", "socket"),
         ("connected", "connected"),
-        ("pages", "pages"),
+        ("user", "user_name"),
+        ("session record", "session_record"),
+        ("pages", "page_cache"),
         ("page messages", "page_messages"),
-        ("threads", "threads"),
+        ("threads", "followed_threads"),
         ("cache", "cache"),
         ("last error", "last_error"),
     ] {
@@ -2277,26 +2283,50 @@ mod tests {
     }
 
     // The sidecar's report becomes rows in a fixed order, and a field of a type nobody
-    // expected costs its own row rather than the whole pane.
+    // expected costs its own row rather than the whole pane. The payload's keys are the sidecar's
+    // own, from `runtime.go`'s `diagnostics`: this test used `pages` and `threads` for a while,
+    // which are names the sidecar never sends, so it held the pane's wrong keys in place instead of
+    // catching them (review-log 412).
     #[test]
     fn diagnostics_reply_fills_the_pane() {
         let mut app = crate::fixture::app();
         apply_line(
             &mut app,
             &line(
-                r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"team_id":"T1","state":"connected","socket":true,"connected":true,"pages":3,"page_messages":120,"threads":2,"cache":{"channels":4,"users":9},"last_error":"none"}}"#,
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"team_id":"T1","state":"connected","socket":true,"connected":true,"user_name":"aarav","session_record":"ok","page_cache":3,"page_messages":120,"followed_threads":2,"cache":{"users":9,"counts":40},"last_error":"none"}}"#,
             ),
         );
-        assert_eq!(app.diag.len(), 10, "every field it knows, and nothing else");
+        assert_eq!(app.diag.len(), 12, "every field it knows, and nothing else");
+        let labels: Vec<&str> = app.diag.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(
+            labels.contains(&"pages") && labels.contains(&"threads"),
+            "the counts are drawn under their own names: {:?}",
+            labels
+        );
+        assert!(
+            labels.contains(&"session record") && labels.contains(&"user"),
+            "and so are the two rows the pane never drew: {:?}",
+            labels
+        );
+        // The wire's own key names are not what the pane draws: a row labelled `page_cache` would
+        // mean the label list and the payload had drifted together, which is how the wrong keys
+        // survived this long (review-log 412).
+        assert!(
+            !labels
+                .iter()
+                .any(|l| l.contains("page_cache") || l.contains("followed_threads")),
+            "the pane draws its own labels: {:?}",
+            labels
+        );
         assert_eq!(app.diag[0], ("sidecar".to_string(), "0.1.0".to_string()));
         assert_eq!(app.diag[3], ("socket".to_string(), "yes".to_string()));
-        assert_eq!(app.diag[8], ("cache".to_string(), "2 fields".to_string()));
-        // A field of the wrong type costs its own row: pages arrives as a string here and
+        assert_eq!(app.diag[10], ("cache".to_string(), "2 fields".to_string()));
+        // A field of the wrong type costs its own row: the page count arrives as a string here and
         // the rest of the report still lands.
         apply_line(
             &mut app,
             &line(
-                r#"{"kind":"reply","id":2,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"pages":"three","connected":false}}"#,
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"sidecar":"0.1.0","protocol":1,"page_cache":"three","connected":false}}"#,
             ),
         );
         assert_eq!(app.diag.len(), 4);

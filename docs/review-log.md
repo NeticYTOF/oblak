@@ -5971,6 +5971,34 @@ pay for the same missing users forever. Reverted, and the test stands.
     `the_settings_hint_counts_what_is_out_of_sight`, which now also asserts that the change keys
     survive beside the count at the width the box actually gets.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 277 tui.
+412. **The diagnostics pane had no `y`, and read two keys the sidecar never sends.** 10.16 says the
+    report is "read only, copyable with `y`"; `diag_keys` had `esc` and `Ctrl+Shift+D` and nothing
+    else, and the footer said `esc closes`, so the one screen a person pastes into a bug report was
+    the one screen that could not be copied. `y` now puts the whole report on the clipboard as
+    `label: value` lines through the same `Action::Copy` the message copy uses, the footer says
+    `y copies · esc closes`, and an empty report says `nothing to copy yet` rather than copying
+    nothing.
+    The second half is worse than a missing key. `apply_diagnostics` read `pages` and `threads`; the
+    sidecar sends `page_cache` and `followed_threads` (`runtime.go`'s `diagnostics`). A fixed row
+    list hides that completely - the pane just looks shorter - and the test that should have caught
+    it used the same wrong names in its own payload, so it held the drift in place. That is the
+    failure mode the fixture rule exists for: a fixture written from our own parser proves the
+    parser to itself. The keys are the sidecar's now, `user` and `session record` are drawn because
+    the sidecar has always sent `user_name` and `session_record`, and the test's payload is copied
+    from the sidecar's own field list.
+    `fixtures/answers.jsonl` gained a `Diagnostics` line with those keys, which is what makes the
+    frame show rows rather than `asking the sidecar`.
+    Photographed at 100x30 (settings, `j` eighteen times, `enter`): sidecar 0.1.0, protocol 1, state
+    live, socket yes, connected yes, user aarav, session record ok, pages 4, page messages 186,
+    threads 2, cache 2 fields, `y copies · esc closes`.
+    Plants watched failing: removing the `y` arm reds `y_copies_the_diagnostics_report`, the old
+    footer reds `the_diagnostics_footer_says_y_copies`, and `pages` in place of `page_cache` reds
+    `diagnostics_reply_fills_the_pane`.
+    **Four things 10.16 asks for that the sidecar does not send**: current RSS of both processes,
+    event queue depth, the last 20 errors with codes (it sends one `last_error`), and image cache
+    bytes - the `cache` row is the sidecar's own users/counts cache, which is why it reads `2
+    fields`. Recorded on `functional-gaps.md` as one row with what each would take.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 279 tui. Sidecar unchanged.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

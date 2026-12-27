@@ -662,6 +662,19 @@ fn diag_keys(app: &mut App, key: KeyEvent) -> Action {
             app.diag_open = false;
             Action::None
         }
+        // `y` copies the whole report, which 10.16 asks for: this is the screen a person pastes into
+        // a bug report, and retyping nine rows is not copying (review-log 412).
+        KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            let mut out = String::new();
+            for (label, value) in &app.diag {
+                out.push_str(&format!("{}: {}\n", label.trim(), value.trim()));
+            }
+            if out.is_empty() {
+                app.status = "nothing to copy yet".into();
+                return Action::None;
+            }
+            Action::Copy(out)
+        }
         _ => Action::None,
     }
 }
@@ -2234,6 +2247,24 @@ mod tests {
         );
         handle(&mut app, key(KeyCode::Char('b')));
         assert_eq!(app.draft, "a\nb", "the words are on two lines");
+    }
+
+    // `y` in diagnostics copies the whole report, which 10.16 promises (review-log 412).
+    #[test]
+    fn y_copies_the_diagnostics_report() {
+        let mut app = crate::fixture::app();
+        app.diag_open = true;
+        app.diag = vec![
+            ("sidecar".to_string(), "0.1.0".to_string()),
+            ("rss".to_string(), "42 MiB".to_string()),
+        ];
+        match handle(&mut app, key(KeyCode::Char('y'))) {
+            Action::Copy(text) => {
+                assert!(text.contains("sidecar: 0.1.0"), "{:?}", text);
+                assert!(text.contains("rss: 42 MiB"), "{:?}", text);
+            }
+            _ => panic!("y should copy the report"),
+        }
     }
 
     // `m` marks the activity row's channel read, which 10.11 names beside Enter and `o`
