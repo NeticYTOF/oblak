@@ -16,7 +16,13 @@ pub enum Piece {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
     Line(Vec<Piece>),
-    Fence { lang: String, body: Vec<String> },
+    Fence {
+        lang: String,
+        body: Vec<String>,
+    },
+    /// A run of lines a person quoted with `>`, each already split into runs with the marker gone.
+    /// `>>>` quotes to the end of the message, which is what Slack means by it (ui-spec 7.5).
+    Quote(Vec<Vec<Piece>>),
 }
 
 /// Split one line into text and code runs. A backtick with no closing partner is text: a person who
@@ -96,7 +102,28 @@ fn emphasis(text: &str) -> Vec<Piece> {
 pub fn blocks(text: &str) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     let mut fence: Option<(String, Vec<String>)> = None;
+    let mut quote: Vec<Vec<Piece>> = Vec::new();
+    let mut to_end = false;
     for line in text.split('\n') {
+        if fence.is_none() {
+            let trimmed = line.trim_start();
+            let quoted = if to_end {
+                Some(line)
+            } else if let Some(rest) = trimmed.strip_prefix(">>>") {
+                to_end = true;
+                Some(rest)
+            } else {
+                trimmed.strip_prefix('>')
+            };
+            if let Some(rest) = quoted {
+                let rest = rest.strip_prefix(' ').unwrap_or(rest);
+                quote.push(inline(rest));
+                continue;
+            }
+            if !quote.is_empty() {
+                out.push(Block::Quote(std::mem::take(&mut quote)));
+            }
+        }
         let trimmed = line.trim_start();
         if let Some(rest) = trimmed.strip_prefix("```") {
             match fence.take() {
@@ -111,6 +138,9 @@ pub fn blocks(text: &str) -> Vec<Block> {
             Some((_, body)) => body.push(line.to_string()),
             None => out.push(Block::Line(inline(line))),
         }
+    }
+    if !quote.is_empty() {
+        out.push(Block::Quote(quote));
     }
     // An unclosed fence is still a block: the words are code, and dropping them would lose the
     // message.
@@ -137,6 +167,17 @@ pub fn flat(text: &str) -> String {
                 parts.push(line);
             }
             Block::Fence { body, .. } => parts.push(body.join(" ")),
+            Block::Quote(lines) => {
+                for runs in lines {
+                    let mut line = String::new();
+                    for piece in runs {
+                        match piece {
+                            Piece::Text(t) | Piece::Code(t) | Piece::Bold(t) => line.push_str(&t),
+                        }
+                    }
+                    parts.push(line);
+                }
+            }
         }
     }
     parts.join(" ").trim().to_string()
@@ -205,5 +246,56 @@ mod tests {
     fn the_flat_form_keeps_the_words() {
         assert_eq!(flat("run `cargo test` now"), "run cargo test now");
         assert_eq!(flat("one\n```sh\nls -l\n```\ntwo"), "one ls -l two");
+        assert_eq!(flat("> quoted words\nafter"), "quoted words after");
+    }
+
+    // A line a person quoted with `>` is a block of its own, the marker is gone, and the run after
+    // it is not part of the quote (ui-spec 7.5, review-log 373).
+    #[test]
+    fn a_quote_is_a_block_with_its_marker_gone() {
+        let blocks = blocks("> one line\n> two lines\nafter the quote");
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[0],
+            Block::Quote(vec![
+                vec![Piece::Text("one line".into())],
+                vec![Piece::Text("two lines".into())],
+            ])
+        );
+        assert!(
+            matches!(&blocks[1], Block::Line(p) if p == &vec![Piece::Text("after the quote".into())])
+        );
+    }
+
+    // `>>>` quotes everything after it, which is what Slack means by the three.
+    #[test]
+    fn three_markers_quote_to_the_end() {
+        let blocks = blocks(">>> one\ntwo");
+        assert_eq!(
+            blocks,
+            vec![Block::Quote(vec![
+                vec![Piece::Text("one".into())],
+                vec![Piece::Text("two".into())],
+            ])]
+        );
+    }
+
+    // A quote holds code and bold like any other line, and a marker with no partner is still the
+    // character rather than a quote nobody closed.
+    #[test]
+    fn a_quote_keeps_its_runs_and_a_lone_marker_is_text() {
+        let blocks = blocks("> run `cargo test` and *now*\na > b");
+        assert_eq!(
+            blocks,
+            vec![
+                Block::Quote(vec![vec![
+                    Piece::Text("run ".into()),
+                    Piece::Code("cargo test".into()),
+                    Piece::Text(" and ".into()),
+                    Piece::Bold("now".into()),
+                ]]),
+                Block::Line(vec![Piece::Text("a > b".into())]),
+            ]
+        );
     }
 }
