@@ -928,7 +928,13 @@ fn fit_hint(text: &str, width: usize) -> String {
 }
 
 fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> String {
-    let keys = " j/k moves · enter changes · esc closes";
+    // The keys that change a value are `h`/`l`, which 10.16 names, and the footer named neither:
+    // `enter changes` described the value rows and hid the two keys a person would reach for. `enter`
+    // is not named here because the row's own tail already says whether it opens something (`  ⏎`)
+    // or is changed with arrows (`  < >`), and a footer long enough to hold four keys loses all of
+    // them to the count at this box's width - measured at 100x34, where the first attempt drew
+    // `8 below` alone (review-log 411).
+    let keys = " j/k move · h/l change · esc closes";
     let mut counts = String::new();
     if start > 0 {
         counts.push_str(&format!(" · {} above", start));
@@ -3906,7 +3912,15 @@ mod tests {
     fn the_settings_hint_counts_what_is_out_of_sight() {
         assert_eq!(
             settings_hint(0, 20, 13, 80),
-            " j/k moves · enter changes · esc closes"
+            " j/k move · h/l change · esc closes"
+        );
+        // At the width the box actually gets, the change keys survive beside the count: a footer
+        // that keeps `8 below` and drops `h/l` hides the only way to change a value (review-log 411).
+        let boxed = settings_hint(0, 20, 28, 55);
+        assert!(
+            boxed.contains("h/l change") && boxed.contains("below"),
+            "{:?}",
+            boxed
         );
         // A narrow box drops the keys and keeps the numbers: the numbers are state, the keys are
         // documentation (review-log 385).
