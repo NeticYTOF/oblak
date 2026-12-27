@@ -7034,6 +7034,23 @@ Test: `right_expands_the_unread_row_under_the_cursor` - expands C2, lands the cu
 message, a second press is `Action::None`, and a thread row is untouched. Seen failing first: the
 arm guarded with `false &&`.
 
+## 485: the thread pane takes focus, and the spec says so first
+
+Decided on 28 dec, by him: the thread pane becomes focusable. `Tab` cycles focus into it, `j`/`k`
+and the page keys scroll it, `Esc` takes focus back to the list. What he rejected was one scroll
+key shared by both panes, on the grounds that a thread longer than the pane needs its own cursor -
+and 5.3 said the opposite of all of it, that "the thread pane is never a separate focus".
+
+So the spec changes first, in two places. 5.3 now names three focusable panes and says each keeps
+its own cursor; 10.4's key list says `Tab` in and `Esc` out, with `Esc` on the main list still
+closing the thread as it always did. Both keep the composer rule: typing goes to the composer, so
+`Tab` cycles the two list panes and nothing else.
+
+What is not built yet: the `Focus::Thread` variant, the tab cycle, a thread cursor and its page
+keys, the focused edge on the pane, and the audit rows for the new bindings. The build follows this
+commit rather than landing with it, which is the order the brief asks for - the spec is what the
+code is checked against, so it cannot be written after the code to match it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

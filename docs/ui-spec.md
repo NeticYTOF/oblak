@@ -246,15 +246,24 @@ Below 20x6 the app draws one line: `oblak needs a bigger window`.
 
 ### 5.3 Focus
 
-Two focusable panes: sidebar and main. The thread pane is never a separate focus;
-typing there means the composer is in thread mode, and the header says which.
+Three focusable panes: the sidebar, the main list, and the thread pane while a thread
+is open. Each keeps its own cursor, so walking a thread never moves the message
+selection underneath it - a thread longer than the pane needs a cursor of its own,
+and one scroll key shared by both panes would be a cursor that moves something you
+are not looking at. (Decided 28 dec; this section used to say the thread pane was
+never a separate focus.)
 
-- `Ctrl+B` focuses the sidebar; `Esc` or `Tab` returns to main.
+- `Ctrl+B` focuses the sidebar; `Esc` or `Tab` returns to the main list.
+- `Tab` cycles the main list and the thread pane while a thread is open, and nothing
+  else: the composer takes the keyboard when you type, as 10.5 says.
 - Inside the sidebar, `↑`/`↓` move, `→`/`←` expand/collapse a section or move
   between sections and their channels.
-- Inside main, `j`/`k` move the message selection; the selection is a `raised`
-  row with a `▌` edge, and it is what `r`, `e`, `⌫` and `t` act on.
-- The focused pane's border edge is `accent`; the other is `faint`.
+- Inside the main list, `j`/`k` move the message selection; the selection is a
+  `raised` row with a `▌` edge, and it is what `r`, `e`, `⌫` and `t` act on.
+- Inside the thread pane, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G` move its own
+  cursor over the replies; `r`, `e`, `⌫` and `i` act on the reply it is on; `Esc`
+  takes focus back to the main list and leaves the thread open.
+- The focused pane's border edge is `accent`; the others are `faint`.
 
 ### 5.4 Resizing
 
@@ -810,8 +819,12 @@ names the root and a composer at its foot.
 `root deleted` shows the root as deleted and keeps replies. `closed` returns focus
 to the main list with the root selected.
 
-**Keys**: `t` or `Esc` close, `f` follow/unfollow, `j`/`k` move, `r` react, `e`
-edit own, `⌫` delete own, `Enter` in composer sends to the thread.
+**Keys**: `t` closes. `Tab` moves focus into the pane and `Esc` moves it back out to
+the main list, leaving the thread open; `Esc` on the main list still closes the
+thread, which is what it did before the pane could take focus. With focus in the
+pane, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G` move its own cursor, and `r` react,
+`e` edit own, `⌫` delete own and `i` the person card act on the reply under it. `f`
+follows and unfollows from either focus. `Enter` in the composer sends to the thread.
 
 **Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `ThreadUpsert`,
 `subscribe_thread`, `send{thread_ts}`, `TypingStart{thread_ts}`.
