@@ -68,7 +68,7 @@ preferences and do-not-disturb. That is the product.
 |---|---|---|
 | **Huddles** | Audio and screen share are outside what a terminal client can host, and he does not want them. | Nothing. A huddle already running shows as a system line in the channel. No join button, no stub screen. |
 | **Slack AI** | A hosted entitlement behind Slack's own product, with no session contract. | No summaries, no recaps, no "ask Slack AI". Never label our own search as Slack AI. |
-| **Workflow Builder, app modals, shortcuts** | No verified contract for invoking or answering an app from a web session. A button that does nothing is worse than no button. | App messages render their text and files. Interactive blocks show a single dim line: `app buttons can't be pressed from oblak`. |
+| **Workflow Builder, app modals, shortcuts** | No verified contract for invoking or answering an app from a web session. A button that does nothing is worse than no button. | App messages render their text and files. **The dim line for interactive blocks is not built** (review-log 392): nothing in `crates/` reads `blocks`, so a message whose content is a button row draws its `text` and nothing about the buttons. What it would take: the sidecar passes `blocks` through as it already does for files, and the row draws `app buttons can't be pressed from oblak` when a message carries one. |
 | **Calls, screen share, clips recording** | Same as huddles. | Nothing. |
 | **Admin and compliance screens** | Workspace-plan and role gated; not a client's job. | Not present. |
 | **Notification banners from the OS** | A terminal cannot draw them. | Terminal bell, window title, and an optional toast line in the UI. Section 10.14. |
@@ -663,7 +663,9 @@ thread` and a `✕` hint.
 - `no unreads`: no badges anywhere; the words "Threads/Mentions" keep their
   counts at 0 in `faint`.
 - `offline`: badges freeze, a `⚠` appears in the status line; the sidebar does not
-  empty.
+  empty. The client has no state by that name: the line draws `reconnecting` with `⚠` while the
+  socket is being re-established and `disconnected` with `✗` once the session is dead
+  (`ui.rs:3405`), which is the same promise in the client's own words (review-log 392).
 - `channel not a member`: the row is `dim`, Enter offers join.
 - `archived`: `⌦` and the name in `faint`; Enter opens read-only.
 
@@ -1137,9 +1139,12 @@ dms | all | nothing`, keywords, quiet hours.
   than one, and says so when there is not), and `sign out` (`logout` for the workspace on
   screen, on the second press, with a confirm because it throws a stored session away and
   nothing in the client can undo that - review-log 364).
-- What is still not drawn: the notification group, which waits on what the `prefs` reply
-  actually carries from a real workspace. A row appears when it can move, so the list never
-  shows a value that will not change. Ctrl+, opens over an open list (the list is
+- The notification group is drawn (review-log 374): the pane sends `prefs` when it opens and draws
+  a switch for every boolean preference whose name says notification, and a row appears only for a
+  name that came back, so the list never shows a value that will not change. What is left is
+  curation, not code - which of Slack's dotted names deserve a friendlier label, and whether any of
+  the string-valued ones deserve a row of their own - and that needs a live `prefs` answer
+  (`docs/live-session-handover.md` item 1). Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
 - `theme` offers `slack dark` and `slack light`; nothing else in v1.
 - Changing `history per channel` or `image cache budget` takes effect
