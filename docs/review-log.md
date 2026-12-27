@@ -5783,6 +5783,17 @@ pay for the same missing users forever. Reverted, and the test stands.
     (the root it belongs to), a root (the thread it starts) and an empty draft (nothing sent).
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 264 tui. Sidecar unchanged.
 
+399. **`Enter` opens a thread; the person card is `i`.** 8.4 listed "`Enter` open thread (or person
+    card on a name)". The second half cannot happen: the message list has a row cursor and no column
+    cursor, so there is no "on a name" for Enter to notice - `msg_cursor` is an index into the rows
+    and nothing in the client tracks which cell of a row the eye is on. The person card is `i`, and
+    has been since the key audit put it in 8.7.
+    That makes this a spec line describing a client with a column cursor rather than a missing
+    feature, so the line is corrected rather than the code: Enter opens the thread, `i` opens the
+    card, and the spec says why the parenthetical is gone. Nothing in the tree changed, which is the
+    honest outcome of an audit that finds the doc at fault.
+    Suite unchanged: 51 bin, 2 protocol, 15 store, 3 store-scale, 264 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
