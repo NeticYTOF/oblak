@@ -71,6 +71,10 @@ Thirteen keys were bound and not in the spec's tables: `a`, `A`, `C`, `d`, `D`, 
 search prompt - so none was removed; they are named in 8.7 instead. Nothing bound does
 nothing.
 
+Named keys are outside this table on purpose: it walks `KeyCode::Char`, so `Shift+Enter` and
+`Ctrl+Enter` - both bound, both listed in 8.5 and in `?` - have no row here and cannot be made to
+have one without changing what the audit reads (review-log 438).
+
 Two keys are bound only with `Ctrl` and read as their own row above (`q`, `b`, `k`, `,`)
 because the audit walks character keys, not modifiers: `Ctrl+Q` quits, `Ctrl+B` moves
 focus, `Ctrl+K` switches, `Ctrl+,` opens settings.

@@ -5261,6 +5261,30 @@ mod tests {
         assert_eq!(lit, "he", "the selected characters are the ones lit");
     }
 
+    // The keymap behind `?` names the key that opens 10.12's action list: a key that works and is
+    // named nowhere reads the same as a key that does nothing, which is 432's lesson applied to the
+    // next key that landed (review-log 438).
+    #[test]
+    fn the_help_pane_names_the_action_list_key() {
+        let app = crate::fixture::app();
+        // The pane draws `help_lines` a page at a time and this row is on the second page, so the
+        // list is what is read here; that the pane draws the list is `the_help_pane_names_every_key_in_the_audit`'s
+        // job and 419's.
+        let lines = app.help_lines();
+        let row = lines.iter().find(|(k, _)| k == "ctrl+enter");
+        let (_, what) = row.unwrap_or_else(|| {
+            panic!(
+                "the keymap does not name ctrl+enter: {:?}",
+                lines.iter().map(|(k, _)| k).collect::<Vec<_>>()
+            )
+        });
+        assert!(
+            what.contains("action list"),
+            "and says what it opens: {}",
+            what
+        );
+    }
+
     // 10.12's list is on the screen with its keys beside the labels (review-log 437).
     #[test]
     fn the_action_menu_draws_its_rows_and_keys() {
