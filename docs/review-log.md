@@ -7268,6 +7268,21 @@ Seen failing first with the band removed. Two goes were needed to write the test
 put the cursor on the reply it then asserted was not raised, and the second looked for the pane's
 edge with `rposition` on a `Chars` iterator, which is not an `ExactSizeIterator`.
 
+## 498: the raised-band test asks the decision, because the frame version flaked
+
+497's test read a cell's background by working out the pane's edge from the drawn row. It passed
+alone and passed twice in the full suite, then failed once in a full suite run - the exact shape of
+a test that is measuring the wrong thing.
+
+`thread_row_bg` is the decision on its own now: `raised` for the root and for the cursor's row,
+`panel` otherwise. The test asks it for three rows and then checks the root is drawn at all, which is
+what a frame can honestly say about a colour it does not carry.
+
+That is the third test in this pane whose first version measured the frame instead of the decision -
+484, 486, and now this one - so the rule is worth writing down where the next one will be read: if
+the thing being asserted is a colour, a position, or "which row is this", put it in a function and
+ask the function.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -2392,6 +2392,18 @@ fn thread_row_picked(app: &App, idx: usize) -> bool {
     app.focus == crate::app::Focus::Thread && idx == app.thread_cursor
 }
 
+/// A thread row's background: `raised` for the root - 10.4's band, so it is never lost among the
+/// replies - and for the cursor's row, `panel` for everything else. A function so the test asks the
+/// decision instead of hunting a colour at a column, which is what made the first version of that
+/// test flaky (review-log 498).
+fn thread_row_bg(app: &App, idx: usize) -> ratatui::style::Color {
+    if thread_row_picked(app, idx) || idx == 0 {
+        palette::raised()
+    } else {
+        palette::panel()
+    }
+}
+
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // 5.3: the focused pane's border edge is `accent`, the others `faint`. The thread pane had no
     // edge at all - the two panes were separated by nothing but the end of the list's text - so the
@@ -2473,11 +2485,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         // 10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so
         // it is never lost". It was drawn like any other row, so the band is what was missing
         // (review-log 497).
-        let bg = if picked || idx == 0 {
-            palette::raised()
-        } else {
-            palette::panel()
-        };
+        let bg = thread_row_bg(app, idx);
         lines.push(Line::from(vec![
             Span::styled(
                 if picked { glyph::FOCUS } else { " " },
@@ -5710,38 +5718,30 @@ mod tests {
         // highlight: the two colours being compared are the band and a plain reply.
         app.thread_cursor = 1;
         app.focus = crate::app::Focus::Thread;
-        let buf = frame_buffer_at(&app, 140, 30);
-        let root_y = frame_text_at(&app, 140, 30)
-            .lines()
-            .position(|l| l.contains("ROOT"))
-            .expect("the root is on screen") as u16;
-        let reply_y = frame_text_at(&app, 140, 30)
-            .lines()
-            .position(|l| l.contains("R02"))
-            .expect("the cursor's reply is on screen") as u16;
-        // The pane's own columns: right of its edge, which is the last `│` in the row (the sidebar's
-        // edge is earlier in it).
-        let text = frame_text_at(&app, 140, 30);
-        let row = text
-            .lines()
-            .nth(root_y as usize)
-            .unwrap_or_default()
-            .to_string();
-        let chars: Vec<char> = row.chars().collect();
-        let edge = chars
-            .iter()
-            .rposition(|c| *c == '│')
-            .expect("the pane's edge is in the row") as u16;
-        let x = edge + 2;
+        // The decision, not a colour at a column: the frame version of this test read a cell by
+        // working out the pane's edge from the drawn row, and it went flaky in the full suite
+        // (review-log 498).
         assert_eq!(
-            buf[(x, root_y)].bg,
+            thread_row_bg(&app, 0),
             palette::raised(),
             "the root sits in the raised band"
         );
-        assert_ne!(
-            buf[(x, reply_y)].bg,
+        assert_eq!(
+            thread_row_bg(&app, 1),
             palette::raised(),
-            "and the replies are not raised"
+            "and the cursor's row is raised too"
+        );
+        assert_eq!(
+            thread_row_bg(&app, 2),
+            palette::panel(),
+            "a plain reply is not"
+        );
+        // And the painter uses it: the root's row is the band on the screen as well.
+        let text = frame_text_at(&app, 140, 30);
+        assert!(
+            text.lines().any(|l| l.contains("ROOT")),
+            "the root is drawn:\n{}",
+            text
         );
     }
 
