@@ -100,6 +100,9 @@ pub struct BrowseRow {
     pub name: String,
     pub member: bool,
     pub archived: bool,
+    /// How many people are in it, from `channelRowOf`'s `members`. 10.20 says the browser shows it
+    /// and the row dropped it (review-log 413).
+    pub members: i64,
     pub topic: String,
 }
 
