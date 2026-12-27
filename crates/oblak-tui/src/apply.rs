@@ -1907,6 +1907,22 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         .and_then(|v| v.as_str().map(|s| s.to_string()))
         .filter(|s| !s.is_empty());
     app.history_asked = false;
+    // `u` with the unread further back than the loaded page: the page that lands is the one that can
+    // answer, so the cursor goes to the divider here (review-log 447).
+    if app.jump_unread {
+        match app.divider_at() {
+            Some(i) => {
+                app.msg_cursor = i;
+                app.jump_unread = false;
+                app.status = "first unread".into();
+            }
+            None if app.reached_start => {
+                app.jump_unread = false;
+                app.status = "nothing unread here".into();
+            }
+            None => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2649,6 +2665,35 @@ mod tests {
         assert!(
             app.search_hits.is_empty(),
             "a file hit is not a message hit"
+        );
+    }
+
+    // `u` with the unread older than the loaded page pages back and lands on the divider when the
+    // page arrives, instead of saying where the messages are and stopping (review-log 447).
+    #[test]
+    fn u_lands_on_the_divider_when_the_page_arrives() {
+        let mut app = crate::fixture::app();
+        let open = app.open_channel.expect("a channel is open");
+        let id = app.rows[open].id.clone();
+        // The page that is loaded starts after the read marker, so there is no divider in it yet.
+        app.rows[open].last_read = "1765999999.000000".to_string();
+        app.jump_unread = true;
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"reply","id":9,"ok":true,"data":{{"channel_id":"{}","messages":[{{"ts":"1765999950.000050","user_id":"alice","text":"older"}}],"reached_start":true}}}}"#,
+                id
+            )),
+        );
+        let want = app.divider_at().expect("a divider above the first unread");
+        assert_eq!(
+            app.msg_cursor, want,
+            "the cursor is on the first message past the read marker"
+        );
+        assert!(!app.jump_unread, "and the jump is done");
+        assert_eq!(
+            app.status, "first unread",
+            "and it says where the reader is"
         );
     }
 

@@ -2256,14 +2256,16 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                         .and_then(|i| app.rows.get(i))
                         .map(|r| r.unread + r.mention)
                         .unwrap_or(0);
-                    app.status = if unread > 0 {
-                        format!(
-                            "{} unread, further back than the page that is loaded",
-                            unread
-                        )
+                    if unread > 0 {
+                        // Going there rather than describing it: the cursor to the top is what makes
+                        // the loop ask for an older page, and `apply_history` lands on the divider
+                        // when that page arrives (review-log 447).
+                        app.jump_unread = true;
+                        app.msg_cursor = 0;
+                        app.status = format!("{} unread, paging back to them", unread);
                     } else {
-                        "nothing unread here".into()
-                    };
+                        app.status = "nothing unread here".into();
+                    }
                 }
             }
             Action::None
@@ -2797,9 +2799,14 @@ mod tests {
         handle(&mut app, key(KeyCode::Char('u')));
         assert_eq!(app.msg_cursor, 0, "the cursor does not move");
         assert!(
-            app.status.contains("3 unread") && app.status.contains("further back"),
-            "and the line says where they are: {}",
+            app.status.contains("3 unread") && app.status.contains("paging back"),
+            "and the line says what it is doing: {}",
             app.status
+        );
+        assert!(app.jump_unread, "and it is on its way to them");
+        assert_eq!(
+            app.msg_cursor, 0,
+            "with the cursor at the top, which asks for a page"
         );
     }
 
