@@ -17,6 +17,38 @@ The UI never drives a sign-in. Its `login` command answers `use_cli` on purpose
 (`sidecar/ipc.go`, the `case "login"` arm), so a client that finds itself at a
 sign-in says so rather than trying to be one.
 
+## what to run, in one sitting
+
+Each of these is one command against the live sidecar, and each prints the answer
+the client needs. The `--ask` path exists for exactly this: it sends one command and
+prints the reply, so nothing has to be driven by hand. Replace `T01ABCDEF` with the
+team id the sidecar reports for the workspace (`oblak-sidecar.exe` prints it on a
+`session` event, and `--ask workspaces --args "{}"` lists it).
+
+```
+:: 1. the notification preference names
+oblak.exe --ask prefs --args "{\"team_id\":\"T01ABCDEF\"}" --sidecar "<absolute path>\oblak-sidecar.exe"
+
+:: 2. the mention modifier, three candidates
+oblak.exe --ask search --args "{\"query\":\"has:mention\",\"kind\":\"messages\"}" --sidecar "<absolute path>\oblak-sidecar.exe"
+oblak.exe --ask search --args "{\"query\":\"<@U01234567>\",\"kind\":\"messages\"}" --sidecar "<absolute path>\oblak-sidecar.exe"
+oblak.exe --ask search --args "{\"query\":\"mentions:me\",\"kind\":\"messages\"}" --sidecar "<absolute path>\oblak-sidecar.exe"
+```
+
+**what to send back**, so the rows can be written from evidence rather than a guess:
+
+- the whole `prefs` answer, which is the list of names; the ones containing `notif`
+  are already drawn as switches, and the strings are the ones that may deserve a row
+- for each search candidate, the `total` in the answer and the count Slack's own
+  Mentions view shows at the same moment - the pair is what decides it, because a
+  modifier that returns a superset looks like a working pane
+- whether the client still draws its channel after `sign out <team>` (item 3), which
+  needs nothing typed but the settings key
+
+Nothing here writes anything except the `set_pref` check in item 1, and that one is
+deliberately left out of the list above: it changes a setting on his real account, so
+it is his to run, once, on a name he does not mind flipping twice.
+
 ## 1. the notification rows in activity
 
 **what is missing**: Slack's own names for its notification preferences. The
