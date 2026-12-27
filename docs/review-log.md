@@ -5619,6 +5619,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     Docs only, no code: suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui, and
     the parity guard green with the new row. Sidecar unchanged.
 
+392. **the spec audited against the build: three claims, two wrong and one worded differently.**
+     Same method again - grep for the claim's own phrase in the tree and see whether anything answers
+     to it. `ui-spec.md` is 1,341 lines of brief, and a brief rots exactly like a summary does.
+    - **the app-blocks line is not built.** Section 3.2 promised that a message with interactive
+      blocks shows one dim line, `app buttons can't be pressed from oblak`. Nothing answers to it:
+      `"blocks"` appears nowhere in `crates/` or in `sidecar/`, so the sidecar never passes a message's
+      blocks and the client could not read them if it did. A message whose content is a button row
+      draws its `text` and says nothing about the buttons. The row now says not built, names what it
+      would take (the sidecar passing `blocks` through the way it passes `files`, then one dim row),
+      and the same gap is a row on `docs/functional-gaps.md`.
+    - **the notification group is drawn.** Section 10.7 still said "what is still not drawn: the
+      notification group, which waits on what the `prefs` reply actually carries". 374 draws it: the
+      pane asks `prefs` on open and draws a switch per boolean preference whose name says
+      notification. What is left is curation and needs a live answer, which the row says.
+    - **`offline` is the client's `reconnecting`.** The state list promised "`offline`: badges freeze,
+      a `⚠` appears in the status line". The client has no state by that name; the line draws
+      `reconnecting` with `⚠` while the socket comes back and `disconnected` with `✗` once the
+      session is dead (`ui.rs:3405`). Same promise, different word, and the spec now says which word
+      the screen actually shows.
+    Docs only. Suite unchanged at 51 bin, 2 protocol, 15 store, 3 store-scale, 258 tui; the coverage
+    and docname guards green. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
