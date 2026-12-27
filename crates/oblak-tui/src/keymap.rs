@@ -431,6 +431,21 @@ fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// Fill the composer with the last message you sent, in edit mode. One body for two keys - `Ctrl+E`
+/// from the list and `\u{2191}` on an empty composer - so the two cannot drift (review-log 397).
+fn edit_last_message(app: &mut App) -> Action {
+    match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
+        Some(m) => {
+            app.editing = Some(m.ts.clone());
+            app.draft = m.text.clone();
+            app.composer_focus = true;
+            app.status = "editing your last message".into();
+        }
+        None => app.status = "you have not sent anything here".into(),
+    }
+    Action::None
+}
+
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
@@ -515,6 +530,11 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             app.complete_cursor = 0;
             Action::Typing
         }
+        // `\u{2191}` on an empty composer edits the last message you sent, which is Slack's own
+        // behaviour and what 8.5 promised - the key was in the spec and not in the tree until
+        // review-log 397. Only when the draft is empty: a draft with lines in it needs the arrows for
+        // the cursor, and one key that means two things is what 8.6 forbids.
+        KeyCode::Up if app.draft.is_empty() => edit_last_message(app),
         KeyCode::Char(c) => {
             app.draft.push(c);
             app.draft_dirty = true;
@@ -1795,19 +1815,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
         // Ctrl+E edits the last message you sent, which is Slack's own key for it.
         KeyCode::Char('e') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
-                Some(m) => {
-                    app.editing = Some(m.ts.clone());
-                    app.draft = m.text.clone();
-                    app.composer_focus = true;
-                    app.status = "editing your last message".into();
-                    Action::None
-                }
-                None => {
-                    app.status = "you have not sent anything here".into();
-                    Action::None
-                }
-            }
+            edit_last_message(app)
         }
         // `T` sets the topic of the channel on screen: the header draws it, and this is the pane a
         // person is in when they want to change it. Seeded with what it is now, so a small edit is
@@ -2142,6 +2150,31 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
 
 #[cfg(test)]
 mod tests {
+    // `↑` on an empty composer edits the last message you sent, which 8.5 has promised since the
+    // spec was written and the tree did not do until review-log 397.
+    #[test]
+    fn up_on_an_empty_composer_edits_the_last_message() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.self_id = "U1".to_string();
+        app.messages_mut()[0].user_id = Some("U1".to_string());
+        app.messages_mut()[0].text = "mine".to_string();
+        let ts = app.messages_mut()[0].ts.clone();
+        assert!(app.draft.is_empty(), "the composer starts empty");
+        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
+        assert_eq!(app.draft, "mine");
+        // With words in the draft the arrow is the cursor's, not this key.
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.self_id = "U1".to_string();
+        app.messages_mut()[0].user_id = Some("U1".to_string());
+        app.draft = "half a thought".to_string();
+        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert!(app.editing.is_none(), "a draft keeps the arrow");
+        assert_eq!(app.draft, "half a thought");
+    }
+
     // Ctrl+E fills the draft with the last message you sent and puts the composer in edit mode.
     #[test]
     fn ctrl_e_edits_the_last_message_you_sent() {

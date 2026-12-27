@@ -440,7 +440,8 @@ Ctrl+E        edit last message
 @             mention completion
 #             channel completion
 Ctrl+O        attach
-↑             edit the last message you sent (Slack's behaviour)
+↑             edit the last message you sent (Slack's behaviour), and only while the draft is
+              empty - with words in it the arrow belongs to the cursor (review-log 397)
 Esc           leave composer, keep the draft
 Tab           accept completion
 ```
@@ -449,7 +450,10 @@ Tab           accept completion
 than by reading the list above (review-log 161, 202). `g g` / `G`, `Ctrl+U` / `Ctrl+D` and
 `Ctrl+E` were the last three to land, and `:` (the emoji picker) the one before them. The
 one key that is not as written is `Shift+Esc` (mark all read in this section): mark-all-read
-is `M`, pressed twice, which is the confirm.
+is `M`, pressed twice, which is the confirm. This paragraph said "every key is bound" for a
+day while `↑` in the composer was not - it was in the table above and the keymap had no arm for
+it, and the test that would have caught it did not exist. Bound in 397, with the arm that
+makes it safe: on an empty composer only.
 
 ### 8.6 Forbidden
 

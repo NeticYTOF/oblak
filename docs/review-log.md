@@ -5745,6 +5745,23 @@ pay for the same missing users forever. Reverted, and the test stands.
     message leaves room for fewer).
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 262 tui. Sidecar unchanged.
 
+397. **`↑` in the composer edits the last message you sent.** 8.5 has listed the key since the
+    spec was written - "`↑` edit the last message you sent (Slack's behaviour)" - and the composer's
+    key map had no arm for `KeyCode::Up` at all, so the key did nothing. The paragraph under the
+    table even said "every key in 8.3-8.5 is bound now", checked by grepping the keymap: the grep
+    found `Up` in a dozen other panes and took it for this one.
+    The body that `Ctrl+E` already had is now `edit_last_message()`, and both keys call it, so the
+    two cannot drift. The new arm fires only when the draft is empty: a draft with lines in it needs
+    the arrows for the cursor, and one key meaning two things is what 8.6 forbids. That condition is
+    the part worth testing, and it is.
+    Photographed at 100x30 from `fixtures/rich.jsonl` with `--keys "up"`: the composer reads `◌ Edit
+    #general  thread root about the queue` and the status line `editing your last message`.
+    Plant watched failing: removing the `KeyCode::Up if app.draft.is_empty()` arm turns
+    `up_on_an_empty_composer_edits_the_last_message` red.
+    Docs: 8.5 says what the key does and that it needs an empty draft, and the paragraph that claimed
+    every key was bound says which one was not and why the grep missed it.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 263 tui. Sidecar unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
