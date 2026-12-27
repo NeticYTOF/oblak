@@ -1626,18 +1626,26 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             RowKind::Dm => glyph::PERSON,
             RowKind::GroupDm => glyph::GROUP_DM,
         };
+        // 10.18: unread is marked with the same glyph the sidebar uses, which is what tells a
+        // person which of the rows they are jumping between has something new in it (review-log
+        // 414).
+        let unread = if row.mention > 0 {
+            format!("{} {} ", glyph::UNREAD, row.mention)
+        } else if row.unread > 0 {
+            format!("{} {} ", glyph::UNREAD, row.unread)
+        } else {
+            String::new()
+        };
+        let name_room = (area.width as usize).saturating_sub(5 + crate::text::width(&unread));
         lines.push(Line::from(vec![
             edge,
             Span::styled(
                 // The name is fitted to the pane rather than left to be clipped: a row that runs
                 // off the edge loses the end of the name with no sign that it did.
-                format!(
-                    " {}{} ",
-                    kind,
-                    fit(&row.name, (area.width as usize).saturating_sub(5))
-                ),
+                format!(" {}{} ", kind, fit(&row.name, name_room)),
                 Style::default().fg(palette::text()).bg(bg),
             ),
+            Span::styled(unread, Style::default().fg(palette::accent()).bg(bg)),
         ]));
         if lines.len() + 1 >= height {
             break;
@@ -4340,6 +4348,36 @@ mod tests {
             frame
         );
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
+    }
+
+    // The quick switcher marks unread rows with the sidebar's own glyph, which 10.18 asks for
+    // (review-log 414).
+    #[test]
+    fn the_switcher_marks_unread_rows() {
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        app.switch_query = "general".to_string();
+        let frame = frame_text(&app);
+        // The switcher's own rows, not the whole frame: the sidebar and the channel header draw the
+        // same glyph for the same channel, so a frame-wide search passes with the switcher's mark
+        // missing. The box's rows are the lines between its head and its footer.
+        let lines: Vec<&str> = frame.lines().collect();
+        let head = lines
+            .iter()
+            .position(|l| l.contains("jump to:"))
+            .expect("the switcher head");
+        let foot = lines
+            .iter()
+            .position(|l| l.contains("esc cancel"))
+            .expect("the switcher footer");
+        let body = lines[head..foot].join("\n");
+        // The fixture's `general` has three unread and one mention, and a mention outranks the
+        // plain count, the same as the channel header's own mark.
+        assert!(
+            body.contains(&format!("{} 1", glyph::UNREAD)),
+            "the switcher's own rows carry the mark:\n{}",
+            body
+        );
     }
 
     // The channel browser row says how many people are in a channel, which 10.20 asks for and the

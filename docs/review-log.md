@@ -6017,6 +6017,28 @@ pay for the same missing users forever. Reverted, and the test stands.
     you are, `j`/`k` move, `esc` closes, and the header says how many came back and whether another
     page is behind.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 280 tui. Sidecar unchanged.
+414. **The quick switcher did not mark unread.** 10.18: "unread marked with the same glyph the
+    sidebar uses". `draw_switch` drew the kind glyph and the name and nothing else, so the one pane
+    whose whole job is choosing between channels said nothing about which of them had something new
+    in it. The row now ends in an accent `⊙ n` - the mention count when there is one, the plain
+    unread count otherwise, the same precedence the channel header uses - and the name is fitted to
+    what is left so the mark is never the part that gets cut.
+    This one took three attempts and two wrong turns worth recording.
+    The first test searched the whole frame for `⊙ 1` and passed with the mark removed, because the
+    sidebar and the channel header draw the same glyph for the same channel. The second searched the
+    row holding `#general` and passed for the same reason - the header writes `#general` too. The
+    test now takes the lines between the switcher's `jump to:` head and its `esc cancel` footer and
+    asserts on those, and the plant (drawing nothing) reds it.
+    The third wrong turn was the frame: it showed no mark while the test said there was one, twice,
+    and I reverted the change rather than ship a picture that disagreed with its own test. The cause
+    was the fixture, not the code: `fixtures/rich.jsonl`'s sidebar line carries channels with an id,
+    a name and a kind and no counts at all, so every row in that run had nothing to mark. The
+    photograph is from a new `fixtures/switch.jsonl` whose sidebar line carries `unread` and
+    `mention`, which is the shape `SidebarChannel` reads.
+    Photographed at 100x30, `esc,ctrl+k,g,e,n`: `◌ #general ⊙ 1` inside the switcher, with the
+    sidebar row beside it reading `# general             1`.
+    Plant watched failing: drawing no mark reds `the_switcher_marks_unread_rows`.
+    Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 281 tui.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

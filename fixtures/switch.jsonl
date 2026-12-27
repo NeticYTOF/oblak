@@ -1,0 +1,4 @@
+{"kind":"event","seq":2,"event":"session","data":{"team_id":"T1","team_name":"hackclub","state":"live","user_id":"aarav"}}
+{"kind":"reply","id":2,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C2","C1"]}],"channels":[{"id":"C1","name":"pxl","kind":"channel","unread":4},{"id":"C2","name":"general","kind":"channel","unread":3,"mention":1}],"me":{"user_name":"aarav","user_id":"aarav"}}}
+{"kind":"reply","id":3,"ok":true,"data":{"people":[{"id":"alice","display_name":"Alice Mehta"},{"id":"aarav","display_name":"Aarav Singh"}]}}
+{"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C2","name":"general"},"messages":[{"ts":"1766000000.000100","user_id":"alice","text":"the deploy is green"}],"reached_start":true}}
