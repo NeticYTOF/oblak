@@ -5524,6 +5524,10 @@ pay for the same missing users forever. Reverted, and the test stands.
     the width turns `the_browse_head_and_keys_fit_a_narrow_box` red. A first attempt at the plant did
     not compile - a doubled escape in the replacement - and a plant that does not compile is not a
     plant, so it was redone against the helpers.
+    The bookmarks pane was read next at 40 and 180, from `fixtures/rich.jsonl` with `--answers
+    fixtures/answers.jsonl --keys "esc,b"` after adding a bookmarks reply with two rows, one title
+    long enough to need cutting. No defect: `bookmarks · 2` fits, the rows read `deploy runbook`
+    and `a bookmark title long enough t…` at 40x20, and the key line fits at both widths.
     Suite: 51 bin, 2 protocol, 15 store, 3 store-scale, 257 tui. Sidecar unchanged.
 
 ## process note, 24 dec
