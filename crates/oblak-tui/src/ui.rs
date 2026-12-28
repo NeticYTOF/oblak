@@ -2022,10 +2022,17 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
-    lines.push(Line::from(Span::styled(
-        " ⏎ open · ↑↓ move · esc cancel",
-        Style::default().fg(palette::faint()),
-    )));
+    // The same footer rule as the emoji grids: one row when the list fits, two when it does not,
+    // and the tail dropped whole rather than a key cut mid-word into `esc canc` (review-log 552).
+    for row in key_footer_rows(
+        &["\u{23ce} open", "\u{2191}\u{2193} move", "esc cancel"],
+        area.width as usize,
+    ) {
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(palette::faint()),
+        )));
+    }
     // One row for the query above the rows; the box adds its own two.
     let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
