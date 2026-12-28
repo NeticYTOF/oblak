@@ -400,6 +400,7 @@ fn run(
             .map_or(false, |at| at.elapsed() >= Duration::from_secs(6))
         {
             app.typing.clear();
+            app.thread_typing.clear();
             app.typing_at = None;
         }
         let started = std::time::Instant::now();
