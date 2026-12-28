@@ -4911,21 +4911,45 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 
 /// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
 /// names the command that fixes it because this client has no login of its own (6, review-log 518).
+/// The expired pane's sentence, in the order it may be shortened. At 40 columns `fit` cut it to
+/// ` session expired. run oblak-sidecar \u2026`, which kept the state and lost the command - the one
+/// thing the pane exists to say (review-log 610).
+fn expired_sentence(width: usize) -> String {
+    let rows = [
+        " session expired. run oblak-sidecar login in a terminal.",
+        " session expired. run oblak-sidecar login.",
+        " session expired. run `oblak-sidecar login`.",
+        " expired · run `oblak-sidecar login`",
+        " run `oblak-sidecar login`",
+    ];
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
+}
+
 fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
-        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Min(0),
     ])
     .areas(area);
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            fit(
-                " session expired. run oblak-sidecar login in a terminal.",
-                mid.width as usize,
-            ),
-            Style::default().fg(palette::danger()),
-        )))
+        Paragraph::new(vec![
+            Line::from(Span::styled(
+                expired_sentence(mid.width as usize),
+                Style::default().fg(palette::danger()),
+            )),
+            // The window still quits, and a pane that says what went wrong without saying that
+            // reads as a window that has to be killed (review-log 610).
+            Line::from(Span::styled(
+                " ctrl+q quits",
+                Style::default().fg(palette::faint()),
+            )),
+        ])
         .style(Style::default().bg(palette::ground())),
         mid,
     );
@@ -10523,6 +10547,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    // At 40 columns the expired pane cut its sentence to ` session expired. run oblak-sidecar \u2026`
+    // and lost the command (review-log 610).
+    #[test]
+    fn the_expired_sentence_keeps_the_command() {
+        assert_eq!(
+            expired_sentence(80),
+            " session expired. run oblak-sidecar login in a terminal."
+        );
+        let narrow = expired_sentence(40);
+        assert!(narrow.contains("login"), "{:?}", narrow);
+        assert!(!narrow.contains('…'), "{:?}", narrow);
+        // And the drawn pane carries it, with the key that still works.
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Expired;
+        let frame = frame_text(&app);
+        assert!(frame.contains("login"), "{}", frame);
+        assert!(frame.contains("ctrl+q quits"), "{}", frame);
     }
 
     #[test]
