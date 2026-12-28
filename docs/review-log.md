@@ -9161,6 +9161,22 @@ green. the 40x20 frame from the built exe carries the whole line.
 the help pane at 40x20 still reads `j/k pages · / searches · e…` with no `esc` at all - that one is
 open, and it is the next thing in this sweep.
 
+### 601. the help pane names its way out at forty columns
+
+the last pane in this sweep that failed 5.2. at 40x20 the help footer read
+`j/k pages · / searches · e…`: the cut took the `esc closes` that ended the line, so the one key a
+person needs to leave a pane they opened by accident was the part that went.
+
+`help_hint` is the ladder every other footer now has, and it carries the searching line too: while
+the query is open the pane answers `⏎` and `esc` instead of `j/k` and `/`, and that row had the same
+problem. at the 30 columns the 40x20 box gives, the footer reads `j/k pages · esc closes`, and the
+searching one reads `type to search · esc clears`. `fit_last_hint` still marks a cut at the widths
+below that, where even `esc closes` does not fit.
+
+test: `the_help_hint_keeps_the_way_out`, at 80, 30, 14 and 12, both rows. planted `fit(rows[0], ...)`
+back in and watched it fail, reverted and green. the 40x20 frame from the built exe reads
+`j/k pages · esc closes`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
