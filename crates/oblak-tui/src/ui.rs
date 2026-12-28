@@ -2966,13 +2966,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
                 // keystroke that narrowed the list has to be visible as a keystroke rather than as
                 // entries quietly vanishing, and the path is what gets cut to make room
                 // (review-log 415).
-                let typed = if app.pick_query.is_empty() {
-                    String::new()
-                } else {
-                    format!("[{}] ", app.pick_query)
-                };
-                let room = (area.width as usize).saturating_sub(16 + crate::text::width(&typed));
-                format!(" pick a file · {}{}", typed, fit_tail(&app.pick_dir, room))
+                pick_head(&app.pick_query, &app.pick_dir, area.width as usize)
             },
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
@@ -3413,6 +3407,33 @@ fn detail_rows(lines: &[String], width: usize) -> Vec<String> {
         .iter()
         .map(|line| format!(" {} ", fit(line, room)))
         .collect()
+}
+
+/// The attach picker's head: the query being typed, then the directory. At 24x14 the box gives 16
+/// columns, the path had no room, and the row read ` pick a file · …` - a separator with nothing
+/// after it (review-log 632).
+fn pick_head(query: &str, path: &str, width: usize) -> String {
+    let typed = if query.is_empty() {
+        String::new()
+    } else {
+        format!("[{}] ", query)
+    };
+    let room = width.saturating_sub(16 + crate::text::width(&typed));
+    if room >= 4 {
+        return format!(" pick a file · {}{}", typed, fit_tail(path, room));
+    }
+    // Below that the path is gone, so the separator goes with it.
+    let short = format!(" pick a file {}", typed);
+    let short = short.trim_end().to_string();
+    if crate::text::width(&short) <= width {
+        return short;
+    }
+    // A query is what changed, so it survives the phrase when the two cannot both fit.
+    let query_only = typed.trim_end().to_string();
+    if !query_only.is_empty() && crate::text::width(&query_only) + 1 <= width {
+        return format!(" {}", query_only);
+    }
+    fit(" pick a file", width)
 }
 
 fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
@@ -8793,6 +8814,28 @@ mod tests {
     // height, up to 7.1's ceiling (review-log 342).
     // The reaction detail names its way out at every size, including the smallest box the frame
     // uses (review-log 631).
+    // At 24x14 the attach picker's head read ` pick a file · …`: a separator with nothing after
+    // it (review-log 632).
+    #[test]
+    fn the_attach_head_keeps_its_words() {
+        assert_eq!(
+            pick_head("", "/Users/a/crates", 40),
+            " pick a file · /Users/a/crates"
+        );
+        assert_eq!(pick_head("", "/Users/a/crates", 16), " pick a file");
+        assert_eq!(pick_head("ab", "/Users/a", 16), " [ab]");
+        assert!(pick_head("", "/Users/a", 8).contains('…'));
+        for width in [40usize, 20, 16, 12, 8] {
+            let line = pick_head("", "/Users/a/crates", width);
+            assert!(
+                crate::text::width(&line) <= width,
+                "{:?} fits {}",
+                line,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_reaction_detail_names_its_way_out() {
         let mut app = crate::fixture::app();
