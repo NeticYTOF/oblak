@@ -4394,6 +4394,9 @@ mod tests {
     fn leaving_a_workspace_forgets_its_names_and_groups() {
         let mut app = fixture::app();
         app.names = vec![("U1".into(), "Alice Mehta".into())];
+        app.custom_emoji = vec![("partyparrot".into(), "https://example.test/p.gif".into())];
+        app.emoji_asked = true;
+        app.prefs = vec![("notifications.thread_replies".into(), true)];
         app.directory = vec![("U2".into(), "Bob Chen".into())];
         app.groups = vec![("S1".into(), "design".into(), "Design team".into())];
         app.groups_asked = true;
@@ -4406,6 +4409,11 @@ mod tests {
         app.activity_expanded = Some("C2".into());
         app.leave_workspace();
         assert!(app.names.is_empty(), "the other workspace's names are gone");
+        assert!(
+            app.custom_emoji.is_empty() && !app.emoji_asked,
+            "and its custom emoji, and the picker asks again"
+        );
+        assert!(app.prefs.is_empty(), "and its notification switches");
         assert!(app.directory.is_empty(), "and its directory");
         assert!(app.groups.is_empty(), "and its groups");
         assert!(

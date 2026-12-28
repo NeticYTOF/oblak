@@ -1115,6 +1115,12 @@ impl App {
         // switches workspaces must not see the other one's names, groups or read positions, and a
         // pane that thinks it has already asked never asks the new workspace at all - which is what
         // `groups_asked` did the day 10.24 landed (review-log 652).
+        // The workspace's own emoji and its notification switches, for the same reason: a switch
+        // that left them behind would list another workspace's emoji and show its preferences as if
+        // they were this one's (review-log 653).
+        self.custom_emoji.clear();
+        self.emoji_asked = false;
+        self.prefs.clear();
         self.names.clear();
         self.directory.clear();
         self.groups.clear();
