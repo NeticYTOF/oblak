@@ -422,6 +422,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         draw_composer(f, composer, app, narrow);
         return;
     }
+    if app.groups_open {
+        draw_groups(f, wide, app);
+        draw_composer(f, composer, app, narrow);
+        return;
+    }
     if app.activity_open {
         draw_activity(f, wide, app);
         draw_composer(f, composer, app, narrow);
@@ -2006,6 +2011,76 @@ fn file_row(app: &App, file: &crate::app::ChannelFile, width: usize) -> String {
 
 /// 10.21: the open channel's files, newest first, in a box the way every other pane is drawn. The
 /// rows come first and the box is drawn to them (review-log 342).
+/// 10.24's row: the handle a person types, then the group's name. The handle is the half that gets
+/// typed, so it is the last thing cut: the name gives way first, and at a width too narrow for both
+/// the row is the handle alone (review-log 651).
+fn group_row(group: &(String, String, String), width: usize) -> String {
+    let handle = format!("@{}", group.1);
+    let handle_w = crate::text::width(&handle);
+    if width <= handle_w + 2 {
+        return fit(&handle, width);
+    }
+    format!(
+        "{}{}",
+        pad(&handle, handle_w + 2),
+        fit(&group.2, width - handle_w - 2)
+    )
+}
+
+/// 10.24: the workspace's user groups. A list of handles and the key that puts one in the draft,
+/// because a group is something a person types rather than a page they read.
+fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
+    let mut lines: Vec<Line> = Vec::new();
+    let width = area.width as usize;
+    if !app.groups_asked && app.groups.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " asking the sidecar",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    } else if app.groups.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " no user groups here",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    for (i, group) in app.groups.iter().enumerate() {
+        let here = i == app.groups_cursor;
+        let (fg, bg) = if here {
+            (palette::ground(), palette::accent())
+        } else {
+            (palette::text(), palette::panel())
+        };
+        lines.push(Line::from(Span::styled(
+            group_row(group, width),
+            Style::default().fg(fg).bg(bg),
+        )));
+    }
+    lines.push(Line::from(Span::styled(
+        format!(
+            " {}",
+            fit(
+                "enter mentions \u{00b7} j/k move \u{00b7} esc closes",
+                width.saturating_sub(1)
+            )
+        ),
+        Style::default().fg(palette::faint()),
+    )));
+    // The count is only a count once there is an answer behind it: `groups · 0` over `asking the
+    // sidecar` is the pane telling a person there are none while it is still asking (review-log 651).
+    let title = if app.groups_asked && !app.groups.is_empty() {
+        format!("groups \u{00b7} {}", app.groups.len())
+    } else {
+        "groups".to_string()
+    };
+    let area = overlay_sized(f, pane, Some(&title), lines.len() as u16);
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        area,
+    );
+}
+
 fn draw_files(f: &mut Frame, area: Rect, app: &App) {
     let pane = area;
     let area = box_inner(box_rect(pane, None));
@@ -10416,6 +10491,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    // 10.24's row keeps the handle at every width: the name gives way first, and at a width too
+    // narrow for both the row is the handle alone (review-log 651).
+    #[test]
+    fn a_group_row_keeps_the_handle_it_is_typed_by() {
+        let group = (
+            "S1".to_string(),
+            "design".to_string(),
+            "Design team".to_string(),
+        );
+        assert_eq!(group_row(&group, 40), "@design  Design team");
+        let narrow = group_row(&group, 16);
+        assert!(narrow.contains("@design"), "{:?}", narrow);
+        assert!(
+            crate::text::width(&narrow) <= 16,
+            "{:?} fits sixteen",
+            narrow
+        );
+        let tiny = group_row(&group, 8);
+        assert!(tiny.contains("@design"), "{:?}", tiny);
+        assert!(crate::text::width(&tiny) <= 8, "{:?} fits eight", tiny);
     }
 
     // 10.23: a broadcast keeps its `@`, a labelled link draws its label and an unlabelled one draws

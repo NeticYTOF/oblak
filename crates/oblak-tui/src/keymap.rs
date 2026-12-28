@@ -46,6 +46,9 @@ pub enum Action {
     Pins,
     Bookmarks,
     OpenLink(String),
+    /// 10.24: the user-groups pane. The pane opens on the key; this is what the loop hears so it can
+    /// ask `usergroups` when the session has not answered yet.
+    Groups,
     Person(String),
     Activity,
     MarkAllRead,
@@ -331,6 +334,18 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             app.files_asked = false;
             return Action::Files(String::new());
         }
+        // Ctrl+Shift+G opens 10.24's user groups and closes it on a second press. Global for the same
+        // reason `F` is: a group belongs to the workspace, not to the row under the cursor, and `G`
+        // alone already jumps to the end of the list (review-log 651).
+        (KeyCode::Char('G'), true) if !prompting(app) => {
+            if app.groups_open {
+                app.groups_open = false;
+                return Action::None;
+            }
+            app.groups_cursor = 0;
+            app.groups_open = true;
+            return Action::Groups;
+        }
         // `M` marks every unread channel read, on a second press only, and it is global
         // because clearing every badge is not a per-pane action.
         (KeyCode::Char('M'), false) if !prompting(app) && !typing_now(app) => {
@@ -440,6 +455,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.files_open {
         return files_keys(app, key);
     }
+    if app.groups_open {
+        return groups_keys(app, key);
+    }
     if app.browse_open {
         return browse_keys(app, key);
     }
@@ -471,6 +489,44 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
         Focus::Thread => thread_keys(app, key),
+    }
+}
+
+/// 10.24's keys: the list moves, enter puts `@handle ` in the draft and closes, and esc closes
+/// without touching what was already typed (review-log 651).
+fn groups_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = app.groups.len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.groups_open = false;
+            Action::None
+        }
+        KeyCode::Char('j') | KeyCode::Down => {
+            if app.groups_cursor < last {
+                app.groups_cursor += 1;
+            }
+            Action::None
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.groups_cursor = app.groups_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Enter => {
+            let handle = app
+                .groups
+                .get(app.groups_cursor)
+                .map(|(_, handle, _)| handle.clone());
+            app.groups_open = false;
+            if let Some(handle) = handle {
+                // The trailing space is the point: a handle that runs into the next word is not a
+                // mention, and the draft keeps whatever was in it.
+                app.draft.push_str(&format!("@{} ", handle));
+                app.focus = crate::app::Focus::Main;
+                app.composer_focus = true;
+            }
+            Action::None
+        }
+        _ => Action::None,
     }
 }
 
@@ -4331,6 +4387,50 @@ mod tests {
     // 10.22 counts a link preview on the detail row, and only when there is one: `0 cards` on every
     // message would be noise on the box a person opened to see what is actually there
     // (review-log 645).
+    // 10.24: ctrl+shift+g opens the groups pane, `j` moves, `enter` puts the handle and a space in
+    // the draft without losing what was typed, and `esc` closes without touching the draft
+    // (review-log 651).
+    #[test]
+    fn the_groups_pane_mentions_a_handle_on_enter() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        app.groups = vec![
+            ("S1".into(), "design".into(), "Design team".into()),
+            ("S2".into(), "oncall".into(), "On call".into()),
+        ];
+        app.draft = "ping ".into();
+        assert!(matches!(
+            handle(
+                &mut app,
+                KeyEvent::new(
+                    KeyCode::Char('G'),
+                    KeyModifiers::CONTROL | KeyModifiers::SHIFT
+                )
+            ),
+            Action::Groups
+        ));
+        assert!(app.groups_open, "the pane opens on the press");
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.groups_cursor, 1, "j moves down the list");
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, "ping @oncall ", "the handle joins the draft");
+        assert!(!app.groups_open, "and the pane closes behind it");
+        assert!(app.composer_focus, "with the keys back in the composer");
+        // esc closes and leaves the draft exactly as it was
+        handle(
+            &mut app,
+            KeyEvent::new(
+                KeyCode::Char('G'),
+                KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+            ),
+        );
+        app.draft = "half a sentence".into();
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.groups_open, "esc closes it");
+        assert_eq!(app.draft, "half a sentence", "and the draft is untouched");
+    }
+
     // 10.22: `w` hands the first card's link to the same `OpenLink` the files pane uses, skips a card
     // that has no link, and says so on the status line when there is nothing to open (review-log 646).
     #[test]

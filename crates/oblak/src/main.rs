@@ -785,6 +785,20 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    Action::Groups => {
+                        // The pane opens on the key; this asks the session for the list if nobody has
+                        // yet. A second open uses the answer already held, which is the same reply
+                        // that feeds `@` completion (review-log 651).
+                        if !app.groups_asked {
+                            app.groups_asked = true;
+                            if let Some(c) = side.ipc() {
+                                let _ = c.send(
+                                    "usergroups",
+                                    serde_json::json!({ "team_id": app.team_id }),
+                                );
+                            }
+                        }
+                    }
                     Action::OpenLink(link) => {
                         // The desktop's own opener, the same way a saved file is handed
                         // over: a terminal cannot draw a web page. A message can hold any

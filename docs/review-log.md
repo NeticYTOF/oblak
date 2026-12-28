@@ -10056,6 +10056,37 @@ and no client code changed.
 
 suite 485.
 
+### 651. 10.24 user groups
+
+the spec's build order names user groups and the client had only ever used `usergroups` to make an
+`@handle` resolve in the mention list: no way to see the groups, what they are called, or which handle
+to type. spec 10.24 landed first, then the pane behind it.
+
+`Ctrl+Shift+G` opens a box titled `groups`, one row per group - the `@handle` and its name - with
+`enter` putting `@handle ` in the draft and closing, `esc` closing without touching the draft, and
+`j`/`k` moving. the trailing space is the point: a handle that runs into the next word is not a mention.
+`Ctrl+Shift+G` because `G` alone already jumps to the end of the message list, and the global overlay
+keys are that family already (`Ctrl+Shift+D`, `Ctrl+Shift+L`). the pane asks `usergroups` on the first
+open and uses the answer the session already holds afterwards, which is the same reply that feeds `@`
+completion. a group with no handle is not listed - it cannot be typed, so it is not a row.
+
+two things the frames caught: the title said `groups · 0` while the pane was still `asking the
+sidecar`, which is the pane claiming there are none before it has an answer, so the count is only drawn
+once an answer is behind it; and the spec promised a member count that `App::groups` does not keep, so
+the section says plainly that the count is not stored rather than pretending a field exists.
+
+frames from the built exe at 80x24 and 24x14, `--fake fixtures/cards.jsonl --answers
+fixtures/answers-groups.jsonl --keys "ctrl+shift+g"`: `@design  Design team` and `@oncall  On call`, the
+name cut at 24 columns and the handle whole, footer `enter mentions · j/k move · esc closes`.
+`fixtures/answers-groups.jsonl` is new and keyed by action, which is what that file format wants.
+
+tests: `the_groups_pane_mentions_a_handle_on_enter` - the press opens it, `j` moves, `enter` leaves
+`ping @oncall ` in a draft that already said `ping `, `esc` leaves a half-typed sentence untouched -
+and `a_group_row_keeps_the_handle_it_is_typed_by`, which checks the row at 40, 16 and 8 columns and
+that it fits each of them.
+
+suite 487.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
