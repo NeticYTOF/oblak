@@ -1051,6 +1051,30 @@ fn key_footer_rows(segments: &[&str], width: usize) -> Vec<String> {
     rows
 }
 
+/// The emoji overlay's footer segments, in the order they may be dropped: the action first, then the
+/// way out, then the extras. Both modes listed `esc cancel` last, and `key_footer_rows` drops the
+/// tail whole, so a 40-column box named the tone keys and never named how to leave (review-log 603).
+fn emoji_footer_rows(insert: bool, width: usize) -> Vec<String> {
+    let segments: &[&str] = if insert {
+        &[
+            "⏎ insert",
+            "esc cancel",
+            "1-6 tone",
+            "type to filter",
+            "arrows move",
+        ]
+    } else {
+        &[
+            "⏎ react",
+            "⌫ unreact",
+            "esc cancel",
+            "1-6 tone",
+            "type to filter",
+        ]
+    };
+    key_footer_rows(segments, width)
+}
+
 /// The footer of an overlay, cut to the width the box ended up with. The box is sized from the
 /// lines, so its width is only known after the layout - which is why the footer is written first and
 /// fitted here rather than guessed at beforehand (review-log 384).
@@ -2482,17 +2506,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // Every key this overlay binds, in the order the footer may drop them: `unreact` and the tone
     // keys are the two a person cannot guess, so they go last, and arrows and esc - the two keys
     // every overlay has - are the tail that goes first (review-log 551).
-    for row in key_footer_rows(
-        &[
-            "\u{23ce} react",
-            "\u{232b} unreact",
-            "1-6 tone",
-            "type to filter",
-            "arrows move",
-            "esc cancel",
-        ],
-        area.width as usize,
-    ) {
+    for row in emoji_footer_rows(false, area.width as usize) {
         lines.push(Line::from(Span::styled(
             row,
             Style::default().fg(palette::faint()),
@@ -2575,16 +2589,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     }
     // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
     // overlay, so they share the footer's rule too (review-log 551).
-    for row in key_footer_rows(
-        &[
-            "\u{23ce} insert",
-            "1-6 tone",
-            "type to filter",
-            "arrows move",
-            "esc cancel",
-        ],
-        area.width as usize,
-    ) {
+    for row in emoji_footer_rows(true, area.width as usize) {
         lines.push(Line::from(Span::styled(
             row,
             Style::default().fg(palette::faint()),
@@ -10327,6 +10332,26 @@ mod tests {
         assert_eq!(person_keys(true, 14), " esc closes");
         for width in [28usize, 14] {
             assert!(!person_keys(false, width).contains('…'), "{} wide", width);
+        }
+    }
+
+    // At 40 columns the emoji overlay named `1-6 tone` and `type to filter` and never named how to
+    // leave: `esc cancel` was last in the list, and the tail is what goes (review-log 603).
+    #[test]
+    fn the_emoji_footer_keeps_the_way_out() {
+        for insert in [true, false] {
+            let wide = emoji_footer_rows(insert, 80).join(" ");
+            assert!(wide.contains("esc cancel"), "{} wide: {}", insert, wide);
+            assert!(wide.contains("type to filter"), "{} wide: {}", insert, wide);
+            let narrow = emoji_footer_rows(insert, 28).join(" ");
+            assert!(
+                narrow.contains("esc cancel"),
+                "{} at 28: {}",
+                insert,
+                narrow
+            );
+            let joined = emoji_footer_rows(insert, 28).join(" ");
+            assert!(!joined.contains('…'), "{} at 28: {}", insert, joined);
         }
     }
 

@@ -9199,6 +9199,23 @@ the emoji picker at 40x20 looked broken in my first read of the frame - a border
 edge should be - and it is not: the box is 36 wide and the `18` is the tail of a date on the message
 row behind it, showing past the box's right edge. no change made there, and none needed.
 
+### 603. the emoji overlay names how to leave at forty columns
+
+framed the react picker (`r`) and the composer's emoji picker (`:` on an empty draft) at 40x20. both
+named `1-6 tone` and `type to filter` and neither named `esc cancel`. the overlay's footer is built by
+`key_footer_rows`, which fills rows in order and drops the tail whole - so the list has to be written
+most-important-first, and both emoji callers had the way out last, where it is the first thing to go.
+the comment on `key_footer_rows` says exactly that, and the callers were the ones not following it.
+
+`emoji_footer_rows` holds the order now: the action, then the way out, then the tone keys, then the
+filter. at the 28 columns the 40x20 box gives, react reads `⏎ react · ⌫ unreact` over
+`esc cancel · 1-6 tone`, and insert reads `⏎ insert · esc cancel` over `1-6 tone`. the tone and
+filter keys are the ones that give way, and both are in 10.6 and the help pane.
+
+test: `the_emoji_footer_keeps_the_way_out`, both modes at 80 and at 28, asserting the way out is named
+and nothing carries an ellipsis. planted the old insert order (esc last) and watched it fail, reverted
+and green. the 40x20 frames from the built exe carry `esc cancel` in both modes.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
