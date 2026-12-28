@@ -9698,6 +9698,23 @@ test: `the_attach_head_keeps_its_words`, at 40, 20, 16, 12 and 8 columns, each l
 the width asked for. planted the path branch as the only rung and watched it fail, reverted and
 green. suite 473.
 
+### 633. the activity message rows fit the box
+
+the rows under an expanded activity row were built for a 55-column pane whatever the box was - a
+fixed twelve-column name and a fixed thirty-eight-column body - so in a 16-column box the box cut the
+row mid-word with no mark at all.
+
+`activity_message_row` sizes both to the width it is given: the name keeps at most twelve columns and
+gives way first, the words keep at least ten, and the cut is `fit`'s marked ellipsis. at 80 and 40 the
+row is unchanged.
+
+test: `the_activity_message_row_fits_the_box`, at 80, 40, 24, 16 and 12 columns. planted the fixed
+twelve-column name back and watched it fail, reverted and green. suite 474.
+
+i could not photograph this one from the exe: the fixture's expanded channel answers `loading` rather
+than messages, so the frame shows the loading row and not the row this changes. the test is the
+evidence here, not a frame, and the record should say so.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

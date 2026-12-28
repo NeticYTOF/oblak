@@ -2178,11 +2178,11 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 // decoration (review-log 449).
                 let picked = app.activity_msg == Some(i);
                 lines.push(Line::from(Span::styled(
-                    format!(
-                        "   {} {} {}",
-                        if picked { glyph::FOCUS } else { " " },
-                        fit(&who, 12),
-                        fit(&body_text(app, &m.text), 38)
+                    activity_message_row(
+                        &who,
+                        &body_text(app, &m.text),
+                        picked,
+                        area.width as usize,
                     ),
                     Style::default()
                         .fg(if picked {
@@ -2265,6 +2265,22 @@ fn help_head(page: usize, pages: usize, matching: Option<usize>, width: usize) -
         return format!(" {short}");
     }
     format!(" {}", fit(&short, width.saturating_sub(1)))
+}
+
+/// One message row under an expanded activity row: the cursor, the name, the words, sized to the box
+/// they are drawn in. The row was built for a 55-column pane whatever the box was, so at 24x14 the
+/// box cut it mid-word with no mark (review-log 633).
+fn activity_message_row(who: &str, body: &str, picked: bool, width: usize) -> String {
+    // Six columns are the indent, the cursor and the two separators.
+    let rest = width.saturating_sub(6);
+    let who_w = 12.min(rest.saturating_sub(10)).max(4);
+    let body_w = rest.saturating_sub(who_w + 1);
+    format!(
+        "   {} {} {}",
+        if picked { glyph::FOCUS } else { " " },
+        fit(who, who_w),
+        fit(body, body_w)
+    )
 }
 
 fn activity_counts(threads: &str, mentions: &str, unreads: &str, width: usize) -> String {
@@ -10852,6 +10868,26 @@ mod tests {
     // 551), and the overlays that still cut route their footers through this.
     // The activity pane's two rows, at the width the 40x20 frame actually gets: each row drops its
     // own middle keys before the ellipsis takes the way out (review-log 599).
+    // At 24x14 an expanded activity message row was built for a 55-column pane and the box cut it
+    // mid-word with no mark (review-log 633).
+    #[test]
+    fn the_activity_message_row_fits_the_box() {
+        let wide = activity_message_row("alice", "the deploy is done", false, 80);
+        assert!(wide.contains("the deploy is done"), "{:?}", wide);
+        let narrow = activity_message_row("alice", "the deploy is done", false, 16);
+        assert!(crate::text::width(&narrow) <= 16, "{:?}", narrow);
+        assert!(narrow.contains('\u{2026}'), "{:?}", narrow);
+        for width in [80usize, 40, 24, 16, 12] {
+            let row = activity_message_row("alice", "the deploy is done", true, width);
+            assert!(
+                crate::text::width(&row) <= width,
+                "{:?} fits {}",
+                row,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_activity_counts_fit_the_box() {
         // At 24x14 the box gives the counts 16 columns and the line was clipped to
