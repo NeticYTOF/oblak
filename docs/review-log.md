@@ -8059,6 +8059,27 @@ first row, so the pane shows one more setting for the same box.
 40x12 `--keys "esc,ctrl+comma"` draws `┌ settings ┐`, then `presence`, then the `1 above · 25 below`
 hint, where it used to draw the head first and one setting fewer.
 
+## 538: the help pane at the smallest window, and a `Clear` it did not need
+
+**what it did.** At 20x6 the help pane drew `┌ help ────┐` and `└──────────┘` and nothing between them:
+the pane is two rows tall there, so 7.1's 80% is a box with no interior row. A key that opens a frame
+that says nothing is worse than a key that says why.
+
+**what it does now.** Below three rows the pane draws one line, ` help · widen the window`, and
+returns. At 20 columns the line is cut at ` help · widen the wi`, which is the border's fault and
+still says what to do.
+
+**the leftover it found.** `draw_help` still held the `Clear` and the `full` rect from the attempt
+reverted in 530: `f.render_widget(Clear, full)` erased the sidebar band behind the box instead of
+leaving it dimmed, which is exactly the thing I misread in 530 and then wrote off as the sidebar not
+being drawn. Removed; the pane takes the area `draw_main` gives it like every other overlay, and the
+sidebar behind it is dimmed by `overlay` rather than deleted.
+
+**how it is proved.** `the_help_pane_says_something_at_the_smallest_window` at 20x6 asks for the line
+and failed first with the empty box printed, which is the red this change answers. Suite 408 tui, 52
+bin. On the built exe, `--keys "esc,?"` at 20x6 draws the line and at 80x20 draws the box with every
+description whole.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
