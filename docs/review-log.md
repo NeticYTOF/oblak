@@ -8854,8 +8854,10 @@ rule in one place, so a test walks all four cases without a fixture.
 **How it is proved.** `the_action_list_keeps_only_what_the_session_can_do`: no pin when archived, pin
 otherwise, no edit on someone else's, edit on your own. Seen failing once with the archived check
 forced true. The sidecar half is covered already by `TestTheChannelAndUnreadBlocksMatchTheirRows`.
-No frame: no shipped fixture carries an archived channel in its sidebar, so the row disappearing has
-nothing to stand on yet.
+**Frames.** `fixtures/archived.jsonl` is `rich.jsonl` with `"archived":true` on the open channel
+(`C2`), and the two frames differ by exactly one row: at 100x30 with `esc,ctrl+enter` the action list
+reads `r react`, `t reply in thread`, `y copy text`, `l copy link` with no `p pin`, where the same
+keys on `rich.jsonl` put `p pin` after `copy link`. Nothing else in either frame moves.
 
 ## process note, 24 dec
 
