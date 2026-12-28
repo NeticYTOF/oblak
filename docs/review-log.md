@@ -9452,6 +9452,15 @@ test: `the_emoji_footer_keeps_the_way_out` at 18 in both modes, and the guard at
 lines. planted `if true { return rows; }` over the fallback and watched the guard fail on exactly the
 line 615 named, reverted and green. suite 460.
 
+### 617. the emoji footer photographed at the widths 616 was about
+
+616's claim was held by the helper and the guard. the exe draws it too: at 30x14 and 24x12 the footer
+puts `⏎ insert` (or `⏎ react · ⌫ unreact`) on one row and `esc cancel` on the next, which is the
+two-row shape working, and the short single row only takes over below that. frames from
+`fixtures/rich.jsonl` with `:` and with `esc,r`.
+
+the coverage row carries those two sizes now.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
