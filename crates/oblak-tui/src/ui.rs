@@ -4677,8 +4677,12 @@ fn rendered(app: &App, text: &str) -> String {
         if let Some(after) = rest.strip_prefix("<@") {
             if let Some(end) = after.find('>') {
                 let id = &after[..end];
+                let name = app.name_of(id);
                 out.push('@');
-                out.push_str(&app.name_of(id));
+                // An id with no name yet draws `@someone` rather than `@U123`: the id is Slack's
+                // protocol and reads as a broken mention, the names are asked for once per page
+                // (`names_wanted`), so this is a state that passes (review-log 648).
+                out.push_str(if name == id { "someone" } else { &name });
                 rest = &after[end + 1..];
                 continue;
             }
@@ -10409,7 +10413,7 @@ mod tests {
             "C2",
             "1766700040.000100",
             "alice",
-            "<!here> see <https://example.com/docs|the docs> and <https://example.com/raw> and <!subteam^S1|@design>",
+            "<@U404> <!here> see <https://example.com/docs|the docs> and <https://example.com/raw> and <!subteam^S1|@design>",
         );
         m.text = m.text.clone();
         app.set_messages(vec![m]);
@@ -10441,7 +10445,12 @@ mod tests {
             "the group draws its label:\n{}",
             text
         );
-        for protocol in ["<!here>", "<https://", "|the docs>", "<!subteam"] {
+        assert!(
+            text.contains("@someone"),
+            "a mention with no name yet says someone:\n{}",
+            text
+        );
+        for protocol in ["<!here>", "<https://", "|the docs>", "<!subteam", "@U404"] {
             assert!(
                 !text.contains(protocol),
                 "{:?} is protocol, not words:\n{}",

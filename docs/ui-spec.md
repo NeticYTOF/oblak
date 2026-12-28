@@ -1382,7 +1382,7 @@ thing a person typed:
 | `<!subteam^S1\|@design>` | `@design`, the label the group was given |
 | `<https://example.com/docs\|the docs>` | `the docs` |
 | `<https://example.com/raw>` | `https://example.com/raw` |
-| `<@U123>` | `@` and the name the client has for that id |
+| `<@U123>` | `@` and the name the client has for that id, or `@someone` when it has none yet |
 | `<#C123\|general>` | `#general` |
 
 - A labelled link draws its label; the url is what it points at, and the row has no room to
