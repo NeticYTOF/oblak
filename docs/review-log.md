@@ -8637,6 +8637,24 @@ close` the same way.
 ctrl+f search again`. The layout itself is the `key_footer_rows` test written in 551, which walks the
 same drop order.
 
+## 572 - the filters become chips, 28 dec
+
+**What it did.** 10.8 says the filters typed into the query are "shown as chips under the query line
+when recognised", and nothing was shown: `deploy in:#general` was one run of words in the head, so a
+filter was invisible as a filter.
+
+**What it does now.** `search_chips(query)` pulls the `in:`, `from:`, `before:`, `after:` and
+`during:` words with something after the colon out of the query, and the pane draws them on its first
+row as chips on `raised`: `in:#general` and `from:@alice`. The query is not rewritten - a chip is a
+view of the words, not a replacement - so typing on still works and the head still says what was
+typed. A prefix with nothing after it (`in:`) is not a chip.
+
+**How it is proved.** `the_search_chips_are_the_filters_in_the_query`: three chips out of a query,
+none for plain words, none for a bare prefix. Built exe with `deploy in:#general from:@al`: at 80x24
+the chip row reads `in:#general   from:@al` above the answer under a head that says
+`search: deploy in:#general from:@al`; at 30x10 the head is cut to `searc... messages · 0 found` and
+the chip row is still whole above the answer.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
