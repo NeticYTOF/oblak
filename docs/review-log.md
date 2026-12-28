@@ -7895,6 +7895,24 @@ still open with a `Layout::vertical` split. No test asserts this sentence, so it
 read on 28 dec rather than tested - the doc names the functions, so the next reader can diff it in
 one grep.
 
+## 527: the bookmarks and pinned views are boxes
+
+**what they did.** Both were the last two overlays drawing a header row and a body over the whole
+main pane: `bookmarks · 3` on one row with the rows below it, and the same for `pinned · 2`. After
+526 they were the only interim ones left.
+
+**what they do now.** `draw_bookmarks` and `draw_pins` open with
+`box_draw(f, box_rect(area, None), Some(&box_title))`, the title carrying the count the header row
+used to, and the rows are built in what it returns. The body loses a row to the border and gains the
+title's row, so the list window is the height it was.
+
+**how it is proved.** `the_bookmarks_and_pinned_views_draw_in_the_overlay_box` (the title and a
+corner at 80x20), planted `box_inner` in place of `box_draw` in the bookmarks view and watched it
+fail, then put it back and re-ran green. One existing test needed its matcher narrowed:
+`a_long_pin_is_cut_with_an_ellipsis` looked for a line ending in the ellipsis, and a row inside a box
+ends with the border, so it now asks for the ellipsis in the row and the tail absent - the same
+claim, checked against a line that has a border on it. `cargo fmt --all` clean; suite 401 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
