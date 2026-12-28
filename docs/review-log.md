@@ -9653,6 +9653,21 @@ test: `the_settings_label_column_gives_way_to_the_value`, at 80, 40, 24, 16 and 
 the numbers and that a value column is always left. planted the old fixed clamp back and watched it
 fail, reverted and green. suite 470.
 
+### 630. the diagnostics label column gives way to the value
+
+framed diagnostics at 24x14: the pane read `sidecar`, `protocol`, `state`, `socket`, `and 10 more` -
+every label and not one fact. the label column was a fixed sixteen columns and the box gives that
+pane 16, so the value's room was `width - 19`, which saturates to zero.
+
+`diagnostics_label_width` gives the label sixteen columns when the box can spare them and never so
+wide that the value is left under six; a label longer than the column is cut with a marked ellipsis.
+at 24x14 the pane now reads `sidecar  0.1.0`, `protocol 1`, `state    live`, `socket   yes`; at 40 and
+80 the column is unchanged.
+
+test: `the_diagnostics_label_column_gives_way_to_the_value`, at 80, 24, 16 and 10 columns, checking
+the numbers and that a value column is always left. planted the fixed sixteen back and watched it
+fail, reverted and green. suite 471.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
