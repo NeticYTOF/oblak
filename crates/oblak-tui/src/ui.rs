@@ -1020,6 +1020,31 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
 /// reads as four short lists rather than thirty rows.
 /// The settings hint line, which says how much of the list is out of sight: a screen that
 /// silently hides half its rows looks like a screen that only has half the rows.
+/// The line under the file picker and the react picker while either has the keys. Both were one raw
+/// string, and at 40 columns the box cut them to `\u2026 backspace` and `\u2026 arrows move`, so neither named
+/// a way out (review-log 605). The middle key gives way before the way out does.
+fn pick_hint(reacting: bool, width: usize) -> String {
+    let rows: [&str; 3] = if reacting {
+        [
+            " ⏎ react · ⌫ unreact · arrows move · esc cancel",
+            " ⏎ react · ⌫ unreact · esc cancel",
+            " ⏎ react · esc cancel",
+        ]
+    } else {
+        [
+            " ⏎ take · type to narrow · backspace up · esc cancel",
+            " ⏎ take · backspace up · esc cancel",
+            " ⏎ take · esc cancel",
+        ]
+    };
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
+}
+
 /// The footer of an overlay that names keys, as the rows it needs: one row when the whole list
 /// fits, two when it does not, and - when even two rows are too narrow - the tail of the list
 /// dropped whole. A footer the box cuts ends a key mid-word (`esc canc`) and takes whatever came
@@ -4571,11 +4596,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                if app.reacting {
-                    " ⏎ react · ⌫ unreact · arrows move · esc cancel"
-                } else {
-                    " ⏎ take · type to narrow · backspace up · esc cancel"
-                },
+                pick_hint(app.reacting, area.width as usize),
                 Style::default().fg(palette::faint()),
             ))),
             help,
@@ -10352,6 +10373,51 @@ mod tests {
             );
             let joined = emoji_footer_rows(insert, 28).join(" ");
             assert!(!joined.contains('…'), "{} at 28: {}", insert, joined);
+        }
+    }
+
+    // At 40 columns the picker's line was cut to `\u2026 backspace` and named no way out (review-log
+    // 605).
+    #[test]
+    fn the_picker_hint_keeps_the_way_out() {
+        assert_eq!(
+            pick_hint(false, 80),
+            " ⏎ take · type to narrow · backspace up · esc cancel"
+        );
+        // 40 columns is what the box gets at 40x20: the middle key may go, the way out stays.
+        for width in [40usize, 24] {
+            assert!(
+                pick_hint(false, width).contains("esc cancel"),
+                "{} wide: {:?}",
+                width,
+                pick_hint(false, width)
+            );
+            assert!(
+                pick_hint(true, width).contains("esc cancel"),
+                "{} wide: {:?}",
+                width,
+                pick_hint(true, width)
+            );
+        }
+        assert_eq!(pick_hint(false, 24), " ⏎ take · esc cancel");
+        for width in [40usize, 24] {
+            assert!(!pick_hint(false, width).contains('…'), "{} wide", width);
+            assert!(!pick_hint(true, width).contains('…'), "{} wide", width);
+            assert!(
+                pick_hint(false, width).contains("esc cancel"),
+                "{} wide",
+                width
+            );
+            // The row that comes back has to fit: a ladder that returns the full row at a narrow
+            // width is a line the box cuts, which is the defect this test is for.
+            for hint in [pick_hint(false, width), pick_hint(true, width)] {
+                assert!(
+                    crate::text::width(&hint) <= width || hint.contains('…'),
+                    "{} wide: {:?}",
+                    width,
+                    hint
+                );
+            }
         }
     }
 
