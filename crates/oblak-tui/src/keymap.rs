@@ -2062,6 +2062,18 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The results box opens on the key that asks, with the old answer cleared: it used to stay shut,
+/// so a search typed into the input row answered into nothing and the box was a state only the
+/// tests ever set (review-log 564).
+fn open_search(app: &mut App) {
+    app.searching = false;
+    app.search_open = true;
+    app.search_hits.clear();
+    app.file_hits.clear();
+    app.search_cursor = 0;
+    app.search_page = 1;
+}
+
 fn search_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
@@ -2075,6 +2087,7 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.searching = false;
                 Action::None
             } else {
+                open_search(app);
                 Action::Search(q)
             }
         }
@@ -6529,6 +6542,23 @@ mod tests {
     // reply row does; an unread row expands instead.
     // The audit names `A` on the sidebar and the sidebar answered nothing on it: the key worked
     // only from the message list (review-log 563).
+    // Enter on a query opens the results box: it used to return the command and leave the box
+    // shut, so the answer had nowhere to land and `search_open` was a state only tests set
+    // (review-log 564).
+    #[test]
+    fn enter_opens_the_search_box() {
+        let mut app = crate::fixture::app();
+        app.searching = true;
+        app.search_query = "deploy".to_string();
+        app.search_hits.clear();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Search("deploy".to_string())
+        );
+        assert!(app.search_open, "the box is open to take the answer");
+        assert!(!app.searching, "and the input row has handed over");
+    }
+
     #[test]
     fn a_opens_the_activity_view_from_the_sidebar() {
         let mut app = crate::fixture::app();
