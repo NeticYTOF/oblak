@@ -2159,6 +2159,28 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// The help pane's header: where the reader is in the table, in the width the box gives. At 24x14
 /// the box gives it 16 columns and `keys · page 1 of 3` was clipped to `keys · page 1 o`
 /// (review-log 626).
+/// The composer's placeholder line, in the width the composer gets. At 24x14 that is 21 columns and
+/// `react to this message` was cut mid-word (review-log 627).
+fn composer_hint(reacting: bool, width: usize) -> String {
+    let full = if reacting {
+        " react to this message"
+    } else {
+        " attach a file"
+    };
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    let short = if reacting {
+        " react to this"
+    } else {
+        " attach a file"
+    };
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
+    fit(short, width)
+}
+
 fn help_head(page: usize, pages: usize, matching: Option<usize>, width: usize) -> String {
     let pages = pages.max(1);
     let full = match matching {
@@ -4784,11 +4806,9 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                if app.reacting {
-                    " react to this message"
-                } else {
-                    " attach a file"
-                },
+                // At 24x14 the composer is 21 columns and this read ` react to this messag`
+                // (review-log 627).
+                composer_hint(app.reacting, area.width as usize),
                 Style::default().fg(palette::text()),
             ))),
             input,
@@ -10725,6 +10745,28 @@ mod tests {
     // At 40 columns the help footer was cut to `j/k pages · / searches · e…`, which took the way
     // out with it (review-log 601).
     // At 24x14 the help header read `keys · page 1 o` (review-log 626).
+    // At 24x14 the composer is 21 columns and its placeholder read ` react to this messag`
+    // (review-log 627).
+    #[test]
+    fn the_composer_hint_fits_the_composer() {
+        assert_eq!(composer_hint(true, 40), " react to this message");
+        assert_eq!(composer_hint(true, 21), " react to this");
+        assert_eq!(composer_hint(false, 21), " attach a file");
+        assert!(composer_hint(true, 10).contains('…'));
+        for width in [40usize, 21, 14, 10, 4] {
+            assert!(
+                crate::text::width(&composer_hint(true, width)) <= width,
+                "{} wide",
+                width
+            );
+            assert!(
+                crate::text::width(&composer_hint(false, width)) <= width,
+                "{} wide",
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_help_head_fits_the_box() {
         assert_eq!(help_head(1, 3, None, 80), " keys · page 1 of 3");
