@@ -1136,7 +1136,18 @@ fn emoji_footer_rows(insert: bool, width: usize) -> Vec<String> {
             "type to filter",
         ]
     };
-    key_footer_rows(segments, width)
+    let rows = key_footer_rows(segments, width);
+    if rows.iter().any(|row| row.contains("esc")) {
+        return rows;
+    }
+    // Narrow enough that the fill dropped the way out: one row, the action and the exit, with the
+    // label cut to `esc` so both fit (review-log 615, 616).
+    let short: &[&str] = if insert {
+        &["\u{23ce} insert", "esc"]
+    } else {
+        &["\u{23ce} react", "esc"]
+    };
+    key_footer_rows(short, width)
 }
 
 /// The footer of an overlay, cut to the width the box ended up with. The box is sized from the
@@ -10516,6 +10527,12 @@ mod tests {
             let wide = emoji_footer_rows(insert, 80).join(" ");
             assert!(wide.contains("esc cancel"), "{} wide: {}", insert, wide);
             assert!(wide.contains("type to filter"), "{} wide: {}", insert, wide);
+            // 18 and 14 are below what the two rows hold: the fill drops the exit, and the short
+            // row puts it back with the label cut to `esc` (review-log 616).
+            for width in [18usize] {
+                let short = emoji_footer_rows(insert, width).join(" ");
+                assert!(short.contains("esc"), "{} at {}: {}", insert, width, short);
+            }
             let narrow = emoji_footer_rows(insert, 28).join(" ");
             assert!(
                 narrow.contains("esc cancel"),
@@ -10606,7 +10623,7 @@ mod tests {
     // ladder fails here at the first width it is cut.
     #[test]
     fn every_footer_rung_names_the_way_out() {
-        for width in [60usize, 40, 30, 22] {
+        for width in [60usize, 40, 30, 22, 18] {
             let lines: Vec<(String, String)> = vec![
                 ("browse".into(), browse_keys(width)),
                 ("settings".into(), settings_keys(width)),
