@@ -7981,6 +7981,20 @@ produce - the test harness draws one more line with the word than the exe does a
 test now names the two positions instead of counting. `cargo fmt --all` clean; suite 404 tui, 52 bin.
 Built exe at 80x20 with `--keys "esc,D"` draws `┌ drafts · ? ┐` and then `loading`.
 
+## 533: the channel info box said `channel info` twice
+
+**what it did.** The box was titled `channel` and the first row inside said ` channel info`: the word
+the title carried, said again, in a box whose whole point is the facts under it. The diagnostics box
+lost the same row in 529.
+
+**what it does now.** The title is `channel info` and the body starts with the facts. The box is one
+row shorter for the same content, and the member list under the facts gets that row back.
+
+**how it is proved.** `the_diagnostics_and_channel_info_size_their_boxes` expects five rows for three
+facts instead of six, with the message naming what is left; the old expectation failed first. The
+built exe at 80x20 with `--keys "esc,I"` draws `┌ channel info ┐`, ` asking the sidecar`, then
+`  m members · esc closes`. `cargo fmt --all` clean; suite 404 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
