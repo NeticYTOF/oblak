@@ -902,6 +902,7 @@ fn setting_tail(kind: SettingKind) -> &'static str {
         | SettingKind::Dnd
         | SettingKind::ThreadWidth
         | SettingKind::HistoryPage
+        | SettingKind::HistoryWindow
         | SettingKind::ShowPresence
         | SettingKind::CollapseLines
         | SettingKind::Timestamps

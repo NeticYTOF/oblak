@@ -32,6 +32,10 @@ fn main() -> std::io::Result<()> {
     if arg_value(&args, "--fake").is_none() {
         let path = ui_state_path();
         app.ui = oblak_store::UiState::load(&path);
+        // The stored window is the one the store runs at, not only the next window opened: 10.15's
+        // `history per channel` row has to be true at start-up as well as after a change
+        // (review-log 591).
+        app.store.set_cap(app.history_window());
         if let Some(e) = app.ui.load_error.clone() {
             app.status = format!("settings could not be read: {}", e);
         }

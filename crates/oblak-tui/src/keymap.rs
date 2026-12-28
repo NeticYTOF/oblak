@@ -1099,6 +1099,18 @@ fn settings_change(app: &mut App) -> Action {
             app.save_ui();
             Action::None
         }
+        SettingKind::HistoryWindow => {
+            // The sizes the budget table names, the 200 default at one end and the 2000 hard cap at
+            // the other (review-log 591).
+            const WINDOWS: [i64; 4] = [200, 500, 1000, 2000];
+            let now = app.history_window() as i64;
+            let at = WINDOWS.iter().position(|w| *w == now).unwrap_or(0);
+            let next = WINDOWS[(at + 1) % WINDOWS.len()];
+            app.ui.set_i64("history window", next);
+            app.store.set_cap(next as usize);
+            app.save_ui();
+            Action::None
+        }
         SettingKind::HistoryPage => {
             // The page sizes a person actually picks: the default, twice it, and a long scroll.
             const PAGES: [i64; 4] = [50, 100, 200, 500];
@@ -7396,6 +7408,33 @@ mod tests {
         assert!(
             App::menu_keeps(true, true, false, false),
             "edit on your own"
+        );
+    }
+
+    // The row over the store's window moves the window in hand, and the old page-size key is not
+    // read for it (review-log 591).
+    #[test]
+    fn the_history_window_row_moves_the_store() {
+        let mut app = crate::fixture::app();
+        app.ui.set_i64("history per channel", 500);
+        assert_eq!(
+            app.history_window(),
+            oblak_store::DEFAULT_CAP,
+            "the old key is a page size, not the window"
+        );
+        let at = app
+            .settings()
+            .iter()
+            .position(|s| s.label == "history per channel")
+            .expect("the row is there");
+        app.settings_open = true;
+        app.settings_cursor = at;
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.history_window(), 500, "the row steps to the next size");
+        assert_eq!(
+            app.store.channel_mut("C1").cap(),
+            500,
+            "and the windows in hand move with it"
         );
     }
 

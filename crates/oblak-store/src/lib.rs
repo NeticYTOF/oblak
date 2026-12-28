@@ -84,6 +84,14 @@ impl Store {
             .or_insert_with(|| ChannelWindow::new(cap))
     }
 
+    /// Move the window every channel is held to, and trim what is already held.
+    pub fn set_cap(&mut self, cap: usize) {
+        self.cap = cap.clamp(1, HARD_CAP);
+        for window in self.channels.values_mut() {
+            window.set_cap(self.cap);
+        }
+    }
+
     /// Channels currently held. Used by the diagnostics screen and by tests.
     pub fn held_channels(&self) -> usize {
         self.channels.len()

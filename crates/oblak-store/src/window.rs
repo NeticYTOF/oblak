@@ -37,6 +37,15 @@ impl ChannelWindow {
         self.cap
     }
 
+    /// Change the cap and drop what no longer fits, newest kept: the settings row over the store's
+    /// window has to move the windows in hand, not only the next one created (review-log 591).
+    pub fn set_cap(&mut self, cap: usize) {
+        self.cap = cap.clamp(1, HARD_CAP);
+        while self.rows.len() > self.cap {
+            self.rows.remove(0);
+        }
+    }
+
     /// Insert a message in ts order. A message with a ts we already hold is
     /// replaced in place, which is how edits and reactions land without
     /// duplicating a row.
