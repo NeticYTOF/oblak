@@ -10201,6 +10201,21 @@ the client it produced was killed by explicit pid after the reading, printed fir
 
 suite 489. no code changed.
 
+### 658. how key to paint will be measured
+
+657 left `perf_switch_cached` and `perf_switch_cold` unwritten because `--frame-time` times the draw
+alone and a switch costs key-to-paint. this is the spec for the harness that closes it, written before
+the code, because it changes what the harness reports.
+
+the loop draws at the top of an iteration and reads an event at the bottom, so the frame a key causes is
+the next iteration's. `--key-time` stamps the clock when the key is taken and again when the frame that
+follows is drawn and flushed, one sample per key in the order given, and prints
+`keys=<n> p50= p99= max=` beside the frame line. it changes nothing about what is drawn: a harness that
+has to alter the frame it measures is measuring the wrong thing. it will not say which part of the
+interval was the store, the sidecar or the draw.
+
+the code is next run's work. suite 489, no code changed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
