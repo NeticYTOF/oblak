@@ -9478,6 +9478,30 @@ over the first-run pane instead of `\u2715 disconnected`.
 test: `an_empty_session_list_is_not_a_dead_session`. planted `Dead` back and watched it fail (left
 `Dead`, right `Connecting`), reverted and green. suite 461.
 
+### 619. the first-run pane takes 10.1's wording, and it is photographed from the exe
+
+his call: the first-run pane itself carries 10.1's `no workspaces found`, with the login command kept
+on it and `\u23ce` asking again, and it must not depend on a team id. that is what 613 wanted and could
+not reach, and the reason was two-fold: the `workspaces` ask waited for `connect` and `live`, and the
+answer to it was being applied by `apply_sessions`, which never set `workspaces_answered`.
+
+so: the ask goes whenever the session is neither dead nor expired - `workspaces` is a question about
+what the sidecar has stored, not about the connection - and `apply_sessions` sets the flag too, because
+an empty stored-session list is exactly the answer the pane needs. the empty-answer branch of
+`draw_first_run` keeps the login command line between the sentence and `\u23ce to try again`.
+
+photographed from the built exe with `fixtures/noworkspaces.jsonl` and
+`fixtures/answers-empty-workspaces.jsonl` (a `Workspaces` reply with no sessions), at 100x30 and
+40x20: `oblak` / `no workspaces found` / `run: oblak-sidecar.exe login` / `\u23ce to try again` /
+`ctrl+q quits`, with `\u27f3 connecting` in the status bar and the login sentence after it. the 40x20
+frame cuts that status line at `no workspa\u2026`, which is the status line's own behaviour and not the
+pane's.
+
+tests: `an_empty_session_list_is_not_a_dead_session` now also asserts the flag; the first-run frame
+test asserts the command line; `a_connection_asks_in_order_and_a_respawn_asks_again` expects
+`["connect", "workspaces"]` on the first pass and `["sidebar", "conversation_open"]` after live, which
+is the new order. planted the flag's removal and watched the apply test fail, reverted and green.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
