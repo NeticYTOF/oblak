@@ -9143,6 +9143,24 @@ neither row carries an ellipsis while a shorter row still fits.
 test: `the_activity_keys_never_cut_the_way_out`. planted the single `fit(rows[0], …)` back in and
 watched it fail, reverted and green. the 40x20 frame from the built exe carries both rows whole.
 
+### 600. the drafts pane's key line fits the box instead of being clipped by it
+
+framed the drafts (`D`), bookmarks (`b`) and help (`?`) panes at 40x20. bookmarks was clean. drafts
+drew `⏎ open · j/k move · esc clo` - clipped mid-word by the box, with no ellipsis, so it read like
+a misspelling rather than a cut. the line was one raw string pushed into the paragraph with no width
+in it, and every other pane's footer had already been given a ladder.
+
+`drafts_keys` is that ladder: the full row, then `⏎ open · esc close`, then the marked cut. the
+40x20 box now reads `⏎ open · esc close`, and `j/k move` is the segment that goes - it is the
+movement key, and 553 already settled that the action and the way out are the two that survive.
+
+test: `the_drafts_keys_keep_the_way_out_whole`, at 80, at the 29 columns the box actually gives, and
+at 14 where the cut is marked. planted `fit(full, width)` back in and watched it fail, reverted and
+green. the 40x20 frame from the built exe carries the whole line.
+
+the help pane at 40x20 still reads `j/k pages · / searches · e…` with no `esc` at all - that one is
+open, and it is the next thing in this sweep.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

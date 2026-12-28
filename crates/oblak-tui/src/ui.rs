@@ -1673,13 +1673,28 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     lines.push(Line::from(Span::styled(
-        " ⏎ open · j/k move · esc close",
+        drafts_keys(area.width as usize),
         Style::default().fg(palette::faint()),
     )));
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
+}
+
+/// The drafts pane's key line: the action, then the way out, and the movement keys only when there
+/// is room for them. The line was one raw string, and the box clipped it at 40 columns to
+/// `esc clo` - no ellipsis, no readable way out (review-log 600).
+fn drafts_keys(width: usize) -> String {
+    let full = " ⏎ open · j/k move · esc close";
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    let short = " ⏎ open · esc close";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
+    fit(short, width)
 }
 
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
@@ -10233,6 +10248,18 @@ mod tests {
         }
         // At the narrowest width that still holds a row, the way out is all that is left.
         assert_eq!(activity_keys(18)[1], " esc close");
+    }
+
+    // The drafts footer was clipped by the box to `esc clo` at 40 columns: no ellipsis, no way out
+    // (review-log 600).
+    #[test]
+    fn the_drafts_keys_keep_the_way_out_whole() {
+        assert_eq!(drafts_keys(80), " ⏎ open · j/k move · esc close");
+        // 29 is the inner width the 40x20 box gives: the full row is 30 and no longer fits.
+        assert_eq!(drafts_keys(29), " ⏎ open · esc close");
+        assert!(!drafts_keys(29).contains('…'));
+        // Below the short row, the cut is marked rather than silent.
+        assert!(drafts_keys(14).contains('…'), "{:?}", drafts_keys(14));
     }
 
     #[test]
