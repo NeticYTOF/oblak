@@ -9617,6 +9617,23 @@ test: `the_composer_hint_fits_the_composer`, both states at 40, 21, 14, 10 and 4
 checked against the width asked for. planted the full string as the only rung and watched it fail,
 reverted and green. suite 468.
 
+### 628. the emoji titles fit their boxes
+
+framed the react overlay at 24x14: its title read ` react · :thumbs`, a shortcode cut in half, and a
+cut shortcode names a different emoji. the box gives that row 16 columns and the title was built
+inline, whole, with no rungs.
+
+two panes had the same fault and the first attempt only found one: `draw_emoji` (the `:` picker) and
+`draw_react` (the `esc r` picker) each built their own title. both call `emoji_title(app, width)` now,
+which has three rungs and a marked cut: ` emoji · react · :thumbsup:`, then ` react · :thumbsup:`, then
+the mode alone. the mode is what Enter depends on (review-log 417), so it is the part that survives
+when the shortcode cannot. at 24x14 both overlays read ` react` and ` insert`; at 40 the full line is
+unchanged.
+
+test: `the_emoji_title_fits_the_box`, at 80, 22, 16, 12, 10 and 5 columns, with 16 pinned as the
+inner width the 24x14 box actually gives (measured, not assumed). planted the full line as the only
+rung and watched it fail, reverted and green. suite 469.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
