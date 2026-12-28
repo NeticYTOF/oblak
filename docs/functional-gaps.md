@@ -19,13 +19,13 @@ emoji row, the thread header row and the overlay width row were closed under it 
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
-| ~~search is an overlay with two kinds~~ **the pane and its four kinds are built 28 dec** (review-log 568, 569); the filter chips, paging on `↓` for the local kinds and `Enter` on a people or channels row are still open | 10.8 draws search as a full pane
+| ~~search is an overlay with two kinds~~ **closed 28 dec** (review-log 568-574): the pane, the four kinds, the chips, the paging and the row actions are all built; the one wording difference left is that the count sits in the head rather than in the key line | 10.8 draws search as a full pane
 replacing the message list, with a footer `12 results · ⏎ open · ↑↓ move · tab filters · esc close`,
 four kinds (`messages`, `files`, `people`, `channels`), Slack filter syntax as chips, and results paged on
 `↓` past the last row. The client draws a small `search` box over the list plus a `results for
 <query>` pane beside it, and `search_kind` only ever holds `messages` or `files` - Tab flips between
 those two. A built-exe frame for `ctrl+f,zzzz,enter` is a `search` box reading `no results for "zzzz".
-esc closes this.` | decide which is wanted: the pane 10.8 draws, with its kind cycle and chips, or 10.8
+esc closes this.` | **Closed 28 dec** (review-log 568-574). `search_chips` draws the filters (572), the answer list follows its cursor (573), the key line names `tab filters` (574), and `Enter` on a people or channels row opens the card or the channel (570). `↓` past the last row asks for the next page for messages and files; that is proved by the key test and not by a frame, because the fake sidecar answers every query with no results. The result count is in the head rather than in the key line, which is the one wording difference from 10.8 left. What the row said while it was open: decide which is wanted: the pane 10.8 draws, with its kind cycle and chips, or 10.8
 rewritten to the overlay that exists. The kinds are the smaller piece and the bigger one at once:
 `people` and `channels` need their own request shapes and row renderers before a four-way cycle can
 hold them, and until then Tab is honest about only two. Until 564 the box could not be opened from the
