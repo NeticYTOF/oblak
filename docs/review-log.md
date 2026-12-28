@@ -8326,6 +8326,21 @@ quoting a message from the list is not built and is not claimed.
 `a_selection_is_replaced_by_what_is_typed`, `the_composer_draws_the_selection_on_raised` and
 `alt_enter_quotes_the_selection_into_the_thread_message` (review-log 434, 435).
 
+## 557 - the switcher keeps its way out in a small window, 28 dec
+
+**What it did.** At 30x10 the switcher's box had room for its head and two rows and no footer, and
+the footer is the row the clamp ate: the jump pane drew its channels and no key that opens one or
+leaves it.
+
+**What it does now.** The rows give way, as in 554: the loop reserves the footer's rows before it
+adds another channel. The footer's key order changed with it - `esc cancel` now comes before
+`↑↓ move`, so a footer too narrow for all three keeps the way out and drops the arrows, which are
+the guessable half.
+
+**How it is proved.** `the_switcher_keeps_its_footer_in_a_small_window` at 30x10: the frame carries
+`esc cancel`. Built exe: 30x10 reads `⏎ open · esc cancel`, 80x24 reads
+`⏎ open · esc cancel · ↑↓ move`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
