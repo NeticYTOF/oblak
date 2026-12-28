@@ -3123,11 +3123,12 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             // takes the keys from here: before this the letter went into the draft while the
             // list kept them, so `h` typed and the next `i` opened a person card over it.
             app.composer_focus = true;
-            app.draft.push(c);
-            app.draft_dirty = true;
-            // The loop turns this into one typing frame every few seconds; the key
-            // itself never blocks on the socket.
-            Action::Typing
+            // The key is then handed to the composer's own rules rather than pushed straight into
+            // the draft, so `:` on an empty draft opens the picker and `#`/`@` open completion here
+            // exactly as they do when the composer already has the keys. Pushing it meant the list
+            // could type a character the composer would have treated as a key (review-log 541).
+            let _ = c;
+            composer_keys(app, key)
         }
         KeyCode::Backspace => {
             app.draft.pop();
@@ -5085,6 +5086,17 @@ mod tests {
             second
         );
         assert_eq!(app.draft, "hi", "not a person card over a draft");
+    }
+
+    // The list hands the first character of a message to the composer's own rules, so a key the
+    // composer treats specially is not typed as text from the list (review-log 541).
+    #[test]
+    fn a_colon_in_the_list_opens_the_picker_on_an_empty_draft() {
+        let mut app = fixture::app();
+        app.composer_focus = false;
+        handle(&mut app, key(KeyCode::Char(':')));
+        assert!(app.emoji_picking, "the picker opens, not a colon");
+        assert!(app.draft.is_empty(), "and the draft is still empty");
     }
 
     // Tab on the search line flips the kind and asks again: the pane's header names the

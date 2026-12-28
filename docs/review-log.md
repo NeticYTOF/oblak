@@ -8098,6 +8098,26 @@ and asks for the line; it failed on the activity pane with the frame printed, wh
 title-first cut was found. Suite 409 tui, 52 bin. On the built exe `--keys "esc,A"` at 20x6 draws
 ` widen the window` where it drew an empty box.
 
+## 541: the list types the first character through the composer's rules
+
+**what it did.** A printable character with the message list focused took the composer and pushed the
+character straight into the draft. That is right for `h`, and wrong for every key the composer treats
+as a key: `:` from the list typed a colon on an empty draft where the composer would have opened the
+emoji picker, and `#` and `@` would not open completion from there either. This is the loose end 534
+recorded as unexplained - `--keys "esc,tab,:"` typed a colon although the draft was empty, because
+`esc` leaves the composer and `tab` hands the keys to the list, so the `:` arrived at the list's own
+character arm.
+
+**what it does now.** The arm takes the composer and then hands the same key to `composer_keys`, so
+the list and the composer cannot disagree about what a key means. `:` on an empty draft opens the
+picker from the list, `a,:` still types `a:`, and `h` still starts a message.
+
+**how it is proved.** `a_colon_in_the_list_opens_the_picker_on_an_empty_draft` (list focus, press `:`,
+expect the picker and an empty draft), planted the direct push and watched it fail, then put the
+delegation back and re-ran green; `a_letter_in_the_list_starts_a_message` still passes. Suite 410 tui,
+52 bin. On the built exe: `--keys "esc,tab,:"` opens the grid, `--keys "a,:"` types `a:`, `--keys
+"esc,tab,h"` types `h`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
