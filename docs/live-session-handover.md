@@ -5,6 +5,23 @@ name or a shape only Slack's own answer carries. They are listed here so that th
 first live session is one job rather than a hunt. Everything else in the client is
 driven by fixtures and covered by the suite.
 
+## 10.21's file list: one answer nobody has seen
+
+`F` draws the open channel's files from `files{team_id, channel_id, cursor?, limit?}` as
+`runtime.go:2875` builds it, and the pane, its rows and its paging are held by fixtures and tests
+(review-log 641, 642). What no fixture can settle is whether Slack answers a channel this client is
+in with a cursor at all, and whether the second page appends rather than repeating the first.
+
+```
+:: the first page, then the cursor it carried
+oblak.exe --ask files --args "{\"team_id\":\"T01ABCDEF\",\"channel_id\":\"C01ABCDEF\",\"limit\":20}" --sidecar "<absolute path>\oblak-sidecar.exe"
+```
+
+what to look for: `files` with rows that carry `id`, `name`, `bytes`, `created` and `permalink`, and a
+`next_cursor` that is either empty (one page) or a string (a second page exists). if it comes back
+empty for a channel that has files in Slack, the command's argument names are wrong and the pane is
+drawing nothing rather than an empty channel - that is the one failure this check exists for.
+
 ## the session itself
 
 He runs it, not the client and not an agent:
