@@ -1303,6 +1303,35 @@ how many members it has. `↑↓` move, `⏎` joins a channel they are not in an
 are, `esc` closes. It exists because the sidebar only shows what is already joined and a
 person needs to find the rest without the Slack client.
 
+### 10.21 Channel files (added 28 dec)
+
+`F` on the message list. Every file shared in the open channel, newest first, paged:
+`files{team_id, channel_id, cursor?, limit?}` answers `{files: [{id, name, mimetype, bytes,
+user_id, created, permalink}], next_cursor?}`. The pane draws what that answer carries and
+invents no count - there is no total on the wire, so the box says `and 14 more` only when a
+page was cut, never `N files`.
+
+An overlay in 7.1's box, titled `files · #channel`. One row per file: the name, then the
+size, then the age, then who shared it. The name is what a person came for and the author is
+the cheapest fact on the row, so the fields give way in that order - author, age, size - and
+only the name is ever cut, with a marked ellipsis. At 24 columns the row is the name and the
+size and nothing else.
+
+`j`/`k` move, `⏎` opens the file's `permalink` in the browser, `y` copies that link, `esc`
+closes. `↓` on the last row asks again with the cursor the last answer carried and appends;
+`↑` at the top says `start of the list` rather than paging back, because the cursor is
+forward-only. While a page is on its way the last row says `loading more…`; a page that comes
+back empty sets `end of the list` and stops the ask.
+
+States: `asking the sidecar` before the first answer and no count anywhere; `no files in this
+channel` for an empty answer, with `esc closes` kept under it; an error draws the sidecar's own
+words on one row with `r` to ask again. A file with no name falls back to its title, then to its
+id, because a row with no name reads as a broken pane.
+
+It draws no previews and fetches no images: a list of forty files is not the place for forty
+thumbnails, and 10.7's card is where a file's preview belongs. It lists the open channel only;
+`esc` then the switcher changes that.
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one

@@ -9808,6 +9808,29 @@ what that leaves on the page: the activity mention rows, which need one live `se
 own modifier (handover item 2), and the `disconnect` row that was never a gap. the page's own closing
 note already says exactly that, which is why this row was the only stale thing on it.
 
+### 640. the spec gets its channel file list: 10.21
+
+`files` was the last command on the parity page that was unsent for a reason other than a missing
+session, and the reason was that `ui-spec.md` did not draw the screen. decided 28 dec by him: write
+the section and build it. this entry is the section.
+
+10.21 channel files: `F` on the message list, an overlay in 7.1's box titled `files · #channel`, one
+row per file with the name, the size, the age and who shared it, the fields giving way in that order
+with only the name ever cut. `j`/`k` move, `⏎` opens the permalink, `y` copies it, `esc` closes. `↓` on
+the last row asks again with the cursor the answer carried and appends; `↑` at the top says
+`start of the list` because the cursor is forward-only. states: `asking the sidecar`, `no files in
+this channel`, the sidecar's own words with `r` to retry, and a file with no name falling back to its
+title then its id. no previews, no thumbnails, and it invents no count: there is no total on the wire.
+
+the pane is written against `files{team_id, channel_id, cursor?, limit?}` as `runtime.go:2875` answers
+it, not against a guess: `{files: [{id, name, mimetype, bytes, user_id, created, permalink}],
+next_cursor?}`, `limit` 20 by default and clamped in the sidecar. no sidecar change is needed for the
+list itself.
+
+the build is next and in this order: the app's own state and the apply arm, the pane and its row
+ladder, the key and the send, then the page ask, then the rows on `ui-coverage.md`, `key-audit.md` and
+`sidecar-coverage.md`, which are guards and will fail until each is written.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
