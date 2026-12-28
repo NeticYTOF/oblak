@@ -9076,6 +9076,26 @@ sidebar cannot drift apart in which glyph means what.
 reads `presence   ● active   < >`. That fixture also closes the `presence unknown` every earlier
 settings frame showed: the harness had no answer for that ask, and now it has one.
 
+### 597. the channel browser keeps its way out at forty columns
+
+framed the channel browser (`C`) and the quick switcher (`ctrl+k`) at 100x30 and 40x20. the switcher
+was clean at both: rows, the cut, and `⏎ open · esc cancel` with `↑↓ move` folding onto a second
+row rather than being dropped. the browser was not. at 100x30 its line read
+`⏎ open or join · j/k move · esc close · j loads more`; at 40x20 it read `j loads more`
+alone. the fallback in `browse_footer` returned the state on its own once the two together did not
+fit, so the narrow box kept the cheapest key on the line and lost the way out. 10.20 does not say
+which gives way, but 5.2's rule for every pane does: the line names the way out.
+
+the state now gives way instead. `browse_keys` already fits the width on its own, ending at
+`⏎ open · esc close` (20 columns), so the narrow line is that. what is out of sight is not lost: the
+head still counts the list (`channels · 3 · more below`), and that count is what 10.20 asks for.
+the price is that a box under about 46 columns no longer names `j` for the next page; the key is in
+the help pane and in the head's own count. that is the trade 5.2 makes everywhere else.
+
+test: `the_channel_browser_footer_says_what_is_out_of_sight` now asserts the narrow footer keeps
+`esc close` and drops `loads more`. planted the old fallback back in and watched it fail (1 failed),
+reverted and green. the 40x20 frame from the built exe reads `⏎ open or join · esc close`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
