@@ -98,6 +98,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("u", "the first unread message"),
     ("v", "the message's ts, author and contents"),
     ("w", "open the link on a preview"),
+    ("ctrl+shift+g", "the workspace's user groups"),
     ("m", "mark this channel read, from here"),
     ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
@@ -521,6 +522,12 @@ pub struct App {
     /// 10.21: the open channel's files, as the sidecar answered them.
     pub files: Vec<ChannelFile>,
     pub files_open: bool,
+    /// 10.24: the workspace's user groups as a pane, where the cursor is in it, and whether the
+    /// session has already answered `usergroups` - the same answer feeds `@` completion, so the
+    /// pane does not ask again for a list it holds.
+    pub groups_open: bool,
+    pub groups_cursor: usize,
+    pub groups_asked: bool,
     /// Whether the pane that is open has its answer yet: open and unanswered says `asking the
     /// sidecar`, because an empty list before the reply reads as a channel with no files.
     pub files_asked: bool,
@@ -1650,6 +1657,9 @@ impl App {
             files_more: false,
             files_loading: false,
             files_error: None,
+            groups_open: false,
+            groups_cursor: 0,
+            groups_asked: false,
             drafts_open: false,
             draft_cursor: 0,
             drafts_pane_wanted: false,

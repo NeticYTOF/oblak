@@ -1398,6 +1398,39 @@ thing a person typed:
 
 **Data**: the message `text`, the `people` and `channels` names the client already holds.
 
+### 10.24 User groups (added 29 dec)
+
+`Ctrl+Shift+G`. The workspace's user groups, as `usergroups{team_id}` answers them:
+`{usergroups: [{id, handle, name, count?}]}`. A group is a handle a person types, not a page
+to read, so the pane is a list of handles and the key that puts one in the draft.
+
+```
+  groups · 3
+  ──────────────────────────────────────
+  @design      Design team      4
+  @oncall      On call
+  @reviewers   Code reviewers   12
+  ⏎ mention · j/k move · esc closes
+```
+
+- One row per group: the handle with its `@`, then the name. The handle is what gets typed, so it\n  is never the field that gives way: the name is cut first, and at a width too narrow for both the\n  row is the handle alone. Slack also sends a member count; the client does not keep it, because\n  the reply is stored once for `@` completion and a count nobody acts on is a field to keep true.
+- `⏎` puts `@handle ` into the composer - with the trailing space, because a handle that runs
+  into the next word is not a mention - and closes the pane. The draft keeps whatever was in it.
+- `j`/`k` and the arrows move, `esc` closes. A group with no handle is not listed: a row that
+  cannot be typed is not a group a person can use, and the sidecar sends the id regardless.
+- The pane asks `usergroups` when it opens if the session has not answered yet, and uses the
+  answer it already holds otherwise: the same reply feeds `@` completion, so a person who has
+  typed a mention already has the list.
+
+`Ctrl+Shift+G` because the plain letters are spoken for - `G` jumps to the end of the list in
+the vim style the message list keeps - and the global overlay keys are the `Ctrl+Shift` family
+already: `Ctrl+Shift+D` diagnostics, `Ctrl+Shift+L` the channel browser.
+
+**States**: `asking the sidecar` before the first answer; `no user groups here` for an empty
+answer, with `esc closes` kept under it; the sidecar's own error words on one row.
+
+**Data**: `usergroups`, `App::groups` (id, handle, name), `send` into the composer.
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one
