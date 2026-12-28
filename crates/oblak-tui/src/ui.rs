@@ -2211,10 +2211,10 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
 
 /// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
 /// the one under the cursor spelled out so a pick is never a guess at a glyph.
-/// One cell of an emoji grid: the glyph and enough spaces to fill the column, measured in
-/// display columns. Emoji are mostly two columns wide and a few are one, so a fixed run of
-/// spaces after each glyph puts the columns out of line - the grid reads as ragged text
-/// rather than a grid.
+/// One cell of a glyph grid: the glyph and enough spaces to fill five columns. Both grids go through
+/// `emoji_cell_for` now (review-log 550), so this is only what the tests call to check the glyph
+/// width - hence the gate.
+#[cfg(test)]
 fn emoji_cell(glyph: &str) -> String {
     emoji_cell_at(glyph, 5)
 }

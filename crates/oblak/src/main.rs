@@ -301,8 +301,11 @@ fn run(
         // The composer's text is written back as a cloud draft two seconds after the
         // last keystroke, not per key: drafts.create is a Slack call and a keystroke is
         // not worth one. An emptied composer deletes the draft instead.
-        let (dirty_since, due) =
+        // The timer has to survive the frame: this used to shadow `dirty_since`, so every frame
+        // started the two seconds again and a dirty draft was never written (review-log 559).
+        let (next_dirty, due) =
             draft_clock(app.draft_dirty, dirty_since, std::time::Instant::now());
+        dirty_since = next_dirty;
         if due {
             if let Some((channel_id, text)) = app.draft_to_save() {
                 if let Some(c) = side.ipc() {
@@ -2958,12 +2961,34 @@ mod tests {
         );
     }
 
+    // The draft clock keeps its timer across frames: the loop shadowed the binding, so every
+    // frame started the two seconds again and a cloud draft was never written after the last
+    // keystroke (review-log 559).
+    #[test]
+    fn the_draft_clock_keeps_its_timer_across_frames() {
+        let start = std::time::Instant::now();
+        let mut since = None;
+        let mut fired = 0;
+        for step in 1..=4u32 {
+            let now = start + std::time::Duration::from_millis(900 * step as u64);
+            let (next, due) = draft_clock(true, since, now);
+            since = next;
+            if due {
+                fired += 1;
+            }
+        }
+        assert_eq!(
+            fired, 1,
+            "two seconds of quiet writes once: not never, and not once a frame"
+        );
+    }
+
     // The rule is the same whatever the fixture holds: a channel that is not open has no ts
     // held for it, so it is refused rather than sent with someone else's ts; the open channel
     // sends the newest ts it holds.
     #[test]
     fn mark_read_needs_an_open_channel_and_a_ts() {
-        let mut app = oblak_tui::fixture::app();
+        let app = oblak_tui::fixture::app();
         assert!(mark_read_args(&app, "C-not-open").is_err());
         let at = app.open_channel.expect("the fixture opens a channel");
         let id = app.rows[at].id.clone();
