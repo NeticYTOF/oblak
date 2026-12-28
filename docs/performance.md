@@ -53,6 +53,12 @@ while the process lived, which is coarser than the 1 ms sampler the 26 dec rows 
 | `perf_200.jsonl` | 200 | 7.55, 7.53, 7.53 |
 | `perf_2000.jsonl` | 2000 | 10.26, 10.25, 10.26 |
 
+**Note, 28 dec (review-log 591).** These working sets were measured with a window of 2,000 per
+channel, not 200: `App::new` built the store at `HARD_CAP`, so `perf_2000.jsonl` was the shape every
+channel really had. The `history per channel` row now sets the store's window and defaults to 200, so
+the rows above are an upper bound rather than the current shape. Re-measuring needs a release build,
+which is his window to give; until then the numbers stand as the worst case.
+
 | fixture | messages | p50 | p99 | max |
 | --- | --- | --- | --- | --- |
 | `perf_0.jsonl` | 0 | 0.254 ms | 0.447-0.491 ms | 0.577-0.700 ms |
