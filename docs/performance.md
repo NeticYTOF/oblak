@@ -135,6 +135,29 @@ page, image previews and a reconnect path are all still missing from it - and it
 **debug** binary, which the page above says nobody runs. It is the first reading of an idle
 loop rather than a single frame, and it is a floor, not a pass.
 
+## 29 dec, key to paint, in the loop
+
+`--frame-time` times the draw alone. This one times what 9.1 budgets: the key arriving to the frame
+that answers it drawn and flushed. `--script` feeds keys into the live loop, one per iteration, and
+`--key-time` prints the summary:
+
+```
+target\release\oblak.exe --fake fixtures\perf_200.jsonl --answers fixtures\answers.jsonl \
+  --script "tab,j,enter,j,enter,j,enter" --key-time
+```
+
+| build | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| release | 7 | 0.652 ms | 0.965 ms | 0.965 ms |
+| release | 7 (second run) | 0.642 ms | 0.895 ms | 0.895 ms |
+| debug | 7 | 7.133 ms | 11.911 ms | 11.911 ms |
+
+The budget is 16 ms at 200x60. What these are not: the console's size, not 200x60 - the live loop
+measures the terminal it is in, and there is no way to hand it a size the way `--dump-frame` takes
+one; and the seven keys move the cursor and open a channel, they are not a channel switch with a
+store read behind it. So this is the first honest key-to-paint reading, not yet the 9.1 row's exact
+conditions, and the debug binary's 11.9 ms is why the release number is the one that counts.
+
 ## what these numbers are not
 
 - **Not an idle session.** Every run is a one-frame run against a canned fixture: no

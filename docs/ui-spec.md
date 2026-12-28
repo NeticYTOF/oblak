@@ -547,7 +547,7 @@ names where it is enforced and how a test catches it.
 |---|---|---|---|
 | UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written. A hand reading on 29 dec: **9.1 MiB steady** on the release binary with a channel open against a fake sidecar (9.6 on the debug one), at 3 s and 8 s (`docs/performance.md`). Still a floor rather than a pass: no socket, no history page, no decoded image |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
-| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
+| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself: **0.65 ms p50, 0.97 ms p99** on the release binary with a seven-key script (`docs/performance.md`). Not at 200x60 and not a switch, so it is a reading and not the row's conditions |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
 | Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
@@ -1461,7 +1461,8 @@ interval from the key arriving to the frame that answers it, and the loop draws 
 an event, so the frame a key causes is the next iteration's. A draw number reported as the
 switch budget would be a smaller number than the truth.
 
-`--key-time` measures the interval that matters, and it does it in the real loop:
+`--script` feeds keys into the live loop - not `--keys`, which runs before the loop starts and so
+cannot time a paint - and `--key-time` measures the interval that matters, in that same loop:
 
 - the loop already handles one key per iteration and draws at the top of the next, so the
   harness stamps the clock when the key is taken and again when the frame that follows has been
