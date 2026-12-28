@@ -7995,6 +7995,29 @@ facts instead of six, with the message naming what is left; the old expectation 
 built exe at 80x20 with `--keys "esc,I"` draws `┌ channel info ┐`, ` asking the sidecar`, then
 `  m members · esc closes`. `cargo fmt --all` clean; suite 404 tui, 52 bin.
 
+## 534: `:` opens the picker only on an empty draft
+
+**what it did.** The composer's `:` arm opened the emoji picker on every press, so a person writing a
+colon in a message got a picker instead. The keymap promised "the emoji picker" with no condition,
+which is a promise the composer could only keep by taking a character away.
+
+**what it does now.** `KeyCode::Char(':') if app.draft.is_empty()` opens the picker; with words in the
+draft the key falls through to the text arm and types a colon. Decided by him on 28 dec: a key that
+can only ever open a picker in a composer is a key that steals a character, and a key that only opens
+it on an empty draft never costs a person anything.
+
+**what the docs say now.** 10.6 says insertion mode opens on an empty draft only, with the reason;
+the keymap line reads `:` / `picker, empty draft`; the audit row for `:` says the same in full.
+
+**how it is proved.** `a_colon_in_a_draft_is_a_colon_and_not_the_picker` (a draft holding `hello `,
+press `:`, expect `Action::Typing` and a draft of `hello :`), planted the unguarded arm and watched
+it fail, then put the guard back and re-ran green. The older
+`colon_opens_the_emoji_picker_and_enter_writes_the_shortcode` still passes, because it starts on an
+empty draft. On the built exe: `--keys ":"` draws the grid, `--keys "a,:"` types `a:` and draws no
+grid. One sequence I could not account for and am not claiming: `--keys "esc,tab,:"` types a colon
+instead of opening the picker although the draft is empty at that point - the two natural cases are
+right and that sequence is not something a person types, but the difference is unexplained.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

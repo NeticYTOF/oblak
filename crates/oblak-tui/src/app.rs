@@ -129,7 +129,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("up / down", "a line up or down in a draft with lines in it"),
     ("home / end", "the start or the end of the draft"),
     ("ctrl+e", "edit your last message"),
-    (":", "the emoji picker"),
+    (":", "picker, empty draft"),
     ("#", "channel completion"),
     ("@", "mention completion"),
     ("", "settings"),

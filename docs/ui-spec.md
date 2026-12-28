@@ -903,7 +903,9 @@ of 4 columns of `emoji  name`, then a footer with `↑↓ · ⏎ · esc`. Recent
 first, then the ones this workspace uses most, then categories by name search.
 
 - Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
-  same overlay; the header says `React` or `Insert`.
+  same overlay; the header says `React` or `Insert`. Insertion mode opens on an empty
+  draft only: with words in the draft `:` is a colon and the picker stays shut, because a
+  composer key that always opened a picker would steal a character (review-log 534).
 - Typing a name filters by substring across the emoji table already loaded;
   custom workspace emoji come from `emoji.list` and are marked `:name:` with a
   `⌗` glyph.

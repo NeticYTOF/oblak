@@ -650,9 +650,11 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             app.status = String::new();
             Action::None
         }
-        // `:` is the emoji picker, as 8.5 has said all along: a grid over the composer, and the
-        // shortcode lands in the draft where the cursor is.
-        KeyCode::Char(':') => {
+        // `:` opens the emoji picker on an empty draft and types a colon otherwise. A key that can
+        // only ever open a picker in a composer is a key that steals a character; on an empty draft
+        // it costs a person nothing, and `:` is how every other client starts a shortcode by hand
+        // (review-log 534). 8.5 and the keymap both say the condition.
+        KeyCode::Char(':') if app.draft.is_empty() => {
             app.emoji_picking = true;
             app.react_cursor = 0;
             app.emoji_query.clear();
@@ -4712,6 +4714,22 @@ mod tests {
         ));
         assert!(!app.emoji_picking, "and closes once it has inserted");
         assert_eq!(app.draft, format!(":{}: ", name));
+    }
+
+    // `:` is a character as well as a key: on a draft with words in it, it types a colon and the
+    // picker stays shut, so nobody loses a character to a picker they did not ask for (review-log
+    // 534).
+    #[test]
+    fn a_colon_in_a_draft_is_a_colon_and_not_the_picker() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        app.draft = "hello ".to_string();
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char(':'))),
+            Action::Typing
+        ));
+        assert!(!app.emoji_picking, "the picker stays shut");
+        assert_eq!(app.draft, "hello :");
     }
 
     // Ctrl+N opens an empty prompt for a new channel's name, and enter hands the name back
