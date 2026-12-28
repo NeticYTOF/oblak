@@ -216,7 +216,9 @@ Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `li
 - **Sidebar** (default 28, min 18, max 40): sections in Slack's own order, each
   with its channels; then DMs.
 - **Main**: channel header, message list, composer.
-- **Thread pane** (default 45% of the main width, min 30 columns, max 60%): opens
+- **Thread pane** (default 45% of the main width, min 30 columns, max 80%; the 60 that stood here
+  was the older line and 10.15 names the clamp explicitly, so the settings widths 62 and 75 stay
+  reachable - review-log 593): opens
   on `t` or Enter on a message with replies; closes on `Esc` or `t`.
 - **Status line** (one line, `ground`): left is mode and connection; centre is
   what is happening (typing, syncing, rate limit); right is unread totals.
@@ -1193,7 +1195,7 @@ dms | all | nothing`, keywords, quiet hours.
     thread pane width           45%             ← →
     collapse long messages      after 12 lines  ← →
   files
-    save to                     %USERPROFILE%\Downloads
+    save to                     %USERPROFILE%\Downloads\oblak
     image previews              on              ← →
     image cache budget          32 MiB          ← →
   session
