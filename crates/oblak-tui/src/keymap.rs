@@ -1080,11 +1080,12 @@ fn settings_change(app: &mut App) -> Action {
             Action::None
         }
         SettingKind::ThreadWidth => {
-            // Three widths a person actually picks: even halves, the default, and a
-            // narrow channel beside a wide thread.
-            const WIDTHS: [i64; 3] = [50, 62, 75];
+            // The widths a person picks, the 45% default among them: with the default outside the
+            // list the row could never come back to it, and the first press from 45 jumped to the
+            // widest (review-log 592).
+            const WIDTHS: [i64; 4] = [45, 50, 62, 75];
             let now = app.thread_pct() as i64;
-            let at = WIDTHS.iter().position(|w| *w == now).unwrap_or(1);
+            let at = WIDTHS.iter().position(|w| *w == now).unwrap_or(0);
             let next = WIDTHS[(at + 1) % WIDTHS.len()];
             app.ui.set_i64("thread pane width", next);
             app.save_ui();
@@ -5700,8 +5701,8 @@ mod tests {
         let mut app = fixture::app();
         assert_eq!(
             app.thread_pct(),
-            62,
-            "the default is the width the spec draws"
+            45,
+            "the default is the width the spec draws (219)"
         );
         app.settings_open = true;
         let row = app
@@ -5710,13 +5711,16 @@ mod tests {
             .position(|s| s.label == "thread pane width")
             .expect("the row is in the list");
         app.settings_cursor = row;
-        handle(&mut app, key(KeyCode::Enter));
-        assert_eq!(app.thread_pct(), 75);
-        assert_eq!(app.ui.get("thread pane width"), Some("75"));
+        // The default is a step, so the cycle starts from it and comes back to it.
         handle(&mut app, key(KeyCode::Enter));
         assert_eq!(app.thread_pct(), 50);
+        assert_eq!(app.ui.get("thread pane width"), Some("50"));
         handle(&mut app, key(KeyCode::Enter));
-        assert_eq!(app.thread_pct(), 62, "and back round");
+        assert_eq!(app.thread_pct(), 62);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.thread_pct(), 75);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.thread_pct(), 45, "and back to the default");
         // A value typed into the file by hand is clamped rather than obeyed: 5% would
         // leave the channel a sliver and 100% would hide the thread.
         app.ui.set_i64("thread pane width", 5);

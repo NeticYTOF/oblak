@@ -9003,6 +9003,25 @@ not read as the window (it stays 200), pressing enter on the row steps it to 500
 window cap moves with it. Seen failing once with the window reading the old key. Frame at 100x40:
 `history page  50  < >` and `history per channel  200  < >` as two rows.
 
+## 592 - the thread pane starts at the width the spec draws, 28 dec
+
+**What it did.** 219 gives the thread pane `default 45% of the main width, min 30 columns, max 60%`,
+and the pane started at 62% because the default was the middle of the settings cycle rather than the
+spec's number. The settings row read `62%` on a fresh state, and a person who never touched it had a
+wider thread than the drawing.
+
+**What it does now.** The default is 45, and the cycle is `[45, 50, 62, 75]` - the three widths 10.15
+names plus the default, because with the default outside the list the row could never come back to
+it: the old `unwrap_or(1)` made the first press from 45 jump to the widest and skip the step below.
+
+**How it is proved.** `the_thread_pane_defaults_to_the_specs_width` (45 on a fresh state) and
+`thread_pane_width_cycles_and_is_kept`, which now walks 45 -> 50 -> 62 -> 75 -> 45 and still checks
+that a hand-edited value is clamped. Frame at 100x40: `thread pane width   45%   < >`.
+
+**Open.** 219 also caps the pane at 60% and 10.15's note clamps it to 30-80, so 62 and 75 both sit
+above a cap 219 states. That is a spec conflict and I have left the clamp where the client had it
+rather than pick one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
