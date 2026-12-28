@@ -3130,11 +3130,10 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             let _ = c;
             composer_keys(app, key)
         }
-        KeyCode::Backspace => {
-            app.draft.pop();
-            app.draft_dirty = true;
-            Action::None
-        }
+        // There is no arm for `Backspace` here: the delete-message arm above matches every
+        // Backspace without CONTROL and returns on every branch, so an arm here could never run.
+        // One was here until 542, popping a draft the person was not looking at, and it was dead
+        // the whole time - which is worth saying rather than leaving a reader to wonder.
         _ => Action::None,
     }
 }
