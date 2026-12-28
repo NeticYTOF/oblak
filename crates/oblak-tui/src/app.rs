@@ -2110,11 +2110,17 @@ impl App {
             None if m.reply_count > 0 => out.push(format!("{} replies", m.reply_count)),
             None => {}
         }
-        out.push(format!(
-            "{} reactions · {} files",
-            m.reactions.len(),
-            m.files.len()
-        ));
+        // 10.22: a link preview is something the message carries, so the detail box counts it, and
+        // only when there is one - `0 cards` on every message would be noise on the row a person
+        // opened to see what is actually there (review-log 645).
+        let mut carries = vec![
+            format!("{} reactions", m.reactions.len()),
+            format!("{} files", m.files.len()),
+        ];
+        if !m.cards.is_empty() {
+            carries.push(format!("{} cards", m.cards.len()));
+        }
+        out.push(carries.join(" · "));
         out
     }
 

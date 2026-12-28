@@ -9907,6 +9907,24 @@ checking every line fits the sixteen. plant: `card_lines(&m.cards, …)` replace
 suite 482. no new key, no new command, no new draw fn, so no audit or parity row moved; 10.22 carries
 its row on `ui-coverage.md`.
 
+### 645. the detail box counts the previews
+
+644 taught the row to draw a card and left the `v` box behind it: the box lists what a message
+carries as `{n} reactions · {n} files`, so a message with two link previews and no file read as `0
+reactions · 0 files` on the one screen a person opens to see what is actually there.
+
+the line is built as a list now and joins with the same ` · `, and `{n} cards` is appended only when
+the message has one: `0 cards` on every message would be noise on the row that exists to say what is
+there, and the two counts that are always there stay where they were, so no existing reading changes.
+
+test: `the_message_detail_counts_the_cards_a_message_carries`, two messages, one plain and one with a
+card, reading `detail_lines` at each cursor - `0 reactions · 0 files` and no `cards` on the first,
+`1 cards` on the second. plant: the `!m.cards.is_empty()` guard forced false fails that test and
+nothing else; reverted, green. frame from the built exe at 100x30, `--fake fixtures/cards.jsonl
+--keys "tab,v"`: `author bob`, `0 reactions · 0 files · 2 cards`, `any key closes`.
+
+suite 482.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
