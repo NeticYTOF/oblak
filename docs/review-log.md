@@ -8341,6 +8341,20 @@ the guessable half.
 `esc cancel`. Built exe: 30x10 reads `⏎ open · esc cancel`, 80x24 reads
 `⏎ open · esc cancel · ↑↓ move`.
 
+## 558 - the diagnostics footer wraps instead of losing a letter, 28 dec
+
+**What it did.** The footer was one hand-written line, ` y copies · esc closes`, and the box cut it
+at its width: at 30 columns the pane read ` y copies · esc clos`, so the key that leaves was
+missing its last letter. It is the shape 551 and 557 fixed in the emoji grids and the switcher, in
+the one overlay left with a hand-written footer.
+
+**What it does now.** It goes through `key_footer_rows`, so it is one row when the row fits and two
+when it does not, with both keys whole.
+
+**How it is proved.** `the_diagnostics_footer_wraps_in_a_narrow_box` at 30x10: the frame carries
+`esc closes` and `y copies`. Built exe: 30x10 draws ` y copies` over ` esc closes`; 80x24 keeps the
+one line.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
