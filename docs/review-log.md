@@ -10028,6 +10028,34 @@ test: the 10.23 test now asserts `#general` for `<#C2>` (named from the sidebar)
 
 suite 485.
 
+### 650. the fake sidecar test was passing on a spawn that did nothing
+
+every suite run printed `'"C:\Users\aarav\AppData\Local\Temp\oblak-fake-sidecar-<pid>-<n>.cmd"' is not
+recognized as an internal or external command` and every suite run stayed green. I first read that as a
+quoting bug in how the client spawns a `.cmd`, and wrote a fix that routed `.cmd` through `cmd /c`. that
+fix is reverted: the probe showed `cmd /c x.cmd` and `cmd /c "x.cmd"` both run, and with the routing in
+place the message still appeared, so the quoting was never the problem.
+
+what it was: a race in the test. `a_dead_sidecar_is_spawned_again` writes a `.cmd` that says one line,
+starts it, waits for the pipe to close, then calls `tick()` to prove it is spawned again, and removes the
+script at the end. the respawn's `cmd` had not opened the script when the test deleted it, so that child
+said the file "is not recognized" and exited. nothing read that child, and every assertion the test made
+- `ipc().is_some()`, a closed pipe, the retry state - is true of a process that ran the script and of one
+that refused it, so the pass was unearned on that path. the first spawn was unearned in the same way.
+
+the test now reads the fake sidecar's own line before it asserts anything else, for the first spawn and
+for the respawn, through one `reads_hello` helper, and only then removes the script. a child that refused
+the script closes its pipe without that line, so the assertion tells the two apart.
+
+test: `a_dead_sidecar_is_spawned_again`, now with both spawns proven. plant: the script written with
+`@echo off` alone fails it with `the fake sidecar's own line arrived, so the script was run`; reverted,
+green. the `is not recognized` line is gone from the suite output, which is the other half of the proof.
+
+this corrects my own report of an hour ago, which called it a quoting error in the client. it was not one,
+and no client code changed.
+
+suite 485.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
