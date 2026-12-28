@@ -6639,6 +6639,27 @@ mod tests {
     // box and not about the keymap. Seven at 80x20 is the box's inner height minus the header and
     // the footer, measured on the built exe; a change to the box's width or height should move this
     // number and this test should be the thing that says so (review-log 530).
+    // A group heading is a section, and a section name used twice reads as one section with a gap
+    // in it: the image rows sat under `files`, which the `save to` row already heads (review-log
+    // 531).
+    #[test]
+    fn every_settings_group_has_one_run_of_rows() {
+        let app = crate::fixture::app();
+        let mut seen: Vec<&str> = Vec::new();
+        let mut last = "";
+        for setting in app.settings() {
+            if setting.group != last {
+                assert!(
+                    !seen.contains(&setting.group),
+                    "group {:?} comes back after another one",
+                    setting.group
+                );
+                seen.push(setting.group);
+                last = setting.group;
+            }
+        }
+    }
+
     #[test]
     fn the_help_pane_pages_by_the_rows_its_box_has() {
         let mut app = crate::fixture::app();

@@ -7946,6 +7946,24 @@ measurements for the next attempt.
 
 **how it is proved.** The test fails if the box's height at 80x20 changes; suite 402 tui, 52 bin.
 
+## 531: the settings list drew `files` twice
+
+**what it did.** `save to` carried the group `files` and sat between `reading` and `notifications`,
+and the two image rows carried `files` too, further down. The pane draws a heading whenever the group
+changes, so `files` was drawn twice with the notifications rows between them, which reads as one
+section with a gap in it. 10.15 lists one `files` section: save to, image previews, image cache
+budget.
+
+**what it does now.** The three rows are one run. `save to` sits directly above the two image rows,
+after the notifications rows, so the heading is drawn once and the pane matches 10.15's list.
+
+**how it is proved.** `every_settings_group_has_one_run_of_rows` walks `app.settings()` and fails if a
+group comes back after another one has started. Planted the old order - `save to` moved back above
+the notifications rows - and watched it fail with `group "files" comes back after another one`, then
+put it back and re-ran green. The built exe at 120x40 with `--keys "esc,ctrl+comma"` draws one
+`files` heading with the three rows under it and `session` next. `cargo fmt --all` clean; suite 403
+tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
