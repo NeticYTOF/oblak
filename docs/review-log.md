@@ -8693,6 +8693,22 @@ and drops `tab filters`. Built exe, people pane with three matches: at 80x24 the
 `⏎ open · esc close`. No frame can show the line beside message hits: the fake sidecar answers
 every query with no results, so the row-carrying frames are the local kinds.
 
+## 575 - the two methods only the tests called, 28 dec
+
+**What it did.** A plain `cargo build` warned twice - `failed_sends` and `alive` are never used -
+and `cargo test --all` never showed it, because the tests are the only callers and a test build
+counts them as used. The 559 cleanup was read off the test build, so it missed both. The
+`failed_sends` doc comment also claimed the loop reads it once a frame, which stopped being true
+when `take_failure` took the job.
+
+**What it does now.** Both accessors are gone. The ipc test reads the counter it is testing (`c.failed`),
+which is in the same module and needs no accessor, and the sidecar test asks for the process the way
+the loop does (`side.ipc().is_some()`). No behaviour changed: the count and the sentence the status
+line puts up are the same, and the tests still fail if the count stops counting.
+
+**How it is proved.** `cargo test --all` green at 430 tui tests and `cargo build` prints no warning
+at all. Nothing in `docs/` named either method, so no doc row moved.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -81,10 +81,6 @@ impl Sidecar {
         self.ipc.as_mut()
     }
 
-    pub fn alive(&self) -> bool {
-        self.ipc.is_some()
-    }
-
     /// The channel closed, so the process is gone. The wait starts now.
     pub fn died(&mut self) -> String {
         self.ipc = None;
@@ -176,7 +172,7 @@ mod tests {
         );
         let mut side = Sidecar::new(script.to_string_lossy().into_owned());
         side.start().expect("the fake sidecar starts");
-        assert!(side.alive());
+        assert!(side.ipc().is_some());
         let mut closed = false;
         for _ in 0..100 {
             if let Some(c) = side.ipc() {
@@ -192,7 +188,7 @@ mod tests {
             "the fake sidecar's pipe closes when the process exits"
         );
         assert_eq!(side.died(), "sidecar stopped, retrying in 1s");
-        assert!(!side.alive());
+        assert!(side.ipc().is_none());
         // nothing happens before the wait is over
         assert_eq!(side.tick(), None);
         std::thread::sleep(Duration::from_millis(1100));
@@ -200,7 +196,7 @@ mod tests {
             side.tick().is_some(),
             "the wait ended, so it is spawned again"
         );
-        assert!(side.alive());
+        assert!(side.ipc().is_some());
         let _ = std::fs::remove_file(&script);
     }
 
