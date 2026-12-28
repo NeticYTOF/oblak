@@ -860,17 +860,11 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    // One row for the head above the facts; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("channel"), (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " channel info",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The title says `channel info`, so the head row that said it again is gone and its row went
+    // to the facts, the way the diagnostics box lost its own (review-log 529, 533). Only the box's
+    // two rows are added.
+    let area = overlay_sized(f, pane, Some("channel info"), lines.len() as u16);
+    let body = area;
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -7442,10 +7436,12 @@ mod tests {
             ("kind".to_string(), "channel".to_string()),
             ("members".to_string(), "42".to_string()),
         ];
+        // Five: three facts, a footer and one of border. The head row that said `channel info`
+        // under a box titled `channel info` is gone (review-log 533).
         assert_eq!(
             box_rows(&frame_text(&app)),
-            6,
-            "three facts are one row more"
+            5,
+            "three facts, a footer, one of border"
         );
     }
 
