@@ -2611,6 +2611,13 @@ impl App {
         }
     }
 
+    /// Whether an interruption should be held back: quiet hours in the config, or Slack's own
+    /// snooze. 10.14 says to honour both, and the snooze was the one nobody checked - the status
+    /// line said `dnd` while the bell still rang (review-log 586).
+    pub fn quiet_for_notifications(&self) -> bool {
+        self.quiet_now() || self.dnd_on
+    }
+
     /// Whether the clock is inside the quiet window now, in the machine's own timezone.
     pub fn quiet_now(&self) -> bool {
         use chrono::Timelike;

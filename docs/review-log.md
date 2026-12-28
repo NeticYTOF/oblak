@@ -8895,6 +8895,21 @@ does, a keystroke after a second of silence sends, and a fast run does not send 
 with the constant put back to three seconds. No frame: the typing notice is a send with a clock, and
 the frame dump has neither.
 
+## 586 - a snooze holds the bell back, 28 dec
+
+**What it did.** 10.14 says to honour Slack's own DND: a snooze produces no bell, no title change and
+no toast. The notify path checked the config's quiet hours and never looked at `dnd_on`, which the
+client has been filling from Slack's answer all along - so with a snooze on, the status line said
+`◌ dnd` (584) while the bell rang for the next mention.
+
+**What it does now.** `App::quiet_for_notifications()` is quiet hours or Slack's snooze, and the
+notify path asks it instead of asking `quiet_now()` alone. The unread count and the title still move:
+the rule silences the interruption, not the record.
+
+**How it is proved.** `a_snooze_holds_the_bell_back`: nothing is quiet by default, and a snooze is.
+Seen failing once with the snooze dropped from the helper. No frame: the bell and the toast are sends
+and a status line, and the frame that shows the snooze is already in 584.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
