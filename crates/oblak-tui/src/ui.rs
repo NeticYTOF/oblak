@@ -958,6 +958,12 @@ fn setting_tail(kind: SettingKind) -> &'static str {
     }
 }
 
+/// How wide the settings label column is: as wide as the longest label up to 32 columns, and never
+/// so wide that the value column is left with less than seven (review-log 629).
+fn settings_label_width(longest: usize, width: usize) -> usize {
+    longest.clamp(20, 32).min(width.saturating_sub(8)).max(6)
+}
+
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 347).
     let pane = area;
@@ -972,12 +978,15 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // The label column is as wide as the longest label, so a preference's own dotted name does not
     // run into its value (review-log 374). Capped at 30, because one long name must not push every
     // value off the row.
-    let label_w = rows
+    let longest = rows
         .iter()
         .map(|r| crate::text::width(&r.label) + 2)
         .max()
-        .unwrap_or(0)
-        .clamp(20, 32);
+        .unwrap_or(0);
+    // The label column gives way before the value does. At 24x14 the box gives 16 columns and a
+    // twenty-column label left nothing for the value, so every row read `presence   …`
+    // (review-log 629).
+    let label_w = settings_label_width(longest, width);
     for (i, row) in rows.iter().enumerate() {
         if i == 0 || rows[i - 1].group != row.group {
             lines.push(Line::from(Span::styled(
@@ -1001,10 +1010,31 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         } else {
             palette::panel()
         };
-        let label = format!("   {:<label_w$}", row.label, label_w = label_w);
+        // The indent gives way with the label column: three columns of indent under a sixteen-column
+        // box left the value four (review-log 629).
+        let indent = if width >= 24 { "   " } else { " " };
+        // A label longer than the column is cut with a marked ellipsis; padded instead, it ran into
+        // the value and `do not disturb` read as `do not disturb` with no value at all
+        // (review-log 629).
+        let cell = label_w;
+        let label = format!(
+            "{}{} ",
+            indent,
+            if crate::text::width(&row.label) <= cell {
+                format!("{:<cell$}", row.label)
+            } else {
+                fit(&row.label, cell)
+            }
+        );
         // A row that opens something says so with the key that opens it, not with the arrows that
         // change a value: two different promises must not look the same (review-log 421).
-        let tail = setting_tail(row.kind).to_string();
+        // The tail costs two columns and the value is the fact the row is for, so below the width
+        // that leaves the value six it goes (review-log 629).
+        let tail = if width.saturating_sub(label_w + 8) >= 6 {
+            setting_tail(row.kind).to_string()
+        } else {
+            String::new()
+        };
         let room = width.saturating_sub(label.len() + tail.len() + 1);
         lines.push(Line::from(vec![
             Span::styled(
@@ -9719,6 +9749,20 @@ mod tests {
     // The settings list scrolls: in a window too short for it, the row under the cursor is
     // still drawn and the hint keeps its line. A list that runs off the bottom leaves the
     // cursor on a row nobody can see.
+    // At 24x14 the settings box gives 16 columns and every row read `presence   …`: the label took
+    // twenty of them and the value got none (review-log 629).
+    #[test]
+    fn the_settings_label_column_gives_way_to_the_value() {
+        assert_eq!(settings_label_width(30, 80), 30);
+        assert_eq!(settings_label_width(30, 40), 30);
+        assert_eq!(settings_label_width(30, 16), 8);
+        assert_eq!(settings_label_width(6, 10), 6);
+        for width in [80usize, 40, 24, 16, 10] {
+            let label = settings_label_width(30, width);
+            assert!(label < width, "{} wide leaves a value column", width);
+        }
+    }
+
     #[test]
     fn the_settings_list_keeps_the_cursor_in_view() {
         let mut app = crate::fixture::app();
