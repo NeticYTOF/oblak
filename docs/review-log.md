@@ -9461,6 +9461,23 @@ two-row shape working, and the short single row only takes over below that. fram
 
 the coverage row carries those two sizes now.
 
+### 618. no session is not a dead session
+
+chasing why 613's pane could not be photographed found the reason, and it was not the fixture:
+`apply_sessions` with nothing stored set the state to `dead`. so a person who had never signed in got
+`\u2715 disconnected` in the status bar over the first-run pane, and 611's dead pane - `couldn't reach
+slack. r to retry.` - was one state away from saying that to somebody whose sidecar was working
+perfectly and had nothing stored.
+
+10.1 keeps those apart: `no session` is the first-run menu, `dead` is a session that was there and
+went away. the empty list is `no session`: the sidecar answered, so nothing is disconnected. the state
+is `connecting` now, the sentence still names the command, and the frame from
+`fixtures/noworkspaces.jsonl` reads `\u27f3 connecting \u00b7 \u00b7 no workspace stored: run oblak-sidecar.exe login`
+over the first-run pane instead of `\u2715 disconnected`.
+
+test: `an_empty_session_list_is_not_a_dead_session`. planted `Dead` back and watched it fail (left
+`Dead`, right `Connecting`), reverted and green. suite 461.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
