@@ -8676,6 +8676,23 @@ exe: the people pane at 30x10 and 80x24 with `a` - `search: a  people · 3 found
 the edge on the third. No shipped fixture holds more than three people, so the scroll past the pane
 is proved by the test and not by a frame, and that is the honest limit of this entry.
 
+## 574 - the answer key line names tab, 28 dec
+
+**What it did.** 10.8's footer reads `12 results · ⏎ open · ↑↓ move · tab filters · esc close`, and the
+pane's own line named enter, j/k, esc and ctrl+f - not Tab, which is the only key that changes what
+the answer is. The kind word in the header was the only place a person could learn it.
+
+**What it does now.** `tab filters` sits after the movement keys. The drop order keeps its rule -
+never cut a key - and gains a step: the shortcut back to the box goes first, then `tab filters`,
+then the movement keys, and the way out is the last thing to go.
+
+**How it is proved.** `the_answer_key_line_names_tab_as_the_filter_key`: at 90 and 44 columns
+`tab filters` is on the line and at 44 `ctrl+f` is gone; at 30 columns the line keeps `esc close`
+and drops `tab filters`. Built exe, people pane with three matches: at 80x24 the line is
+`⏎ open · j/k move · tab filters · esc close`, and at 30x10, where the pane has 28 columns, it is
+`⏎ open · esc close`. No frame can show the line beside message hits: the fake sidecar answers
+every query with no results, so the row-carrying frames are the local kinds.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

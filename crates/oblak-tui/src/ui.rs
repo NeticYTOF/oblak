@@ -1189,12 +1189,26 @@ fn search_answer_hint(kind: &str, empty: bool, width: usize) -> String {
     } else {
         " \u{23ce} open"
     };
+    // 10.8's own footer names the key that changes what the answer is: `tab filters`. Tab cycles
+    // the four kinds, which the spec calls the filters, and the line named neither Tab nor the
+    // cycling, so the only place a person could learn it was the header's kind word (review-log
+    // 574). It goes in after the movement keys and before the way out.
     let full = format!(
-        "{} \u{00b7} j/k move \u{00b7} esc close \u{00b7} ctrl+f search again",
+        "{} \u{00b7} j/k move \u{00b7} tab filters \u{00b7} esc close \u{00b7} ctrl+f search again",
         act
     );
     if crate::text::width(&full) <= width {
         return full;
+    }
+    // The way back to the box goes before the key that changes the answer: a person reading a
+    // short line needs to know the answer can become another kind more than they need the
+    // shortcut that reopens the box they just left.
+    let no_again = format!(
+        "{} \u{00b7} j/k move \u{00b7} tab filters \u{00b7} esc close",
+        act
+    );
+    if crate::text::width(&no_again) <= width {
+        return no_again;
     }
     let short = format!("{} \u{00b7} j/k move \u{00b7} esc close", act);
     if crate::text::width(&short) <= width {
@@ -8207,6 +8221,19 @@ mod tests {
 
     // 10.8's chips: the recognised filters come out of the query, and a word that is not one of
     // the forms stays in the query and gets no chip (review-log 572).
+    #[test]
+    fn the_answer_key_line_names_tab_as_the_filter_key() {
+        let wide = search_answer_hint("messages", false, 90);
+        assert!(wide.contains("tab filters"), "{}", wide);
+        // The way back to the box is the first thing to go, not the key that changes the answer.
+        let mid = search_answer_hint("messages", false, 44);
+        assert!(mid.contains("tab filters"), "{}", mid);
+        assert!(!mid.contains("ctrl+f"), "{}", mid);
+        let narrow = search_answer_hint("messages", false, 30);
+        assert!(narrow.contains("esc close"), "{}", narrow);
+        assert!(!narrow.contains("tab filters"), "{}", narrow);
+    }
+
     #[test]
     fn the_answer_list_follows_its_cursor() {
         assert_eq!(window_top(0, 5), 0, "the first rows need no offset");
