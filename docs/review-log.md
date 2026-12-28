@@ -8690,8 +8690,9 @@ then the movement keys, and the way out is the last thing to go.
 `tab filters` is on the line and at 44 `ctrl+f` is gone; at 30 columns the line keeps `esc close`
 and drops `tab filters`. Built exe, people pane with three matches: at 80x24 the line is
 `⏎ open · j/k move · tab filters · esc close`, and at 30x10, where the pane has 28 columns, it is
-`⏎ open · esc close`. No frame can show the line beside message hits: the fake sidecar answers
-every query with no results, so the row-carrying frames are the local kinds.
+`⏎ open · esc close`. No frame can show the line beside message hits, so the row-carrying frames are the local kinds.
+**Corrected 579:** that was wrong - the fake answers `search` when `--answers fixtures/answers.jsonl`
+is given, and the line photographs beside three message hits.
 
 ## 575 - the two methods only the tests called, 28 dec
 
@@ -8757,8 +8758,31 @@ while an ask is out ends the wait). While it is set and no rows have arrived, th
 
 **How it is proved.** `an_ask_in_flight_says_searching`: pending gives `⟳ searching…` and no `no
 results`, not-pending keeps the `no results` line. Seen failing once, with the flag ignored in the
-helper. No frame: the fake sidecar answers instantly, so there is no in-flight state to photograph,
-and the header does not draw `⟳` - the note is what carries the state.
+helper. No frame was taken of it at the time.
+**Corrected 579:** without `--answers` nothing answers `search` at all, so an ask in flight does
+photograph - `⟳ searching…` under a head of `messages · ⟳` at 80x24 - and the header
+draws `⟳` now too.
+
+## 579 - the head says searching, and a correction about the fake, 28 dec
+
+**The head.** 10.8's `searching` state puts `⟳` in the header. 578 put the state in the answer area
+only, and the head went on printing the previous answer's count beside the kind - the number a person
+would read as current. `search_head_right` prints ` messages · ⟳ ` while an ask is out and the
+count when it is not.
+
+**The correction.** 574, 578 and the gap page all said the fake sidecar answers every query with no
+results, and the gap page said paging could not be photographed. All three were wrong. The fake
+answers `search` only when `--answers fixtures/answers.jsonl` is given, and then it answers `deploy`
+with three hits and `total: 7`. So message hits photograph - at 80x24 `search: deploy   messages ·
+3 found` over `Alice Mehta  #general the deploy is green` and two more, and at 30x10 the same rows
+cut to `Alice…  #gene… the dep…` with `⏎ open · esc close` - and paging photographs as an
+action: `↓` three times past the last row logs `SearchPage(2)`. Without `--answers` nothing answers
+`search` at all, which is what makes an ask in flight photographable: `⟳ searching…` in the answer
+under a head of `messages · ⟳`.
+
+**How it is proved.** `the_head_says_searching_while_an_ask_is_out` (pending gives ` messages · ⟳ `,
+not-pending gives ` messages · 7 found `), and the frames above, all from the built exe. The three
+wrong sentences now carry the correction and the numbers rather than being quietly rewritten.
 
 ## process note, 24 dec
 
