@@ -1295,8 +1295,22 @@ fn workspaces_keys(width: usize) -> String {
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let full = Rect::new(0, area.y, f.area().width, area.height);
-    f.render_widget(Clear, full);
-    let area = overlay(f, full, Some("help"));
+    // At 20x6 the pane is two rows tall and 80% of two rows is a box with no interior: a frame that
+    // says nothing at all. One line says what the pane is and what to do about it (review-log 538).
+    if area.height < 3 {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                " help \u{b7} widen the window",
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            ))),
+            area,
+        );
+        return;
+    }
+    // The box is drawn in the area it is given, which `draw_main` makes window-wide: the band is not
+    // cleared first, because the overlay paints it and a `Clear` here erased the sidebar behind the
+    // box instead of leaving it dimmed (review-log 538).
+    let area = overlay(f, area, Some("help"));
     // A page is what fits: the head, the query line when there is one, the keys, and the footer.
     let query_line = app.help_searching || !app.help_query.is_empty();
     let rows = (area.height as usize)
@@ -6684,6 +6698,20 @@ mod tests {
     // read `quick switcher: type a name, enter ope…` at 80x20. Forty-one is what a description gets
     // there: the box is 64 columns, its inner 62, the key column 19 and the padding 2 (review-log
     // 535).
+    // A box with no interior row is a frame that says nothing: at the smallest window the pane says
+    // what it is and what to do instead (review-log 538).
+    #[test]
+    fn the_help_pane_says_something_at_the_smallest_window() {
+        let mut app = crate::fixture::app();
+        app.help_open = true;
+        let frame = frame_text_at(&app, 20, 6);
+        assert!(
+            // Twenty columns is 17 inside the border, so the line is cut there.
+            frame.contains("help \u{b7} widen the wi"),
+            "the pane is not an empty box: {frame}"
+        );
+    }
+
     #[test]
     fn every_keymap_description_fits_the_help_box() {
         for (key, what) in crate::app::KEYS {
