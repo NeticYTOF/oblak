@@ -1960,12 +1960,9 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     // naming only the cursor keys hid all three (review-log 409).
     // Two rows of keys: one row of six does not fit a 44-column box, and a footer that names three
     // of them is how `o`, `m` and `f` stayed hidden before (review-log 409, 524).
-    for half in [
-        "⏎ open · → expand · o channel · m read",
-        "f filter · j/k move · esc close",
-    ] {
+    for half in activity_keys(area.width as usize) {
         lines.push(Line::from(Span::styled(
-            format!(" {}", fit(half, (area.width as usize).saturating_sub(1))),
+            half,
             Style::default().fg(palette::faint()),
         )));
     }
@@ -1973,6 +1970,34 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
+}
+
+/// The activity pane's two rows of keys, in 5.2's order: what the row does, then the way out. One
+/// row of six keys does not fit a 44-column box (review-log 524), and at 40 columns the second row
+/// was cut by the ellipsis into `esc …`, so the way out was named and then taken away again. Each row
+/// now drops its own middle keys before it is cut (review-log 599).
+fn activity_keys(width: usize) -> [String; 2] {
+    let pick = |rows: [&'static str; 3]| -> String {
+        // The leading space is part of the row, so it counts against the width the pane gives.
+        for row in rows {
+            if crate::text::width(row) + 1 <= width {
+                return format!(" {}", row);
+            }
+        }
+        format!(" {}", fit(rows[2], width.saturating_sub(1)))
+    };
+    [
+        pick([
+            "⏎ open · → expand · o channel · m read",
+            "⏎ open · → expand · o channel",
+            "⏎ open · → expand",
+        ]),
+        pick([
+            "f filter · j/k move · esc close",
+            "f filter · esc close",
+            "esc close",
+        ]),
+    ]
 }
 
 /// The person card: who wrote the selected message, one line per fact that the
@@ -10186,6 +10211,30 @@ mod tests {
     // ·` reads as truncated rather than cut (review-log 384). Proved on the function that decides
     // the cut: the emoji grid's footer takes a second row now instead of being cut (review-log
     // 551), and the overlays that still cut route their footers through this.
+    // The activity pane's two rows, at the width the 40x20 frame actually gets: each row drops its
+    // own middle keys before the ellipsis takes the way out (review-log 599).
+    #[test]
+    fn the_activity_keys_never_cut_the_way_out() {
+        let wide = activity_keys(80);
+        assert!(
+            wide[0].contains("o channel") && wide[0].contains("m read"),
+            "{:?}",
+            wide
+        );
+        assert!(wide[1].contains("j/k move"), "{:?}", wide);
+        // Narrower than the full rows: the middle keys go before the ellipsis takes the way out.
+        for width in [40usize, 29, 24, 18] {
+            let rows = activity_keys(width);
+            for row in rows.iter() {
+                assert!(!row.contains('…'), "{} wide: {:?}", width, rows);
+            }
+            assert!(rows[0].contains("open"), "{} wide: {:?}", width, rows);
+            assert!(rows[1].contains("esc close"), "{} wide: {:?}", width, rows);
+        }
+        // At the narrowest width that still holds a row, the way out is all that is left.
+        assert_eq!(activity_keys(18)[1], " esc close");
+    }
+
     #[test]
     fn a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis() {
         let cut = fit_hint(" ⏎ open · ↑↓ move · esc cancel", 22);
