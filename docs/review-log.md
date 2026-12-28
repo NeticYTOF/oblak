@@ -9036,6 +9036,17 @@ in the save path), the row prints the resolved path rather than the placeholder
 already holds both: the default ends with `oblak`, and it sits under Downloads when the system says
 where that is.
 
+## 594 - the performance rows were measured with a bigger window, 28 dec
+
+**What it did.** 591 gave the store a window that defaults to 200 per channel; before it, `App::new`
+built the store at `HARD_CAP`, so every channel held up to 2,000. Every working set in
+`docs/performance.md` was measured in that world, including the `perf_2000.jsonl` row - so the page
+described the worst case as if it were the normal one.
+
+**What changed.** A dated note under the 27 dec memory table says so: the numbers are an upper bound
+now, and re-measuring needs a release build, which is his window to give. Nothing was re-measured,
+because a release build outside his window is not mine to run.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
