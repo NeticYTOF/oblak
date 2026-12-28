@@ -6341,6 +6341,28 @@ mod tests {
         );
     }
 
+    // A focused thread pane names its own keys, and an unfocused one stays silent because the keys
+    // are the list's then (10.4, review-log 561).
+    #[test]
+    fn a_focused_thread_pane_names_its_keys() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.focus = crate::app::Focus::Thread;
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("esc back"),
+            "the way out is named:\n{}",
+            frame
+        );
+        app.focus = crate::app::Focus::Main;
+        let frame = frame_text(&app);
+        assert!(
+            !frame.contains("esc back"),
+            "an unfocused pane says nothing about its keys:\n{}",
+            frame
+        );
+    }
+
     // 5.3: the focused pane's edge is `accent` and the others `faint`. The sidebar's last column is
     // its edge, and it is the one that can show whether the sidebar has the keys (review-log 494).
     #[test]

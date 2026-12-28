@@ -8405,9 +8405,9 @@ as the width allows. Unfocused it stays silent, because the keys belong to the l
 reads `esc back · j/k move · r react · e edit · ⌫ delete`; at 30x10 it reads
 `esc back · j/k move`. With `tab,t` - focus still on the list - no footer is drawn.
 
-**Owed.** A test, not a frame: the pane focus is a fact a test can set (`app.focus = Focus::Thread`)
-and the frame search is the same one the other footers use. It was not written before this run ran
-out, and the entry says so rather than implying one exists.
+**How it is proved, part two.** `a_focused_thread_pane_names_its_keys` sets the pane focus and reads
+the frame: `esc back` is there with focus in the pane and gone when focus is on the list. Planted
+first - the footer gated off - and watched failing with the frame in the message.
 
 ## process note, 24 dec
 
