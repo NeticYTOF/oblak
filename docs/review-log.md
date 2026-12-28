@@ -9414,6 +9414,26 @@ when its lines run out and the client marks the session dead before the frame is
 still is not on screen in a dump. that is a harness limit, not a claim about the client, and it is
 written here rather than left out.
 
+### 615. where the footer guard stops, and why
+
+609's guard walks thirteen key lines at 60, 40, 30 and 22 columns. I widened it to 18 and 14 to see
+what is left, and one thing is: the emoji overlay's react footer at 18 columns reads
+` ⏎ react  ⌫ unreact` with no `esc cancel`, because `key_footer_rows` gives an overlay two rows
+and fills them in order, so at that width the third segment never lands. the insert footer has the
+same shape one segment later.
+
+not fixed here, and the guard is back to 22 so it does not claim otherwise. the fix is a shorter label
+in the segment list - `esc` alone rather than `esc cancel` as the last resort - and it wants the
+segment list to know which of its entries is the way out rather than by position. that is a change to
+a helper four panes share, and it is not a five-minute edit at the end of a run.
+
+the other thing this pass left: `fixtures/noworkspaces.jsonl` still does not reach 613's pane. the
+fixture now asks `workspaces` (614), but its session line never reads as live in the dump - the status
+bar says `✕ disconnected` - so the pane is drawn from the harness's frame, not the exe's. the next
+step is a fake that stays up for the dump instead of exiting when its lines run out.
+
+suite green at 460.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
