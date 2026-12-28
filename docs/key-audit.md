@@ -17,6 +17,9 @@ written `Space`, because a table row cannot hold a blank one.
 | `Space` | 1499 | expand the collapsed attachment or long message under the cursor | 8.4 | keep |
 | `#` | 427 | channel completion in the composer | 8.5 | keep |
 | `,` | 178 | `Ctrl+,` only: settings | 8.2 | keep |
+| `ctrl+q` | 206 | quit, from anywhere in the main window | 8.2 | keep: the one key that stops the client |
+| `ctrl+b` | 210 | move the keys between the sidebar and the message list; from the thread pane it goes to the sidebar, not one step back | 8.2 | keep |
+| `ctrl+k` | 308 | the quick switcher: type a name, `enter` opens it | 8.2 | keep |
 | `?` | 189 | help, the keymap paged | 8.2 | keep |
 | `@` | 414 | mention completion in the composer | 8.5 | keep |
 | `A` | 1428 open, 783 close | activity: threads, mentions, unreads | 8.7 | named in 8.7 |
@@ -88,9 +91,13 @@ Named keys are outside this table on purpose: it walks `KeyCode::Char`, so `Shif
 `Ctrl+Enter` - both bound, both listed in 8.5 and in `?` - have no row here and cannot be made to
 have one without changing what the audit reads (review-log 438).
 
-Two keys are bound only with `Ctrl` and read as their own row above (`q`, `b`, `k`, `,`)
-because the audit walks character keys, not modifiers: `Ctrl+Q` quits, `Ctrl+B` moves
-focus, `Ctrl+K` switches, `Ctrl+,` opens settings.
+Four keys are bound only with `Ctrl` and each has its own row above, written `ctrl+q` and so
+on, because the audit walks character keys and a modified one would otherwise have no row:
+`Ctrl+Q` quits, `Ctrl+B` moves the keys between the sidebar and the list, `Ctrl+K` opens the
+switcher, `Ctrl+,` opens settings. Only the `,` row was there; the other three were missing
+while this paragraph said they were rows, which is what the count was covering for (review-log
+576). `Ctrl+Enter` is bound only while the list has the keys - in the composer the same
+keystroke is not the action list.
 
 `g g`, `G`, `Ctrl+U`, `Ctrl+D` and `:` are bound, and each has a row above; `Ctrl+E` is bound too, to
 `edit your last message` in the composer (review log 222). An earlier version of this paragraph called
