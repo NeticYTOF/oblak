@@ -8818,6 +8818,23 @@ appear in one at any width. What the frames do show is that the rows are there t
 three rows under `search: deploy   messages · 3 found`, and at 30x10 `Alice…  #gene… the dep…`
 (580) - so the dim sits on rows at every width the pane allows.
 
+## 582 - a late edit says the window closed, 28 dec
+
+**What it did.** 10.12 has two states for the action list: `action failed`, and `edit window closed`,
+which the spec words `slack won't accept edits after a while; this one is too old` and pairs with the
+composer closing with the text kept as a draft. The client had the first and not the second: a
+`edit_window_closed` refusal put Slack's own message on the status line and left the composer
+editing a message that could never be saved.
+
+**What it does now.** The error branch matches the code, sets the spec's sentence, drops
+`app.editing` and puts the keys back in the composer. The draft is untouched, which is the point -
+the words a person typed are the only thing a refusal could lose.
+
+**How it is proved.** `a_late_edit_says_the_window_closed_and_keeps_the_words`: the status is the
+spec's sentence, `editing` is gone, the draft still reads `the words` and the composer has the keys.
+Seen failing once with the code check forced false. No frame: the fake harness answers only the
+actions it is given, and an `edit_window_closed` refusal is not one of them.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
