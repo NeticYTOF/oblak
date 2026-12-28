@@ -2008,15 +2008,12 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
 
 /// The bookmarks list: title and where it goes, the cursor one marked.
 fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" bookmarks · {}", app.bookmarks.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // 7.1: an overlay is a box. The title carries the count the header row used to, so the body
+    // gets every row it had and the pane stops being one of the interim full-pane views
+    // (review-log 527).
+    let box_title = format!("bookmarks · {}", app.bookmarks.len());
+    let area = box_draw(f, box_rect(area, None), Some(&box_title));
+    let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.bookmarks.is_empty() {
@@ -2081,15 +2078,11 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
 /// The pins list: one line per pinned message with who wrote it, the cursor one
 /// marked, and a hint line that says what the keys do.
 fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" pinned · {}", app.pins.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // 7.1: a box, like the bookmarks view beside it, with the count in the title where the header
+    // row used to put it (review-log 527).
+    let box_title = format!("pinned · {}", app.pins.len());
+    let area = box_draw(f, box_rect(area, None), Some(&box_title));
+    let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.pins.is_empty() {
@@ -5841,6 +5834,29 @@ mod tests {
         );
     }
 
+    // 7.1: the bookmarks and the pinned list are boxes, not full-pane views (review-log 527).
+    #[test]
+    fn the_bookmarks_and_pinned_views_draw_in_the_overlay_box() {
+        let mut app = crate::fixture::app();
+        app.bookmarks_open = true;
+        app.bookmarks_loaded = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(
+            frame.contains("bookmarks ·"),
+            "the box says what it is: {frame}"
+        );
+        assert!(frame.contains('\u{250c}'), "and it is a box: {frame}");
+        let mut app = crate::fixture::app();
+        app.pins_open = true;
+        app.pins_loaded = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(
+            frame.contains("pinned ·"),
+            "the box says what it is: {frame}"
+        );
+        assert!(frame.contains('\u{250c}'), "and it is a box: {frame}");
+    }
+
     // A long pinned message is cut with an ellipsis, not clipped: the row's width has to leave room
     // for the name in front of the text.
     #[test]
@@ -5860,8 +5876,11 @@ mod tests {
             .unwrap_or_default()
             .trim()
             .to_string();
+        // The row is inside a box now, so the line ends with the border rather than with the
+        // ellipsis; what the test is about is that the text is cut with one and the tail is gone
+        // (review-log 527).
         assert!(
-            row.ends_with('\u{2026}'),
+            row.contains('\u{2026}') && !row.contains("does not fit"),
             "the pin row is cut with an ellipsis: {:?}",
             row
         );

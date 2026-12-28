@@ -314,9 +314,9 @@ Rules:
 
 - An overlay is a centred box, `raised` background, `line` border, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
-  **What the code does today.** Every overlay draws that box except two: the bookmarks view
-  (`draw_bookmarks`) and the pinned view (`draw_pins`) still draw a header row and a body over
-  the whole main pane, and those two are the interim ones (review-log 526). The rest - the
+  **What the code does today.** Every overlay draws that box. The bookmarks and pinned views
+  were the last two drawing a header row and a body over the whole main pane, and they are
+  boxes now (review-log 526, 527). The rest - the
   switcher, search, the reaction detail, the message menu, the emoji picker, the attach picker,
   the channel browser, the person card, settings, help, the drafts, the activity, the
   diagnostics, the workspaces and the channel card - build their rows first and have the box
