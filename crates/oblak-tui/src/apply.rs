@@ -2024,10 +2024,14 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
                 app.team = s.team_name.clone();
             }
         }
-        // Nothing stored: say what to run, rather than sitting on "connecting".
+        // Nothing stored: say what to run, rather than sitting on "connecting". The state is
+        // `connecting` and not `dead`: the sidecar answered, so nothing is disconnected - there is
+        // simply no workspace to connect to, which is 10.1's `no session` state and not its `dead`
+        // one. Before 618 the status bar read `✕ disconnected` over a first-run pane, and 611's
+        // dead pane would have said `couldn't reach slack` to somebody who had never signed in.
         _ => {
             app.status = "no workspace stored: run oblak-sidecar.exe login".into();
-            app.state = oblak_protocol::SessionState::Dead;
+            app.state = oblak_protocol::SessionState::Connecting;
         }
     }
     // A record that will not open is the more useful sentence, so it wins over both of the above.
@@ -4245,6 +4249,24 @@ mod tests {
 
     // A forgotten workspace: the stored session is gone, the store is not, and the client says
     // both instead of showing a blank pane (10.15).
+    #[test]
+    // 10.1's `no session` is not its `dead`: the sidecar answered with nothing stored, so the
+    // state is connecting and the sentence names the command (review-log 618).
+    #[test]
+    fn an_empty_session_list_is_not_a_dead_session() {
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Live;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"sessions":[],"unreadable":0}}"#),
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        assert_eq!(
+            app.status,
+            "no workspace stored: run oblak-sidecar.exe login"
+        );
+    }
+
     #[test]
     fn a_forgotten_workspace_says_what_stayed() {
         let mut app = crate::fixture::app();
