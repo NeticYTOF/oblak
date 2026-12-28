@@ -2318,6 +2318,35 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 
 #[cfg(test)]
 mod tests {
+    // 10.21's page replaces the list on the first answer and appends on the next one, and a row
+    // without an id is not a file (review-log 641).
+    #[test]
+    fn the_files_page_replaces_then_appends() {
+        let mut app = crate::fixture::app();
+        let first = serde_json::json!({
+            "files": [
+                {"id": "F1", "name": "one.pdf", "bytes": 2048, "user_id": "U1", "created": 1766001400, "permalink": "https://x/1"},
+                {"name": "no id, dropped"}
+            ],
+            "next_cursor": "p2"
+        });
+        apply_files(&mut app, &first);
+        assert_eq!(app.files.len(), 1, "the row without an id is dropped");
+        assert_eq!(app.files[0].name, "one.pdf");
+        assert_eq!(app.files_next, "p2");
+        assert!(app.files_asked && app.files_open);
+        app.files_more = true;
+        app.files_loading = true;
+        let second = serde_json::json!({
+            "files": [{"id": "F2", "name": "two.pdf", "bytes": 0}],
+            "next_cursor": ""
+        });
+        apply_files(&mut app, &second);
+        assert_eq!(app.files.len(), 2, "the second page appends");
+        assert_eq!(app.files_next, "");
+        assert!(!app.files_loading, "the page landed");
+    }
+
     use super::*;
     use crate::app::App;
 

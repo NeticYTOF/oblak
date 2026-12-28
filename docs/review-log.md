@@ -9858,6 +9858,21 @@ had to come off the parity page now that it is sent. all three are written.
 
 suite 479.
 
+### 642. the files page: replace, then append
+
+641 proved the key and the rows; this proves the page arithmetic, which is the part a frame cannot
+show. `apply_files` replaces the list on the first answer and appends on the next one, keeps the
+cursor the answer carried, clears `files_loading` when a page lands, and drops a row with no id -
+because a file without an id cannot be opened, copied or asked about, so it is not a row.
+
+test: `the_files_page_replaces_then_appends`, a first answer with a cursor and a nameless row, then a
+second answer with no cursor. suite 480.
+
+what is left on 10.21 needs his session, and belongs next to the activity mention rows in
+`docs/live-session-handover.md`: that Slack's `files.list` answers a channel this client is in with a
+cursor, and that a second page really appends rather than repeating the first. everything above is
+written from the sidecar's own code and fixtures, not from a live answer.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
