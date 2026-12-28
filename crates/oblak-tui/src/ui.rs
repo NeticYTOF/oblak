@@ -2828,8 +2828,17 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     let cursor = app.menu.unwrap_or(0).min(rows.len() - 1);
+    // The footer is the way out and the box cannot outgrow the pane, so the rows give way first: in
+    // a short pane the clamp ate the footer and left a list of keys with no key that leaves it
+    // (review-log 554). The head says how many rows are out of sight, the way the list panes do.
+    // The box may not be taller than 80% of the pane (7.1, box_rect), and the head, the footer and
+    // the two borders are rows the list does not get.
+    let ceiling = (area.height as u32 * 8 / 10) as usize;
+    let room = ceiling.saturating_sub(4).max(1);
+    let first = cursor.saturating_sub(room.saturating_sub(1));
+    let shown = rows.len().min(room);
     let mut lines: Vec<Line> = Vec::new();
-    for (i, (label, key)) in rows.iter().enumerate() {
+    for (i, (label, key)) in rows.iter().enumerate().skip(first).take(shown) {
         let picked = i == cursor;
         lines.push(Line::from(Span::styled(
             format!(
@@ -2854,7 +2863,11 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            " actions",
+            if shown < rows.len() {
+                format!(" actions · {} of {}", shown, rows.len())
+            } else {
+                " actions".to_string()
+            },
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -6627,6 +6640,36 @@ mod tests {
             what.contains("action list"),
             "and says what it opens: {}",
             what
+        );
+    }
+
+    // The action list keeps its way out in a pane too short for its rows: the footer used to be
+    // the first row the clamp ate (review-log 554).
+    #[test]
+    fn the_action_menu_keeps_its_footer_in_a_short_pane() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        app.menu = Some(0);
+        let rows = app.menu_rows().len();
+        let mut term = Terminal::new(TestBackend::new(40, 14)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut frame = String::new();
+        for y in 0..14u16 {
+            for x in 0..40u16 {
+                frame.push_str(buf[(x, y)].symbol());
+            }
+            frame.push('\n');
+        }
+        assert!(
+            frame.contains("esc closes"),
+            "the way out survives:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains(&format!("of {}", rows)),
+            "and the head says how many rows are out of sight:\n{}",
+            frame
         );
     }
 
