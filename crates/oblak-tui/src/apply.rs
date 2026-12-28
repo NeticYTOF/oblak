@@ -21,6 +21,8 @@ struct SidebarChannel {
     #[serde(default)]
     muted: bool,
     #[serde(default)]
+    archived: bool,
+    #[serde(default)]
     presence: String,
     // The person a DM row stands for, which the sidebar sends so a presence event can find its
     // row (review-log 515).
@@ -1793,6 +1795,7 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
             unread: c.unread,
             mention: c.mention,
             muted: c.muted,
+            archived: c.archived,
             presence: match c.presence.as_str() {
                 "active" => Presence::Active,
                 "away" => Presence::Away,
@@ -3862,6 +3865,7 @@ mod tests {
             last_read: String::new(),
             latest: String::new(),
             member: true,
+            archived: false,
         });
         apply_line(
             &mut app,
@@ -3921,6 +3925,7 @@ mod tests {
             last_read: String::new(),
             latest: String::new(),
             member: true,
+            archived: false,
         });
         app.open_channel = Some(0);
         apply_line(
@@ -3967,6 +3972,7 @@ mod tests {
             last_read: String::new(),
             latest: String::new(),
             member: true,
+            archived: false,
         });
         app.open_channel = Some(0);
         let rea = |name: &str, count: u32, mine: bool| oblak_store::Reaction {
@@ -4104,6 +4110,7 @@ mod tests {
             last_read: String::new(),
             latest: String::new(),
             member: true,
+            archived: false,
         });
         app.open_channel = Some(0);
         apply_line(

@@ -126,6 +126,7 @@ fn row(
         muted,
         presence,
         member: true,
+        archived: false,
     }
 }
 

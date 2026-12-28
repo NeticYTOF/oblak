@@ -8835,6 +8835,28 @@ spec's sentence, `editing` is gone, the draft still reads `the words` and the co
 Seen failing once with the code check forced false. No frame: the fake harness answers only the
 actions it is given, and an `edit_window_closed` refusal is not one of them.
 
+## 583 - an archived channel has no pin row, 28 dec
+
+**What it did.** 10.12 says an archived channel has no pin row, and the action list could not keep
+that promise: `menu_rows` filtered on "own" only. The first attempt was reverted clean, because
+`archived` lived on `BrowseRow` - the browser's row - and not on `Row`, the sidebar row, so the open
+channel's state was not in the client at all.
+
+**What it turned out to be.** The sidecar had been sending it all along: `channelRowOf` carries
+`"archived": c.IsArchived`, and `docs/protocol.md`'s Channel block lists it, which
+`TestTheChannelAndUnreadBlocksMatchTheirRows` keeps true. The client's `SidebarChannel` never decoded
+the field and `Row` never kept it. One field was missing, and it was missing on this side.
+
+**What it does now.** `SidebarChannel` reads `archived`, `Row` keeps it, `apply_sidebar` fills it, and
+`App::menu_keeps(own_only, mine, pin, archived)` decides a row - the "own" rule and the archived-pin
+rule in one place, so a test walks all four cases without a fixture.
+
+**How it is proved.** `the_action_list_keeps_only_what_the_session_can_do`: no pin when archived, pin
+otherwise, no edit on someone else's, edit on your own. Seen failing once with the archived check
+forced true. The sidecar half is covered already by `TestTheChannelAndUnreadBlocksMatchTheirRows`.
+No frame: no shipped fixture carries an archived channel in its sidebar, so the row disappearing has
+nothing to stand on yet.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

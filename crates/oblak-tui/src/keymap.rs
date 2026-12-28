@@ -7346,6 +7346,7 @@ mod tests {
             last_read: String::new(),
             latest: String::new(),
             member: true,
+            archived: false,
         });
         app.open_channel = Some(0);
         app.push_message(oblak_store::Message {
@@ -7379,6 +7380,25 @@ mod tests {
     // the composer and `d` acted on the message list behind the pane (review-log 577).
     // 10.8's searching state: the rows on screen belong to the old query, and the dim is the only
     // thing saying so, so enter opens nothing until the new answer lands (review-log 581).
+    // 10.12: an archived channel has no pin row, and another user's message has no own-only row
+    // (review-log 583).
+    #[test]
+    fn the_action_list_keeps_only_what_the_session_can_do() {
+        assert!(
+            !App::menu_keeps(false, false, true, true),
+            "no pin when archived"
+        );
+        assert!(App::menu_keeps(false, false, true, false), "pin otherwise");
+        assert!(
+            !App::menu_keeps(true, false, false, false),
+            "no edit on someone else's"
+        );
+        assert!(
+            App::menu_keeps(true, true, false, false),
+            "edit on your own"
+        );
+    }
+
     #[test]
     fn enter_waits_for_the_new_answer() {
         let mut app = App::new("x");
