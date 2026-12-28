@@ -27,7 +27,6 @@ pub enum Drain {
 pub enum IpcError {
     FrameTooLarge(usize),
     BadJson(String),
-    Closed,
 }
 
 impl std::fmt::Display for IpcError {
@@ -35,7 +34,6 @@ impl std::fmt::Display for IpcError {
         match self {
             IpcError::FrameTooLarge(n) => write!(f, "frame of {} bytes is over the limit", n),
             IpcError::BadJson(e) => write!(f, "bad json: {}", e),
-            IpcError::Closed => write!(f, "sidecar closed"),
         }
     }
 }

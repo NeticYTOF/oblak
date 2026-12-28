@@ -8355,6 +8355,28 @@ when it does not, with both keys whole.
 `esc closes` and `y copies`. Built exe: 30x10 draws ` y copies` over ` esc closes`; 80x24 keeps the
 one line.
 
+## 559 - the warnings are gone, and one of them was a bug, 28 dec
+
+**What it found.** Clearing the six warnings in the tree turned up one that was not cosmetic:
+`run` bound `let (dirty_since, due) = draft_clock(...)` inside the loop, which shadows the timer
+instead of keeping it, so every frame passed `None` in, `draft_clock` answered `Some(now)` and
+`due` was false every time. A dirty draft was never written to the cloud after the last keystroke:
+the two-second clock never ran out. The compiler called it an unused variable; the panel is what
+made it a defect.
+
+**What it does now.** The frame keeps the timer it is given: `let (next_dirty, due) = ...` then
+`dirty_since = next_dirty`.
+
+**The other five.** `emoji_cell` is gated to the test build, because both grids go through
+`emoji_cell_for` since 550 and only tests call the glyph-width helper. `IpcError::Closed` is gone
+with its `Display` arm: `Drain::Closed` is the one that means a dead sidecar, and the error variant
+had no constructor. `let mut app` in `mark_read_needs_an_open_channel_and_a_ts` is a `let`, since
+the fixture is only read. `oblak-store` no longer names `oblak-protocol`, which it never used.
+
+**How it is proved.** `the_draft_clock_keeps_its_timer_across_frames`: four frames 900 ms apart
+with the draft dirty write once, not never and not once a frame. `cargo test --all --no-run` prints
+no warnings for any crate, which is the check that says the other five stayed gone.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
