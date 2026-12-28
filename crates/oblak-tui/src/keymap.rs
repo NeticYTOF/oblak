@@ -3297,6 +3297,27 @@ mod tests {
     }
 
     // 454: enter on a search hit lands on the message, not just in the channel.
+    // 10.8: after `ctrl+f` the keys are the query, not a message. The pane draws no box - it turns
+    // the composer line into `⏎ search · tab messages or files · esc cancel` - so a test that looks
+    // for a box sees nothing and the frame is the wrong instrument (review-log 546).
+    #[test]
+    fn typing_after_ctrl_f_goes_into_the_query() {
+        let mut app = fixture::app();
+        app.composer_focus = true;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
+        );
+        assert!(
+            app.searching,
+            "ctrl+f starts a search, which is the typing phase"
+        );
+        assert!(!app.search_open, "the results pane is not open yet");
+        handle(&mut app, key(KeyCode::Char('d')));
+        assert_eq!(app.search_query, "d", "the letter is the query");
+        assert!(app.draft.is_empty(), "and not a message");
+    }
+
     #[test]
     fn a_search_hit_opens_its_message() {
         let mut app = crate::fixture::app();

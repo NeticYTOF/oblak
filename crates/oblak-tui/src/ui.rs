@@ -1308,7 +1308,6 @@ fn workspaces_keys(width: usize) -> String {
 }
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
-    let full = Rect::new(0, area.y, f.area().width, area.height);
     // At 20x6 the pane is two rows tall and 80% of two rows is a box with no interior: a frame that
     // says nothing at all. One line says what the pane is and what to do about it (review-log 538).
     if area.height < 3 {
