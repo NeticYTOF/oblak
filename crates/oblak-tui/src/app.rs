@@ -1250,13 +1250,6 @@ impl App {
             },
             Setting {
                 pref: None,
-                group: "files",
-                label: "save to".to_string(),
-                value: self.save_dir(),
-                kind: SettingKind::SaveTo,
-            },
-            Setting {
-                pref: None,
                 group: "notifications",
                 label: "keywords".to_string(),
                 value: if self.keywords().is_empty() {
@@ -1284,6 +1277,16 @@ impl App {
                     .unwrap_or("off")
                     .to_string(),
                 kind: SettingKind::QuietHours,
+            },
+            // `files` is one run, the way 10.15 lists it: the row that says where files are saved
+            // heads it, then the two image rows. It used to sit above the notifications rows, so the
+            // heading was drawn twice with a gap between them (review-log 531).
+            Setting {
+                pref: None,
+                group: "files",
+                label: "save to".to_string(),
+                value: self.save_dir(),
+                kind: SettingKind::SaveTo,
             },
             Setting {
                 pref: None,
