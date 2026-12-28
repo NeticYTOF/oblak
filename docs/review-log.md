@@ -9323,6 +9323,27 @@ still leaves no way out, because 389's rung came before the one with the exit. t
 
 planted the old rung back and watched the guard fail on it, reverted and green. suite tui 455.
 
+### 610. the expired pane can be photographed, and keeps its command
+
+6's row said the expired state was never photographed because no fixture drove it. it does now:
+`fixtures/expired.jsonl` is one session event with `state: "expired"` and the sidebar reply the boot
+asks for, and the built exe draws the pane from it at 100x30, 40x20 and 30x12.
+
+what the frames showed: at 40 columns the sentence was cut to ` session expired. run oblak-sidecar …`,
+which kept the state and lost the command - the one thing the pane exists to say - and the pane never
+said the window still quits. `expired_sentence` is a ladder now (full, then without `in a terminal`,
+then with the command in backticks, then ` expired · run `oblak-sidecar login``, then the command
+alone), and `ctrl+q quits` is a second dim line under it, the way the first-run pane ends.
+
+frames: 100x30 ` session expired. run oblak-sidecar login in a terminal.` over ` ctrl+q quits`; 40x20
+` expired · run `oblak-sidecar login``; 30x12 ` run `oblak-sidecar login``. the status line keeps
+saying `⚠ session expired · hackclub` at all three.
+
+test: `the_expired_sentence_keeps_the_command`, on the ladder and on a drawn frame. planted
+`fit(rows[0], width)` and watched it fail, reverted and green. a first plant that repeated the long
+row five times did not fail the test, which told me the assertion was weaker than it looked - the
+single `fit(rows[0])` plant is the one that proves it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
