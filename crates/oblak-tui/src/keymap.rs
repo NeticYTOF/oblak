@@ -3003,6 +3003,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // 10.22: `w` opens the first card's link, through the same `OpenLink` the files pane uses -
+        // the desktop's own opener, scheme-checked on the way out. A card with no link is not a card
+        // worth a key, and a message with no card says so rather than doing nothing (review-log 646).
+        KeyCode::Char('w') => {
+            match app
+                .messages()
+                .get(app.msg_cursor)
+                .and_then(|m| m.cards.iter().find(|c| !c.link.is_empty()))
+                .map(|c| c.link.clone())
+            {
+                Some(link) => Action::OpenLink(link),
+                None => {
+                    app.status = "no link on this message".into();
+                    Action::None
+                }
+            }
+        }
         // `f` follows the thread on screen, or stops following it. Only inside a thread: on
         // the message list `f` would be a key that does something to a pane nobody is looking
         // at, which is how a key becomes a mystery.

@@ -97,6 +97,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("space", "read the message in full"),
     ("u", "the first unread message"),
     ("v", "the message's ts, author and contents"),
+    ("w", "open the link on a preview"),
     ("m", "mark this channel read, from here"),
     ("ctrl+enter", "the action list for this message"),
     ("a", "attach by typed path"),
