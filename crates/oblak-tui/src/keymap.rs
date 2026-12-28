@@ -2067,6 +2067,13 @@ fn path_keys(app: &mut App, key: KeyEvent) -> Action {
 /// tests ever set (review-log 564).
 fn open_search(app: &mut App) {
     app.searching = false;
+    // The box takes the keys, so the composer gives them up: with the draft still focused every
+    // key went to the draft and the box's own hint - `esc close` - was a promise nothing kept
+    // (review-log 565).
+    app.composer_focus = false;
+    if app.focus != Focus::Main {
+        app.focus = Focus::Main;
+    }
     app.search_open = true;
     app.search_hits.clear();
     app.file_hits.clear();
@@ -6542,6 +6549,21 @@ mod tests {
     // reply row does; an unread row expands instead.
     // The audit names `A` on the sidebar and the sidebar answered nothing on it: the key worked
     // only from the message list (review-log 563).
+    // The box takes the keys when it opens: with the draft still focused every key went to the
+    // draft and the box's own `esc close` did nothing (review-log 565).
+    #[test]
+    fn the_search_box_takes_the_keys_when_it_opens() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.searching = true;
+        app.search_query = "z".to_string();
+        let _ = handle(&mut app, key(KeyCode::Enter));
+        assert!(!app.composer_focus, "the draft gives the keys up");
+        assert!(app.search_open, "and the box has them");
+        assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
+        assert!(!app.search_open, "esc closes it");
+    }
+
     // Enter on a query opens the results box: it used to return the command and leave the box
     // shut, so the answer had nowhere to land and `search_open` was a state only tests set
     // (review-log 564).
