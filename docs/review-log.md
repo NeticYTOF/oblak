@@ -9502,6 +9502,15 @@ test asserts the command line; `a_connection_asks_in_order_and_a_respawn_asks_ag
 `["connect", "workspaces"]` on the first pass and `["sidebar", "conversation_open"]` after live, which
 is the new order. planted the flag's removal and watched the apply test fail, reverted and green.
 
+### 620. the coverage row for the first run says what it draws now
+
+619 changed the first-run pane and the row still described the 80x20 and 180x50 frames from
+`fixtures/first-run.jsonl` alone. it now names the empty-answer face, the fixtures that drive it, the
+two sizes it was photographed at, and the two review entries behind it - 618 for the state and 619 for
+the wording.
+
+docs only, suite untouched at 462.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
