@@ -183,7 +183,22 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::EnableBracketedPaste
     );
-    let result = run(&mut terminal, &mut app, side);
+    // 9.3's harness: `--script` feeds keys into the live loop and `--key-time` prints what they cost.
+    // Both are harness flags and neither changes a frame.
+    let script_keys: Vec<String> = match args.iter().position(|a| a == "--script") {
+        Some(i) => args
+            .get(i + 1)
+            .map(|spec| {
+                spec.split(',')
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.to_string())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let key_time = args.iter().any(|a| a == "--key-time");
+    let result = run(&mut terminal, &mut app, side, script_keys, key_time);
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
         ratatui::crossterm::event::DisableBracketedPaste
@@ -196,6 +211,8 @@ fn run(
     terminal: &mut ratatui::DefaultTerminal,
     app: &mut oblak_tui::App,
     mut side: sidecar::Sidecar,
+    script_keys: Vec<String>,
+    key_time: bool,
 ) -> std::io::Result<()> {
     let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
@@ -203,6 +220,14 @@ fn run(
     // what makes a new burst a new start (review-log 585).
     let mut last_key: Option<std::time::Instant> = None;
     let mut dirty_since: Option<std::time::Instant> = None;
+    // 9.3: key to paint, measured in the loop that has to meet it. `--script` feeds keys into this
+    // loop one per iteration - not `--keys`, which runs before the loop starts and so cannot time a
+    // paint - and `--key-time` stamps the clock when a key is taken and again when the frame that
+    // answers it has been drawn and flushed. A harness that has to change the frame it measures is
+    // measuring the wrong thing (review-log 659).
+    let mut script: Vec<String> = script_keys;
+    let mut key_at: Option<std::time::Instant> = None;
+    let mut key_samples: Vec<f32> = Vec::new();
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
@@ -412,6 +437,11 @@ fn run(
         // Key to paint is the promise this client is measured by, so it is measured: the draw and its
         // flush, not the loop around it (review-log 451).
         app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
+        // The frame that answers a key has just been drawn and flushed: that is the interval 9.1
+        // budgets, and it is taken here rather than around the draw alone (9.3).
+        if let Some(at) = key_at.take() {
+            key_samples.push(at.elapsed().as_secs_f32() * 1000.0);
+        }
         // The terminal's title, written only when it changes: a title written every frame is a
         // write per frame, and a title nobody reads is not worth one (review-log 450).
         let title = app.title();
@@ -419,6 +449,27 @@ fn run(
             print!("\u{1b}]2;{}\u{7}", title);
             let _ = std::io::Write::flush(&mut std::io::stdout());
             app.title_sent = title;
+        }
+        // A scripted key is handled here, in the live loop, and the iteration ends without polling:
+        // the next turn of the loop draws, which is exactly the frame a real key would cause.
+        if !script.is_empty() {
+            let tok = script.remove(0);
+            match key_event(&tok) {
+                Some(k) => {
+                    key_at = Some(std::time::Instant::now());
+                    if matches!(handle(app, k), Action::Quit) {
+                        break;
+                    }
+                }
+                None => eprintln!("no such key: {}", tok),
+            }
+            continue;
+        }
+        if key_time && script.is_empty() {
+            if let Some(line) = key_summary(&key_samples) {
+                println!("{}", line);
+            }
+            return Ok(());
         }
         if event::poll(Duration::from_millis(16))? {
             match event::read()? {
@@ -2262,6 +2313,23 @@ mod tests {
     // The frame-time harness draws the count it was asked for and hands back sorted samples:
     // the numbers are only worth reading if the harness counted what it said it counted.
     #[test]
+    fn the_key_time_line_says_what_the_keys_cost() {
+        assert_eq!(key_summary(&[]), None, "no keys is not a result");
+        let line = key_summary(&[4.0, 1.0, 3.0, 2.0]).expect("a line");
+        assert_eq!(
+            line, "keys=4 p50=3.000ms p99=4.000ms max=4.000ms",
+            "{}",
+            line
+        );
+        // One sample is its own median, p99 and maximum: a harness that panicked on a single key
+        // would be a harness nobody could use on a one-key script.
+        assert_eq!(
+            key_summary(&[7.5]).expect("a line"),
+            "keys=1 p50=7.500ms p99=7.500ms max=7.500ms"
+        );
+    }
+
+    #[test]
     fn the_frame_time_harness_draws_what_it_counts() {
         let app = oblak_tui::fixture::app();
         let (samples, w, h) = frame_samples(32, "80x20", &app);
@@ -3175,6 +3243,24 @@ fn ui_state_path() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
     base.join("oblak").join("ui_state.json")
+}
+
+/// 9.3's line: what the keys cost, from the key being taken to the frame that answered it drawn and
+/// flushed. `None` when no key was measured, because `keys=0` reads like a result and is not one.
+fn key_summary(samples: &[f32]) -> Option<String> {
+    if samples.is_empty() {
+        return None;
+    }
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let pick = |p: f64| sorted[((sorted.len() as f64 - 1.0) * p).round() as usize];
+    Some(format!(
+        "keys={} p50={:.3}ms p99={:.3}ms max={:.3}ms",
+        sorted.len(),
+        pick(0.50),
+        pick(0.99),
+        sorted[sorted.len() - 1]
+    ))
 }
 
 /// One key from a `--keys` token: `ctrl+o`, `enter`, `esc`, `backspace`, `up`,

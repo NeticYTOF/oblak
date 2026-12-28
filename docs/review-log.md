@@ -10216,6 +10216,34 @@ interval was the store, the sidecar or the draw.
 
 the code is next run's work. suite 489, no code changed.
 
+### 659. key to paint, measured
+
+657 left the switch numbers unwritten because `--frame-time` times the draw alone. 658 wrote the spec
+for the harness; this is it.
+
+`--script` feeds keys into the live loop, one per iteration, instead of `--keys` which runs before the
+loop starts and cannot time a paint. the loop stamps the clock when it takes a scripted key and again
+when the frame that answers it has been drawn and flushed, one sample per key, and `--key-time` prints
+`keys=<n> p50= p99= max=` through `key_summary`. nothing about the frame changes: a harness that has to
+alter what it measures is measuring the wrong thing.
+
+readings, release binary, `--fake fixtures/perf_200.jsonl --script "tab,j,enter,j,enter,j,enter"
+--key-time`: **p50 0.652 ms, p99 0.965 ms** on the first run and 0.642 / 0.895 on the second. the debug
+binary reads 7.133 / 11.911 on the same script, which is the difference the release build buys. the
+budget is 16 ms at 200x60.
+
+what the reading is not, and `docs/performance.md` says it: the live loop measures the console it is in,
+not 200x60, and those seven keys move the cursor and open a channel rather than switching one with a
+store read behind it. so `perf_switch_cached` and `perf_switch_cold` are still unwritten - what exists
+now is the harness they need and the first honest key-to-paint number.
+
+test: `the_key_time_line_says_what_the_keys_cost` - no samples is no line, four samples pick the third
+as p50 and the last as p99, and a single sample is its own median, p99 and maximum. my first expectation
+for that test was wrong (I wrote p50=2.000 for a sorted four, which is the second sample, not the
+third); the harness's own output caught it and the assertion now matches the index it picks.
+
+suite 489, and the bin's 54 - the new test is in the bin's harness, not the tui's.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
