@@ -4808,6 +4808,16 @@ fn pane_hint(app: &App, width: usize) -> String {
         .unwrap_or_default()
 }
 
+/// 10.13: `◌ dnd` on the status line while a snooze is on. The settings row that turns it on is
+/// two panes away, and the status line is the one thing on screen the whole time (review-log 584).
+fn dnd_status(on: bool) -> String {
+    if on {
+        " \u{00b7} \u{25cc} dnd".to_string()
+    } else {
+        String::new()
+    }
+}
+
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let (mark, colour, word) = match app.state {
         SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
@@ -4822,14 +4832,20 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         ),
         SessionState::Dead => (glyph::FAILED, palette::danger(), "disconnected".to_string()),
     };
-    let left = format!(" {} {} · {} ", mark, word, app.team);
+    let left = format!(
+        " {} {} · {}{} ",
+        mark,
+        word,
+        app.team,
+        dnd_status(app.dnd_on)
+    );
     let right = format!(" {} unread ", app.unread_total());
     // The status line says what just happened; without a separator it ran into the
     // team name and read as one word.
     let centre = if app.status.is_empty() {
         String::new()
     } else {
-        format!(" · {} ", app.status)
+        format!("· {} ", app.status)
     };
     let left_w = crate::text::width(&left);
     // At a narrow window the count gives way whole: `0 un` is not a count, and the unread
@@ -8314,6 +8330,12 @@ mod tests {
     fn the_previous_answer_is_dimmed_while_an_ask_is_out() {
         assert_eq!(search_ink(true).fg, Some(palette::dim()));
         assert_eq!(search_ink(false).fg, Some(palette::text()));
+    }
+
+    #[test]
+    fn the_status_line_says_dnd_while_a_snooze_is_on() {
+        assert_eq!(dnd_status(true), " \u{00b7} \u{25cc} dnd");
+        assert_eq!(dnd_status(false), "");
     }
 
     #[test]
