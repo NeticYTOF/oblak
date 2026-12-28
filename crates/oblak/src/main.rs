@@ -1663,7 +1663,13 @@ fn connect_requests(
     // session is live, and it is what the picker lists. It does not wait for `connect`, because a
     // login that found none leaves no team to connect to - and that is exactly the case the
     // first-run pane has a sentence for (review-log 613, 614).
-    if !done.workspaces && live {
+    // Asked even before a connection: `workspaces` is a question about what the sidecar has
+    // stored, and the answer is what tells the first-run pane whether a login found anything. A
+    // dead or expired session is the one case not worth asking (review-log 619).
+    if !done.workspaces
+        && app.state != oblak_protocol::SessionState::Dead
+        && app.state != oblak_protocol::SessionState::Expired
+    {
         out.push(("workspaces", serde_json::json!({})));
         done.workspaces = true;
     }
@@ -2607,9 +2613,11 @@ mod tests {
         app.state = oblak_protocol::SessionState::Connecting;
         let mut done = Connected::default();
 
-        // First the connect, and nothing else until the session says it is live.
+        // The workspaces first, then the connect: what the sidecar has stored is a question that
+        // does not need a connection, and it is the answer the first-run pane needs (review-log
+        // 619). The connect still carries the workspace, and the sidebar still waits for live.
         let first = connect_requests(&app, &mut done);
-        assert_eq!(names(&first), vec!["connect"], "the connect goes first");
+        assert_eq!(names(&first), vec!["connect", "workspaces"]);
         assert_eq!(
             first[0].1["team_id"],
             serde_json::json!(app.team_id),
@@ -2623,7 +2631,7 @@ mod tests {
         // Live: the sidebar, then the workspaces. No channel to reopen on a first connect.
         app.state = oblak_protocol::SessionState::Live;
         let live = connect_requests(&app, &mut done);
-        assert_eq!(names(&live), vec!["sidebar", "workspaces"]);
+        assert_eq!(names(&live), vec!["sidebar"]);
         assert!(
             connect_requests(&app, &mut done).is_empty(),
             "asked once, not on every frame"
@@ -2637,15 +2645,15 @@ mod tests {
         app.state = oblak_protocol::SessionState::Connecting;
         assert_eq!(
             names(&connect_requests(&app, &mut done)),
-            vec!["connect"],
-            "the connect goes first again"
+            vec!["connect", "workspaces"],
+            "the connect and the workspace list go again"
         );
         app.state = oblak_protocol::SessionState::Live;
         let rest = connect_requests(&app, &mut done);
         assert_eq!(
             names(&rest),
-            vec!["sidebar", "conversation_open", "workspaces"],
-            "and the channel is reopened between the sidebar and the workspaces"
+            vec!["sidebar", "conversation_open"],
+            "and the channel is reopened after the sidebar"
         );
         let want = app.rows[app.open_channel.expect("the fixture opens a channel")]
             .id

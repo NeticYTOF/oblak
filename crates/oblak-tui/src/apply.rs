@@ -2017,6 +2017,10 @@ fn apply_file_search(app: &mut App, payload: FilesSearchPayload) {
 }
 
 fn apply_sessions(app: &mut App, payload: SessionsPayload) {
+    // This reply is also the answer to "which workspaces exist": a stored session list that comes
+    // back empty is the fact the first-run pane needs, so the flag is set here as well as in
+    // `apply_workspaces` (review-log 619).
+    app.workspaces_answered = true;
     match payload.sessions.first() {
         Some(s) if !s.team_id.is_empty() => {
             app.team_id = s.team_id.clone();
@@ -4265,6 +4269,10 @@ mod tests {
             app.status,
             "no workspace stored: run oblak-sidecar.exe login"
         );
+        // The same reply is the answer the first-run pane needs: a list that has come back empty is
+        // `no workspaces found`, not "still asking" (review-log 619).
+        assert!(app.workspaces_answered, "the answer landed");
+        assert!(app.workspaces.is_empty());
     }
 
     #[test]

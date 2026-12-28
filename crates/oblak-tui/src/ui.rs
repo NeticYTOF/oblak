@@ -95,8 +95,12 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::dim()).bg(palette::ground()),
             )),
             Line::from(Span::styled(
-                " ⏎ to try again",
+                " run: oblak-sidecar.exe login",
                 Style::default().fg(palette::accent()).bg(palette::ground()),
+            )),
+            Line::from(Span::styled(
+                " ⏎ to try again",
+                Style::default().fg(palette::faint()).bg(palette::ground()),
             )),
             Line::from(""),
             Line::from(Span::styled(
@@ -10706,6 +10710,9 @@ mod tests {
         app.workspaces_answered = true;
         let after = frame_text(&app);
         assert!(after.contains("no workspaces found"), "{}", after);
+        // The command stays on the pane: the sentence says what is wrong and the line says what to
+        // run (his call, review-log 619).
+        assert!(after.contains("oblak-sidecar.exe login"), "{}", after);
         assert!(after.contains("to try again"), "{}", after);
         assert!(after.contains("ctrl+q quits"), "{}", after);
     }
