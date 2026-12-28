@@ -7913,6 +7913,21 @@ fail, then put it back and re-ran green. One existing test needed its matcher na
 ends with the border, so it now asks for the ellipsis in the row and the tail absent - the same
 claim, checked against a line that has a border on it. `cargo fmt --all` clean; suite 401 tui, 52 bin.
 
+## 529: the diagnostics box said `diagnostics` twice
+
+**what it did.** The box is titled `diagnostics`, and the first row inside it said ` diagnostics`
+again: a row of the box spent repeating its own title, and the facts lost that row.
+
+**what it does now.** The head row is gone. `room` reserves the footer alone, so a long report shows
+one more fact before the ` and N more` line, and the box is one row shorter for the same content.
+
+**how it is proved.** `the_diagnostics_and_channel_info_size_their_boxes` now expects seven rows for
+two facts instead of eight, and its message names the missing head; the old expectation failed
+first, which is the red this change answers - the plant and the revert were the same edit in
+reverse. The built exe at 80x20 with `--keys "esc,ctrl+shift+d"` draws `┌ diagnostics ┐`, then
+` asking the sidecar`, then ` y copies · esc closes`, with the word appearing once. `cargo fmt
+--all` clean; suite 401 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
