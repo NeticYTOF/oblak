@@ -10125,6 +10125,17 @@ picker asks again`; reverted, green.
 
 suite 488.
 
+### 654. the mute list goes with the workspace
+
+the last piece of the same family. `muted_local` is the client's own list - Slack keeps mute on its own
+side and this is the local stand-in - but it is keyed by channel id, and channel ids are per workspace:
+a mute left behind by a switch would silence a channel that happens to share that id in the workspace
+that just opened. it is cleared with the rest.
+
+the 652 test carries the assertion, so the whole set of per-workspace state is still one test.
+
+suite 488.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

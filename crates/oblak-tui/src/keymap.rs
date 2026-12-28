@@ -4397,6 +4397,7 @@ mod tests {
         app.custom_emoji = vec![("partyparrot".into(), "https://example.test/p.gif".into())];
         app.emoji_asked = true;
         app.prefs = vec![("notifications.thread_replies".into(), true)];
+        app.muted_local = vec!["C2".into()];
         app.directory = vec![("U2".into(), "Bob Chen".into())];
         app.groups = vec![("S1".into(), "design".into(), "Design team".into())];
         app.groups_asked = true;
@@ -4414,6 +4415,10 @@ mod tests {
             "and its custom emoji, and the picker asks again"
         );
         assert!(app.prefs.is_empty(), "and its notification switches");
+        assert!(
+            app.muted_local.is_empty(),
+            "and a mute cannot silence the same id in the next workspace"
+        );
         assert!(app.directory.is_empty(), "and its directory");
         assert!(app.groups.is_empty(), "and its groups");
         assert!(
