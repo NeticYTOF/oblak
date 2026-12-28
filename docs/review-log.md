@@ -8621,6 +8621,22 @@ and the list comes back; `ctrl+f,g,enter,tab,tab,tab,enter` prints `action: Open
 that), the footer's wording once Tab filters, and the key line cutting at 30 columns instead of
 dropping a whole key.
 
+## 571 - the answer's key line keeps whole keys, 28 dec
+
+**What it did.** The pane's key line came from `search_answer_hint`, which cut it with `fit_hint` when
+it did not fit: at 30 columns it read `esc close · ctrl+f search...`, a key cut mid-word. Every
+other footer in this client drops a whole key instead (551, 553, 557, 558, 560), and this one was the
+last that still cut.
+
+**What it does now.** The empty answer has two forms - `esc close · ctrl+f search again`, then
+`esc close · ctrl+f again` - and the second is laid out by `key_footer_rows`, so a narrow pane keeps
+both keys whole. The non-empty forms already stepped down from the full line to `⏎ open · esc
+close` the same way.
+
+**How it is proved.** Built exe at 30x10: `esc close · ctrl+f again`. At 80x24: `esc close ·
+ctrl+f search again`. The layout itself is the `key_footer_rows` test written in 551, which walks the
+same drop order.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

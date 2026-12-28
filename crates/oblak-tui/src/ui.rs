@@ -1143,7 +1143,17 @@ fn search_hint(width: usize) -> String {
 /// promising a row that is not there (review-log 416).
 fn search_answer_hint(kind: &str, empty: bool, width: usize) -> String {
     if empty {
-        return fit_hint(" esc close \u{00b7} ctrl+f search again", width);
+        // One row, and two forms: the whole phrase when it fits, and a shorter word for the same
+        // key when it does not. At 30 columns the line read `esc close · ctrl+f search...`,
+        // cutting the key it was naming (review-log 571).
+        let full = " esc close · ctrl+f search again";
+        if crate::text::width(full) <= width {
+            return full.to_string();
+        }
+        return key_footer_rows(&["esc close", "ctrl+f again"], width)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
     }
     let act = if kind == "files" {
         " \u{23ce} save"
