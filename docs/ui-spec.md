@@ -315,9 +315,9 @@ Rules:
 - An overlay is a centred box, `raised` background, `line` border, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
   **The target, not what is on screen today.** Most overlays still draw as a full-pane
-  view with a header row - the help, the pickers, the search results, the activity and the
-  browser all take the whole pane. Those panes are interim. The settings list and the
-  drafts pane are boxes already (review-log 347, 523).
+  view with a header row - the help, the pickers, the search results and the browser all
+  take the whole pane. Those panes are interim. The settings list, the drafts pane and the
+  activity pane are boxes already (review-log 347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
 - Only one overlay at a time. Opening another replaces it.
