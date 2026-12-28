@@ -650,6 +650,10 @@ pub struct App {
     /// what Slack said the whole result set holds, which is not the page on screen.
     pub search_open: bool,
     pub search_total: u64,
+    /// 10.8's `searching` state: an ask is out and nothing has come back. The pane said
+    /// `no results` while the ask was in flight, which is a claim about an answer that had not
+    /// arrived (review-log 578).
+    pub search_pending: bool,
     pub search_hits: Vec<SearchHit>,
     pub search_cursor: usize,
     /// Which page of results is on screen, and which kind of thing was asked for.
@@ -1580,6 +1584,7 @@ impl App {
             search_query: String::new(),
             search_open: false,
             search_total: 0,
+            search_pending: false,
             search_hits: Vec::new(),
             search_cursor: 0,
             search_page: 1,

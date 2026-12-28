@@ -2079,6 +2079,7 @@ fn open_search(app: &mut App) {
     app.file_hits.clear();
     app.search_cursor = 0;
     app.search_page = 1;
+    app.search_pending = true;
 }
 
 /// 10.8's four kinds, in the order the spec lists them: messages, files, people, channels. The two
@@ -2129,6 +2130,7 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
                 Action::None
             } else {
                 app.search_page = 1;
+                app.search_pending = true;
                 Action::Search(q)
             }
         }
@@ -2632,6 +2634,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.search_kind = next_search_kind(&app.search_kind).to_string();
                 app.search_cursor = 0;
                 app.search_page = 1;
+                app.search_pending = true;
                 if app.search_kind == "messages" || app.search_kind == "files" {
                     let q = app.search_query.trim().to_string();
                     if !q.is_empty() {

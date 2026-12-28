@@ -1147,6 +1147,16 @@ fn window_top(cursor: usize, visible: usize) -> usize {
     }
 }
 
+/// 10.8's `searching` state: an ask is out and nothing has come back yet, so the pane says that
+/// rather than `no results`, which is a claim about an answer that has not arrived (review-log
+/// 578).
+fn search_empty_note(note: String, pending: bool, width: usize) -> String {
+    if pending {
+        return fit("  \u{27f3} searching\u{2026}", width);
+    }
+    fit(&note, width)
+}
+
 /// 10.8's filter chips: the filters typed into the query, shown under it when they are
 /// recognised. The query is not rewritten - a chip is a view of the words, not a replacement for
 /// them - and a word that is none of these forms stays in the query and gets no chip (review-log
@@ -3043,7 +3053,11 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         if app.file_hits.is_empty() {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
-                "  nothing matched. esc closes this.",
+                search_empty_note(
+                    "  nothing matched. esc closes this.".to_string(),
+                    app.search_pending,
+                    area.width as usize,
+                ),
                 Style::default().fg(palette::faint()),
             )));
         }
@@ -3145,7 +3159,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             )
         };
         lines.push(Line::from(Span::styled(
-            fit(&note, area.width as usize),
+            search_empty_note(note, app.search_pending, area.width as usize),
             Style::default().fg(palette::faint()),
         )));
     }
@@ -8245,6 +8259,15 @@ mod tests {
         assert_eq!(window_top(5, 5), 1, "one past the bottom scrolls by one");
         assert_eq!(window_top(9, 5), 5, "the selection stays on the last row");
         assert_eq!(window_top(3, 0), 0, "a pane with no room has no offset");
+    }
+
+    #[test]
+    fn an_ask_in_flight_says_searching() {
+        let note = search_empty_note("  no results for \"x\".".to_string(), true, 40);
+        assert!(note.contains("searching"), "{}", note);
+        assert!(!note.contains("no results"), "{}", note);
+        let done = search_empty_note("  no results for \"x\".".to_string(), false, 40);
+        assert!(done.contains("no results"), "{}", done);
     }
 
     #[test]
