@@ -1150,6 +1150,12 @@ fn settings_keys(width: usize) -> String {
     if crate::text::width(short) <= width {
         return short.to_string();
     }
+    // The change keys are what a settings row is for, so the label shortens before the key goes
+    // (review-log 608).
+    let short = " h/l change · esc";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
     let least = " esc closes";
     if crate::text::width(least) <= width {
         return least.to_string();
@@ -1484,6 +1490,12 @@ fn workspaces_keys(width: usize) -> String {
     if crate::text::width(both) <= width {
         return both.to_string();
     }
+    // A picker's job is the switch key, so the labels shorten rather than the key disappearing
+    // (his call, review-log 608): `\u{23ce} switch \u{00b7} esc` fits 21 columns and names both.
+    let short = " \u{23ce} switch \u{00b7} esc";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
     let least = " esc closes";
     if crate::text::width(least) <= width {
         return least.to_string();
@@ -1596,13 +1608,13 @@ fn help_hint(searching: bool, width: usize) -> String {
         [
             " type to search · ⏎ keeps it · esc clears",
             " type to search · esc clears",
-            " esc clears",
+            " type · esc",
         ]
     } else {
         [
             " j/k pages · / searches · esc closes",
             " j/k pages · esc closes",
-            " esc closes",
+            " j/k · esc",
         ]
     };
     for row in rows {
@@ -1622,7 +1634,7 @@ fn person_keys(loading: bool, width: usize) -> String {
         [
             " ⏎ message · @ mention · esc closes",
             " ⏎ message · esc closes",
-            " esc closes",
+            " ⏎ · esc",
         ]
     };
     for row in rows {
@@ -5269,8 +5281,10 @@ mod tests {
         // 607: the action and the way out share a row while they fit, and the way out is what is
         // left when they do not (5.2).
         assert_eq!(workspaces_keys(28), " enter switches \u{00b7} esc closes");
+        // 608: the labels shorten rather than the switch key disappearing.
         let narrow = workspaces_keys(21);
-        assert!(narrow.contains("esc closes"), "{}", narrow);
+        assert!(narrow.contains("switch"), "{}", narrow);
+        assert!(narrow.contains("esc"), "{}", narrow);
         assert!(!narrow.contains("connects"), "{}", narrow);
     }
 
@@ -5378,7 +5392,9 @@ mod tests {
         // 5.2 wins in a narrow box: the way out stays and the count gives way, reversing 385
         // (review-log 598).
         let narrow = settings_hint(0, 10, 14, 20);
-        assert!(narrow.contains("esc closes"), "{}", narrow);
+        // 608: the change key and the way out both survive, with the label shortened.
+        assert!(narrow.contains("h/l change"), "{}", narrow);
+        assert!(narrow.contains("esc"), "{}", narrow);
         assert!(!narrow.contains("below"), "{}", narrow);
         let both = settings_hint(3, 10, 20, 80);
         assert!(both.contains("3 above"), "{}", both);
@@ -10358,9 +10374,9 @@ mod tests {
     fn the_help_hint_keeps_the_way_out() {
         assert_eq!(help_hint(false, 80), " j/k pages · / searches · esc closes");
         assert_eq!(help_hint(false, 30), " j/k pages · esc closes");
-        assert_eq!(help_hint(false, 14), " esc closes");
+        assert_eq!(help_hint(false, 14), " j/k · esc");
         assert_eq!(help_hint(true, 30), " type to search · esc clears");
-        assert_eq!(help_hint(true, 12), " esc clears");
+        assert_eq!(help_hint(true, 12), " type · esc");
         for width in [30usize, 14, 12] {
             assert!(!help_hint(false, width).contains('…'), "{} wide", width);
             assert!(!help_hint(true, width).contains('…'), "{} wide", width);
@@ -10376,7 +10392,7 @@ mod tests {
             " ⏎ message · @ mention · esc closes"
         );
         assert_eq!(person_keys(false, 28), " ⏎ message · esc closes");
-        assert_eq!(person_keys(false, 14), " esc closes");
+        assert_eq!(person_keys(false, 14), " ⏎ · esc");
         assert_eq!(person_keys(true, 14), " esc closes");
         for width in [28usize, 14] {
             assert!(!person_keys(false, width).contains('…'), "{} wide", width);
