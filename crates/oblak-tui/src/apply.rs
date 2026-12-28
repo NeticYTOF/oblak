@@ -1657,7 +1657,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .get("channel_id")
                     .and_then(|v| v.as_str())
                     .map(|c| c.to_string());
-                if channel.is_some() && channel == open {
+                // 10.13: a notice that carries a thread belongs to that thread and nowhere else.
+                // The channel hint took it before, so a reply being written in a thread showed as
+                // typing in the channel (review-log 587).
+                let thread = data
+                    .get("thread_ts")
+                    .and_then(|v| v.as_str())
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.to_string());
+                let in_thread = thread.is_some() && thread == app.thread_root;
+                let elsewhere = thread.is_some() && !in_thread;
+                if channel.is_some() && channel == open && !elsewhere {
                     // The notice carries the person's id, so the bar can name them. A name we do not
                     // have reads as "someone": a raw id in the bar is worse than not knowing who it is.
                     let who = data
@@ -1679,9 +1689,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     };
                     // Slack repeats the notice while they type, so a person already in the
                     // list is refreshed rather than added twice.
-                    match app.typing.iter_mut().find(|(id, _)| *id == key) {
+                    let list = if in_thread {
+                        &mut app.thread_typing
+                    } else {
+                        &mut app.typing
+                    };
+                    match list.iter_mut().find(|(id, _)| *id == key) {
                         Some(slot) => slot.1 = name,
-                        None => app.typing.push((key, name)),
+                        None => list.push((key, name)),
                     }
                     app.typing_at = Some(std::time::Instant::now());
                 }
@@ -1707,7 +1722,19 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     } else {
                         who.to_string()
                     };
-                    app.typing.retain(|(id, _)| *id != key);
+                    // A thread's notice comes off the thread's list and a channel's off the
+                    // channel's, so a stop in one never clears a name in the other (review-log 587).
+                    let thread = data
+                        .get("thread_ts")
+                        .and_then(|v| v.as_str())
+                        .filter(|t| !t.is_empty())
+                        .map(|t| t.to_string());
+                    let in_thread = thread.is_some() && thread == app.thread_root;
+                    if in_thread {
+                        app.thread_typing.retain(|(id, _)| *id != key);
+                    } else {
+                        app.typing.retain(|(id, _)| *id != key);
+                    }
                 }
             }
             // A reaction on a row already on screen: added bumps its count, removed

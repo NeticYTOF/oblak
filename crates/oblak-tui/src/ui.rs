@@ -2689,9 +2689,14 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // back out - and a focused pane that names none of them is the same loss as a footer cut in
     // half. Unfocused it stays silent, because the keys are the list's then (review-log 561).
     let footed = app.focus == crate::app::Focus::Thread;
-    let [head, body, foot] = Layout::vertical([
+    // 10.13: who is typing in this thread gets a row of its own directly above the key line, so the
+    // keys stay the pane's last row like every other pane. When it appears the replies lose that
+    // line, which is the right trade: a live fact beats one more reply visible (review-log 587).
+    let typing = app.thread_typing_hint();
+    let [head, body, typing_row, foot] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(0),
+        Constraint::Length(if typing.is_some() { 1 } else { 0 }),
         Constraint::Length(if footed { 1 } else { 0 }),
     ])
     .areas(area);
@@ -2720,6 +2725,16 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         .style(Style::default().bg(palette::ground())),
         head,
     );
+    if let Some(hint) = typing {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                fit(&format!(" {}", hint), typing_row.width as usize),
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            )))
+            .style(Style::default().bg(palette::ground())),
+            typing_row,
+        );
+    }
     if footed {
         // One row, so it takes the first row `key_footer_rows` gives: `esc back` first, the
         // movement keys next, and the rest only if the pane is wide enough for them.
@@ -8330,6 +8345,21 @@ mod tests {
     fn the_previous_answer_is_dimmed_while_an_ask_is_out() {
         assert_eq!(search_ink(true).fg, Some(palette::dim()));
         assert_eq!(search_ink(false).fg, Some(palette::text()));
+    }
+
+    #[test]
+    fn a_thread_typing_hint_names_who_is_typing() {
+        let mut app = crate::fixture::app();
+        assert!(app.thread_typing_hint().is_none(), "nobody is typing");
+        app.thread_typing = vec![("U1".to_string(), "alice".to_string())];
+        assert_eq!(
+            app.thread_typing_hint().as_deref(),
+            Some("alice is typing\u{2026}")
+        );
+        assert!(
+            app.typing_hint().is_none(),
+            "and the channel hint stays empty"
+        );
     }
 
     #[test]

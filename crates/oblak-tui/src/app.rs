@@ -416,6 +416,10 @@ pub struct App {
     /// hint is built from this at draw time: the spec names two people, and a
     /// `typing_stop` has to take one off without taking the others with it.
     pub typing: Vec<(String, String)>,
+    /// Who is typing in the open thread, kept apart from the channel's list: 10.13 says typing in a
+    /// thread shows only in that thread pane, and a thread's notice used to land in the channel hint
+    /// (review-log 587).
+    pub thread_typing: Vec<(String, String)>,
     /// Our own user id, from the session line: what says which messages are ours to
     /// edit or delete.
     pub self_id: String,
@@ -947,11 +951,20 @@ impl App {
     /// `ui-spec.md` 10.13 draws. A person whose name the client does not have reads as
     /// `someone`, and two of them still read as two people.
     pub fn typing_hint(&self) -> Option<String> {
-        if self.typing.is_empty() {
+        Self::typing_names(&self.typing)
+    }
+
+    /// The same sentence for the thread pane.
+    pub fn thread_typing_hint(&self) -> Option<String> {
+        Self::typing_names(&self.thread_typing)
+    }
+
+    /// The one sentence both hints are made of.
+    fn typing_names(list: &[(String, String)]) -> Option<String> {
+        if list.is_empty() {
             return None;
         }
-        let names: Vec<String> = self
-            .typing
+        let names: Vec<String> = list
             .iter()
             .map(|(id, name)| {
                 if name.is_empty() || name == id {
@@ -1454,6 +1467,7 @@ impl App {
             thread_paging: false,
             thread_participants: Vec::new(),
             typing: Vec::new(),
+            thread_typing: Vec::new(),
             self_id: String::new(),
             settings_open: false,
             settings_cursor: 0,

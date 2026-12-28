@@ -8910,6 +8910,26 @@ the rule silences the interruption, not the record.
 Seen failing once with the snooze dropped from the helper. No frame: the bell and the toast are sends
 and a status line, and the frame that shows the snooze is already in 584.
 
+## 587 - thread typing shows in the thread pane, 28 dec
+
+**What it did.** 10.13: "Typing in a thread shows only in that thread pane." The `typing_start`
+handler read `channel_id` and nothing else, so a reply being written in a thread put `alice is
+typing…` in the channel's composer hint - a claim about the wrong place - while the pane where the
+words were actually being typed said nothing.
+
+**What it does now.** His call on where the row goes: a row of its own directly above the thread
+pane's key line, only while somebody is typing in that thread, and the replies lose that line while
+it is up. Nothing goes in the header, whose drop order stays as it is. `thread_typing` is a list of
+its own; a notice carrying a `thread_ts` goes to it when that ts is the open thread and is dropped
+otherwise; a `typing_stop` takes the name off the list it came from; the six-second silence clears
+both.
+
+**How it is proved.** `a_thread_typing_hint_names_who_is_typing`: nobody typing gives nothing, one
+name gives `alice is typing…`, and the channel hint stays empty. The pane draws `tab,t` at 100x30
+unchanged when nobody is typing in the thread. No frame of the row itself: the fixture replays its
+events before the first keystroke, so a `typing_start` for a thread arrives before that thread is
+open and is dropped - reaching the row needs a fixture the harness cannot express today.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
