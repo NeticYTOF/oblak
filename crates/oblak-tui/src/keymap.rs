@@ -7546,6 +7546,7 @@ mod tests {
             is_deleted: false,
             is_system: false,
             blocks: 0,
+            cards: Vec::new(),
             edited_ts: None,
             reactions: Vec::new(),
             files: Vec::new(),

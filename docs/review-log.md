@@ -9873,6 +9873,40 @@ what is left on 10.21 needs his session, and belongs next to the activity mentio
 cursor, and that a second page really appends rather than repeating the first. everything above is
 written from the sidecar's own code and fixtures, not from a live answer.
 
+### 644. 10.22 link previews and bot cards, built
+
+the client had a `cards` field on the wire since 393 and never read it: `runtime.go:142` ships
+`{title, link, text, service}` per card and the row dropped the lot, so a pasted link showed nothing
+under the message that carried it. this reads it, stores it, and draws it.
+
+`oblak_store::Card` is the stored shape and `cards: Vec<Card>` joins `Message`, serde-defaulted so a
+message from an older sidecar costs nothing. `apply.rs` decodes `cards` per item - one bad card costs
+itself and not the message - and `cards_of` drops a card with no title, link or text and keeps three,
+because a bot can attach a dozen. four constructor sites set it, which is every place a message enters
+the pane: the live event, a thread page, a channel open and a history page.
+
+the drawing is `ui::card_lines`, a pure function so the widths can be tested without a frame: the
+title and the source on one line (`▸ Deck final (PDF) · files.example.com`), the text on the next,
+each cut with `fit` to the width it is given. the source half is dropped below 28 columns and the text
+below 16, so at 24x14 the card is the title and a cut line of text. a card with no title is named by
+the host of its link, and that host is not repeated in the source half - the first version of this did
+repeat it (`▸ example.com · example.com`) and `a_card_with_no_title_is_named_by_its_host` failed on it,
+which is the test doing its job. `image` is deliberately not drawn: fetching it would be a download
+nobody asked for, the same rule 10.7 keeps.
+
+frames from `target\debug\oblak.exe --fake fixtures\cards.jsonl`: at 80x24 the two cards read as
+above with the source kept; at 24x14 the source is gone and the text is cut to `The final deck,…`.
+`fixtures/cards.jsonl` is the wire shape this sidecar sends, three messages with cards, one of them
+nameless.
+
+tests: `a_link_preview_is_two_lines_under_the_body` on a drawn 100x30 frame, and
+`a_card_with_no_title_is_named_by_its_host` on the function at 60 and 16 columns, the narrow one also
+checking every line fits the sixteen. plant: `card_lines(&m.cards, …)` replaced with `card_lines(&[],
+…)` fails the first test and nothing else; reverted, green.
+
+suite 482. no new key, no new command, no new draw fn, so no audit or parity row moved; 10.22 carries
+its row on `ui-coverage.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
