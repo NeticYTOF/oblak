@@ -1136,6 +1136,17 @@ fn search_hint(width: usize) -> String {
     fit_hint(short, width)
 }
 
+/// The first row an answer list shows, so the selected row is always on screen. The local kinds
+/// count what the directory holds, which is longer than a short pane, and the cursor walked off the
+/// bottom while the list went on showing its first rows (review-log 573).
+fn window_top(cursor: usize, visible: usize) -> usize {
+    if visible == 0 || cursor < visible {
+        0
+    } else {
+        cursor + 1 - visible
+    }
+}
+
 /// 10.8's filter chips: the filters typed into the query, shown under it when they are
 /// recognised. The query is not rewritten - a chip is a view of the words, not a replacement for
 /// them - and a word that is none of these forms stays in the query and gets no chip (review-log
@@ -3022,7 +3033,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::faint()),
             )));
         }
-        for (i, hit) in app.file_hits.iter().enumerate() {
+        let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
+        for (i, hit) in app.file_hits.iter().enumerate().skip(top) {
             let selected = i == app.search_cursor;
             let bg = if selected {
                 palette::raised()
@@ -3049,6 +3061,9 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 ),
                 Span::styled(size, Style::default().fg(palette::faint()).bg(bg)),
             ]));
+            if lines.len() >= height {
+                break;
+            }
         }
     }
     // The two local kinds: 10.8 lists people and channels beside messages and files, and Slack has
@@ -3072,7 +3087,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::faint()),
             )));
         }
-        for (i, (_id, name)) in hits.iter().enumerate() {
+        let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
+        for (i, (_id, name)) in hits.iter().enumerate().skip(top) {
             let selected = i == app.search_cursor;
             let bg = if selected {
                 palette::raised()
@@ -3119,7 +3135,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    for (i, hit) in app.search_hits.iter().enumerate() {
+    let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
+    for (i, hit) in app.search_hits.iter().enumerate().skip(top) {
         if app.search_kind != "messages" {
             break;
         }
@@ -8190,6 +8207,19 @@ mod tests {
 
     // 10.8's chips: the recognised filters come out of the query, and a word that is not one of
     // the forms stays in the query and gets no chip (review-log 572).
+    #[test]
+    fn the_answer_list_follows_its_cursor() {
+        assert_eq!(window_top(0, 5), 0, "the first rows need no offset");
+        assert_eq!(
+            window_top(4, 5),
+            0,
+            "the last visible row still shows the top"
+        );
+        assert_eq!(window_top(5, 5), 1, "one past the bottom scrolls by one");
+        assert_eq!(window_top(9, 5), 5, "the selection stays on the last row");
+        assert_eq!(window_top(3, 0), 0, "a pane with no room has no offset");
+    }
+
     #[test]
     fn the_search_chips_are_the_filters_in_the_query() {
         assert_eq!(
