@@ -8947,6 +8947,25 @@ updated to the new heading - it had been asserting the old one, which is why it 
 at 100x40: `slack notifications` over the three dotted rows and `notifications` over `keywords`,
 `notify me`, `quiet hours`.
 
+## 589 - the settings list scrolls, and a claim I made without the evidence, 28 dec
+
+**What I said and what is true.** I told main the settings pane's `j` did nothing, because two frames - one
+with no keys and one with three `j` presses - were identical. Both halves of that were wrong. `j` moves
+the cursor: `settings_after_a_key` walks it from the first row to the last and back, which is what the
+test at 5541 has always done. And the pane scrolls with the cursor: twenty `j` presses at 100x40 put
+`session`, `workspaces` and `sign out` in view with `4 above · 3 below` in the footer, where the top of
+the list reads `7 below`.
+
+**Why the frames looked identical.** The selection is a background colour, and the frame dump is text
+without colour - the same reason a dimmed row cannot be photographed (581). Three presses also stayed
+inside the fold, so nothing had a reason to move. The lesson is the one from 581 turned round: a frame
+can prove what is drawn and cannot prove what is not, and a key that changes only a colour leaves no
+trace in a dump.
+
+**What changed.** Nothing in the code. The 10.15 coverage row now carries the scroll frame, and it no
+longer names `fake_rich.jsonl`, a fixture that is not in the tree - the row's own photographs are from
+`fixtures/rich.jsonl`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
