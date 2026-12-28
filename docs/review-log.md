@@ -9603,6 +9603,20 @@ test: `the_help_head_fits_the_box`, both forms, at 80, 18, 16, 12, 9 and 6 colum
 and that every line fits the width asked for. planted the full line as the only rung and watched it
 fail, reverted and green. suite 467.
 
+### 627. the composer hint fits the composer
+
+framed the react overlay at 24x14: the line under the rule read ` react to this messag`, cut mid-word.
+that line is the composer's placeholder, drawn in the composer's own width - 21 columns at that
+frame - and it was a fixed string.
+
+`composer_hint` has a short rung and a marked cut now: ` react to this message`, then
+` react to this`, then `fit`. `attach a file` is unchanged. at 24x14 the line reads ` react to this`;
+at 40 it is the full sentence.
+
+test: `the_composer_hint_fits_the_composer`, both states at 40, 21, 14, 10 and 4 columns, each line
+checked against the width asked for. planted the full string as the only rung and watched it fail,
+reverted and green. suite 468.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
