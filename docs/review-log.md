@@ -8443,6 +8443,25 @@ returns `Action::Activity` and sets `activity_open`. The before case is on the r
 built exe - no action line at all for the same keys - and after the change the same keys print
 `action: Activity`.
 
+## 564 - Enter on a search opens the box, 28 dec
+
+**What it did.** `search_keys` returned `Action::Search(q)` and nothing else: `search_open` was never
+set by the client, only by tests. So the results box - the overlay that says `no results for
+"zzzz". esc closes this.` and every list of hits - never appeared. A person typed a query, pressed
+Enter, and the input row sat there with the same hint while the answer had nowhere to land. Every
+test of the box sets `search_open` by hand, which is why nothing caught it: they were proving the
+drawing, not the route to it.
+
+**What it does now.** `open_search(app)` clears the last answer, puts the page back to 1 and opens
+the box; Enter calls it. Tab keeps its old behaviour - it flips the kind and asks again with the
+input still open, because it is the key you press twice.
+
+**How it is proved.** `enter_opens_the_search_box`: Enter on a query returns `Action::Search` and
+leaves `search_open` true with the input handed over. Built exe, `ctrl+f,zzzz,enter`: the box draws
+`no results for "zzzz". esc closes this.`, where before the change the same keys left the input row
+and no box at all. `tab_in_search_asks_again_under_the_new_kind` failed while the Tab arm was
+converted along with Enter's, which is what put the two behaviours apart rather than merging them.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
