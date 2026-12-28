@@ -16,9 +16,11 @@ stays alive - the sidecar shutting its end without exiting - is silent: the comm
 and nothing says so.
 
 **Fixed 26 dec** (`review-log 308`), and not by moving 57 call sites: `Ipc` counts its failed
-sends (`failed_sends()`), and the loop reads the count once a frame and says
-`a command could not be sent: the sidecar's pipe is closed` when it moves. One place, one
-sentence, and the call sites stay as they are. A dead process is still noticed by
+sends and keeps the name of the last one, and the loop takes that failure once a frame
+(`take_failure`) and says `a command could not be sent: the sidecar's pipe is closed`. A take
+rather than a count is what makes it right across a respawn, where a fresh connection starts
+counting at zero again (`review-log 575`). One place, one sentence, and the call sites stay as
+they are. A dead process is still noticed by
 `side.died()` first, which is the more useful sentence when the process is really gone.
 **And the sentence names the command** (`review-log 309`): `Ipc` keeps the name of the last
 send that failed, so the line reads ``could not send `history`: the sidecar's pipe is closed``

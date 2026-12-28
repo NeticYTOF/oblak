@@ -8707,7 +8707,9 @@ the loop does (`side.ipc().is_some()`). No behaviour changed: the count and the 
 line puts up are the same, and the tests still fail if the count stops counting.
 
 **How it is proved.** `cargo test --all` green at 430 tui tests and `cargo build` prints no warning
-at all. Nothing in `docs/` named either method, so no doc row moved.
+at all. `docs/failure-paths.md` still said the loop "reads the count once a frame", which the take
+had already stopped being true of, so that sentence now describes `take_failure` and the respawn
+reason the take exists for.
 
 ## process note, 24 dec
 
