@@ -9267,6 +9267,24 @@ test: `the_detail_rows_mark_their_cut`, at 80 (untouched) and 28 (cut marked, pa
 inside the width). planted the raw `format!(" {} ", line)` and watched it fail, reverted and green.
 the 40x20 frame from the built exe reads `1766001400.…`.
 
+### 607. the workspace picker keeps its way out at forty columns
+
+opened the workspace picker (settings, the `workspaces` row, `enter`) at 40x20. its key line read
+`enter switches` alone: 389's ladder dropped `a connects all` and then the way out before it would
+drop the switch key. that ordering was a decision of mine with a reason - a picker that names no way
+to pick is a list - and 598's ruling is the other way: 5.2 wins everywhere.
+
+the ladder has one more rung now. `enter switches · esc closes` at 27 columns and above, so the
+40-column box names both; below 27 the way out survives alone. at 21 columns the picker therefore
+reads `esc closes` and no longer names `enter`, which is the trade his ruling asks for and the one
+place in this sweep where a key was given up to keep the way out. the head still says
+`workspaces · 2`, and `enter` is the only key a list like this is for, so the cost is small.
+
+test: `the_workspace_picker_fits_a_narrow_box` now asserts the 28-column line is
+`enter switches · esc closes` and that 21 columns still names the way out. planted a `both` row that
+can never fit and watched it fail (left `esc closes`, right `enter switches · esc closes`), reverted
+and green. the 40x20 frame from the built exe reads `enter switches · esc closes`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

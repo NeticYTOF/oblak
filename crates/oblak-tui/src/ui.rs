@@ -1476,9 +1476,13 @@ fn workspaces_keys(width: usize) -> String {
     if crate::text::width(keys) <= width {
         return keys.to_string();
     }
-    let switch = " enter switches";
-    if crate::text::width(switch) <= width {
-        return switch.to_string();
+    // 5.2 wins over 389's order (review-log 607): the action and the way out share one row before
+    // either is dropped, and below that the way out is what survives. At 21 columns the picker now
+    // says `esc closes` alone, which is the trade his ruling asks for - the head still says
+    // `workspaces · 2`, and `enter` is the one key a list like this is for.
+    let both = " enter switches \u{00b7} esc closes";
+    if crate::text::width(both) <= width {
+        return both.to_string();
     }
     let least = " esc closes";
     if crate::text::width(least) <= width {
@@ -5262,8 +5266,11 @@ mod tests {
             "{}",
             workspaces_keys(44)
         );
+        // 607: the action and the way out share a row while they fit, and the way out is what is
+        // left when they do not (5.2).
+        assert_eq!(workspaces_keys(28), " enter switches \u{00b7} esc closes");
         let narrow = workspaces_keys(21);
-        assert!(narrow.contains("enter switches"), "{}", narrow);
+        assert!(narrow.contains("esc closes"), "{}", narrow);
         assert!(!narrow.contains("connects"), "{}", narrow);
     }
 
