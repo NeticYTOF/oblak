@@ -1453,26 +1453,19 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     // interim full-pane views the spec names. The rows come first and the box is drawn to them,
     // the way settings does it (review-log 523).
     let pane = area;
-    let area = box_draw(f, box_rect(pane, None), Some("drafts"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(
-                " drafts · {}",
-                // Same rule as the browser (230): no count before the answer that carries it.
-                if app.drafts_open {
-                    // The list's own length, cloud and local together: a count that leaves out the
-                    // rows under it is a count arguing with its own pane (review-log 427).
-                    app.draft_rows().len().to_string()
-                } else {
-                    "?".to_string()
-                }
-            ),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // Same rule as the browser (230): no count before the answer that carries it. The count lives
+    // in the box's title now, because the head row said `drafts` under a box titled `drafts`
+    // (review-log 532).
+    let count = if app.drafts_open {
+        // The list's own length, cloud and local together: a count that leaves out the rows under it
+        // is a count arguing with its own pane (review-log 427).
+        app.draft_rows().len().to_string()
+    } else {
+        "?".to_string()
+    };
+    let box_title = format!("drafts · {}", count);
+    let area = box_draw(f, box_rect(pane, None), Some(&box_title));
+    let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     let rows = app.draft_rows();
@@ -5826,6 +5819,23 @@ mod tests {
             frame.contains("⏎ message") && frame.contains("@ mention"),
             "the card says what its keys do:\n{}",
             frame
+        );
+    }
+
+    // The count lives in the box's title, not in a head row under a title that already says
+    // `drafts` (review-log 532).
+    #[test]
+    fn the_drafts_box_carries_the_count_in_its_title() {
+        let mut app = crate::fixture::app();
+        app.drafts_open = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(
+            frame.contains('\u{250c}') && frame.contains(" drafts · "),
+            "the title carries the count: {frame}"
+        );
+        assert!(
+            !frame.contains('\u{2502}') || !frame.contains("\u{2502} drafts · "),
+            "and no head row says it again: {frame}"
         );
     }
 

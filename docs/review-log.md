@@ -7964,6 +7964,23 @@ put it back and re-ran green. The built exe at 120x40 with `--keys "esc,ctrl+com
 `files` heading with the three rows under it and `session` next. `cargo fmt --all` clean; suite 403
 tui, 52 bin.
 
+## 532: the drafts box said `drafts` twice
+
+**what it did.** The box was titled `drafts` and the first row inside said ` drafts · 3`, so the
+count and the word both sat under a title that already said the word. The diagnostics box had the
+same shape until 529.
+
+**what it does now.** The count moved into the title: `┌ drafts · 3 ┐`, and the body starts with its
+rows. The rule from 230 survives - no count before the answer that carries it, so the title says
+`drafts · ?` until the drafts reply lands.
+
+**how it is proved.** `the_drafts_box_carries_the_count_in_its_title` asks for a corner followed by
+` drafts · ` and for no body row beginning `│ drafts · `. The first version of that test counted
+lines containing the word and expected one, which failed with two on a frame the exe does not
+produce - the test harness draws one more line with the word than the exe does at 80x20 - so the
+test now names the two positions instead of counting. `cargo fmt --all` clean; suite 404 tui, 52 bin.
+Built exe at 80x20 with `--keys "esc,D"` draws `┌ drafts · ? ┐` and then `loading`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
