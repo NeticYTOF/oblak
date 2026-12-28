@@ -41,7 +41,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `g g` / `G` | thread pane | the first or last message in the thread (added 28 dec, review-log 486) | 5.3, 10.4 | keep |
 | `/` | channel | the message list: filters the messages already loaded, offline; enter keeps the filter, esc clears it | 8.4 | keep |
 | `alt+m` | sidebar, channel | mute or unmute the open channel on this device; a muted channel stops counting in the unread total and the title | 10.13 | keep |
-| `:` | composer | the emoji picker: enter writes the shortcode into the draft | 8.5 | keep |
+| `:` | composer | the emoji picker, on an empty draft only: enter writes the shortcode into the draft. On a draft with words in it the key is a colon and nothing else, because a composer key that always opened a picker would steal a character (review-log 534) | 8.5 | keep |
 | `a` | 1567 | attach a file by typed path, for one the picker cannot reach | 8.7 | named in 8.7 |
 | `b` | 72 | `Ctrl+B` only: focus/toggle the sidebar | 8.2 | keep |
 | `b` | 1371 | bookmarks pane (plain `b`) | 8.7 | named in 8.7 |
