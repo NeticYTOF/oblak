@@ -10087,6 +10087,28 @@ that it fits each of them.
 
 suite 487.
 
+### 652. a workspace switch forgot some of the workspace
+
+`leave_workspace` is what a switch calls before it asks the new workspace anything, and it cleared the
+rows, the messages, the thread, drafts, pins, bookmarks, activity and the channel browser. It did not
+clear the names, the directory, the user groups, where the reader was in each channel, or the
+"already asked" flags for the panes whose answers came from the old workspace. Two of those were
+visible: a mention resolved to somebody in the workspace you had left, and - the day 10.24 landed - the
+groups pane believed it had already asked, so it showed the old workspace's groups and never asked the
+new one at all.
+
+the reset now covers `names`, `directory`, `groups`, `groups_asked`, `groups_open`, `groups_cursor`,
+`read_pos`, `info`, the files pane and its flags, `pins_loaded`, `bookmarks_loaded`, `activity_loaded`,
+`activity_expanded` and `activity_messages`. `self_id` is deliberately not cleared: the new session line
+carries it, and clearing it in between would make every message look like somebody else's for a frame.
+
+test: `leaving_a_workspace_forgets_its_names_and_groups` fills an app with two workspaces' worth of
+state and asserts each piece is gone after `leave_workspace`, including that `groups_asked` is false so
+the pane asks again. plant: `self.groups_asked = false;` removed from the reset fails it with `so the
+pane asks the new workspace for its own`; reverted, green.
+
+suite 488.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

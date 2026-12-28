@@ -1111,6 +1111,29 @@ impl App {
         self.activity.clear();
         self.browse.clear();
         self.expanded = None;
+        // The workspace's own identity lists and the answers that came from it. A person who
+        // switches workspaces must not see the other one's names, groups or read positions, and a
+        // pane that thinks it has already asked never asks the new workspace at all - which is what
+        // `groups_asked` did the day 10.24 landed (review-log 652).
+        self.names.clear();
+        self.directory.clear();
+        self.groups.clear();
+        self.groups_asked = false;
+        self.groups_open = false;
+        self.groups_cursor = 0;
+        self.read_pos.clear();
+        self.info.clear();
+        self.files.clear();
+        self.files_open = false;
+        self.files_asked = false;
+        self.files_next.clear();
+        self.files_more = false;
+        self.files_error = None;
+        self.pins_loaded = false;
+        self.bookmarks_loaded = false;
+        self.activity_loaded = false;
+        self.activity_expanded = None;
+        self.activity_messages.clear();
         self.drafts_wanted = true;
         self.sidebar_wanted = true;
         self.names_wanted = true;

@@ -4387,6 +4387,44 @@ mod tests {
     // 10.22 counts a link preview on the detail row, and only when there is one: `0 cards` on every
     // message would be noise on the box a person opened to see what is actually there
     // (review-log 645).
+    // A workspace switch forgets the workspace: its names, its groups and the answers that came
+    // from it. A pane that thinks it has already asked never asks the new workspace, and a mention
+    // would resolve to somebody in the other one (review-log 652).
+    #[test]
+    fn leaving_a_workspace_forgets_its_names_and_groups() {
+        let mut app = fixture::app();
+        app.names = vec![("U1".into(), "Alice Mehta".into())];
+        app.directory = vec![("U2".into(), "Bob Chen".into())];
+        app.groups = vec![("S1".into(), "design".into(), "Design team".into())];
+        app.groups_asked = true;
+        app.groups_open = true;
+        app.read_pos.insert("C2".into(), "1766000000.000100".into());
+        app.files_asked = true;
+        app.pins_loaded = true;
+        app.bookmarks_loaded = true;
+        app.activity_loaded = true;
+        app.activity_expanded = Some("C2".into());
+        app.leave_workspace();
+        assert!(app.names.is_empty(), "the other workspace's names are gone");
+        assert!(app.directory.is_empty(), "and its directory");
+        assert!(app.groups.is_empty(), "and its groups");
+        assert!(
+            !app.groups_asked,
+            "so the pane asks the new workspace for its own"
+        );
+        assert!(!app.groups_open, "and a pane from the old one is closed");
+        assert!(
+            app.read_pos.is_empty(),
+            "where the reader was is per workspace"
+        );
+        assert!(!app.files_asked && !app.pins_loaded && !app.bookmarks_loaded);
+        assert!(!app.activity_loaded && app.activity_expanded.is_none());
+        assert!(
+            app.messages().is_empty(),
+            "and nothing of the old one is on screen"
+        );
+    }
+
     // 10.24: ctrl+shift+g opens the groups pane, `j` moves, `enter` puts the handle and a space in
     // the draft without losing what was typed, and `esc` closes without touching the draft
     // (review-log 651).
