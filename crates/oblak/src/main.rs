@@ -1660,8 +1660,10 @@ fn connect_requests(
         done.reopen = false;
     }
     // Which workspaces exist is not part of the four things startup loads: it is asked once the
-    // session is live, and it is what the picker lists.
-    if done.connect && !done.workspaces && live {
+    // session is live, and it is what the picker lists. It does not wait for `connect`, because a
+    // login that found none leaves no team to connect to - and that is exactly the case the
+    // first-run pane has a sentence for (review-log 613, 614).
+    if !done.workspaces && live {
         out.push(("workspaces", serde_json::json!({})));
         done.workspaces = true;
     }
