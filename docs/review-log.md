@@ -10109,6 +10109,22 @@ pane asks the new workspace for its own`; reverted, green.
 
 suite 488.
 
+### 653. the emoji and the switches go with the workspace too
+
+652 cleared the names, the groups and the answers a workspace had given, and left two more of the same
+kind: the custom emoji table and the workspace's notification switches. Both belong to the workspace -
+`emoji.list` is a workspace's own set, and `prefs` are the switches that workspace stores - so a switch
+that kept them would list another workspace's emoji in the picker and show its switches in settings as
+if they were this one's, and `emoji_asked` would stop the picker ever asking the new workspace at all.
+
+`leave_workspace` clears `custom_emoji`, `emoji_asked` and `prefs` with the rest. the test that covers
+652 carries the two assertions now, so the whole set is one test and one place to add the next field.
+
+plant: `self.emoji_asked = false;` removed from the reset fails it with `and its custom emoji, and the
+picker asks again`; reverted, green.
+
+suite 488.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
