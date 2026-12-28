@@ -1454,6 +1454,30 @@ both.
 
 **Data**: `ui_state`, `App::ws_key`, `App::adopt_workspace_keys`.
 
+### 9.3 Key to paint, as a measurement (added 29 dec)
+
+`--frame-time` times the draw alone, which is not the budget: 9.1's "key to paint" is the
+interval from the key arriving to the frame that answers it, and the loop draws before it reads
+an event, so the frame a key causes is the next iteration's. A draw number reported as the
+switch budget would be a smaller number than the truth.
+
+`--key-time` measures the interval that matters, and it does it in the real loop:
+
+- the loop already handles one key per iteration and draws at the top of the next, so the
+  harness stamps the clock when the key is taken and again when the frame that follows has been
+  drawn and flushed;
+- one sample per key, in the order the keys were given, printed at the end as
+  `keys=<n> p50=<ms> p99=<ms> max=<ms>` beside the frame line;
+- it reports nothing else, and it changes nothing about what is drawn: a harness that has to
+  alter the frame it measures is measuring the wrong thing.
+
+What it will not say: which part of the interval was the store, which was the sidecar and which
+was the draw. A number that is too big sends a person to the code with a stopwatch, not to a
+dashboard.
+
+Until it exists, `perf_switch_cached` and `perf_switch_cold` stay unwritten, and
+`docs/performance.md` says so rather than carrying a draw time in their row.
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one
