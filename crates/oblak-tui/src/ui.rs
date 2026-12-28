@@ -2150,22 +2150,26 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// was cut by the ellipsis into `esc …`, so the way out was named and then taken away again. Each row
 /// now drops its own middle keys before it is cut (review-log 599).
 fn activity_keys(width: usize) -> [String; 2] {
-    let pick = |rows: [&'static str; 3]| -> String {
+    let pick = |rows: &[&'static str]| -> String {
         // The leading space is part of the row, so it counts against the width the pane gives.
         for row in rows {
             if crate::text::width(row) + 1 <= width {
                 return format!(" {}", row);
             }
         }
-        format!(" {}", fit(rows[2], width.saturating_sub(1)))
+        let shortest = rows.last().copied().unwrap_or("");
+        format!(" {}", fit(shortest, width.saturating_sub(1)))
     };
     [
-        pick([
+        pick(&[
             "⏎ open · → expand · o channel · m read",
             "⏎ open · → expand · o channel",
             "⏎ open · → expand",
+            // At 24x14 the box is 16 columns and this row was cut to `⏎ open · → exp…`: the action
+            // survived, the keys beside it did not (review-log 624).
+            "⏎ open",
         ]),
-        pick([
+        pick(&[
             "f filter · j/k move · esc close",
             "f filter · esc close",
             "esc close",
@@ -10600,6 +10604,13 @@ mod tests {
         }
         // At the narrowest width that still holds a row, the way out is all that is left.
         assert_eq!(activity_keys(18)[1], " esc close");
+        // At 16 columns the first row keeps its action and drops the keys beside it, whole
+        // (review-log 624).
+        assert_eq!(activity_keys(16)[0], " ⏎ open");
+        assert!(!activity_keys(16)[0].contains('…'));
+        // `⏎ open` plus its leading space is seven columns, so the cut starts below that.
+        assert_eq!(activity_keys(7)[0], " ⏎ open");
+        assert!(activity_keys(6)[0].contains('…'), "{:?}", activity_keys(6));
     }
 
     // The drafts footer was clipped by the box to `esc clo` at 40 columns: no ellipsis, no way out
