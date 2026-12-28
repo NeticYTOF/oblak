@@ -7874,6 +7874,27 @@ much room for a pane whose header and footer both carry text. Handing this pane 
 instead did not widen it, because the area it is given is already the main column. If a later pane
 needs more than 44, the answer is a wider `box_rect`, not a longer line.
 
+## 526: 7.1 named the wrong panes as interim
+
+**what it said.** 7.1 called the overlay box "the target, not what is on screen today" and named
+the help, the pickers, the search results, the activity and the browser as panes that "take the
+whole pane". By the time the activity pane landed that sentence was wrong for nearly all of them.
+`draw_help` opens with `overlay` (1310) and `draw_search` with `overlay_soft_rows` (2790); the
+workspaces, diagnostics, channel card, settings, reaction detail, browser, person card, switcher,
+reaction picker, emoji picker, attach picker, message menu and message detail all build their rows
+against `box_inner(box_rect(..))` and have the box drawn to their height by `overlay_sized`.
+
+**what it says now.** The rule keeps its ceiling, padding and dimming. The note says what the code
+does: two overlays still draw a header row and a body over the whole main pane, `draw_bookmarks`
+(2010) and `draw_pins` (2083), and those two are the interim ones. Every other overlay is named as
+a box, with the four helpers that draw one.
+
+**how it is proved.** By reading, not by a test: a grep of `overlay(`, `overlay_soft_rows(`,
+`overlay_sized(` and `box_draw(` against every `fn draw_` in `ui.rs`, and the two functions that
+still open with a `Layout::vertical` split. No test asserts this sentence, so it is marked here as
+read on 28 dec rather than tested - the doc names the functions, so the next reader can diff it in
+one grep.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
