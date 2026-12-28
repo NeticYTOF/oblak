@@ -9683,6 +9683,21 @@ test: `the_reaction_detail_names_its_way_out`, at 40x16 and 24x14, with three re
 has no names. planted the old unconditional path back (`if false && ...`) and watched it fail,
 reverted and green. suite 472.
 
+### 632. the attach head keeps its words
+
+framed the attach picker (`ctrl o`) at 24x14: its head read ` pick a file · …` - a separator with
+nothing after it. the box gives that row 16 columns, the directory had a room of zero, and the
+separator was outside the fit so it survived the cut.
+
+`pick_head` has rungs now: the phrase with the path, then the phrase with the query, then the query
+alone, then ` pick a file` with a marked cut. a query is what changed, so it is the last thing to go
+and the path is the first. at 24x14 the head reads ` pick a file`; with a query typed it reads ` [ab]`;
+at 40 the path is back in full.
+
+test: `the_attach_head_keeps_its_words`, at 40, 20, 16, 12 and 8 columns, each line checked against
+the width asked for. planted the path branch as the only rung and watched it fail, reverted and
+green. suite 473.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
