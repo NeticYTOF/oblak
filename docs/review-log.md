@@ -8743,6 +8743,23 @@ up, no letter reaches the draft, and `esc` closes it. Seen failing once: with th
 removed the test failed with `left: Activity, right: None`. Built exe, `ctrl+f,a,enter,d` at 80x24:
 the answer is still up and the status line still reads `beginning of the channel`.
 
+## 578 - an ask in flight says so, 28 dec
+
+**What it did.** 10.8's state table has a `searching` state, and the pane had nothing for it: with a
+query sent and nothing back, the answer area read `no results for "deploy"`, which is a claim about
+an answer that had not arrived. On a slow session that is a lie for as long as the ask takes.
+
+**What it does now.** `App::search_pending` is set where an ask goes out - `open_search` from the
+box and both `tab` re-asks - and cleared where an answer lands (both search applies) and where one
+is refused (the error branch of `apply_line`, which has no command name to match on, so any refusal
+while an ask is out ends the wait). While it is set and no rows have arrived, the empty answer reads
+`⟳ searching…` instead of `no results`. The two local kinds are untouched: they never wait.
+
+**How it is proved.** `an_ask_in_flight_says_searching`: pending gives `⟳ searching…` and no `no
+results`, not-pending keeps the `no results` line. Seen failing once, with the flag ignored in the
+helper. No frame: the fake sidecar answers instantly, so there is no in-flight state to photograph,
+and the header does not draw `⟳` - the note is what carries the state.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

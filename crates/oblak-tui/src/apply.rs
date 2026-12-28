@@ -1068,6 +1068,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
             } else {
                 "the sidecar refused that".to_string()
             };
+            // An ask that is refused is an ask that is over: the pane must not keep saying
+            // `searching` for an answer that came back as an error (review-log 578).
+            app.search_pending = false;
             if matches!(
                 code.as_str(),
                 "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
@@ -1935,6 +1938,7 @@ fn apply_search(app: &mut App, payload: SearchPayload) {
         }));
     app.search_open = true;
     app.searching = false;
+    app.search_pending = false;
 }
 
 /// A files answer: the same pane, a different list. `search{kind: files}` answers
@@ -1960,6 +1964,7 @@ fn apply_file_search(app: &mut App, payload: FilesSearchPayload) {
     );
     app.search_open = true;
     app.searching = false;
+    app.search_pending = false;
 }
 
 fn apply_sessions(app: &mut App, payload: SessionsPayload) {
