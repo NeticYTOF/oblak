@@ -193,12 +193,6 @@ impl Ipc {
         }
     }
 
-    /// How many sends have failed on this connection. The loop reads it once a frame and
-    /// says so; nothing else has to care.
-    pub fn failed_sends(&self) -> u64 {
-        self.failed
-    }
-
     /// Take the last failure, if there is one. Taking it is what makes the loop's job a single
     /// `if let` with no count to compare - and a count is exactly what goes wrong across a
     /// respawn, where a fresh connection starts again at zero and a comparison with the old
@@ -409,12 +403,12 @@ mod failed_send_tests {
     #[test]
     fn a_closed_pipe_counts_its_failed_sends() {
         let mut c = Ipc::with_a_closed_pipe();
-        assert_eq!(c.failed_sends(), 0, "nothing has failed yet");
+        assert_eq!(c.failed, 0, "nothing has failed yet");
         assert!(
             c.send("sidebar", serde_json::json!({})).is_err(),
             "the send fails"
         );
-        assert_eq!(c.failed_sends(), 1);
+        assert_eq!(c.failed, 1);
         assert_eq!(
             c.take_failure().as_deref(),
             Some("sidebar"),
@@ -426,15 +420,11 @@ mod failed_send_tests {
             "and taking it clears it, so it is said once"
         );
         assert!(c.send("history", serde_json::json!({})).is_err());
-        assert_eq!(
-            c.failed_sends(),
-            2,
-            "every failure counts, not just the first"
-        );
+        assert_eq!(c.failed, 2, "every failure counts, not just the first");
         // A transport that works counts nothing.
         let (mut ok, _tx, _written) = Ipc::without_a_process();
         assert!(ok.send("sidebar", serde_json::json!({})).is_ok());
-        assert_eq!(ok.failed_sends(), 0);
+        assert_eq!(ok.failed, 0);
     }
 }
 
