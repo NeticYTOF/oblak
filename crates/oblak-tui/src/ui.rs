@@ -1781,6 +1781,23 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
         " esc closes",
         Style::default().fg(palette::faint()),
     )));
+    // 7.1 caps this box at its share of the pane, and when the cap bound, the row that fell off the
+    // bottom was the way out: the box was drawn at its ceiling and the last line went with it
+    // (review-log 631). The footer is kept and the list loses its last rows with a count instead.
+    let body = ((pane.height as u32 * 8 / 10) as usize).saturating_sub(3);
+    if body >= 3 && lines.len() > body {
+        let footer = lines.pop();
+        let keep = body.saturating_sub(2);
+        let dropped = lines.len().saturating_sub(keep);
+        lines.truncate(keep);
+        lines.push(Line::from(Span::styled(
+            format!(" and {} more", dropped),
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+        if let Some(footer) = footer {
+            lines.push(footer);
+        }
+    }
     // One row for the head above the rows; the box adds its own two.
     // The border said `reactions` and the head said `reactions · 0`: one title, and the copy
     // with the count is the one to keep (review-log 555).
@@ -8774,6 +8791,30 @@ mod tests {
 
     // The reaction detail is a small box when the message has one reaction: the rows decide the
     // height, up to 7.1's ceiling (review-log 342).
+    // The reaction detail names its way out at every size, including the smallest box the frame
+    // uses (review-log 631).
+    #[test]
+    fn the_reaction_detail_names_its_way_out() {
+        let mut app = crate::fixture::app();
+        app.reactions_open = true;
+        app.reactions_asked = true;
+        app.reactions_detail = vec![
+            ("tada".to_string(), vec!["U1".to_string(), "U2".to_string()]),
+            ("heart".to_string(), vec!["U3".to_string()]),
+            ("eyes".to_string(), vec![]),
+        ];
+        for (w, h) in [(40u16, 16u16), (24, 14)] {
+            let frame = frame_text_at(&app, w, h);
+            assert!(
+                frame.contains("esc closes"),
+                "{}x{} names the way out:\n{}",
+                w,
+                h,
+                frame
+            );
+        }
+    }
+
     #[test]
     fn the_reaction_detail_box_is_as_tall_as_its_rows() {
         fn box_rows(frame: &str) -> usize {

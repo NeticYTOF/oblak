@@ -9668,6 +9668,21 @@ test: `the_diagnostics_label_column_gives_way_to_the_value`, at 80, 24, 16 and 1
 the numbers and that a value column is always left. planted the fixed sixteen back and watched it
 fail, reverted and green. suite 471.
 
+### 631. the reaction detail keeps its way out when the box is capped
+
+framed the reaction detail (`esc R`) at 24x14, 30x12 and 40x16 and none of them named a way out: the
+box stopped after its last reaction row. the push was there and the count was wrong, which is what
+made this look like a rendering fault. the box is capped at 7.1's share of the pane, and when the cap
+bound the box was drawn at its ceiling with the rows cut from the bottom - and the bottom row was
+` esc closes`. the pane had said its way out and the ceiling took it.
+
+the footer is kept now and the list loses its last rows with a count: ` and 2 more` then
+` esc closes`, at both 24x14 and 40x16.
+
+test: `the_reaction_detail_names_its_way_out`, at 40x16 and 24x14, with three reactions one of which
+has no names. planted the old unconditional path back (`if false && ...`) and watched it fail,
+reverted and green. suite 472.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
