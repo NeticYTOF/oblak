@@ -8390,6 +8390,25 @@ narrow box takes a second row instead of cutting a key, and a wide one keeps the
 `m members`. Built exe: 30x10 draws ` m members` over ` esc closes`; 80x24 keeps
 ` m members · esc closes`.
 
+## 561 - a focused thread pane names its own keys, 28 dec
+
+**What it did.** 10.4 gives the thread pane its own keys once it takes focus - tab in, j/k and the
+paging keys inside it, esc back out, and r/e/⌫/i/f acting on the reply under the cursor - and the
+pane named none of them. The list beside it has always said what it does; the pane that took the
+keys said nothing.
+
+**What it does now.** With focus in the pane it draws one footer row, laid out by `key_footer_rows`
+with `esc back` first so the way out survives a narrow pane, then the movement keys, then the rest
+as the width allows. Unfocused it stays silent, because the keys belong to the list then.
+
+**How it is proved.** Built exe against `fixtures/rich.jsonl`, keys `tab,t,tab`: at 80x24 the pane
+reads `esc back · j/k move · r react · e edit · ⌫ delete`; at 30x10 it reads
+`esc back · j/k move`. With `tab,t` - focus still on the list - no footer is drawn.
+
+**Owed.** A test, not a frame: the pane focus is a fact a test can set (`app.focus = Focus::Thread`)
+and the frame search is the same one the other footers use. It was not written before this run ran
+out, and the entry says so rather than implying one exists.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
