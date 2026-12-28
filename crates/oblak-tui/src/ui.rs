@@ -323,28 +323,34 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     .areas(area);
 
     draw_header(f, header, app, narrow);
+    // 7.1 measures an overlay against the window, and every overlay branch below was handed the
+    // main column: at 80x20 that is a 44-column box, and the help descriptions and the settings
+    // values were cut to fit it. The window's width across the list's own rows, so the header and
+    // the composer keep theirs, and the box covers the part of the sidebar it sits over, which is
+    // what a centred overlay does (review-log 535).
+    let wide = Rect::new(0, list.y, window, list.height);
     if app.settings_open {
-        draw_settings(f, list, app);
+        draw_settings(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.diag_open {
-        draw_diagnostics(f, list, app);
+        draw_diagnostics(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.info_open {
-        draw_channel_info(f, list, app);
+        draw_channel_info(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.ws_open {
-        draw_workspaces(f, list, app);
+        draw_workspaces(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.help_open {
-        draw_help(f, list, app);
+        draw_help(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
@@ -354,42 +360,42 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         // that blanked the screen left a person reading who reacted to what with no sight of the
         // what (review-log 387).
         draw_messages(f, list, app);
-        draw_reactions(f, list, app);
+        draw_reactions(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.drafts_open || app.drafts_pane_wanted {
-        draw_drafts(f, list, app);
+        draw_drafts(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.browse_open {
-        draw_browse(f, list, app);
+        draw_browse(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.activity_open {
-        draw_activity(f, list, app);
+        draw_activity(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.person_open {
-        draw_person(f, list, app);
+        draw_person(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.switching {
-        draw_switch(f, list, app);
+        draw_switch(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.bookmarks_open {
-        draw_bookmarks(f, list, app);
+        draw_bookmarks(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.pins_open {
-        draw_pins(f, list, app);
+        draw_pins(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
@@ -398,7 +404,7 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         // four rows tall and the conversation it is being typed over is still worth seeing
         // (review-log 387).
         draw_messages(f, list, app);
-        draw_emoji(f, list, app);
+        draw_emoji(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
@@ -407,13 +413,13 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         // what the screen behind it has to keep. A box that blanked the conversation left a person
         // picking an emoji with no sight of what they were reacting to (review-log 387).
         draw_messages(f, list, app);
-        draw_react(f, list, app);
+        draw_react(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.detail_open {
         draw_messages(f, list, app);
-        draw_detail(f, list, app);
+        draw_detail(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
@@ -421,12 +427,12 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         // 10.12's list acts on one message, so the conversation stays behind it for the same reason
         // the react grid does (review-log 437).
         draw_messages(f, list, app);
-        draw_menu(f, list, app);
+        draw_menu(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
     if app.picking {
-        draw_picker(f, list, app);
+        draw_picker(f, wide, app);
         draw_composer(f, composer, app, narrow);
         return;
     }
@@ -6661,6 +6667,21 @@ mod tests {
                 seen.push(setting.group);
                 last = setting.group;
             }
+        }
+    }
+
+    // A description longer than its column is cut with an ellipsis, which is how the keymap came to
+    // read `quick switcher: type a name, enter ope…` at 80x20. Forty-one is what a description gets
+    // there: the box is 64 columns, its inner 62, the key column 19 and the padding 2 (review-log
+    // 535).
+    #[test]
+    fn every_keymap_description_fits_the_help_box() {
+        for (key, what) in crate::app::KEYS {
+            if key.is_empty() {
+                continue;
+            }
+            let n = what.chars().count();
+            assert!(n <= 41, "{} says {:?}, {} characters", key, what, n);
         }
     }
 

@@ -8018,6 +8018,33 @@ grid. One sequence I could not account for and am not claiming: `--keys "esc,tab
 instead of opening the picker although the draft is empty at that point - the two natural cases are
 right and that sequence is not something a person types, but the difference is unexplained.
 
+## 535: overlays are measured against the window, and the keymap fits
+
+**what it did.** 7.1 measures an overlay against the window and `box_rect` was handed the main pane,
+so at 80x20 every box was 44 columns inside: the help descriptions and the settings values were cut
+(`quick switcher: type a name, enter ope…`, `theme  slack d…`). 530 recorded that and stopped at the
+attempt, because I thought the wider box stopped the sidebar being drawn.
+
+**that reading was wrong.** The sidebar is drawn before `draw_main`, and the box covers the part of it
+the box sits over, which is what a centred overlay does. The frame I read had been printed without
+the rows above the box, and I took their absence for a bug. Corrected here so the record does not
+carry a bug that never existed.
+
+**what it does now.** `draw_main` builds `wide` - the window's width across the list's own rows - and
+hands it to every overlay branch instead of `list`. The header and the composer keep their rows, the
+box is 64 columns at 80x20, and a description gets 41 columns. Fifteen keymap descriptions were longer
+than 41 and are shorter now: `quick switcher: type a name`, `the message the last toast was about`,
+`every channel, join from here`, `search the keymap; filter a channel`, `mark unread from this
+message`, `close or open the section`, `next / previous match`, `mute or unmute this channel`,
+`next / previous unread row`, `what is unread, across channels`, `topic, purpose, members, pins`,
+`enter adds, backspace removes`, `mark every channel read (twice)`, `a line up or down in the draft`,
+`a new line where shift+enter fails`. Every key is still listed; no row was dropped.
+
+**how it is proved.** `every_keymap_description_fits_the_help_box` fails for any description over 41
+characters; planted a 62-character one and watched it fail with the key and the count, then put it
+back. Suite 406 tui, 52 bin. On the built exe at 80x20 `--keys "esc,?"` draws every description whole
+and `--keys "esc,ctrl+comma"` draws `theme  slack dark` and `density  comfortable` whole.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
