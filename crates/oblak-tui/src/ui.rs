@@ -4597,13 +4597,9 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         }
     }
 
-    let hint = app.typing_hint().unwrap_or_else(|| {
-        if app.composer_focus {
-            "⏎ send · ⇧⏎ newline · tab to the list · ctrl+o attach".to_string()
-        } else {
-            "⏎ thread · u unread · r react · i person · tab to type".to_string()
-        }
-    });
+    let hint = app
+        .typing_hint()
+        .unwrap_or_else(|| pane_hint(app, area.width as usize));
     if help.height > 0 {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
@@ -4636,6 +4632,35 @@ fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
         .style(Style::default().bg(palette::ground())),
         mid,
     );
+}
+
+/// The row above the composer, which says what the keys do: it belongs to whichever pane has
+/// them. It used to answer only "composer or not", so a person with the sidebar focused was told
+/// what the message list's keys do, and a narrow window cut the line mid-key (review-log 562).
+fn pane_hint(app: &App, width: usize) -> String {
+    let keys: &[&str] = if app.composer_focus {
+        &["⏎ send", "⇧⏎ newline", "tab to the list", "ctrl+o attach"]
+    } else {
+        match app.focus {
+            crate::app::Focus::Sidebar => &[
+                "⏎ open",
+                "m read",
+                "I info",
+                "A unread",
+                "D drafts",
+                "tab to type",
+            ],
+            crate::app::Focus::Thread => &["esc back", "tab to type"],
+            crate::app::Focus::Main => {
+                &["⏎ thread", "u unread", "r react", "i person", "tab to type"]
+            }
+        }
+    };
+    // One row here, so it takes the first row the key list gives: a whole key beats a cut one.
+    key_footer_rows(keys, width)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
 }
 
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
@@ -6339,6 +6364,28 @@ mod tests {
             "and it has no timestamp: {:?}",
             row
         );
+    }
+
+    // The row above the composer belongs to the pane that has the keys: it answered only
+    // "composer or not", so the sidebar's focus was told the message list's keys (review-log 562).
+    #[test]
+    fn the_hint_row_belongs_to_the_focused_pane() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        app.focus = crate::app::Focus::Sidebar;
+        let sidebar = pane_hint(&app, 80);
+        assert!(sidebar.contains("open"), "{:?}", sidebar);
+        assert!(!sidebar.contains("u unread"), "{:?}", sidebar);
+        app.focus = crate::app::Focus::Main;
+        assert!(pane_hint(&app, 80).contains("u unread"));
+        app.focus = crate::app::Focus::Thread;
+        assert!(pane_hint(&app, 80).contains("esc back"));
+        app.composer_focus = true;
+        assert!(pane_hint(&app, 80).contains("send"));
+        // A narrow row keeps whole keys rather than cutting one.
+        let narrow = pane_hint(&app, 24);
+        assert!(crate::text::width(&narrow) <= 24, "{:?}", narrow);
+        assert!(!narrow.contains('\u{2026}'), "{:?}", narrow);
     }
 
     // A focused thread pane names its own keys, and an unfocused one stays silent because the keys

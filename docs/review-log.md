@@ -8409,6 +8409,24 @@ reads `esc back · j/k move · r react · e edit · ⌫ delete`; at 30x10 it rea
 the frame: `esc back` is there with focus in the pane and gone when focus is on the list. Planted
 first - the footer gated off - and watched failing with the frame in the message.
 
+## 562 - the hint row belongs to the pane that has the keys, 28 dec
+
+**What it did.** The row above the composer answered one question - composer or not - and the "not"
+case was the message list's keys. With the sidebar focused it still said `⏎ thread · u unread · r
+react · i person · tab to type`, so the pane with the keys was told what a different pane's keys do.
+The line was also cut to width with `fit`, which is how it read `tab to the li...` in a narrow window.
+
+**What it does now.** `pane_hint(app, width)` answers per pane: the composer's send keys, the
+sidebar's `⏎ open · m read · I info · A unread · D drafts · tab to type`, the thread's
+`esc back · tab to type` (the pane has its own footer since 561), and the list's `⏎ thread · u
+unread · r react · i person · tab to type`. One row, laid out by `key_footer_rows`, so a narrow
+window keeps whole keys instead of cutting one.
+
+**How it is proved.** `the_hint_row_belongs_to_the_focused_pane` asks all four panes and then a 24-
+column row; planted first (the match keyed on `Focus::Main` whatever the focus was) and watched
+failing, then reverted and green. Built exe with `tab,ctrl+b`: the row reads `⏎ open · m read ·
+I info · A unread · D drafts` with the sidebar focused, and the composer's own line is unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
