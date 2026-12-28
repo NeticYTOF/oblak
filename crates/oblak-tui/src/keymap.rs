@@ -2680,6 +2680,17 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
             _ => {}
         }
+        // 10.8's answer keeps the keys while it is up. Everything that was not one of the pane's
+        // own keys fell through to the list behind it: `d` said `not your message`, `shift+a`
+        // opened the activity pane and closed the answer, and a plain letter moved the focus to
+        // the composer and typed into the draft while the answer was still on screen (review-log
+        // 577).
+        if key.code == KeyCode::Esc {
+            // 10.8: esc returns to where you were, not to the top. The list's cursor was never
+            // moved while the answer was up, and the query stays for the next `ctrl+f`.
+            app.search_open = false;
+        }
+        return Action::None;
     }
     // 452: the filter line takes the keys while it is open, the way every other prompt in this
     // client does. It filters what is already loaded and sends nothing, so enter only puts the
@@ -7350,6 +7361,26 @@ mod tests {
 
     // The end of a page is not the end of the results: the last row asks for the next
     // page instead of stopping the scroll.
+    // The answer is the thing the keys are about while it is up. Before this, a letter typed into
+    // the composer and `d` acted on the message list behind the pane (review-log 577).
+    #[test]
+    fn the_answer_keeps_the_keys() {
+        let mut app = App::new("x");
+        app.composer_focus = false;
+        app.search_open = true;
+        app.search_kind = "messages".into();
+        assert_eq!(handle(&mut app, key(KeyCode::Char('d'))), Action::None);
+        assert!(app.search_open, "the answer stays up");
+        assert!(!app.composer_focus, "no letter reached the draft");
+        assert_eq!(handle(&mut app, key(KeyCode::Char('A'))), Action::None);
+        assert!(
+            app.search_open,
+            "a command letter does not close the answer"
+        );
+        assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
+        assert!(!app.search_open, "esc closes it");
+    }
+
     #[test]
     fn down_at_the_end_asks_for_the_next_page() {
         let mut app = App::new("x");
