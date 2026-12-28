@@ -1332,6 +1332,35 @@ It draws no previews and fetches no images: a list of forty files is not the pla
 thumbnails, and 10.7's card is where a file's preview belongs. It lists the open channel only;
 `esc` then the switcher changes that.
 
+### 10.22 Link previews and bot cards (added 29 dec)
+
+Under a message's body, and over its buttons line. `cards` on the wire, which the sidecar
+already flattens: `[{title, link, text, service}]`, with the GUI-only parts - fields,
+buttons, colours - dropped on its side (`runtime.go:154`). A message with no card carries no
+field and draws nothing, which is most messages.
+
+```
+  Alice Mehta the deck is up                          2025-12-18
+  ▸ Deck final (PDF) · files.example.com
+    The final deck, ready to send.
+```
+
+- One line for the title and where it came from, one for the text, both `dim`. The title is
+  what a person reads; the source is the second half of that line and the first thing to go.
+  A card with no title is named by the host it points at (`▸ example.com`), never by an empty
+  arrow, and the host is not then repeated in the source half.
+- The text is folded onto one line and cut to the width it is given, with a marked ellipsis.
+  No wrapping: a preview is a signpost, not the article.
+- Three cards per message, because a bot can attach a dozen and a row is not a page.
+- `image` is not drawn. It is a URL to a picture, and fetching it would be a download nobody
+  asked for - the same rule 10.7 keeps for files, which save only when a person says so.
+- A card whose title, link and text are all empty is dropped rather than drawn.
+
+**States**: none. A card has no loading, no failure and no key: it is text the sidecar already
+carried with the message.
+
+**Data**: `cards` on `wireMessage` (`runtime.go:142`), `wireCard` (`runtime.go:154`).
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one

@@ -31,6 +31,21 @@ pub struct Reaction {
     pub mine: bool,
 }
 
+/// One card on a message: a link preview or a bot's own attachment, already flattened by the
+/// sidecar (`wireCard`, `runtime.go:154`). `link` is where it points, `service` who made it, and
+/// `image` is dropped here because a terminal cannot fetch a picture nobody asked to download.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Card {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub service: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub channel_id: String,
@@ -58,6 +73,10 @@ pub struct Message {
     /// than shipping GUI furniture a terminal cannot use (review-log 393).
     #[serde(default)]
     pub blocks: u32,
+    /// Link previews and bot cards, in the order Slack sent them. A message with none carries no
+    /// field on the wire and draws nothing extra (ui-spec 10.22).
+    #[serde(default)]
+    pub cards: Vec<Card>,
 }
 
 impl Message {
@@ -75,6 +94,7 @@ impl Message {
             reactions: Vec::new(),
             files: Vec::new(),
             blocks: 0,
+            cards: Vec::new(),
         }
     }
 

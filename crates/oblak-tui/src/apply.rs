@@ -144,6 +144,20 @@ where
     })
 }
 
+/// A link preview or a bot card as the sidecar sends it (`runtime.go:154`): already flattened, with
+/// the GUI-only parts (fields, buttons, colours) dropped on its side.
+#[derive(Deserialize)]
+struct WireCard {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    service: String,
+}
+
 #[derive(Deserialize)]
 struct WireMessage {
     ts: String,
@@ -169,6 +183,10 @@ struct WireMessage {
     /// that does not send it costs the count and not the message.
     #[serde(default, deserialize_with = "lenient_u32")]
     blocks: u32,
+    /// Link previews and bot cards. A card missing every field costs itself and not the message,
+    /// and a message with none carries no field at all.
+    #[serde(default, deserialize_with = "per_item")]
+    cards: Vec<WireCard>,
 }
 
 /// One file in a files search answer: `{id, name, mimetype, bytes, permalink, thread_ts}`
@@ -1595,6 +1613,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             reactions: reactions_of(m.reactions, &me),
                             files: files_of(m.files),
                             blocks: m.blocks,
+                            cards: cards_of(m.cards),
                         };
                         // 10.4: a reply to the thread that is open lands in the pane. Nothing did
                         // this before, so a reply arriving while the pane was open stayed in the
@@ -1949,6 +1968,22 @@ fn files_of(list: Vec<WireFile>) -> Vec<oblak_store::FileRef> {
         .collect()
 }
 
+/// A card as the row stores it: the title, where it points, its text and who made it. A card with
+/// nothing to say on any of the four is dropped rather than drawn as an empty arrow, and three is
+/// the cap because a bot can attach a dozen and the row is not a page (ui-spec 10.22).
+fn cards_of(list: Vec<WireCard>) -> Vec<oblak_store::Card> {
+    list.into_iter()
+        .filter(|c| !(c.title.is_empty() && c.link.is_empty() && c.text.is_empty()))
+        .take(3)
+        .map(|c| oblak_store::Card {
+            title: c.title,
+            link: c.link,
+            text: c.text,
+            service: c.service,
+        })
+        .collect()
+}
+
 /// A reaction as the row stores it: the name and how many people used it.
 fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction> {
     list.into_iter()
@@ -1981,6 +2016,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
+            cards: cards_of(m.cards),
         })
         .collect();
     // An older page goes in front of the rows already there, and the cursor moves with them so it
@@ -2166,6 +2202,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
+            cards: cards_of(m.cards),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -2246,6 +2283,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             reactions: reactions_of(m.reactions, &me),
             files: files_of(m.files),
             blocks: m.blocks,
+            cards: cards_of(m.cards),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -4339,10 +4377,9 @@ mod tests {
     }
 
     // A forgotten workspace: the stored session is gone, the store is not, and the client says
-    // both instead of showing a blank pane (10.15).
-    #[test]
-    // 10.1's `no session` is not its `dead`: the sidecar answered with nothing stored, so the
-    // state is connecting and the sentence names the command (review-log 618).
+    // both instead of showing a blank pane (10.15). 10.1's `no session` is not its `dead`: the
+    // sidecar answered with nothing stored, so the state is connecting and the sentence names the
+    // command (review-log 618).
     #[test]
     fn an_empty_session_list_is_not_a_dead_session() {
         let mut app = crate::fixture::app();

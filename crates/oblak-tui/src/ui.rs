@@ -4169,6 +4169,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // The row says so on a line of its own instead of drawing a button that does nothing;
             // the sidecar sends the count and not the blocks, because a client that cannot press a
             // button has no use for its label (ui-spec 3.2, review-log 393).
+            // 10.22: a link preview or a bot card sits under the body and over the buttons line,
+            // one dim line for its title and one for its text. A message with none draws nothing
+            // here at all, which is most messages.
+            for line in card_lines(&m.cards, (area.width as usize).saturating_sub(3)) {
+                lines.push(Line::from(Span::styled(
+                    format!("  {}", line),
+                    Style::default().fg(palette::dim()).bg(bg),
+                )));
+            }
             if m.blocks > 0 {
                 lines.push(Line::from(Span::styled(
                     // Cut with an ellipsis at a narrow window rather than by the pane's edge: the
@@ -4803,6 +4812,61 @@ fn reaction_glyph(name: &str) -> String {
 /// The reaction line under a message: each reaction as `glyph count`, the reader's own in
 /// `accent` and everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403). It is a line
 /// of its own because one string cannot carry two styles, and the spec puts it under the body.
+/// 10.22: a card is a link preview or a bot's own attachment, and the sidecar hands it over already
+/// flattened. The row draws its title and where it came from on one line, its text on the next, and
+/// nothing else: `image` is a URL to a picture a terminal cannot fetch without a download nobody
+/// asked for, so the row does not offer one. Every line is cut to the width it is given, and a card
+/// with no title falls back to the host it points at rather than drawing an empty arrow.
+pub fn card_lines(cards: &[oblak_store::Card], width: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    for card in cards.iter().take(3) {
+        let host = host_of(&card.link);
+        let title = if card.title.is_empty() {
+            if host.is_empty() {
+                continue;
+            }
+            host.clone()
+        } else {
+            card.title.clone()
+        };
+        let mut head = format!("▸ {}", title);
+        // The service Slack names, else the host: the second half of the line, and the first to
+        // go, because two cards from one site are told apart by their titles.
+        let source = if card.service.is_empty() {
+            host
+        } else {
+            card.service.clone()
+        };
+        // A card with no title already says its host, so the host is not said twice: the source
+        // half of the line only carries something the title did not.
+        if !source.is_empty() && source != title && width >= 28 {
+            head.push_str(&format!(" · {}", source));
+        }
+        out.push(crate::text::fit(&head, width));
+        if !card.text.is_empty() && width >= 16 {
+            let text = card.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !text.is_empty() {
+                out.push(crate::text::fit(&format!("  {}", text), width));
+            }
+        }
+    }
+    out
+}
+
+/// The host a link points at, for a card whose title is missing: `https://x.com/a?b` reads `x.com`.
+/// Anything that is not a link has no host, which is what keeps a bare sentence out of that slot.
+fn host_of(link: &str) -> String {
+    let rest = match link.split_once("://") {
+        Some((_, r)) => r,
+        None => return String::new(),
+    };
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("www.")
+        .to_string()
+}
+
 fn reaction_line(list: &[oblak_store::Reaction], bg: ratatui::style::Color) -> Vec<Span<'static>> {
     let mut spans: Vec<Span> = Vec::new();
     if list.is_empty() {
@@ -10577,6 +10641,79 @@ mod tests {
         );
     }
 
+    // 10.22 draws a link preview under the body: the title with where it came from on one line,
+    // its text on the next, both dim and both inside the pane (review-log 644).
+    #[test]
+    fn a_link_preview_is_two_lines_under_the_body() {
+        let mut app = crate::fixture::app();
+        let mut m =
+            oblak_store::Message::text("C2", "1766700010.000100", "alice", "the deck is up");
+        m.cards.push(oblak_store::Card {
+            title: "Deck final (PDF)".into(),
+            link: "https://files.example.com/deck-final.pdf".into(),
+            service: "files.example.com".into(),
+            text: "The final deck, ready to send.".into(),
+        });
+        app.set_messages(vec![m]);
+        let mut term = Terminal::new(TestBackend::new(100, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..100u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(
+            text.contains("\u{25b8} Deck final (PDF) \u{00b7} files.example.com"),
+            "the card names its title and its source:\n{}",
+            text
+        );
+        assert!(
+            text.contains("The final deck, ready to send."),
+            "and its text is under it:\n{}",
+            text
+        );
+    }
+    // A card with no title is named by the host it points at, and a line too narrow for the source
+    // keeps the title alone rather than cutting both halves of the line (review-log 644).
+    #[test]
+    fn a_card_with_no_title_is_named_by_its_host() {
+        let bare = oblak_store::Card {
+            title: String::new(),
+            link: "https://www.example.com/post/123?ref=x".into(),
+            text: String::new(),
+            service: String::new(),
+        };
+        assert_eq!(
+            card_lines(&[bare], 60),
+            vec!["\u{25b8} example.com".to_string()],
+            "the host stands in for the title, without the www"
+        );
+        let deck = oblak_store::Card {
+            title: "Deck final (PDF)".into(),
+            link: "https://files.example.com/x".into(),
+            text: "The final deck, ready to send.".into(),
+            service: "files.example.com".into(),
+        };
+        let narrow = card_lines(&[deck], 16);
+        assert_eq!(narrow.len(), 2, "the title and the text: {:?}", narrow);
+        for line in &narrow {
+            assert!(
+                crate::text::width(line) <= 16,
+                "{:?} fits sixteen columns",
+                line
+            );
+        }
+        assert!(
+            !narrow[0].contains('\u{00b7}'),
+            "no room for the source at sixteen: {:?}",
+            narrow
+        );
+    }
     // A message with a line break is still one row: the break becomes a space, not a cell holding a
     // newline, and the two lines do not run together (review-log 373).
     #[test]
