@@ -3695,6 +3695,17 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             } else {
                 stamp
             };
+            // And below the width that leaves words room, the stamp goes whole: at 24 columns the
+            // row read `Alice Mehta  2025-1`, a date cut into a different date, with no words
+            // beside it. The date is the cheapest fact on the row (review-log 621).
+            let stamp = if narrow
+                && (area.width as usize)
+                    < crate::text::width(&author) + crate::text::width(&stamp) + 12
+            {
+                String::new()
+            } else {
+                stamp
+            };
             let suffix = if narrow && !stamp.is_empty() {
                 format!(" {}", stamp)
             } else {
@@ -7883,6 +7894,27 @@ mod tests {
     // Below 60 columns the time is a dim suffix on the row, not a column of its own: the
     // text is load-bearing, and a stamp keeping 18 columns of a 30-column row squeezes the
     // message to a single ellipsis (ui-spec 5.2 rule 4).
+    // At 24 columns the row read `Alice Mehta  2025-1`: a date cut into a different date, and no
+    // words beside it. The date goes whole and the words stay (review-log 621).
+    #[test]
+    fn a_very_narrow_row_drops_the_date_not_the_words() {
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C1",
+            "1766700000.000100",
+            "U1",
+            "alpha",
+        )]);
+        let frame = frame_text_at(&app, 24, 12);
+        let row = frame
+            .lines()
+            .find(|l| l.contains("alpha") || l.contains("U1"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(!row.contains("2025-1"), "no cut date: {:?}", row);
+        assert!(row.contains("alpha"), "the words stay: {:?}", row);
+    }
+
     #[test]
     fn a_narrow_row_keeps_its_text() {
         let mut app = crate::fixture::app();
