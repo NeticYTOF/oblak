@@ -8347,6 +8347,21 @@ mod tests {
         assert_eq!(search_ink(false).fg, Some(palette::text()));
     }
 
+    // The row was called `history per channel` and set the page size; the old key is still read so
+    // a value already in `ui_state` survives the rename (review-log 590).
+    #[test]
+    fn the_old_history_key_is_still_read() {
+        let mut app = crate::fixture::app();
+        app.ui.set_i64("history per channel", 200);
+        assert_eq!(
+            app.history_page(),
+            200,
+            "a page size stored under the old name still counts"
+        );
+        app.ui.set_i64("history page", 100);
+        assert_eq!(app.history_page(), 100, "the new name wins");
+    }
+
     // Two blocks with one heading reads as one block that lost its place (review-log 588).
     #[test]
     fn no_two_settings_groups_share_a_name() {

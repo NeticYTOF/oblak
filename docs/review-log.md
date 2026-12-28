@@ -8966,6 +8966,24 @@ trace in a dump.
 longer names `fake_rich.jsonl`, a fixture that is not in the tree - the row's own photographs are from
 `fixtures/rich.jsonl`.
 
+## 590 - the row called `history per channel` sets the page size, 28 dec
+
+**What it did.** 10.15's table has `history per channel  200` and the pane had a row of that name
+showing `50`. Both numbers are right and they are different numbers: the spec's budget table says
+`Messages held per channel | 200 default` and `History page | 50 default, 200 max`. The row was
+labelled with the first and wired to the second - `SettingKind::HistoryPage`, `history_page()`, and a
+persisted key spelled `history per channel`. So a person setting "history per channel" to 200 was
+setting how much each request asks for, not how much the client keeps.
+
+**What it does now.** The row is called `history page`, which is what it sets and what the budget
+table calls it, and it persists under that name. `history_page()` still reads the old key when the
+new one is absent, so a value already in someone's `ui_state` is not lost in the rename. The store's
+window, which is the 200 the spec's settings table shows, is a separate thing this row never touched.
+
+**How it is proved.** `the_old_history_key_is_still_read`: 200 under the old name still counts, and
+100 under the new one wins. The settings test that looked the row up by label was updated with it.
+Frame at 100x40: `history page   50   < >` where it read `history per channel`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

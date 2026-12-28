@@ -902,10 +902,16 @@ impl App {
 
     /// How many messages a history page asks for. Clamped the same way as the thread width:
     /// a value typed into the file by hand must not ask for nothing or for the whole channel.
+    ///
+    /// The row is called `history page` because that is what it sets - the budget table in the
+    /// spec says `History page | 50 default, 200 max` - and it was called `history per channel`,
+    /// which is the store's window and a different number (review-log 590). The old key is still
+    /// read when the new one is absent, so a value already in someone's `ui_state` is not lost.
     pub fn history_page(&self) -> usize {
         let n = self
             .ui
-            .get_i64("history per channel")
+            .get_i64("history page")
+            .or_else(|| self.ui.get_i64("history per channel"))
             .unwrap_or(HISTORY_PAGE as i64);
         n.clamp(20, 500) as usize
     }
@@ -1233,7 +1239,7 @@ impl App {
             Setting {
                 pref: None,
                 group: "reading",
-                label: "history per channel".to_string(),
+                label: "history page".to_string(),
                 value: format!("{}", self.history_page()),
                 kind: SettingKind::HistoryPage,
             },

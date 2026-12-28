@@ -1105,7 +1105,7 @@ fn settings_change(app: &mut App) -> Action {
             let now = app.history_page() as i64;
             let at = PAGES.iter().position(|p| *p == now).unwrap_or(0);
             let next = PAGES[(at + 1) % PAGES.len()];
-            app.ui.set_i64("history per channel", next);
+            app.ui.set_i64("history page", next);
             app.save_ui();
             Action::None
         }
@@ -4781,7 +4781,7 @@ mod tests {
         let at = app
             .settings()
             .iter()
-            .position(|s| s.label == "history per channel")
+            .position(|s| s.label == "history page")
             .expect("the row is in the list");
         assert_eq!(app.settings()[at].value, "50");
         app.settings_cursor = at;
