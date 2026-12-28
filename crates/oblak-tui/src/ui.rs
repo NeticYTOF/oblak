@@ -2031,14 +2031,16 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             ),
             Span::styled(unread, Style::default().fg(palette::accent()).bg(bg)),
         ]));
-        if lines.len() + 1 >= height {
+        // The footer is the way out and the box cannot outgrow the pane, so the rows give way: in a
+        // window too small for both, the footer used to be the row that went (review-log 557).
+        if lines.len() + 2 >= height {
             break;
         }
     }
     // The same footer rule as the emoji grids: one row when the list fits, two when it does not,
     // and the tail dropped whole rather than a key cut mid-word into `esc canc` (review-log 552).
     for row in key_footer_rows(
-        &["\u{23ce} open", "\u{2191}\u{2193} move", "esc cancel"],
+        &["\u{23ce} open", "esc cancel", "\u{2191}\u{2193} move"],
         area.width as usize,
     ) {
         lines.push(Line::from(Span::styled(
@@ -5669,6 +5671,29 @@ mod tests {
         assert!(
             frame.contains("no reactions on this message"),
             "an answered empty pane says so:\n{}",
+            frame
+        );
+    }
+
+    // The switcher keeps its footer in a window too small for its rows: at 30x10 the box has room
+    // for one row and the keys, and the keys are not the row that goes (review-log 557).
+    #[test]
+    fn the_switcher_keeps_its_footer_in_a_small_window() {
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        let mut term = Terminal::new(TestBackend::new(30, 10)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut frame = String::new();
+        for y in 0..10u16 {
+            for x in 0..30u16 {
+                frame.push_str(buf[(x, y)].symbol());
+            }
+            frame.push('\n');
+        }
+        assert!(
+            frame.contains("esc cancel"),
+            "the way out survives:\n{}",
             frame
         );
     }
