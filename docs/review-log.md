@@ -8132,6 +8132,24 @@ arm take the composer first, on the theory that it was a live arm acting on an i
 the test I wrote for it failed because the delete arm takes the key first. The arm was dead, the
 fault I was fixing did not exist, and the fix was reverted. Suite 410 tui, 52 bin, unchanged.
 
+## 544: the thread header drops its facts in one order
+
+**what it did.** The header was one line fitted with an ellipsis, so at the default pane width the
+thing that got cut was whatever came last: the following state. 543 recorded that as a decision
+before a fix; he decided on 28 dec that 10.4's default width stays, the participant count goes
+first, then the reply count, and the following state never goes.
+
+**what it does now.** `thread_header(count, who, following, width)` tries three forms in that order
+and answers the first that fits: the full line, the line without ` · N in it`, then ` thread ·
+following` or ` thread · not following`. The decision lives in the function so a test can pin it
+rather than in a frame a test has to guess at.
+
+**how it is proved.** `the_thread_header_drops_the_count_before_the_following_state` asks for the
+full line at 60 columns, ` thread · 2 replies · not following` at 40, ` thread · not following` at 24,
+and ` thread · following` when following at 24. Suite 411 tui, 52 bin. On the built exe at 120x40 the
+thread header now reads ` thread · not following` where it read ` thread · 2 replies · 3 in it · …`,
+and 10.4 carries the rule.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

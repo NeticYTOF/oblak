@@ -830,6 +830,10 @@ names the root and a composer at its foot.
 - Replies page upward like the main list; the same grouping rules apply.
 - Following state: `following` / `not following` in the thread header, toggled
   with `f`. Threads you were mentioned in are followed by default, as in Slack.
+- A narrow thread pane drops the header's facts in one order: the participant count first,
+  then the reply count. `following` / `not following` is never the thing that goes, because it
+  is the one fact that changes under the reader; the shortest form is ` thread · not following`
+  (review-log 544).
 - New replies while open append at the bottom if you are at the bottom; otherwise
   a `↓ 3 new replies` line appears above the composer and Enter jumps.
 

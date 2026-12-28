@@ -2402,6 +2402,29 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// The thread header at a given width: the full line if it fits, then the line without the
+/// participant count, then the shortest form that still carries the following state. 10.4 says the
+/// following state is never the thing that gets cut, because it is the one fact that changes under
+/// the reader; the participant count is the cheapest to lose and the reply count goes after it
+/// (review-log 544).
+fn thread_header(count: usize, who: &str, following: bool, width: usize) -> String {
+    let follow = if following {
+        " · following"
+    } else {
+        " · not following"
+    };
+    let forms = [
+        format!(" thread · {} replies{}{}", count, who, follow),
+        format!(" thread · {} replies{}", count, follow),
+        format!(" thread{}", follow),
+    ];
+    let picked = forms
+        .iter()
+        .find(|t| t.chars().count() <= width)
+        .unwrap_or(&forms[2]);
+    fit(picked, width)
+}
+
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
 /// whole page including the root, so this draws what it was given in ts order.
 /// The colour of the thread pane's left edge. 5.3: the focused pane's edge is `accent`, the others
@@ -2468,21 +2491,10 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            // One line, cut to the pane with an ellipsis. The pane clips anything wider, and a
-            // header that stops on a separator looks like the rest of it is missing rather than cut.
-            fit(
-                &format!(
-                    " thread · {} replies{}{}",
-                    count,
-                    who,
-                    if app.thread_following {
-                        " · following"
-                    } else {
-                        " · not following"
-                    }
-                ),
-                head.width as usize,
-            ),
+            // 10.4's rule for this line: the participant count goes before the reply count, and the
+            // following state never goes at all - it is the one fact that changes under the reader
+            // (review-log 544). `thread_header` holds the order so a test can pin it.
+            thread_header(count, &who, app.thread_following, head.width as usize),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -6734,6 +6746,23 @@ mod tests {
     // 535).
     // A box with no interior row is a frame that says nothing: at the smallest window the pane says
     // what it is and what to do instead (review-log 538).
+    // 10.4: the participant count goes first, the reply count after it, and the following state
+    // never goes (review-log 544).
+    #[test]
+    fn the_thread_header_drops_the_count_before_the_following_state() {
+        let who = " · 3 in it";
+        assert_eq!(
+            thread_header(2, who, false, 60),
+            " thread · 2 replies · 3 in it · not following"
+        );
+        assert_eq!(
+            thread_header(2, who, false, 40),
+            " thread · 2 replies · not following"
+        );
+        assert_eq!(thread_header(2, who, false, 24), " thread · not following");
+        assert_eq!(thread_header(2, who, true, 24), " thread · following");
+    }
+
     #[test]
     fn the_help_pane_says_something_at_the_smallest_window() {
         let mut app = crate::fixture::app();
