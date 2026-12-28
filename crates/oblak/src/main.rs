@@ -722,6 +722,27 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    // 10.21: the open channel's files, twenty to a page, with the cursor the last
+                    // answer carried when there is one (review-log 641).
+                    Action::Files(cursor) => match side.ipc() {
+                        Some(c) => {
+                            let channel_id = app
+                                .open_channel
+                                .and_then(|i| app.rows.get(i))
+                                .map(|r| r.id.clone())
+                                .unwrap_or_default();
+                            let mut args = serde_json::json!({
+                                "team_id": app.team_id,
+                                "channel_id": channel_id,
+                                "limit": 20,
+                            });
+                            if !cursor.is_empty() {
+                                args["cursor"] = serde_json::Value::String(cursor);
+                            }
+                            let _ = c.send("files", args);
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::JoinChannel(channel_id) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send(

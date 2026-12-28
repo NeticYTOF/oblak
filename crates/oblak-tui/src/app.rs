@@ -320,6 +320,18 @@ pub struct SearchHit {
     pub text: String,
 }
 
+/// One row of 10.21's channel file list: what `files` answers, which is the file's identity, its
+/// name, its size, when it was shared and who shared it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChannelFile {
+    pub id: String,
+    pub name: String,
+    pub bytes: u64,
+    pub user_id: String,
+    pub created: i64,
+    pub permalink: String,
+}
+
 /// One row of a files search answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileHit {
@@ -505,6 +517,21 @@ pub struct App {
     pub browse_next: String,
     /// Set when the next channels page should be appended rather than replace the list.
     pub browse_more: bool,
+    /// 10.21: the open channel's files, as the sidecar answered them.
+    pub files: Vec<ChannelFile>,
+    pub files_open: bool,
+    /// Whether the pane that is open has its answer yet: open and unanswered says `asking the
+    /// sidecar`, because an empty list before the reply reads as a channel with no files.
+    pub files_asked: bool,
+    pub files_cursor: usize,
+    /// The cursor the last page carried, empty when there is no page behind this one.
+    pub files_next: String,
+    /// Set when the next files page is appended rather than replacing the list.
+    pub files_more: bool,
+    /// Set while a page is on its way, so the last row says so instead of the pane looking stuck.
+    pub files_loading: bool,
+    /// The sidecar's own words when the ask failed, so the pane can say them and offer `r`.
+    pub files_error: Option<String>,
     /// The drafts list: every cloud draft, so a message started on another machine is
     /// findable without opening each channel to look.
     pub drafts_open: bool,
@@ -1614,6 +1641,14 @@ impl App {
             browse_cursor: 0,
             browse_next: String::new(),
             browse_more: false,
+            files: Vec::new(),
+            files_open: false,
+            files_asked: false,
+            files_cursor: 0,
+            files_next: String::new(),
+            files_more: false,
+            files_loading: false,
+            files_error: None,
             drafts_open: false,
             draft_cursor: 0,
             drafts_pane_wanted: false,
