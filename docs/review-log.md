@@ -8150,6 +8150,25 @@ and ` thread · following` when following at 24. Suite 411 tui, 52 bin. On the b
 thread header now reads ` thread · not following` where it read ` thread · 2 replies · 3 in it · …`,
 and 10.4 carries the rule.
 
+## 545: the thread pane keeps a floor so its header keeps the reply count
+
+**what it did.** The split was `Constraint::Percentage` both ways, so the pane could be made narrow
+enough that its header had no room for anything but ` thread · not following`: the reply count, which
+10.4 asks the header to carry, was gone at sizes a person actually uses.
+
+**what it does now.** `thread_pane_width(list, list_pct)` takes the share the list keeps, and floors
+the pane at 40 columns - 36 inside plus the four the pane spends on its edge, padding and divider.
+Above the floor the share decides the split exactly as before. `draw_main` uses it as
+`Constraint::Length` beside `Min(0)` for the list.
+
+**how it is proved.** `the_thread_pane_keeps_a_floor_and_the_share_above_it` (94 columns at a 55
+share is 42, above the floor; 70 is 31, floored to 40; 30 is 29, never wider than the list less one).
+`the_thread_header_is_cut_with_an_ellipsis` used to make its narrow pane with the share at 80; the
+floor removes that case, so it now uses a 24-column window, where even the shortest form does not
+fit - the ellipsis is still proved, on the only case that can still produce it. Suite 412 tui, 52
+bin. On the built exe at 120x40 the header now reads ` thread · 2 replies · not following`, which is
+the middle form 544 could not reach.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

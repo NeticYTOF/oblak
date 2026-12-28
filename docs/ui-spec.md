@@ -834,6 +834,10 @@ names the root and a composer at its foot.
   then the reply count. `following` / `not following` is never the thing that goes, because it
   is the one fact that changes under the reader; the shortest form is ` thread · not following`
   (review-log 544).
+- The pane has a floor beside that order: its inside is never under 36 columns, whatever share
+  the list keeps, so the header's middle form (` thread · 4 replies · not following`) is what a
+  default-size pane shows and the shortest form is only what a genuinely narrow window gets.
+  Above the floor the share decides the split as before (review-log 545).
 - New replies while open append at the bottom if you are at the bottom; otherwise
   a `↓ 3 new replies` line appears above the composer and Enter jumps.
 

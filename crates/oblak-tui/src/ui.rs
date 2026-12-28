@@ -449,11 +449,9 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
             f.render_widget(Clear, list);
             draw_thread(f, list, app);
         } else {
-            let [left, right] = Layout::horizontal([
-                Constraint::Percentage(app.thread_pct()),
-                Constraint::Percentage(100 - app.thread_pct()),
-            ])
-            .areas(list);
+            let w = thread_pane_width(list.width, app.thread_pct());
+            let [left, right] =
+                Layout::horizontal([Constraint::Min(0), Constraint::Length(w)]).areas(list);
             draw_messages(f, left, app);
             draw_thread(f, right, app);
         }
@@ -2400,6 +2398,17 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
+}
+
+/// The thread pane's width beside the list: the share the list keeps decides it, floored so the
+/// pane's inside is never under 36 columns. 10.4 asks for the floor because a pane narrower than
+/// that can only ever show the header's shortest form, which has lost the reply count
+/// (review-log 545).
+fn thread_pane_width(list: u16, list_pct: u16) -> u16 {
+    // Four columns is what the pane spends before its text: the edge, two of padding and the divider.
+    const FLOOR: u16 = 36 + 4;
+    let by_share = (list as u32 * (100 - list_pct as u32) / 100) as u16;
+    by_share.max(FLOOR).min(list.saturating_sub(1))
 }
 
 /// The thread header at a given width: the full line if it fits, then the line without the
@@ -5281,17 +5290,15 @@ mod tests {
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
         app.thread_messages.clear();
-        // Wide enough to split - 5.2 rule 1 opens the pane over the list below 120 columns - and
-        // with the pane at its narrowest, so the header cannot fit in it (review-log 520).
-        // `thread pane width` is the share the *list* keeps, so its top value is the pane's
-        // narrowest: 80 leaves the thread about twenty columns of a 130-wide window.
-        app.ui.set_i64("thread pane width", 80);
-        let mut term = Terminal::new(TestBackend::new(130, 16)).expect("backend");
+        // A window narrow enough that even the header's shortest form cannot fit: 10.4's floor of
+        // 40 columns stops the split from making a pane that small, so the only way left is a window
+        // with no room for it, which is what this is (review-log 545).
+        let mut term = Terminal::new(TestBackend::new(24, 16)).expect("backend");
         term.draw(|f| draw(f, &app)).expect("draw");
         let buf = term.backend().buffer().clone();
         let mut out = String::new();
         for y in 0..16 {
-            for x in 0..130 {
+            for x in 0..24 {
                 out.push_str(buf[(x, y)].symbol());
             }
             out.push('\n');
@@ -6748,6 +6755,23 @@ mod tests {
     // what it is and what to do instead (review-log 538).
     // 10.4: the participant count goes first, the reply count after it, and the following state
     // never goes (review-log 544).
+    // 10.4: the pane keeps a floor so the header's middle form fits at the default size, and the
+    // share still wins above it (review-log 545).
+    #[test]
+    fn the_thread_pane_keeps_a_floor_and_the_share_above_it() {
+        assert_eq!(
+            thread_pane_width(94, 55),
+            42,
+            "42 by share, above the floor"
+        );
+        assert_eq!(thread_pane_width(70, 55), 40, "31 by share, floored to 40");
+        assert_eq!(
+            thread_pane_width(30, 55),
+            29,
+            "never wider than the list less one"
+        );
+    }
+
     #[test]
     fn the_thread_header_drops_the_count_before_the_following_state() {
         let who = " · 3 in it";
