@@ -8711,6 +8711,21 @@ at all. `docs/failure-paths.md` still said the loop "reads the count once a fram
 had already stopped being true of, so that sentence now describes `take_failure` and the respawn
 reason the take exists for.
 
+## 576 - the three Ctrl keys get their rows, 28 dec
+
+**What it did.** The audit's closing paragraph said "Two keys are bound only with `Ctrl` and read
+as their own row above (`q`, `b`, `k`, `,`)" - four keys called two, and only one of the four had
+a row. `Ctrl+Q`, `Ctrl+B` and `Ctrl+K` are in `KEYS` and in `?`, and the table's promise is that
+every bound key is a row here; the guard misses them because it walks `KeyCode::Char('x')`
+literals and these are read as `(KeyCode::Char('q'), true)` tuples against the modifier.
+
+**What it does now.** Three rows - `ctrl+q` (206), `ctrl+b` (210) and `ctrl+k` (308) - each with
+its site, its spec section and why it is kept. The paragraph says four and stops claiming rows
+that were not there, and it records that `Ctrl+Enter` is bound only while the list has the keys.
+
+**How it is proved.** The line numbers are the keymap's own production sites, read from the file;
+`every_bound_key_has_an_audit_row` still passes and nothing about the client changed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
