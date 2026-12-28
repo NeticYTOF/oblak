@@ -8169,6 +8169,21 @@ fit - the ellipsis is still proved, on the only case that can still produce it. 
 bin. On the built exe at 120x40 the header now reads ` thread · 2 replies · not following`, which is
 the middle form 544 could not reach.
 
+## 547: search is two states, and the test for it was asking the wrong one
+
+**what it did.** Nothing in the client: `ctrl+f` sets `searching`, which turns the composer line into
+`⏎ search · tab messages or files · esc cancel`; typing fills `search_query`; Enter opens the results
+and sets `search_open`. Two states, one key.
+
+**what was wrong.** I spent a sweep looking for a search box in the frame, found none, and wrote a
+test asserting `search_open` straight after `ctrl+f`. Both were the wrong instrument: 10.8's search is
+a mode over the list, not a box, and the key sets the typing phase first. The test now asserts
+`searching` and that the next letter lands in `search_query` rather than in the draft.
+
+**one real thing found on the way.** `draw_help` still had a `let full = Rect::new(..)` left over from
+the attempt reverted in 530 - unused since 538 stopped clearing that band - and the compiler was
+warning about it. Removed. Suite 413 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
