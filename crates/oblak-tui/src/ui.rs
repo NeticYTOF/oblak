@@ -727,10 +727,14 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     }
     // `y` copies the report, so the footer says so: a pane that is copyable and does not say it is
     // a pane nobody copies (review-log 412).
-    lines.push(Line::from(Span::styled(
-        " y copies · esc closes",
-        Style::default().fg(palette::faint()),
-    )));
+    // The two keys take two rows rather than one cut: at 30 columns the line read `esc clos`, and the
+    // way out is not the thing to lose a letter from (review-log 558).
+    for row in key_footer_rows(&["y copies", "esc closes"], area.width as usize) {
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(palette::faint()),
+        )));
+    }
     // The box's title already says `diagnostics`, so the head row that said it again is gone and
     // its row went to the facts (review-log 529). Only the box's own two rows are added.
     let area = overlay_sized(f, pane, Some("diagnostics"), lines.len() as u16);
@@ -9637,6 +9641,34 @@ mod tests {
         let counted = list_footer(keys, 3, 5, 10, 24);
         assert!(counted.contains("3 above"), "{:?}", counted);
         assert!(counted.contains("2 below"), "{:?}", counted);
+    }
+
+    // The diagnostics footer keeps both keys whole in a narrow box: at 30 columns it read
+    // `esc clos` when it was one cut line (review-log 558).
+    #[test]
+    fn the_diagnostics_footer_wraps_in_a_narrow_box() {
+        let mut app = crate::fixture::app();
+        app.diag_open = true;
+        let mut term = Terminal::new(TestBackend::new(30, 10)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut frame = String::new();
+        for y in 0..10u16 {
+            for x in 0..30u16 {
+                frame.push_str(buf[(x, y)].symbol());
+            }
+            frame.push('\n');
+        }
+        assert!(
+            frame.contains("esc closes"),
+            "the way out is whole:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("y copies"),
+            "and so is the copy key:\n{}",
+            frame
+        );
     }
 
     // A hint cut by a narrow box ends with an ellipsis, not on the separator it stopped at: `esc
