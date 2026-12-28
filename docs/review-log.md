@@ -8080,6 +8080,24 @@ and failed first with the empty box printed, which is the red this change answer
 bin. On the built exe, `--keys "esc,?"` at 20x6 draws the line and at 80x20 draws the box with every
 description whole.
 
+## 539: a box with no interior row says what to do
+
+**what it did.** At 20x6 every overlay got a two-row box - 80% of a two-row pane - which is two
+borders and nothing between. Eight panes drew that empty frame: settings, activity, drafts, the
+browser, the person card, diagnostics, bookmarks and pins. 538 fixed the help pane alone, which is
+one pane of nine.
+
+**what it does now.** `box_draw` returns early when the rect is under three rows and draws one line
+instead: ` widen the window`. The instruction comes first because at twenty columns a title in front
+of it is all a reader would see; the first version put the title first and the frame read
+` activity · filter a`, with the instruction cut off. The caller gets a zero-height area and draws
+nothing into it, which is harmless.
+
+**how it is proved.** `every_overlay_says_what_it_is_at_the_smallest_window` walks four panes at 20x6
+and asks for the line; it failed on the activity pane with the frame printed, which is how the
+title-first cut was found. Suite 409 tui, 52 bin. On the built exe `--keys "esc,A"` at 20x6 draws
+` widen the window` where it drew an empty box.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

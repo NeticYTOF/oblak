@@ -633,6 +633,22 @@ fn box_inner(boxed: Rect) -> Rect {
 /// The box itself, drawn where `boxed` says: cleared, `raised`, `line` border, a title. Answers the
 /// area the contents go in.
 fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
+    // A box two rows tall is two borders and no interior, which is a frame that says nothing at all.
+    // At 20x6 every overlay gets exactly that, so the box becomes one line that names the pane and
+    // says what to do (review-log 539).
+    if boxed.height < 3 {
+        f.render_widget(Clear, boxed);
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                // The instruction comes first: at twenty columns a title in front of it is all the
+                // reader would see (review-log 539).
+                " widen the window".to_string(),
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            ))),
+            boxed,
+        );
+        return Rect::new(boxed.x + 2, boxed.y + 1, 0, 0);
+    }
     f.render_widget(Clear, boxed);
     let mut block = Block::default()
         .borders(Borders::ALL)
@@ -6661,6 +6677,24 @@ mod tests {
     // in it: the image rows sat under `files`, which the `save to` row already heads (review-log
     // 531).
     // The box's title says `settings`, so no head row says it again (review-log 537).
+    // Every overlay gets a two-row box at 20x6, and a box that is two borders says nothing. The
+    // shared box draws one line instead (review-log 539).
+    #[test]
+    fn every_overlay_says_what_it_is_at_the_smallest_window() {
+        let panes: [(&str, fn(&mut crate::app::App)); 4] = [
+            ("settings", |a| a.settings_open = true),
+            ("activity", |a| a.activity_open = true),
+            ("drafts", |a| a.drafts_open = true),
+            ("diagnostics", |a| a.diag_open = true),
+        ];
+        for (name, open) in panes {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            let frame = frame_text_at(&app, 20, 6);
+            assert!(frame.contains("widen"), "{name}: {frame}");
+        }
+    }
+
     #[test]
     fn the_settings_box_does_not_repeat_its_title() {
         let mut app = crate::fixture::app();
