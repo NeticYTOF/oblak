@@ -254,6 +254,10 @@ pub struct Row {
     /// messages for the channel on screen.
     pub latest: String,
     pub member: bool,
+    /// Whether Slack reports the channel archived. The sidebar has always sent it - `channelRowOf`
+    /// carries `archived` - and the client dropped it, so 10.12's "an archived channel has no pin
+    /// row" had nothing to read (review-log 583).
+    pub archived: bool,
 }
 
 /// Whether every letter of `q` appears in `name`, in order but not necessarily together: the fuzzy
@@ -2414,14 +2418,26 @@ impl App {
     /// The rows 10.12 draws for the message under the cursor. "Only actions the session can
     /// actually perform are listed", so `edit` and `delete` are there on your own message and not on
     /// anyone else's (review-log 437).
+    /// Whether the action list keeps a row. 10.12: only what the session can actually do - a
+    /// message from another user has no edit or delete row, and an archived channel has no pin row,
+    /// because pinning into a channel nobody can post in is an offer the session cannot keep
+    /// (review-log 583).
+    pub(crate) fn menu_keeps(own_only: bool, mine: bool, pin: bool, archived: bool) -> bool {
+        if own_only && !mine {
+            return false;
+        }
+        !(pin && archived)
+    }
+
     pub fn menu_rows(&self) -> Vec<(String, char)> {
         let mine = self
             .messages()
             .get(self.msg_cursor)
             .map(|m| self.mine(m))
             .unwrap_or(false);
+        let archived = self.open_row().map(|r| r.archived).unwrap_or(false);
         MENU.iter()
-            .filter(|(_, _, own)| !*own || mine)
+            .filter(|(label, _, own)| Self::menu_keeps(*own, mine, *label == "pin", archived))
             .map(|(label, key, _)| (label.to_string(), *key))
             .collect()
     }
