@@ -88,12 +88,12 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
             " run: oblak-sidecar.exe login",
             Style::default().fg(palette::accent()).bg(palette::ground()),
         )),
+        // One line, wrapped by the paragraph to whatever the pane is: split by hand it broke at
+        // seventy characters and then again at the pane's width, so a 58-column pane read
+        // `it opens the` / `browser and keeps the session` (review-log 548).
         Line::from(Span::styled(
-            " then start oblak again. signing in is the sidecar's job: it opens the",
-            Style::default().fg(palette::faint()).bg(palette::ground()),
-        )),
-        Line::from(Span::styled(
-            " browser and keeps the session, and this window never sees a password.",
+            " then start oblak again. signing in is the sidecar's job: it opens the browser and \
+keeps the session, and this window never sees a password.",
             Style::default().fg(palette::faint()).bg(palette::ground()),
         )),
         // The way out, named. Every other screen in this client says how to leave it, and the first

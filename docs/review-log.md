@@ -8184,6 +8184,21 @@ a mode over the list, not a box, and the key sets the typing phase first. The te
 the attempt reverted in 530 - unused since 538 stopped clearing that band - and the compiler was
 warning about it. Removed. Suite 413 tui, 52 bin.
 
+## 548: the first-run screen broke its own sentence
+
+**what it did.** The line explaining the login was split by hand at seventy characters - `it opens the`
+/ `browser and keeps the session` - and then wrapped again by the paragraph to the pane's width, so at
+80x20 the pane read a break that belonged to a width it never had, and at 40x12 the sentence broke
+across six ragged lines.
+
+**what it does now.** It is one line and the paragraph wraps it: at 80x20 the break falls on a word
+(`... and this window` / `never sees a password.`), and at 40x12 it wraps to six lines with no
+mid-phrase break.
+
+**how it is proved.** On the built exe against `fixtures/first-run.jsonl` at 80x20 and 40x12, which is
+where the ragged break was found. No test asserts the wrapping - a frame test for it would pin one
+width's breaks - and the entry says so. Suite 413 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
