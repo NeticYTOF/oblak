@@ -173,6 +173,15 @@ mod tests {
         let mut side = Sidecar::new(script.to_string_lossy().into_owned());
         side.start().expect("the fake sidecar starts");
         assert!(side.ipc().is_some());
+        // The script really ran: its one line is on the pipe before the process exits. Without this
+        // assertion the test passed on a spawn that never executed the script, because a process
+        // that refuses the script and a process that runs it and exits look the same from here
+        // (review-log 650).
+        assert!(
+            reads_hello(&mut side),
+            "the fake sidecar's own line arrived, so the script was run: {}",
+            script.display()
+        );
         let mut closed = false;
         for _ in 0..100 {
             if let Some(c) = side.ipc() {
@@ -197,7 +206,33 @@ mod tests {
             "the wait ended, so it is spawned again"
         );
         assert!(side.ipc().is_some());
+        // The respawned sidecar runs the script too, and its line is read before the script is
+        // removed. Removing it first is what made cmd say the file "is not recognized": the second
+        // child had not opened it yet, and nothing read that child, so the suite stayed green while
+        // one of the two spawns did nothing (review-log 650).
+        assert!(
+            reads_hello(&mut side),
+            "the respawned sidecar ran the script as well"
+        );
         let _ = std::fs::remove_file(&script);
+    }
+
+    /// Read until the fake sidecar's own line arrives. A spawn that never ran the script closes the
+    /// pipe without one, which is what this has to tell apart from a sidecar that ran and died.
+    fn reads_hello(side: &mut Sidecar) -> bool {
+        for _ in 0..50 {
+            let Some(c) = side.ipc() else { return false };
+            match c.next() {
+                crate::ipc::Drain::Line(line) => {
+                    if matches!(&line, oblak_protocol::Line::Event(e) if e.event == "hello") {
+                        return true;
+                    }
+                }
+                crate::ipc::Drain::Empty => std::thread::sleep(Duration::from_millis(20)),
+                crate::ipc::Drain::Closed => return false,
+            }
+        }
+        false
     }
 
     // After the last attempt it says so, and it says what the person can do about it.
