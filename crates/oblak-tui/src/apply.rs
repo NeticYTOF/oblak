@@ -1476,7 +1476,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         // 460: quiet hours silence the interruption without silencing the
                         // count: the unread total and the title still move, the toast and the
                         // bell do not.
-                        let dnd = app.quiet_now();
+                        let dnd = app.quiet_for_notifications();
                         let wanted = !dnd
                             && match app.notify_mode().as_str() {
                                 "nothing" => false,
@@ -3594,6 +3594,18 @@ mod tests {
             app.typing_hint().as_deref(),
             Some("alice, bob and 1 other are typing…")
         );
+    }
+
+    // 10.14: Slack's own snooze silences the interruption the way quiet hours do (review-log 586).
+    #[test]
+    fn a_snooze_holds_the_bell_back() {
+        let mut app = crate::fixture::app();
+        assert!(
+            !app.quiet_for_notifications(),
+            "nothing is quiet by default"
+        );
+        app.dnd_on = true;
+        assert!(app.quiet_for_notifications(), "a snooze is quiet");
     }
 
     // 10.12's `edit window closed`: the sentence is the spec's, and the words stay.
