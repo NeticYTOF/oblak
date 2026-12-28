@@ -9061,6 +9061,21 @@ would be worse than a shorter line.
 known, and `0.1.0 · protocol 1 · sidecar 0.1.0` once the hello line has been applied. Frame at
 100x40 with the list scrolled to its end: `oblak   0.1.0 · protocol 1 · sidecar 0.1.0`.
 
+## 596 - the presence row carries its mark, 28 dec
+
+**What it did.** 10.15 draws `● active` in the presence row and the row read `active` - a word where
+every other place in the client draws a dot and a word (10.9's marks on DM rows). The unknown state
+read `unknown` with no mark either.
+
+**What it does now.** `presence_mark` holds 10.9's four marks - `●` active, `○` away, `◌` do not
+disturb, `?` unknown - and the row prints the mark with the state. One function, so the row and the
+sidebar cannot drift apart in which glyph means what.
+
+**How it is proved.** `the_presence_row_carries_its_mark` (`● active`, `○ away`), and a frame at
+100x40 from a new fixture `fixtures/own-presence.jsonl` - `rich.jsonl` plus one own-presence reply -
+reads `presence   ● active   < >`. That fixture also closes the `presence unknown` every earlier
+settings frame showed: the harness had no answer for that ask, and now it has one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
