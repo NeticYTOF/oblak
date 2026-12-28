@@ -1523,11 +1523,7 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     }
     // The footer names the two keys the pane answers and the one it answered without saying so.
     // While the line is open the keys are different, and it says those instead (review-log 419).
-    let hint = if app.help_searching {
-        " type to search · ⏎ keeps it · esc clears"
-    } else {
-        " j/k pages · / searches · esc closes"
-    };
+    let hint = help_hint(app.help_searching, body.width as usize);
     lines.push(Line::from(Span::styled(
         hint,
         Style::default().fg(palette::faint()),
@@ -1537,6 +1533,31 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
     );
+}
+
+/// The help pane's key line, in 5.2's order: the pane's own keys, then the way out. At 40 columns
+/// the line was cut to `j/k pages · / searches · e…`, so the one key a person needs to leave a pane
+/// they opened by accident was the part the cut took (review-log 601).
+fn help_hint(searching: bool, width: usize) -> String {
+    let rows: [&str; 3] = if searching {
+        [
+            " type to search · ⏎ keeps it · esc clears",
+            " type to search · esc clears",
+            " esc clears",
+        ]
+    } else {
+        [
+            " j/k pages · / searches · esc closes",
+            " j/k pages · esc closes",
+            " esc closes",
+        ]
+    };
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
 }
 
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the
@@ -10260,6 +10281,21 @@ mod tests {
         assert!(!drafts_keys(29).contains('…'));
         // Below the short row, the cut is marked rather than silent.
         assert!(drafts_keys(14).contains('…'), "{:?}", drafts_keys(14));
+    }
+
+    // At 40 columns the help footer was cut to `j/k pages · / searches · e…`, which took the way
+    // out with it (review-log 601).
+    #[test]
+    fn the_help_hint_keeps_the_way_out() {
+        assert_eq!(help_hint(false, 80), " j/k pages · / searches · esc closes");
+        assert_eq!(help_hint(false, 30), " j/k pages · esc closes");
+        assert_eq!(help_hint(false, 14), " esc closes");
+        assert_eq!(help_hint(true, 30), " type to search · esc clears");
+        assert_eq!(help_hint(true, 12), " esc clears");
+        for width in [30usize, 14, 12] {
+            assert!(!help_hint(false, width).contains('…'), "{} wide", width);
+            assert!(!help_hint(true, width).contains('…'), "{} wide", width);
+        }
     }
 
     #[test]
