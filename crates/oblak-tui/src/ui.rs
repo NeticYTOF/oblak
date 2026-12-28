@@ -1560,6 +1560,26 @@ fn help_hint(searching: bool, width: usize) -> String {
     fit(rows[2], width)
 }
 
+/// The person card's key line: the two keys that act on the person, then the way out, and the
+/// action keys give way before the way out does (review-log 602).
+fn person_keys(loading: bool, width: usize) -> String {
+    let rows: [&str; 3] = if loading {
+        [" esc closes", " esc closes", " esc closes"]
+    } else {
+        [
+            " ⏎ message · @ mention · esc closes",
+            " ⏎ message · esc closes",
+            " esc closes",
+        ]
+    };
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
+}
+
 /// The reaction detail: one line per emoji with the people who used it, wrapped to the
 /// pane so a popular message does not hide its own names.
 fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
@@ -2094,15 +2114,11 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         fact("kind", "deactivated");
     }
     // The card's own keys, the way every other pane states its own. `Enter` and `@` work on this
-    // card and a footer naming only `esc` hid both of them (review-log 406).
-    // The card's own keys, the way every other pane states its own. `Enter` and `@` work on this
-    // card and a footer naming only `esc` hid both of them (review-log 406).
+    // card and a footer naming only `esc` hid both of them (review-log 406). The comment was here
+    // twice; the line was one raw string that the box clipped to `esc` at 40 columns, so the way
+    // out was named and then cut (review-log 602).
     lines.push(Line::from(Span::styled(
-        if person.id.is_empty() {
-            " esc closes"
-        } else {
-            " ⏎ message · @ mention · esc closes"
-        },
+        person_keys(person.id.is_empty(), area.width as usize),
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
@@ -10295,6 +10311,22 @@ mod tests {
         for width in [30usize, 14, 12] {
             assert!(!help_hint(false, width).contains('…'), "{} wide", width);
             assert!(!help_hint(true, width).contains('…'), "{} wide", width);
+        }
+    }
+
+    // At 40 columns the person card's footer was clipped to `esc` - the way out named and then cut
+    // (review-log 602).
+    #[test]
+    fn the_person_card_keeps_its_way_out() {
+        assert_eq!(
+            person_keys(false, 80),
+            " ⏎ message · @ mention · esc closes"
+        );
+        assert_eq!(person_keys(false, 28), " ⏎ message · esc closes");
+        assert_eq!(person_keys(false, 14), " esc closes");
+        assert_eq!(person_keys(true, 14), " esc closes");
+        for width in [28usize, 14] {
+            assert!(!person_keys(false, width).contains('…'), "{} wide", width);
         }
     }
 
