@@ -702,6 +702,12 @@ fn overlay_sized(f: &mut Frame, pane: Rect, title: Option<&str>, rows: u16) -> R
     box_draw(f, box_rect(pane, Some(rows)), title)
 }
 
+/// How wide the diagnostics label column is: sixteen columns when the box can spare them, and never
+/// so wide that the value is left under six (review-log 630).
+fn diagnostics_label_width(width: usize) -> usize {
+    16.min(width.saturating_sub(8)).max(4)
+}
+
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 346).
     let pane = area;
@@ -729,14 +735,26 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     } else {
         rows.len()
     };
+    // The label column gives way before the value does. At 24x14 the box gives 16 columns and the
+    // fixed sixteen-column label left nothing for the value, so the pane read `sidecar`, `protocol`,
+    // `state`, `socket` and no facts at all (review-log 630).
+    let label_w = diagnostics_label_width(area.width as usize);
     for (label, value) in rows.iter().take(show) {
+        let cell = if crate::text::width(label) <= label_w {
+            format!("{:<label_w$}", label)
+        } else {
+            fit(label, label_w)
+        };
         lines.push(Line::from(vec![
             Span::styled(
-                format!(" {:<16}", label),
+                format!(" {} ", cell),
                 Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
-                format!("{} ", fit(value, (area.width as usize).saturating_sub(19))),
+                format!(
+                    "{} ",
+                    fit(value, (area.width as usize).saturating_sub(label_w + 3))
+                ),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -10704,6 +10722,20 @@ mod tests {
 
     // The diagnostics footer keeps both keys whole in a narrow box: at 30 columns it read
     // `esc clos` when it was one cut line (review-log 558).
+    // At 24x14 the diagnostics box gives 16 columns and the pane read `sidecar`, `protocol`, `state`,
+    // `socket` and no facts: the fixed sixteen-column label left the value nothing (review-log 630).
+    #[test]
+    fn the_diagnostics_label_column_gives_way_to_the_value() {
+        assert_eq!(diagnostics_label_width(80), 16);
+        assert_eq!(diagnostics_label_width(24), 16);
+        assert_eq!(diagnostics_label_width(16), 8);
+        assert_eq!(diagnostics_label_width(10), 4);
+        for width in [80usize, 24, 16, 10] {
+            let label = diagnostics_label_width(width);
+            assert!(label + 6 <= width, "{} wide leaves a value column", width);
+        }
+    }
+
     #[test]
     fn the_diagnostics_footer_wraps_in_a_narrow_box() {
         let mut app = crate::fixture::app();
