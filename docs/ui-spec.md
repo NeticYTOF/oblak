@@ -314,10 +314,14 @@ Rules:
 
 - An overlay is a centred box, `raised` background, `line` border, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
-  **The target, not what is on screen today.** Most overlays still draw as a full-pane
-  view with a header row - the help, the pickers, the search results and the browser all
-  take the whole pane. Those panes are interim. The settings list, the drafts pane and the
-  activity pane are boxes already (review-log 347, 523, 524).
+  **What the code does today.** Every overlay draws that box except two: the bookmarks view
+  (`draw_bookmarks`) and the pinned view (`draw_pins`) still draw a header row and a body over
+  the whole main pane, and those two are the interim ones (review-log 526). The rest - the
+  switcher, search, the reaction detail, the message menu, the emoji picker, the attach picker,
+  the channel browser, the person card, settings, help, the drafts, the activity, the
+  diagnostics, the workspaces and the channel card - build their rows first and have the box
+  drawn to their height (`overlay`, `overlay_soft_rows`, `overlay_sized`, `box_draw`; review-log
+  347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
 - Only one overlay at a time. Opening another replaces it.
