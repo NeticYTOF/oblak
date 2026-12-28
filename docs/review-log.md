@@ -8530,6 +8530,15 @@ that window starts from, written down so the next run does not re-read the tree 
 **Frames to report.** One per kind, at 80x24 and 30x10: what the pane says with hits, with no hits,
 and with the cursor on a row.
 
+**Settled after the plan was written.** The sidecar answers `search.messages` and `search.files`
+and nothing else: `sidecar/api.go` has those two calls and `ipc.go`'s `search` switches only on
+`kind: "files"`. Slack has no `search.people` or `search.channels`, so the other two kinds are not a
+request at all - they are filters over the directories the client already holds (`people` for names,
+`rows` for channels). That makes step 3 a UI job with no Go change and no new decode, and it means a
+people or channels answer is only as complete as the directory already loaded, which the pane should
+say rather than imply a server search.
+
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
