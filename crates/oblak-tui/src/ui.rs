@@ -2603,7 +2603,16 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     let inner = block.inner(area);
     f.render_widget(block, area);
     let area = inner;
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // 10.4 gives the pane its own keys once it takes focus - tab in, j/k and paging inside it, esc
+    // back out - and a focused pane that names none of them is the same loss as a footer cut in
+    // half. Unfocused it stays silent, because the keys are the list's then (review-log 561).
+    let footed = app.focus == crate::app::Focus::Thread;
+    let [head, body, foot] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(if footed { 1 } else { 0 }),
+    ])
+    .areas(area);
     // The count the root carries when it has one: a thread longer than one page would otherwise
     // say how many replies are loaded and read as how many there are (review-log 517).
     let loaded = app.thread_messages.len().saturating_sub(1);
@@ -2629,6 +2638,32 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         .style(Style::default().bg(palette::ground())),
         head,
     );
+    if footed {
+        // One row, so it takes the first row `key_footer_rows` gives: `esc back` first, the
+        // movement keys next, and the rest only if the pane is wide enough for them.
+        let rows = key_footer_rows(
+            &[
+                "esc back",
+                "j/k move",
+                "r react",
+                "e edit",
+                "\u{232b} delete",
+                "i person",
+                "f follow",
+                "t close",
+            ],
+            foot.width as usize,
+        );
+        if let Some(row) = rows.into_iter().next() {
+            f.render_widget(
+                Paragraph::new(Line::from(Span::styled(
+                    row,
+                    Style::default().fg(palette::faint()).bg(palette::ground()),
+                ))),
+                foot,
+            );
+        }
+    }
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.thread_messages.is_empty() {
