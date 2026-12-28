@@ -155,6 +155,12 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+    // 10.1: with no workspace stored and an empty answer behind it, `⏎` asks the sidecar for the
+    // workspaces again - the key the first-run pane names (review-log 613).
+    if app.team_id.is_empty() && app.workspaces_answered && key.code == KeyCode::Enter {
+        app.status = "asking again".into();
+        return Action::Workspaces;
+    }
     // 10.1: a dead session takes the keys, because nothing in the panes behind it can do anything.
     // `r` retries and `ctrl+q` quits; every other key is nothing (review-log 611).
     if app.state == oblak_protocol::SessionState::Dead {
@@ -6261,6 +6267,28 @@ mod tests {
     // count that arrives as a string still counts, and a row with no channel is dropped.
     // 10.1's `r`: a dead session takes the keys, `r` retries it, and every other key is nothing
     // (review-log 611).
+    // 10.1's `⏎` on the no-workspaces pane asks the sidecar again (review-log 613).
+    #[test]
+    fn enter_asks_for_the_workspaces_again() {
+        let mut app = fixture::app();
+        app.team_id.clear();
+        app.workspaces.clear();
+        app.workspaces_answered = true;
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Workspaces
+        ));
+        // Before the answer there is nothing to ask again for.
+        let mut app = fixture::app();
+        app.team_id.clear();
+        app.workspaces.clear();
+        app.workspaces_answered = false;
+        assert!(!matches!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Workspaces
+        ));
+    }
+
     #[test]
     fn a_dead_session_retries_on_r() {
         let mut app = fixture::app();

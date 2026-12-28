@@ -830,6 +830,7 @@ fn apply_workspaces(app: &mut App, list: &[serde_json::Value]) {
         });
     }
     app.workspaces = out;
+    app.workspaces_answered = true;
 }
 
 /// The sidecar's own report, as label/value rows in a fixed order so the pane reads the

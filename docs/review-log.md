@@ -9378,6 +9378,25 @@ change is one line in the `Action::Retry` arm.
 
 docs only.
 
+### 613. the first run says when the login found no workspaces
+
+10.1 has a state for it: `no workspaces found. ⏎ to try again.` the client said `no workspace stored
+yet` whether the `workspaces` ask had not come back or had come back empty, so a person who had just
+signed in and had nothing to show for it was told to sign in again.
+
+`App::workspaces_answered` is set by `apply_workspaces`; when it is set and the list is empty,
+`draw_first_run` draws the 10.1 sentence with `⏎ to try again` and `ctrl+q quits`, and `⏎` in that
+state sends `workspaces` again and says `asking again` on the status line. before the answer the pane
+still says `no workspace stored yet`, which is the right sentence for that moment.
+
+tests: `the_first_run_says_when_there_are_no_workspaces` reads a drawn frame in both states, and
+`enter_asks_for_the_workspaces_again` holds the key and that it does nothing before the answer.
+
+**not photographed from the exe**: `fixtures/noworkspaces.jsonl` was written for it but the fake's
+boot does not hit the reply id it carries, so the built exe still drew the old pane from it. the frame
+in this entry is the harness's, not the exe's, and that is the one claim in this pass that is weaker
+than the others. the fixture needs the boot's own ids before it can drive the pane.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

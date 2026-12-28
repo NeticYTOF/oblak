@@ -80,6 +80,38 @@ pub fn draw(f: &mut Frame, app: &App) {
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
 /// do. The command is the sidecar's, verbatim, because it is the thing that works.
 fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
+    // 10.1: a login that found none says so, with the key that asks again. Before 613 the pane said
+    // `no workspace stored yet` either way, which is the wrong sentence for someone who has just
+    // signed in and has no workspace to show for it.
+    if app.workspaces_answered && app.workspaces.is_empty() {
+        let lines = vec![
+            Line::from(Span::styled(
+                " oblak",
+                Style::default().fg(palette::text()).bg(palette::ground()),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                " no workspaces found",
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            )),
+            Line::from(Span::styled(
+                " ⏎ to try again",
+                Style::default().fg(palette::accent()).bg(palette::ground()),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                " ctrl+q quits",
+                Style::default().fg(palette::faint()).bg(palette::ground()),
+            )),
+        ];
+        f.render_widget(
+            Paragraph::new(lines)
+                .style(Style::default().bg(palette::ground()))
+                .wrap(ratatui::widgets::Wrap { trim: false }),
+            area,
+        );
+        return;
+    }
     let lines = vec![
         Line::from(Span::styled(
             " oblak",
@@ -10640,6 +10672,25 @@ mod tests {
         assert!(frame.contains("r to retry"), "{}", frame);
         assert!(frame.contains("ctrl+q quits"), "{}", frame);
         assert!(frame.contains("connection refused"), "{}", frame);
+    }
+
+    // 10.1: an empty answer after a login says `no workspaces found` with the key that asks again,
+    // where before 613 the pane said `no workspace stored yet` either way (review-log 613).
+    #[test]
+    fn the_first_run_says_when_there_are_no_workspaces() {
+        let mut app = crate::fixture::app();
+        app.team_id.clear();
+        app.rows.clear();
+        app.workspaces.clear();
+        app.workspaces_answered = false;
+        let before = frame_text(&app);
+        assert!(before.contains("no workspace stored"), "{}", before);
+        assert!(!before.contains("no workspaces found"), "{}", before);
+        app.workspaces_answered = true;
+        let after = frame_text(&app);
+        assert!(after.contains("no workspaces found"), "{}", after);
+        assert!(after.contains("to try again"), "{}", after);
+        assert!(after.contains("ctrl+q quits"), "{}", after);
     }
 
     #[test]
