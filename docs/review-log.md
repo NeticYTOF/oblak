@@ -8377,6 +8377,19 @@ the fixture is only read. `oblak-store` no longer names `oblak-protocol`, which 
 with the draft dirty write once, not never and not once a frame. `cargo test --all --no-run` prints
 no warnings for any crate, which is the check that says the other five stayed gone.
 
+## 560 - the channel info footer keeps its way out, 28 dec
+
+**What it did.** Its key lines were cut to the box width with `fit`, so at 30 columns the members
+line read ` m members · esc c...`: the way out lost its last word. Same shape as 558, in the
+pane next door.
+
+**What it does now.** Each key line is split into segments and laid out by `key_footer_rows`, so a
+narrow box takes a second row instead of cutting a key, and a wide one keeps the single line.
+
+**How it is proved.** `the_channel_info_footer_keeps_its_way_out` at 30x10 carries `esc closes` and
+`m members`. Built exe: 30x10 draws ` m members` over ` esc closes`; 80x24 keeps
+` m members · esc closes`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
