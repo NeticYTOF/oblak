@@ -9925,6 +9925,35 @@ nothing else; reverted, green. frame from the built exe at 100x30, `--fake fixtu
 
 suite 482.
 
+### 646. `w` opens the card's link, and the status line keeps its answer
+
+10.22 drew a link and gave the row no way to open it. `w` on the message list now hands the first
+card's link to `Action::OpenLink` - the same arm the files pane uses, which is `open::with_desktop`
+behind `open::link_allowed`, so the scheme is checked before Windows sees it and the status line says
+`opened <url>` or `not a link this will open`. A message with no card, or a card with no link, says
+`no link on this message` and opens nothing. `w` because the row's letters were taken: `o` saves an
+attachment, `L` copies a permalink, `l` copies the text, `v` opens the detail.
+
+the key was written before the test, so both guards failed first, in the order they are meant to:
+`every_bound_key_has_an_audit_row` wanted the `key-audit.md` row, then
+`the_help_pane_names_every_key_in_the_audit` wanted the help pane to name it. both are written.
+
+the frame found a defect the test would not have: at 24x14 the answer was cut to `no…` because the
+left end of the status line - ` ● live · hackclub ` - took the room first, so a key that says
+something read as a key that does nothing. the left end gives way whole now: the team and the
+do-not-disturb mark first, then the state word, and with no left end left the message takes the line
+without a dangling separator. at 24x14 the line reads ` no link on this messag…`; at 80x24 it is
+unchanged, ` ● live · hackclub · no link on this message`.
+
+tests: `w_opens_the_link_on_the_first_card`, which sees `OpenLink` carrying
+`https://files.example.com/deck-final.pdf`, sees the card with no link skipped, and sees `Action::None`
+with `no link on this message` on a cardless message; and
+`the_status_line_keeps_its_words_at_a_narrow_window` on a drawn 24x14 frame. plants: the link filter
+forced to `find(|_| false)` fails the first with `expected the card's link, got None`; the rung's guard
+forced false fails the second with the old line ` ● live · hackclub · no…`. both reverted, green.
+
+suite 484.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
