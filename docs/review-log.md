@@ -9729,6 +9729,20 @@ here rather than in a frame nobody looked at.
 test: `every_head_fits_sixteen_columns`. planted the activity counts as a raw full line and watched
 it fail, reverted and green. suite 475.
 
+### 635. a narrow list footer keeps the way out before the action
+
+framed the pins pane (`P`) at 24x14: its footer read `⏎ jump · j/k m…`. the footer drops its middle
+keys whole (review-log 553), but at 16 columns the two segments that were left, the action and the way
+out, still did not fit, and the fallback cut the line - so the pane lost its way out and kept the key
+a reader could not use anyway.
+
+`list_footer` has one more rung between those two: the action goes and the way out stays, ` esc
+close`. at 24x14 the pins footer reads ` esc close`; at 28 and 40 nothing changed.
+
+test: extended `a_narrow_list_footer_drops_the_movement_keys_not_half_the_way_out` with the
+sixteen-column rung. planted the old fallback back (`if false && ...`) and watched it fail, reverted
+and green. suite 476.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

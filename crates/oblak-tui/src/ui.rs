@@ -1555,6 +1555,13 @@ fn list_footer(keys: &str, start: usize, shown: usize, total: usize, width: usiz
         if crate::text::width(&kept) <= width {
             return kept;
         }
+        // Then the action goes too, before the way out is cut: at 24x14 the box gives a list pane
+        // 16 columns and the pins footer read `⏎ jump · j/k m…` with no way out on it at all
+        // (review-log 635).
+        let least = format!(" {}{}", parts[parts.len() - 1], state);
+        if crate::text::width(&least) <= width {
+            return least;
+        }
     }
     // The numbers are the state of the list; the keys are documentation, and documentation is what
     // gives way in a narrow box (review-log 385).
@@ -10780,6 +10787,8 @@ mod tests {
             short,
             "narrow drops them whole"
         );
+        // At 16 columns the action goes too, and the way out is what is left (review-log 635).
+        assert_eq!(list_footer(keys, 0, 0, 0, 16), " esc close");
         let narrow = list_footer(keys, 0, 0, 0, 28);
         assert!(
             !narrow.contains('\u{2026}'),
