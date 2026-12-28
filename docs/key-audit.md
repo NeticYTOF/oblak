@@ -70,6 +70,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `n` | 1218 | next row with something unread | 8.7 | named in 8.7 |
 | `N` | 1218 | previous row with something unread | 8.7 | named in 8.7 |
 | `o` | 364 | attach a file in the composer, open the first attachment elsewhere | 8.2, 8.4 | keep |
+| `F` | 641 | the open channel's files, paged, with the cursor the answer carried | 10.21 | new 28 dec |
 | `p` | 961 | pin or unpin the message, `P` lists the pins | 8.4 | keep |
 | `P` | 1406 | list the pinned items | 8.7 | named in 8.7 |
 | `q` | 68 | `Ctrl+Q` only: quit, confirming if a draft has text | 8.2 | keep |

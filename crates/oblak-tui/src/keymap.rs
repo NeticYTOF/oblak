@@ -50,6 +50,9 @@ pub enum Action {
     Activity,
     MarkAllRead,
     Browse(String),
+    /// 10.21: ask for the open channel's files, with the cursor the next page carries (empty for
+    /// the first page).
+    Files(String),
     /// Send the draft into a thread without opening its pane: `Alt+Enter` on a message, with the
     /// root ts it belongs to (review-log 398).
     SendToThread(String, String),
@@ -313,6 +316,21 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
             app.browse_asked = false;
             return Action::Browse(String::new());
         }
+        // `F` opens 10.21's channel file list and closes it on a second press, the way the channel
+        // browser does. It is global because the list belongs to the channel, not to the cursor.
+        (KeyCode::Char('F'), false) if !prompting(app) && !typing_now(app) => {
+            if app.files_open {
+                app.files_open = false;
+                return Action::None;
+            }
+            app.files.clear();
+            app.files_next.clear();
+            app.files_more = false;
+            app.files_error = None;
+            app.files_open = true;
+            app.files_asked = false;
+            return Action::Files(String::new());
+        }
         // `M` marks every unread channel read, on a second press only, and it is global
         // because clearing every badge is not a per-pane action.
         (KeyCode::Char('M'), false) if !prompting(app) && !typing_now(app) => {
@@ -419,6 +437,9 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     if app.drafts_open {
         return drafts_keys(app, key);
     }
+    if app.files_open {
+        return files_keys(app, key);
+    }
     if app.browse_open {
         return browse_keys(app, key);
     }
@@ -450,6 +471,48 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
         Focus::Thread => thread_keys(app, key),
+    }
+}
+
+/// 10.21's keys: the list moves, `\u{23ce}` opens the file's link, `y` copies it, `\u2193` past the last
+/// row asks for the next page, `r` retries a failed ask, and `esc` closes (review-log 641).
+fn files_keys(app: &mut App, key: KeyEvent) -> Action {
+    let last = app.files.len().saturating_sub(1);
+    match key.code {
+        KeyCode::Esc => {
+            app.files_open = false;
+            Action::None
+        }
+        KeyCode::Char('j') | KeyCode::Down => {
+            if app.files_cursor < last {
+                app.files_cursor += 1;
+                Action::None
+            } else if !app.files_next.is_empty() && !app.files_loading {
+                app.files_loading = true;
+                app.files_more = true;
+                Action::Files(app.files_next.clone())
+            } else {
+                Action::None
+            }
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.files_cursor = app.files_cursor.saturating_sub(1);
+            Action::None
+        }
+        KeyCode::Enter => match app.files.get(app.files_cursor) {
+            Some(f) if !f.permalink.is_empty() => Action::OpenLink(f.permalink.clone()),
+            _ => Action::None,
+        },
+        KeyCode::Char('y') => match app.files.get(app.files_cursor) {
+            Some(f) if !f.permalink.is_empty() => Action::Copy(f.permalink.clone()),
+            _ => Action::None,
+        },
+        KeyCode::Char('r') if app.files_error.is_some() => {
+            app.files_error = None;
+            app.files_asked = false;
+            Action::Files(String::new())
+        }
+        _ => Action::None,
     }
 }
 
@@ -6728,6 +6791,43 @@ mod tests {
 
     // `f` cycles the filter and puts the cursor back at the top of the list it is now looking
     // at, because the row it was on may not be in that list any more.
+    // `F` opens 10.21's file list, `esc` closes it, and `j` on the last row asks for the next page
+    // with the cursor the answer carried (review-log 641).
+    #[test]
+    fn f_opens_the_channel_files_and_the_last_row_pages() {
+        let mut app = crate::fixture::app();
+        match handle(&mut app, key(KeyCode::Char('F'))) {
+            Action::Files(cursor) => assert!(cursor.is_empty()),
+            other => panic!("{:?}", other),
+        }
+        assert!(app.files_open, "the pane opens on the press");
+        assert!(!app.files_asked, "and says it is asking");
+        app.files_asked = true;
+        app.files = vec![
+            crate::app::ChannelFile {
+                id: "F1".into(),
+                name: "one".into(),
+                ..Default::default()
+            },
+            crate::app::ChannelFile {
+                id: "F2".into(),
+                name: "two".into(),
+                ..Default::default()
+            },
+        ];
+        app.files_next = "p2".into();
+        app.files_cursor = 0;
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(app.files_cursor, 1, "j moves the cursor");
+        match handle(&mut app, key(KeyCode::Char('j'))) {
+            Action::Files(cursor) => assert_eq!(cursor, "p2"),
+            other => panic!("{:?}", other),
+        }
+        assert!(app.files_more && app.files_loading);
+        handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.files_open, "esc closes it");
+    }
+
     #[test]
     fn f_cycles_the_activity_filter() {
         let mut app = fixture::app();

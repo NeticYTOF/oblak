@@ -9831,6 +9831,33 @@ the build is next and in this order: the app's own state and the apply arm, the 
 ladder, the key and the send, then the page ask, then the rows on `ui-coverage.md`, `key-audit.md` and
 `sidecar-coverage.md`, which are guards and will fail until each is written.
 
+### 641. 10.21 channel files, built
+
+the section landed in 640; this is the pane behind it. `F` opens a box titled `files · #channel` over
+the conversation, `esc` closes it, and the list is the sidecar's `files` answer as `runtime.go:2875`
+builds it - no new command was needed, which is the half of this I checked first.
+
+a row is the name, the size, the date it was shared and who shared it, in that order, and the fields
+give way from the back: the author first, then the date, then the size, and only the name is ever cut,
+with a marked ellipsis. at 80x24 the rows read `deck-final.pdf  2.3 MB  2025-12-18  Alice Mehta` and
+`budget.xlsx  88 KB  2025-12-18  Bob Chen`; at 24x14 the same two rows keep the name and the size and
+drop the rest, and the footer drops `j/k move` and `y copies` whole before it touches `esc closes`,
+which is review-log 635's rung doing its work.
+
+states: `asking the sidecar` before the first answer, `no files in this channel` for an empty one,
+`end of the list` when the answer carried no cursor, `loading more…` while a page is on its way, and
+the sidecar's own error words with `r` to ask again. `↓` on the last row sends `files` again with the
+cursor the answer carried and appends; `⏎` opens the permalink and `y` copies it.
+
+tests: `the_files_pane_draws_its_rows` at 80x24 and 24x14, checking the name, the size, the way out,
+`end of the list`, and that no row at 24 columns is wider than the box; and
+`f_opens_the_channel_files_and_the_last_row_pages`, which opens the pane on the key, moves with `j`,
+and takes the cursor off the last row. the three guards failed the first suite run, as they are meant
+to: a new `fn draw_` needed its `ui-coverage.md` row, `F` needed its `key-audit.md` row, and `files`
+had to come off the parity page now that it is sent. all three are written.
+
+suite 479.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -417,6 +417,11 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         draw_composer(f, composer, app, narrow);
         return;
     }
+    if app.files_open {
+        draw_files(f, wide, app);
+        draw_composer(f, composer, app, narrow);
+        return;
+    }
     if app.activity_open {
         draw_activity(f, wide, app);
         draw_composer(f, composer, app, narrow);
@@ -1949,6 +1954,124 @@ fn drafts_keys(width: usize) -> String {
         return narrow.to_string();
     }
     fit(" esc close", width)
+}
+
+/// One row of 10.21's file list: the name, the size, the date it was shared and who shared it. The
+/// name is what a person came for, so the fields give way in that order - the author first, then the
+/// date, then the size - and only the name is ever cut, with a marked ellipsis (review-log 641).
+fn file_row(app: &App, file: &crate::app::ChannelFile, width: usize) -> String {
+    let name = if !file.name.is_empty() {
+        file.name.clone()
+    } else if !file.id.is_empty() {
+        file.id.clone()
+    } else {
+        "?".to_string()
+    };
+    let size = file_size(file.bytes);
+    let when = if file.created > 0 {
+        time_of(&file.created.to_string(), "date")
+    } else {
+        String::new()
+    };
+    let who = if file.user_id.is_empty() {
+        String::new()
+    } else {
+        app.name_of(&file.user_id)
+    };
+    // The spec's order is name, size, age, author, so the author is the field that gives way first
+    // and the size is the last to go (ui-spec 10.21).
+    let mut tail: Vec<&str> = Vec::new();
+    if !size.is_empty() {
+        tail.push(&size);
+    }
+    if !when.is_empty() {
+        tail.push(&when);
+    }
+    if !who.is_empty() {
+        tail.push(&who);
+    }
+    // The name keeps at least ten columns; when it cannot, the fields go one at a time from the
+    // front, which is the order the spec gives them.
+    let mut tail_text = tail.join("  ");
+    while !tail.is_empty() && crate::text::width(&tail_text) + 11 > width {
+        tail.pop();
+        tail_text = tail.join("  ");
+    }
+    if tail_text.is_empty() {
+        return format!(" {}", fit(&name, width.saturating_sub(1)));
+    }
+    let name_w = width.saturating_sub(crate::text::width(&tail_text) + 3);
+    format!(" {}  {}", fit(&name, name_w), tail_text)
+}
+
+/// 10.21: the open channel's files, newest first, in a box the way every other pane is drawn. The
+/// rows come first and the box is drawn to them (review-log 342).
+fn draw_files(f: &mut Frame, area: Rect, app: &App) {
+    let pane = area;
+    let area = box_inner(box_rect(pane, None));
+    let mut lines: Vec<Line> = Vec::new();
+    if !app.files_asked {
+        lines.push(Line::from(Span::styled(
+            " asking the sidecar",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    } else if app.files.is_empty() && app.files_error.is_none() {
+        lines.push(Line::from(Span::styled(
+            " no files in this channel",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    let width = area.width as usize;
+    for (i, file) in app.files.iter().enumerate() {
+        let here = i == app.files_cursor;
+        let (fg, bg) = if here {
+            (palette::ground(), palette::accent())
+        } else {
+            (palette::text(), palette::panel())
+        };
+        lines.push(Line::from(Span::styled(
+            file_row(app, file, width),
+            Style::default().fg(fg).bg(bg),
+        )));
+    }
+    if app.files_loading {
+        lines.push(Line::from(Span::styled(
+            " loading more\u{2026}",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    } else if app.files_asked && app.files_next.is_empty() && !app.files.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " end of the list",
+            Style::default().fg(palette::faint()).bg(palette::panel()),
+        )));
+    }
+    if let Some(err) = &app.files_error {
+        lines.push(Line::from(Span::styled(
+            format!(" {}", fit(err, width.saturating_sub(1))),
+            Style::default().fg(palette::warn()).bg(palette::panel()),
+        )));
+    }
+    lines.push(Line::from(Span::styled(
+        list_footer(
+            " \u{23ce} opens \u{00b7} j/k move \u{00b7} y copies \u{00b7} esc closes",
+            0,
+            app.files.len(),
+            app.files.len(),
+            width,
+        ),
+        Style::default().fg(palette::faint()),
+    )));
+    let channel = app
+        .open_channel
+        .and_then(|i| app.rows.get(i))
+        .map(|r| r.name.clone())
+        .unwrap_or_default();
+    let title = format!("files \u{00b7} #{}", channel);
+    let area = overlay_sized(f, pane, Some(&title), lines.len() as u16);
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::panel())),
+        area,
+    );
 }
 
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
@@ -8902,6 +9025,46 @@ mod tests {
                 "{:?} fits {}",
                 line,
                 width
+            );
+        }
+    }
+
+    // 10.21: the file list draws its rows, its size, and its way out at both sizes (review-log 641).
+    #[test]
+    fn the_files_pane_draws_its_rows() {
+        let mut app = crate::fixture::app();
+        app.files_open = true;
+        app.files_asked = true;
+        app.files = vec![
+            crate::app::ChannelFile {
+                id: "F1".into(),
+                name: "deck-final.pdf".into(),
+                bytes: 2_457_600,
+                user_id: "U1".into(),
+                created: 1_766_001_400,
+                permalink: "https://example.invalid/deck".into(),
+            },
+            crate::app::ChannelFile {
+                id: "F2".into(),
+                name: "budget.xlsx".into(),
+                bytes: 90_112,
+                user_id: String::new(),
+                created: 0,
+                permalink: String::new(),
+            },
+        ];
+        let wide = frame_text_at(&app, 80, 24);
+        assert!(wide.contains("deck-final.pdf"), "{wide}");
+        assert!(wide.contains("2.3 MB"), "the size is on the row: {wide}");
+        assert!(wide.contains("esc closes"), "the way out: {wide}");
+        assert!(wide.contains("end of the list"), "no cursor left: {wide}");
+        let narrow = frame_text_at(&app, 24, 14);
+        assert!(narrow.contains("esc close"), "{narrow}");
+        for line in narrow.lines() {
+            assert!(
+                crate::text::width(line) <= 24,
+                "a row is wider than the box: {:?}",
+                line
             );
         }
     }

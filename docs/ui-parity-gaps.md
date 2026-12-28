@@ -62,7 +62,6 @@ Ordered by what a person would miss first.
 | --- | --- |
 | `disconnect` | closes the workspace it names, or every connection when no team id is given. The client never sends it: quitting closes the pipe, which does the same. A row here rather than a key, because a key that drops every connection is a worse `Ctrl+Q`. |
 | `login` | nothing to wire: it answers `use_cli` on purpose, because signing in is the sidecar's own CLI (`oblak-sidecar.exe login`) and the first-run screen says so. |
-| `files` | lists one channel's files with a cursor (`ipc.go:715`). The client shows the files on a message and saves them; a channel-wide file list is a screen `ui-spec.md` does not draw, so this is a spec decision before it is wiring. |
 | `upload_begin` / `upload_commit` / `upload_finish` | **`upload_cancel` is sent now** (review-log 377): esc while a transfer is moving stops it, and the sidecar cancels the POST itself, not only the ticket, so a big file stops going out at once. These three stay unsent because the one-shot `upload` runs the same three documented steps in one call, and the percent question is answered: it comes from the byte POST, not from either Slack method |
 
 ## a card the spec draws and the store cannot feed

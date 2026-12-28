@@ -482,6 +482,62 @@ fn apply_browse(app: &mut App, data: &serde_json::Value) {
     }
 }
 
+/// 10.21's page: {files[], next_cursor?}. A second page is appended to what is on screen; the
+/// first one replaces it. A row without an id is not a file and is dropped, the way the browser
+/// drops a channel without one.
+fn apply_files(app: &mut App, data: &serde_json::Value) {
+    let rows: Vec<crate::app::ChannelFile> = data
+        .get("files")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| {
+                    let id = r.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+                    if id.is_empty() {
+                        return None;
+                    }
+                    Some(crate::app::ChannelFile {
+                        id: id.to_string(),
+                        name: r
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        bytes: r.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0),
+                        user_id: r
+                            .get("user_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        created: r.get("created").and_then(|v| v.as_i64()).unwrap_or(0),
+                        permalink: r
+                            .get("permalink")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    app.files_next = data
+        .get("next_cursor")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    if app.files_more {
+        app.files.extend(rows);
+    } else {
+        app.files = rows;
+        app.files_cursor = 0;
+    }
+    app.files_more = false;
+    app.files_loading = false;
+    app.files_error = None;
+    app.files_open = true;
+    app.files_asked = true;
+}
+
 /// The mark-all-read reply: what was marked, what the cap left out, and what Slack
 /// refused. All three are said, because a silent skip reads as success.
 fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
@@ -1217,6 +1273,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 } else {
                     app.pending_copy = Some(link.to_string());
                 }
+            } else if data.get("files").is_some() {
+                apply_files(app, data);
             } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
                 apply_browse(app, data);
             } else if data.get("marked").is_some() {
