@@ -7847,6 +7847,33 @@ is now the box's title, so it looks for `drafts ·` - the line with the count - 
 a full run and passed when run alone, twice. It spawns a process, so the full run is racing
 something. Worth watching: a flake in the gate can refuse a push for no reason.
 
+## 524: the activity pane is a box, with its keys on two rows
+
+**what it did.** 7.1 says an overlay is a centred box on `raised`, and the activity pane was still
+drawing a header row and a body over the whole main pane. Converting it was not the two lines the
+drafts pane took: the header read `activity · threads 1 · mentions 2 · unreads 14 · filter all`, 58
+columns, and the footer named six keys on one row, and a box over the main pane gives 44 columns at
+80x20. The first attempt cut both: the counts lost their last digits and the footer dropped
+`f filter`, `j/k move` and `esc close`, which is the bug 409 fixed, back again.
+
+**what it does now.** The box's title says what the pane is and which filter is on
+(`activity · filter all`, or `activity · counts may be behind` when stale). The header row carries
+the counts alone, `threads 1 · mentions 2 · unreads 14`, 35 columns. The keys sit on two rows,
+`⏎ open · → expand · o channel · m read` and `f filter · j/k move · esc close`, each fitted to the
+box's own width, so no key was cut from the list: all seven names still appear. The row loop
+reserves two rows for the footer instead of one.
+
+**how it is proved.** `the_activity_pane_draws_as_a_box_with_every_key_in_it` at 80x20 asserts the
+title `activity · filter` and each of the seven key names; planted `box_inner` in place of
+`box_draw` and watched it fail with the frame printed, then put it back. Two existing tests needed
+nothing: `the_activity_header_draws_the_three_counts` and `the_activity_footer_names_its_keys` pass
+against the narrower header and the two-row footer. `cargo fmt --all` clean; suite 400 tui, 52 bin.
+
+**a note on the width.** A box over the main pane is 80% of it, 44 columns at 80x20, which is not
+much room for a pane whose header and footer both carry text. Handing this pane the whole window
+instead did not widen it, because the area it is given is already the main column. If a later pane
+needs more than 44, the answer is a wider `box_rect`, not a longer line.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

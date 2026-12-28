@@ -1654,7 +1654,7 @@ fn activity_mark(app: &App, row: &crate::app::ActivityRow) -> String {
 }
 
 fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let pane = area;
     // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
     // number the pane has not been told.
     //
@@ -1675,15 +1675,17 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     } else {
         "threads ? · mentions ? · unreads ?".to_string()
     };
-    let title = if app.activity_stale {
-        format!(" activity · {} · counts may be behind", counts)
+    // 7.1: this pane is a box. The title says what the pane is and which filter is on, and the
+    // header row carries the counts alone: `activity · ` in front of them made the line 58 columns
+    // wide and a box over the main pane gives it 44 (review-log 524).
+    let box_title = if app.activity_stale {
+        "activity · counts may be behind".to_string()
     } else {
-        format!(
-            " activity · {} · filter {}",
-            counts,
-            app.activity_filter.name()
-        )
+        format!("activity · filter {}", app.activity_filter.name())
     };
+    let area = box_draw(f, box_rect(pane, None), Some(&box_title));
+    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let title = format!(" {}", counts);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
@@ -1753,7 +1755,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 ),
                 Span::styled(when, Style::default().fg(palette::faint()).bg(bg)),
             ]));
-            if lines.len() + 1 >= height {
+            if lines.len() + 2 >= height {
                 break;
             }
             continue;
@@ -1808,22 +1810,23 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 )));
             }
         }
-        if lines.len() + 1 >= height {
+        if lines.len() + 2 >= height {
             break;
         }
     }
     // Every key this pane answers, not three of the six: `o`, `m` and `f` work here and a footer
     // naming only the cursor keys hid all three (review-log 409).
-    lines.push(Line::from(Span::styled(
-        format!(
-            " {}",
-            fit(
-                "⏎ open · → expand · o channel · m read · f filter · j/k move · esc close",
-                (area.width as usize).saturating_sub(1)
-            )
-        ),
-        Style::default().fg(palette::faint()),
-    )));
+    // Two rows of keys: one row of six does not fit a 44-column box, and a footer that names three
+    // of them is how `o`, `m` and `f` stayed hidden before (review-log 409, 524).
+    for half in [
+        "⏎ open · → expand · o channel · m read",
+        "f filter · j/k move · esc close",
+    ] {
+        lines.push(Line::from(Span::styled(
+            format!(" {}", fit(half, (area.width as usize).saturating_sub(1))),
+            Style::default().fg(palette::faint()),
+        )));
+    }
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -5666,6 +5669,29 @@ mod tests {
 
     // 10.11 draws three counts in the activity header and the pane drew one number, the rows it
     // held, which is neither Slack's unread channel count nor its mention count (review-log 481).
+    // 7.1: the activity pane is a box, and every key it answers fits inside it (review-log 524).
+    #[test]
+    fn the_activity_pane_draws_as_a_box_with_every_key_in_it() {
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(
+            frame.contains("activity · filter"),
+            "the box says what it is: {frame}"
+        );
+        for key in [
+            "⏎ open",
+            "→ expand",
+            "o channel",
+            "m read",
+            "f filter",
+            "j/k move",
+            "esc close",
+        ] {
+            assert!(frame.contains(key), "{key} is in the footer: {frame}");
+        }
+    }
+
     #[test]
     fn the_activity_header_draws_the_three_counts() {
         let mut app = crate::fixture::app();
