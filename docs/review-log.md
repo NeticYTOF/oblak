@@ -8599,6 +8599,28 @@ have no pages and say nothing about that), `Enter` on a people or channels row -
 so the cursor moves and the row does not act - and the footer's wording once Tab filters rather than
 flips kinds.
 
+## 570 - the local rows act, and Tab works in the box, 28 dec
+
+**What it did.** Two dead ends that 569 left. `Enter` on a people or channels row moved nothing: the
+box's Enter arm looked only at `search_hits`, so the cursor moved and the row did not act. And Tab did
+nothing once the answer was up - the box had no Tab arm - so the kind could only be changed before
+the first ask, which is the opposite of when a person wants it.
+
+**What it does now.** `Enter` on a channels row returns `OpenChannel(id)`, on a people row
+`Person(id)` - the same card the message list opens for an author - and closes the answer. `Tab` in
+the box walks `next_search_kind`, puts the cursor and the page back to the start, and asks the server
+again only for the two kinds it answers. The cursor's down arm counts `search_count()`, so it stops at
+the last local row instead of running past it, and the page request stays with the messages kind.
+
+**How it is proved.** `enter_on_a_local_hit_opens_it_and_tab_cycles_in_the_box`: a person row returns
+`Person("U1")` and closes the box; Tab in the box goes people to channels without a request and
+messages to files with one. Built exe, `ctrl+f,a,enter,tab,tab,enter` prints `action: Person("aarav")`
+and the list comes back; `ctrl+f,g,enter,tab,tab,tab,enter` prints `action: OpenChannel("C2")`.
+
+**Still open.** Filter chips, paging for the two local kinds (they have none and say nothing about
+that), the footer's wording once Tab filters, and the key line cutting at 30 columns instead of
+dropping a whole key.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

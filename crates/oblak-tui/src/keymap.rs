@@ -2614,15 +2614,55 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 return Action::None;
             }
             KeyCode::Down | KeyCode::Char('j') => {
-                if app.search_cursor + 1 < app.search_hits.len() {
+                // The local kinds count what the directory gives, so the cursor stops there.
+                if app.search_cursor + 1 < app.search_count() as usize {
                     app.search_cursor += 1;
-                } else if (app.search_hits.len() as u64) < app.search_total {
+                } else if app.search_kind == "messages"
+                    && (app.search_hits.len() as u64) < app.search_total
+                {
                     // The end of the page is not the end of the results.
                     return Action::SearchPage(app.search_page + 1);
                 }
                 return Action::None;
             }
+            KeyCode::Tab => {
+                // 10.8's Tab cycles the kinds with the answer up, which is when a person wants it.
+                // The box had no Tab arm, so the kind could only be changed before the first ask
+                // (review-log 570).
+                app.search_kind = next_search_kind(&app.search_kind).to_string();
+                app.search_cursor = 0;
+                app.search_page = 1;
+                if app.search_kind == "messages" || app.search_kind == "files" {
+                    let q = app.search_query.trim().to_string();
+                    if !q.is_empty() {
+                        return Action::Search(q);
+                    }
+                }
+                return Action::None;
+            }
             KeyCode::Enter => {
+                // The two local kinds act on their own row: a channel opens, a person opens the
+                // same card the message list opens for its author. Without this the cursor moved
+                // and the row did nothing (review-log 570).
+                if app.search_kind == "channels" || app.search_kind == "people" {
+                    let people = app.search_kind == "people";
+                    let hit = if people {
+                        app.people_hits().into_iter().nth(app.search_cursor)
+                    } else {
+                        app.channel_hits().into_iter().nth(app.search_cursor)
+                    };
+                    if let Some((id, _name)) = hit {
+                        app.search_open = false;
+                        if !id.is_empty() {
+                            return if people {
+                                Action::Person(id)
+                            } else {
+                                Action::OpenChannel(id)
+                            };
+                        }
+                    }
+                    return Action::None;
+                }
                 if let Some(hit) = app.search_hits.get(app.search_cursor) {
                     let id = hit.channel_id.clone();
                     // 454: the hit is a message, so entering on it lands there. Opening the
@@ -5180,6 +5220,35 @@ mod tests {
         app.search_query.clear();
         assert_eq!(handle(&mut app, key(KeyCode::Tab)), Action::None);
         assert_eq!(app.search_kind, "people", "and the kind still flips");
+    }
+
+    // Enter on a people or channels row acts on it, and Tab cycles the kinds with the answer up:
+    // the box had no Tab arm, so the kind could only be changed before the first ask (review-log
+    // 570).
+    #[test]
+    fn enter_on_a_local_hit_opens_it_and_tab_cycles_in_the_box() {
+        let mut app = fixture::app();
+        app.composer_focus = false;
+        app.search_open = true;
+        app.search_query = "al".to_string();
+        app.names = vec![("U1".to_string(), "Alice Mehta".to_string())];
+        app.search_kind = "people".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Person("U1".into()),
+            "a person row opens the card"
+        );
+        assert!(!app.search_open, "and the answer steps out of the way");
+        // Tab in the box cycles the kind, and asks again only for the kinds the server answers.
+        app.search_open = true;
+        app.search_kind = "people".to_string();
+        assert_eq!(handle(&mut app, key(KeyCode::Tab)), Action::None);
+        assert_eq!(app.search_kind, "channels");
+        app.search_kind = "messages".to_string();
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Tab)),
+            Action::Search("al".into())
+        );
     }
 
     // Enter on a file hit saves the file: a file row has no channel to open, and saving is
