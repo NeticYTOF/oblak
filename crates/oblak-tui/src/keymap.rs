@@ -4311,6 +4311,37 @@ mod tests {
 
     // The detail says the things the list does not: the exact ts, the author id and where it sits
     // (review-log 446).
+    // 10.22 counts a link preview on the detail row, and only when there is one: `0 cards` on every
+    // message would be noise on the box a person opened to see what is actually there
+    // (review-log 645).
+    #[test]
+    fn the_message_detail_counts_the_cards_a_message_carries() {
+        let mut app = crate::fixture::app();
+        let plain = oblak_store::Message::text("C2", "1766700020.000100", "alice", "no preview");
+        let mut with = oblak_store::Message::text("C2", "1766700021.000100", "alice", "the deck");
+        with.cards.push(oblak_store::Card {
+            title: "Deck final (PDF)".into(),
+            link: "https://files.example.com/deck-final.pdf".into(),
+            text: String::new(),
+            service: "files.example.com".into(),
+        });
+        app.set_messages(vec![plain, with]);
+        app.msg_cursor = 0;
+        let first = app.detail_lines().join("\n");
+        assert!(
+            first.contains("0 reactions \u{00b7} 0 files") && !first.contains("cards"),
+            "a message with no preview counts only what it has:\n{}",
+            first
+        );
+        app.msg_cursor = 1;
+        let second = app.detail_lines().join("\n");
+        assert!(
+            second.contains("1 cards"),
+            "the preview is counted:\n{}",
+            second
+        );
+    }
+
     #[test]
     fn the_message_detail_names_the_ts_and_the_author() {
         let mut app = crate::fixture::app();
