@@ -8350,6 +8350,13 @@ mod tests {
 
     // The row was called `history per channel` and set the page size; the old key is still read so
     // a value already in `ui_state` survives the rename (review-log 590).
+    // 219: the thread pane is 45% of the main width until somebody changes it (review-log 592).
+    #[test]
+    fn the_thread_pane_defaults_to_the_specs_width() {
+        let app = crate::fixture::app();
+        assert_eq!(app.thread_pct(), 45, "45% until somebody changes it");
+    }
+
     #[test]
     fn the_old_history_key_is_still_read() {
         let mut app = crate::fixture::app();

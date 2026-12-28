@@ -868,7 +868,9 @@ impl App {
     /// How much of the window the thread pane takes, as a percentage. Clamped: a value
     /// typed into the file by hand must not leave the channel a sliver.
     pub fn thread_pct(&self) -> u16 {
-        let pct = self.ui.get_i64("thread pane width").unwrap_or(62);
+        // 219 gives the default: 45% of the main width. It read 62% because the default was the
+        // middle of the settings cycle rather than the spec's number (review-log 592).
+        let pct = self.ui.get_i64("thread pane width").unwrap_or(45);
         pct.clamp(30, 80) as u16
     }
 
