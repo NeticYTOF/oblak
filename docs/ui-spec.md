@@ -244,6 +244,13 @@ order:
    without labels, and the composer shows one line with a `↵` marker. Nothing
    else is removed, because everything left is load-bearing.
 
+6. Inside a pane, the key line gives way in its own order: the movement keys
+   first, then the second action, then the labels shorten so the pane's own key
+   and the way out still fit on one row (`⏎ switch · esc`). The line is cut with an
+   ellipsis only when even that does not fit. A pane whose line names no way out
+   is a box a person cannot leave, which is worse than any count or second action
+   it could have shown instead.
+
 Below 20x6 the app draws one line: `oblak needs a bigger window`.
 
 ### 5.3 Focus

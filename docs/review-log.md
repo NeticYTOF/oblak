@@ -9307,6 +9307,22 @@ gets. planted a `short` that can never fit and watched `the_workspace_picker_fit
 reverted and green. frames from the built exe: the picker at 24x12 reads `⏎ switch · esc`, and at
 40x20 `enter switches · esc closes`.
 
+### 609. the footer rule as a guard, and 5.2 carrying it
+
+the last eight entries fixed one footer at a time, and the same defect could arrive again with the
+next pane. the rule they share is in 5.2 now, as item 6: the movement keys go first, then the second
+action, then the labels shorten so the pane's own key and the way out still fit on one row, and only
+then a marked cut.
+
+`every_footer_rung_names_the_way_out` walks thirteen key lines - browse, settings, drafts, help and
+help searching, person, both pickers, workspaces, search, activity's second row and both emoji grids -
+at 60, 40, 30 and 22 columns, and fails if any of them stops naming `esc`. it found one on the way in:
+at 40 columns the workspace picker returned ` enter switches · a connects all`, a row that fits and
+still leaves no way out, because 389's rung came before the one with the exit. that rung is gone;
+`a connects all` needs the full 45-column row now, and the 389 test says so.
+
+planted the old rung back and watched the guard fail on it, reverted and green. suite tui 455.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

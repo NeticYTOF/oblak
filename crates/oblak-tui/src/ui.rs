@@ -1474,14 +1474,6 @@ fn workspaces_keys(width: usize) -> String {
     if crate::text::width(full) <= width {
         return full.to_string();
     }
-    // Both keys this pane exists for survive before the way out does: a picker that says only
-    // `esc closes` is a list of workspaces with no visible way to pick one, and `a key nobody is
-    // told about is a key that does not exist` is a rule this project already holds to
-    // (review-log 389).
-    let keys = " enter switches \u{00b7} a connects all";
-    if crate::text::width(keys) <= width {
-        return keys.to_string();
-    }
     // 5.2 wins over 389's order (review-log 607): the action and the way out share one row before
     // either is dropped, and below that the way out is what survives. At 21 columns the picker now
     // says `esc closes` alone, which is the trade his ruling asks for - the head still says
@@ -5273,10 +5265,12 @@ mod tests {
             "{}",
             workspaces_keys(80)
         );
+        // `a connects all` is the second action, not the picker's job: it needs the full row (45
+        // columns) now, and the way out is named at every width below that (review-log 609).
         assert!(
-            workspaces_keys(44).contains("a connects all"),
+            workspaces_keys(45).contains("a connects all"),
             "{}",
-            workspaces_keys(44)
+            workspaces_keys(45)
         );
         // 607: the action and the way out share a row while they fit, and the way out is what is
         // left when they do not (5.2).
@@ -10488,6 +10482,46 @@ mod tests {
                 "{:?} is wider than the box",
                 row
             );
+        }
+    }
+
+    // The rule his 607 call set, as a guard rather than as eight separate tests: a pane's key line
+    // names the way out at every width, and the narrowest rung shortens its labels rather than
+    // dropping the key that does the pane's job (review-log 608, 609). A new footer added without a
+    // ladder fails here at the first width it is cut.
+    #[test]
+    fn every_footer_rung_names_the_way_out() {
+        for width in [60usize, 40, 30, 22] {
+            let lines: Vec<(String, String)> = vec![
+                ("browse".into(), browse_keys(width)),
+                ("settings".into(), settings_keys(width)),
+                ("drafts".into(), drafts_keys(width)),
+                ("help".into(), help_hint(false, width)),
+                ("help search".into(), help_hint(true, width)),
+                ("person".into(), person_keys(false, width)),
+                ("picker".into(), pick_hint(false, width)),
+                ("react".into(), pick_hint(true, width)),
+                ("workspaces".into(), workspaces_keys(width)),
+                ("search".into(), search_hint(width)),
+                ("activity".into(), activity_keys(width)[1].clone()),
+                (
+                    "emoji insert".into(),
+                    emoji_footer_rows(true, width).join(" "),
+                ),
+                (
+                    "emoji react".into(),
+                    emoji_footer_rows(false, width).join(" "),
+                ),
+            ];
+            for (name, line) in lines {
+                assert!(
+                    line.contains("esc"),
+                    "{} at {} columns says {:?}",
+                    name,
+                    width,
+                    line
+                );
+            }
         }
     }
 
