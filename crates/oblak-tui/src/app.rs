@@ -1121,6 +1121,10 @@ impl App {
         self.custom_emoji.clear();
         self.emoji_asked = false;
         self.prefs.clear();
+        // The mute list is the device's, but it is keyed by channel id and channel ids are per
+        // workspace: a mute left behind would silence a channel of the same id in the workspace
+        // that just opened (review-log 654).
+        self.muted_local.clear();
         self.names.clear();
         self.directory.clear();
         self.groups.clear();
