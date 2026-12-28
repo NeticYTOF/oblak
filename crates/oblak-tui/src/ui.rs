@@ -2167,9 +2167,53 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
 /// spaces after each glyph puts the columns out of line - the grid reads as ragged text
 /// rather than a grid.
 fn emoji_cell(glyph: &str) -> String {
-    const CELL: usize = 5;
-    let pad = CELL.saturating_sub(1 + crate::text::width(glyph));
-    format!(" {}{}", glyph, " ".repeat(pad))
+    emoji_cell_at(glyph, 5)
+}
+
+/// The width of one cell in an emoji grid. Five columns for the glyph grid; when the workspace has
+/// custom emoji the cell carries `:name:` instead, because the name is what a person types to filter
+/// and a row of bare `⌗` marks tells them nothing (10.6, review-log 550). The width is the longest
+/// name in the set, capped at 20 and ellipsized past it, and every cell in a grid is that width so
+/// the columns stay aligned. A window too narrow for four of those cells keeps the glyph grid.
+fn emoji_cell_width(app: &App, area_width: u16) -> usize {
+    const GLYPH_CELL: usize = 5;
+    const NAME_CAP: usize = 20;
+    let longest = app
+        .emoji_rows()
+        .iter()
+        .filter(|(_, glyph)| glyph == crate::app::CUSTOM_EMOJI_GLYPH)
+        .map(|(name, _)| crate::text::width(name))
+        .max()
+        .unwrap_or(0);
+    if longest == 0 {
+        return GLYPH_CELL;
+    }
+    let cell = (longest + 1).min(NAME_CAP);
+    if cell * crate::app::EMOJI_COLS > area_width as usize {
+        GLYPH_CELL
+    } else {
+        cell
+    }
+}
+
+/// One cell of a given width: the text fitted to it and spaces to fill it, measured in display
+/// columns, because an emoji is two columns wide and a name is not.
+fn emoji_cell_at(text: &str, width: usize) -> String {
+    let shown = fit(text, width.saturating_sub(1));
+    let pad = width.saturating_sub(1 + crate::text::width(&shown));
+    format!(" {}{}", shown, " ".repeat(pad))
+}
+
+/// One cell of a grid: a custom emoji shows its `:name:`, a built-in one its glyph, and both are
+/// padded to the grid's width (review-log 550).
+fn emoji_cell_for(app: &App, name: &str, glyph: &str, area_width: u16) -> String {
+    let width = emoji_cell_width(app, area_width);
+    let text = if glyph == crate::app::CUSTOM_EMOJI_GLYPH {
+        name.to_string()
+    } else {
+        app.emoji_glyph(name, glyph)
+    };
+    emoji_cell_at(&text, width)
 }
 
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
@@ -2201,7 +2245,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(app.emoji_glyph(name, glyph).as_str()),
+                emoji_cell_for(app, name, glyph, area.width),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -2282,7 +2326,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
                 palette::panel()
             };
             spans.push(Span::styled(
-                emoji_cell(app.emoji_glyph(name, glyph).as_str()),
+                emoji_cell_for(app, name, glyph, area.width),
                 Style::default().fg(palette::text()).bg(bg),
             ));
         }
@@ -6996,6 +7040,33 @@ mod tests {
 
     // Every emoji cell is the same number of display columns, whatever the glyph: the grid
     // is a grid, and an emoji one column wide does not shift the rest of its row.
+    // 10.6: a custom emoji's cell carries its `:name:`, because the name is what a person types to
+    // filter, and a window too narrow for four of those cells keeps the glyph grid (review-log 550).
+    #[test]
+    fn a_custom_emoji_cell_carries_its_name_and_falls_back_to_the_glyph() {
+        let mut app = crate::fixture::app();
+        app.custom_emoji = vec![("shipit".to_string(), "https://x/s.png".to_string())];
+        assert!(
+            emoji_cell_width(&app, 100) >= 8,
+            "the cell holds :shipit: at a normal width"
+        );
+        assert_eq!(
+            emoji_cell_width(&app, 20),
+            5,
+            "a narrow box keeps the glyph grid"
+        );
+        let named = emoji_cell_for(&app, ":shipit:", crate::app::CUSTOM_EMOJI_GLYPH, 100);
+        assert!(
+            named.contains(":shipit:"),
+            "the name is in the cell: {named:?}"
+        );
+        let built_in = emoji_cell_for(&app, "thumbsup", "\u{1f44d}", 100);
+        assert!(
+            built_in.contains('\u{1f44d}') && !built_in.contains(':'),
+            "a built-in keeps its glyph: {built_in:?}"
+        );
+    }
+
     #[test]
     fn emoji_cells_are_all_the_same_width() {
         let mut widths: Vec<usize> = Vec::new();

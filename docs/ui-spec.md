@@ -918,9 +918,13 @@ first, then the ones this workspace uses most, then categories by name search.
   same overlay; the header says `React` or `Insert`. Insertion mode opens on an empty
   draft only: with words in the draft `:` is a colon and the picker stays shut, because a
   composer key that always opened a picker would steal a character (review-log 534).
-- Typing a name filters by substring across the emoji table already loaded;
-  custom workspace emoji come from `emoji.list` and are marked `:name:` with a
-  `⌗` glyph.
+- Typing a name filters by substring across the emoji table already loaded.
+  Custom workspace emoji come from `emoji.list`, and their cell carries `:name:`
+  rather than the `⌗` glyph: the name is what a person types to filter, so it is the
+  useful half (review-log 550). The grid's cell width is the longest name in the set,
+  capped at 20 columns with the tail ellipsized, and every cell is that width so the
+  columns stay aligned. A window too narrow for four of those cells falls back to the
+  glyph grid, `⌗` and all.
 - Skin tones: `1`-`6` on a highlighted emoji pick a tone; the choice is
   remembered for the session.
 - Reacting to a message that already has that reaction removes it.
