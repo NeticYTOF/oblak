@@ -2081,6 +2081,19 @@ fn open_search(app: &mut App) {
     app.search_page = 1;
 }
 
+/// 10.8's four kinds, in the order the spec lists them: messages, files, people, channels. The two
+/// local ones are filters over the directory the client holds, so only the first two are asked of
+/// the server (review-log 569). The cycle is a function of its own so a test can walk it without
+/// going through the key handling.
+fn next_search_kind(kind: &str) -> &'static str {
+    match kind {
+        "messages" => "files",
+        "files" => "people",
+        "people" => "channels",
+        _ => "messages",
+    }
+}
+
 fn search_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
@@ -2107,13 +2120,12 @@ fn search_keys(app: &mut App, key: KeyEvent) -> Action {
         // the new kind: the header says which kind the list is, and a list of message hits
         // under `files` is an answer to a question nobody asked.
         KeyCode::Tab => {
-            app.search_kind = if app.search_kind == "messages" {
-                "files".to_string()
-            } else {
-                "messages".to_string()
-            };
+            // 10.8's four kinds, in the order the spec lists them. The two local ones - people and
+            // channels - are filters over the directory the client already holds, so Tab asks the
+            // server only for the two it answers (review-log 569).
+            app.search_kind = next_search_kind(&app.search_kind).to_string();
             let q = app.search_query.trim().to_string();
-            if q.is_empty() {
+            if q.is_empty() || (app.search_kind != "messages" && app.search_kind != "files") {
                 Action::None
             } else {
                 app.search_page = 1;
@@ -5146,9 +5158,9 @@ mod tests {
         assert!(app.draft.is_empty(), "and the draft is still empty");
     }
 
-    // Tab on the search line flips the kind and asks again: the pane's header names the
-    // kind, so leaving the old results under the new name would say they are something
-    // they are not.
+    // Tab on the search line cycles 10.8's four kinds and asks again for the two the server
+    // answers: the pane's header names the kind, so leaving the old results under the new name
+    // would say they are something they are not (review-log 569).
     #[test]
     fn tab_in_search_asks_again_under_the_new_kind() {
         let mut app = fixture::app();
@@ -5159,10 +5171,15 @@ mod tests {
         assert_eq!(app.search_kind, "files");
         assert_eq!(action, Action::Search("deploy".into()), "it asks again");
         assert_eq!(app.search_page, 1, "from the first page");
+        // The cycle is four kinds long, and the two local ones ask the server nothing.
+        assert_eq!(next_search_kind("messages"), "files");
+        assert_eq!(next_search_kind("files"), "people");
+        assert_eq!(next_search_kind("people"), "channels");
+        assert_eq!(next_search_kind("channels"), "messages", "and round again");
         // With nothing typed there is nothing to ask, and no request goes out.
         app.search_query.clear();
         assert_eq!(handle(&mut app, key(KeyCode::Tab)), Action::None);
-        assert_eq!(app.search_kind, "messages", "and the kind still flips");
+        assert_eq!(app.search_kind, "people", "and the kind still flips");
     }
 
     // Enter on a file hit saves the file: a file row has no channel to open, and saving is

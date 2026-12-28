@@ -19,7 +19,7 @@ emoji row, the thread header row and the overlay width row were closed under it 
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
-| ~~search is an overlay with two kinds~~ **the pane is built 28 dec** (review-log 568); the four kinds, the chips and the footer's wording are still open | 10.8 draws search as a full pane
+| ~~search is an overlay with two kinds~~ **the pane and its four kinds are built 28 dec** (review-log 568, 569); the filter chips, paging on `↓` for the local kinds and `Enter` on a people or channels row are still open | 10.8 draws search as a full pane
 replacing the message list, with a footer `12 results · ⏎ open · ↑↓ move · tab filters · esc close`,
 four kinds (`messages`, `files`, `people`, `channels`), Slack filter syntax as chips, and results paged on
 `↓` past the last row. The client draws a small `search` box over the list plus a `results for
