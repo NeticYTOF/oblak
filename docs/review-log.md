@@ -8280,6 +8280,25 @@ counting `3 above` and `2 below` at 24. Built exe at 40x14: `⏎ jump · esc clo
 **Not done.** The message action list at 40x14 still draws no footer at all: the box is clamped by
 the pane height and the footer is the first row it eats. That is the next one.
 
+## 554 - the action list keeps its way out in a short pane, 28 dec
+
+**What it did.** `draw_menu` built every row and then a footer, and a box may not be taller than 80%
+of its pane. At 40x14 that clamp ate the footer: the list showed four rows and no `esc closes`, so
+the overlay that exists to teach the keys had no key that leaves it.
+
+**What it does now.** The rows give way instead. The list keeps the cursor in view, shows as many
+rows as the ceiling allows, and says how many it left out in its head (`actions · 3 of 5`), the way
+the list panes count what is out of sight. The footer is never the row that goes.
+
+**How it is proved.** `the_action_menu_keeps_its_footer_in_a_short_pane` at 40x14: the frame carries
+`esc closes` and the head says `of 5`. Built exe: 40x14 draws `actions · 3 of 5`, three rows and
+`⏎ runs it · esc closes`; 80x24 draws all five rows with no count and the same footer.
+
+**Not done.** The other overlays that build rows and then a footer (reactions, the message detail,
+bookmarks, pins) have the same shape and were not swept for this. The list panes count their rows
+already, but a short pane can still cost one of them its footer, and the same ceiling arithmetic
+applies.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
