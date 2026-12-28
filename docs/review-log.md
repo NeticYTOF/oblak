@@ -9759,6 +9759,24 @@ test: `the_info_label_column_gives_way_to_the_value`, at 80, 24, 16 and 10 colum
 numbers and that a value column is always left. planted the fixed twelve back and watched it fail,
 reverted and green. suite 477.
 
+### 637. the search footer keeps the way out whole
+
+framed the search prompt at 24x14: its footer read `⏎ search · esc canc…`, a way out cut mid-word. the
+footer had two rungs and fell to `fit_hint` at the 21 columns the composer gives there.
+
+there is a third rung, `⏎ search · esc`: the word `cancel` goes before the way out is cut. at 24x14
+the footer reads `⏎ search · esc`; at 30 and 60 unchanged. below the rung the line is ` esc cancel`
+and then a marked cut.
+
+test: `the_search_footer_keeps_the_way_out_whole`, at 60, 30, 21, 12 and 6 columns, each line checked
+against the width asked for. planted the two-rung form back and watched it fail, reverted and green.
+suite 478.
+
+a note on the first attempt: I wrote a fourth rung for ` esc cancel` as well, and the plant did not fail
+the test - because `fit_hint` already returns a line unchanged when it fits, so that rung could never
+change an answer. it is gone rather than kept as decoration, and the plant that fails is the one on the
+rung that does something.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
