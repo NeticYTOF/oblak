@@ -9634,6 +9634,25 @@ test: `the_emoji_title_fits_the_box`, at 80, 22, 16, 12, 10 and 5 columns, with 
 inner width the 24x14 box actually gives (measured, not assumed). planted the full line as the only
 rung and watched it fail, reverted and green. suite 469.
 
+### 629. the settings label column gives way to the value
+
+framed settings at 24x14: every row read `presence   …`, `do not dist…`, `status     …` - a label and
+no value at all. the label column was the longest label clamped to 20..32 columns regardless of the
+box, and the box gives that pane 16, so the value's room was zero and `fit` answered with an
+ellipsis.
+
+three things gave way, in the order they cost the row least. `settings_label_width` keeps the column
+as wide as the longest label up to 32 and never so wide that the value is left under seven; the row's
+tail glyph (the key that opens it) goes below the width that leaves the value six; the three-column
+indent becomes one; and a label longer than the column is cut with a marked ellipsis instead of
+running into the value, which is how `do not disturb` had read with no value after it at all. at
+24x14 the pane now reads `presence ? un…`, `do not … off`, `status   not …`; at 40 the rows are
+whole and aligned (`do not disturb   off`), and at 80 unchanged.
+
+test: `the_settings_label_column_gives_way_to_the_value`, at 80, 40, 24, 16 and 10 columns, checking
+the numbers and that a value column is always left. planted the old fixed clamp back and watched it
+fail, reverted and green. suite 470.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
