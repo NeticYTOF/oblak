@@ -1071,6 +1071,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An ask that is refused is an ask that is over: the pane must not keep saying
             // `searching` for an answer that came back as an error (review-log 578).
             app.search_pending = false;
+            // 10.12's `edit window closed`: Slack refuses an edit it is too late for, and the
+            // sentence says what happened rather than passing the code through. The composer stops
+            // editing with the words kept, so nothing typed is lost (review-log 582).
+            if code == "edit_window_closed" {
+                app.status = "slack won't accept edits after a while; this one is too old".into();
+                if app.editing.is_some() {
+                    app.editing = None;
+                    app.composer_focus = true;
+                }
+            }
             if matches!(
                 code.as_str(),
                 "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
@@ -3581,6 +3591,28 @@ mod tests {
             app.typing_hint().as_deref(),
             Some("alice, bob and 1 other are typing…")
         );
+    }
+
+    // 10.12's `edit window closed`: the sentence is the spec's, and the words stay.
+    #[test]
+    fn a_late_edit_says_the_window_closed_and_keeps_the_words() {
+        let mut app = crate::fixture::app();
+        app.editing = Some("1.0".into());
+        app.draft = "the words".into();
+        app.composer_focus = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"edit_window_closed","message":"edit_window_closed"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.status,
+            "slack won't accept edits after a while; this one is too old"
+        );
+        assert!(app.editing.is_none(), "the composer stops editing");
+        assert_eq!(app.draft, "the words", "and the words stay");
+        assert!(app.composer_focus, "with the keys back in it");
     }
 
     // A failed upload says why and takes the progress line away: an upload that failed must not look like
