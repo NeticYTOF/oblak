@@ -4586,7 +4586,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 
 /// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
 /// names the command that fixes it because this client has no login of its own (6, review-log 518).
-fn draw_expired(f: &mut Frame, area: Rect, app: &App) {
+fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -9677,7 +9677,6 @@ mod tests {
     // 551), and the overlays that still cut route their footers through this.
     #[test]
     fn a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis() {
-        let mut app = crate::fixture::app();
         let cut = fit_hint(" ⏎ open · ↑↓ move · esc cancel", 22);
         assert!(cut.ends_with('…'), "the cut says so: {:?}", cut);
         assert!(!cut.contains("·…"), "not on a separator: {:?}", cut);
