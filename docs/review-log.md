@@ -8218,6 +8218,35 @@ glyph cell, a built-in keeps its glyph). On the built exe against `fixtures/cust
 100x24 the last grid row reads `:hackclub:  :party_parrot:  :shipit:` in aligned cells, and at 40x12
 the grid is the glyph one. 10.6 carries the rule. Suite 414 tui, 52 bin.
 
+## 551 - the key footer wraps before it cuts a key, 28 dec
+
+**What it did.** The react grid's footer was six keys on one line, and `fit_last_hint` cut it at the
+box's width with an ellipsis. At 60 columns a real frame read
+`⏎ react · ⌫ unreact · 1-6 tone · type to f…`: `type to filter`, `arrows move` and
+`esc cancel` were three keys the overlay bound and never named. The insert-mode grid had the same
+six on one line.
+
+**What it does now.** `key_footer_rows(segments, width)` lays a key list out in the order it may be
+dropped: one row when the whole list fits, two when it does not, and only when two rows are too
+narrow does the tail go - whole, never half a word. Both emoji grids push their footer through it.
+The order is the drop order: `unreact` and the tone keys stay longest because they are the two a
+person cannot guess, and arrows and esc go first because every overlay has them. The grid loop
+reserves three rows now instead of two, so a two-row footer is never the thing the box clips.
+
+**How it is proved.** `a_key_footer_wraps_before_it_cuts_a_key`: one row at 80 columns with
+`esc cancel` in it, two rows at 40 with `1-6 tone` on the first and `type to filter` on the second
+and neither row over 40, and two rows at 24 with `unreact` kept and no `canc` left. Built exe
+against `fixtures/rich.jsonl`: at 60x18 the react footer is `⏎ react · ⌫ unreact · 1-6 tone`
+and `type to filter · arrows move · esc cancel`; at 40x14 it is `⏎ react · ⌫ unreact` and
+`1-6 tone · type to filter`, with `arrows move` and `esc cancel` dropped whole; the insert grid at
+60x18 reads `⏎ insert · 1-6 tone · type to filter` and `arrows move · esc cancel`.
+
+**Not done in this entry.** The switcher's footer (` ⏎ open · ↑↓ move · esc cancel`) still clips
+to `esc canc` at 40 columns - the same shape, one overlay over, and it is the next one. Two frame
+tests changed with this: the two grid-height tests expect a five-row allowance now, and
+`a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis` moved from a frame to `fit_hint`, because the
+emoji footer no longer gets cut.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
