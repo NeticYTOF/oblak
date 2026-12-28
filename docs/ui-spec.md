@@ -1383,7 +1383,7 @@ thing a person typed:
 | `<https://example.com/docs\|the docs>` | `the docs` |
 | `<https://example.com/raw>` | `https://example.com/raw` |
 | `<@U123>` | `@` and the name the client has for that id, or `@someone` when it has none yet |
-| `<#C123\|general>` | `#general` |
+| `<#C123\|general>` | `#general`; without a label the name is looked up in the sidebar, and a channel it cannot name reads `#a channel` |
 
 - A labelled link draws its label; the url is what it points at, and the row has no room to
   carry both. An unlabelled link draws the url itself, without the brackets.
