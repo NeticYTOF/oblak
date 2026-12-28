@@ -8350,6 +8350,26 @@ mod tests {
 
     // The row was called `history per channel` and set the page size; the old key is still read so
     // a value already in `ui_state` survives the rename (review-log 590).
+    // 10.15 draws `● active` in the presence row (review-log 596).
+    #[test]
+    fn the_presence_row_carries_its_mark() {
+        let mut app = crate::fixture::app();
+        app.own_presence = "active".to_string();
+        let row = app
+            .settings()
+            .into_iter()
+            .find(|s| s.label == "presence")
+            .expect("the row is there");
+        assert_eq!(row.value, "\u{25cf} active");
+        app.own_presence = "away".to_string();
+        let row = app
+            .settings()
+            .into_iter()
+            .find(|s| s.label == "presence")
+            .expect("the row is there");
+        assert_eq!(row.value, "\u{25cb} away");
+    }
+
     // 10.15's about row names the client, the protocol and the sidecar, and only what it knows
     // (review-log 595).
     #[test]

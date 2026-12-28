@@ -260,6 +260,18 @@ pub struct Row {
     pub archived: bool,
 }
 
+/// The mark 10.9 gives a presence state, as the settings row draws it: `●` active, `○` away, `◌`
+/// do not disturb, `?` unknown. One function so the row and the sidebar cannot drift apart in which
+/// glyph means what (review-log 596).
+fn presence_mark(state: &str) -> &'static str {
+    match state {
+        "active" => "\u{25cf}",
+        "away" => "\u{25cb}",
+        "dnd" => "\u{25cc}",
+        _ => "?",
+    }
+}
+
 /// Whether every letter of `q` appears in `name`, in order but not necessarily together: the fuzzy
 /// half of 10.18's "fuzzy-matched", so `gnrl` still finds `general` (review-log 423).
 fn subsequence(name: &str, q: &str) -> bool {
@@ -1202,10 +1214,17 @@ impl App {
     }
 
     pub fn settings(&self) -> Vec<Setting> {
+        // 10.15 draws `● active`, with the same mark the sidebar puts on a DM row; the row read
+        // `active` alone, which is a word where every other place in the client draws a dot and a
+        // word (review-log 596).
         let presence = if self.own_presence.is_empty() {
-            "unknown".to_string()
+            "? unknown".to_string()
         } else {
-            self.own_presence.clone()
+            format!(
+                "{} {}",
+                presence_mark(&self.own_presence),
+                self.own_presence
+            )
         };
         let dnd = if !self.dnd_on {
             "off".to_string()
