@@ -8875,6 +8875,26 @@ left side already ends with one.
 built exe: `fixtures/dnd.jsonl` - `rich.jsonl` plus one `snooze` reply - reads
 `● live · hackclub · ◌ dnd` at 100x30, where `rich.jsonl` reads `● live · hackclub`.
 
+## 585 - typing follows 10.13's two clocks, 28 dec
+
+**What it did.** 10.13 asks two things of the typing notice: a start on the first keystroke after a
+second of no input, and never more than one start per channel every four seconds, because Slack
+rate-limits it. The loop had one clock - three seconds - and no notion of a burst, so a person typing
+steadily was announced every three seconds: more often than the spec allows and more often than
+Slack likes.
+
+**What it does now.** `typing_due(last_start, gap_since_last_key, now)` refuses anything inside the
+four seconds, then sends when the previous typing keystroke was at least a second ago. The gap is
+measured between the keystrokes that asked to be shown as typing, which is what "no input" means
+here - a key that sends nothing is not typing. `TYPING_EVERY` is four seconds and `TYPING_PAUSE`
+one.
+
+**How it is proved.** `a_draft_waits_for_the_last_keystroke_and_typing_waits_four_seconds` carries
+five typing cases: the first keystroke sends, three seconds later it does not, four seconds later it
+does, a keystroke after a second of silence sends, and a fast run does not send twice. Seen failing
+with the constant put back to three seconds. No frame: the typing notice is a send with a clock, and
+the frame dump has neither.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
