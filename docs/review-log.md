@@ -8462,6 +8462,27 @@ leaves `search_open` true with the input handed over. Built exe, `ctrl+f,zzzz,en
 and no box at all. `tab_in_search_asks_again_under_the_new_kind` failed while the Tab arm was
 converted along with Enter's, which is what put the two behaviours apart rather than merging them.
 
+## 565 - the search box takes the keys when it opens, 28 dec
+
+**What it did.** 564 opened the box on Enter, and the box then had no keys. `main_keys` asks
+`if app.composer_focus` first and hands everything to the composer, so with the draft still focused
+`esc` went to the draft: the box kept its own hint, `esc close · ctrl+f search again`, and stayed
+on screen. The hint was the promise the key did not keep.
+
+**What it does now.** `open_search` takes the focus out of the composer as well as opening the box,
+so `esc` closes it, `j`/`k` move the cursor and `Enter` opens the hit. `ctrl+f` puts the input row
+back with the query still in it, and typing goes into it again.
+
+**How it is proved.** `the_search_box_takes_the_keys_when_it_opens`: after Enter the draft has given
+the keys up, the box is open, and `Esc` closes it. Built exe: `ctrl+f,z,enter` shows `results for z`;
+adding `esc` returns the list with no box; `ctrl+f,z,enter,ctrl+f,q` shows `/ q` in the input row, so
+the focus comes back when the input does.
+
+**A note on how this was found.** It is the second half of 564: opening a box is one thing and giving
+it the keys is another, and the frame check for the first did not ask the second. Every overlay that
+opens while the composer has focus has this shape, and the next sweep should open each one and press
+its own esc.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
