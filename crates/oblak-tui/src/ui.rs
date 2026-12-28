@@ -4693,6 +4693,43 @@ fn rendered(app: &App, text: &str) -> String {
                 continue;
             }
         }
+        if let Some(after) = rest.strip_prefix("<!") {
+            if let Some(end) = after.find('>') {
+                // `<!here>`, `<!channel>` and `<!everyone>` are broadcasts and `<!subteam^S1|@design>`
+                // is a user group. Slack draws both with the `@` the person typed, and so does this;
+                // the group's label after the `|` is what a reader recognises, the id is not.
+                let inner = &after[..end];
+                let label = match inner.split('|').nth(1) {
+                    Some(label) if !label.is_empty() => label.to_string(),
+                    _ => match inner.split('^').next().unwrap_or(inner) {
+                        "here" => "@here".to_string(),
+                        "channel" => "@channel".to_string(),
+                        "everyone" => "@everyone".to_string(),
+                        other => format!("@{}", other),
+                    },
+                };
+                out.push_str(&label);
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        if let Some(after) = rest.strip_prefix('<') {
+            if let Some(end) = after.find('>') {
+                // A link arrives as `<url|label>` or `<url>`: the label is what the person typed and
+                // the url is where it points, so a labelled link draws its label and a bare one draws
+                // the url without the brackets. The bracket itself is Slack's protocol, not words.
+                let inner = &after[..end];
+                let label = match inner.split_once('|') {
+                    Some((_, label)) if !label.is_empty() => label.to_string(),
+                    _ => inner.to_string(),
+                };
+                if !label.is_empty() && !inner.starts_with('@') && !inner.starts_with('#') {
+                    out.push_str(&label);
+                    rest = &after[end + 1..];
+                    continue;
+                }
+            }
+        }
         if let Some(after) = rest.strip_prefix(':') {
             if let Some(end) = after.find(':') {
                 let name = &after[..end];
@@ -10360,6 +10397,57 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    // 10.23: a broadcast keeps its `@`, a labelled link draws its label and an unlabelled one draws
+    // the url, and none of Slack's brackets reach the screen (review-log 647).
+    #[test]
+    fn broadcasts_and_links_draw_as_what_a_person_typed() {
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text(
+            "C2",
+            "1766700040.000100",
+            "alice",
+            "<!here> see <https://example.com/docs|the docs> and <https://example.com/raw> and <!subteam^S1|@design>",
+        );
+        m.text = m.text.clone();
+        app.set_messages(vec![m]);
+        let mut term = Terminal::new(TestBackend::new(120, 30)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..30u16 {
+            let mut line = String::new();
+            for x in 0..120u16 {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(line);
+        }
+        let text = rows.join("\n");
+        assert!(
+            text.contains("@here"),
+            "the broadcast keeps its @:\n{}",
+            text
+        );
+        assert!(text.contains("the docs"), "the label is drawn:\n{}", text);
+        assert!(
+            text.contains("https://example.com/raw"),
+            "the bare link draws its url:\n{}",
+            text
+        );
+        assert!(
+            text.contains("@design"),
+            "the group draws its label:\n{}",
+            text
+        );
+        for protocol in ["<!here>", "<https://", "|the docs>", "<!subteam"] {
+            assert!(
+                !text.contains(protocol),
+                "{:?} is protocol, not words:\n{}",
+                protocol,
+                text
+            );
         }
     }
 

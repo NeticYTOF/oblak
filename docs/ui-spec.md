@@ -1371,6 +1371,33 @@ and `not a link this will open`, and `no link on this message` when there is not
 
 **Data**: `cards` on `wireMessage` (`runtime.go:142`), `wireCard` (`runtime.go:154`).
 
+### 10.23 Broadcasts, links and groups in a body (added 29 dec)
+
+Slack's angle brackets are its protocol, not words, and every form it uses is drawn as the
+thing a person typed:
+
+| on the wire | on screen |
+| --- | --- |
+| `<!here>`, `<!channel>`, `<!everyone>` | `@here`, `@channel`, `@everyone` |
+| `<!subteam^S1\|@design>` | `@design`, the label the group was given |
+| `<https://example.com/docs\|the docs>` | `the docs` |
+| `<https://example.com/raw>` | `https://example.com/raw` |
+| `<@U123>` | `@` and the name the client has for that id |
+| `<#C123\|general>` | `#general` |
+
+- A labelled link draws its label; the url is what it points at, and the row has no room to
+  carry both. An unlabelled link draws the url itself, without the brackets.
+- A broadcast keeps its `@`: `here` alone would read as a word in a sentence.
+- A group with no label after the `|` falls back to `@` and the word before the `^`.
+- Anything else inside brackets that this does not recognise keeps its brackets rather than
+  being guessed at, because a wrong guess is worse than Slack's own syntax.
+- The same pass runs on a search result and on a message read in full, so a result never
+  reads as protocol either.
+
+**States**: none. This is a rewrite of text the row already has.
+
+**Data**: the message `text`, the `people` and `channels` names the client already holds.
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one

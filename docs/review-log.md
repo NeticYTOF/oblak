@@ -9954,6 +9954,32 @@ forced false fails the second with the old line ` ● live · hackclub · no…`
 
 suite 484.
 
+### 647. Slack's brackets draw as the thing a person typed
+
+the body pass already turned `<@U1>` into `@name`, `<#C9|general>` into `#general` and `:tada:` into the
+glyph, and stopped there. everything else Slack wraps in angle brackets reached the screen as protocol:
+a broadcast drew `<!here>`, a group drew `<!subteam^S1|@design>`, and a link with a label drew
+`<https://example.com/docs|the docs>` in full. that is the most common shape a pasted link takes, so it
+was the one a person would meet first.
+
+`rendered` in `ui.rs` handles the three forms now. `<!here>`, `<!channel>` and `<!everyone>` keep their
+`@` - `here` alone reads as a word in a sentence - and `<!subteam^S1|@design>` draws the label after the
+`|`, falling back to `@` and the word before the `^` when there is none. `<url|label>` draws its label,
+`<url>` draws the url without the brackets. a bracket this does not recognise keeps its brackets: a
+wrong guess about what a piece of Slack's protocol meant is worse than showing it. the same pass runs
+on a search result and on a message read in full, so none of the three surfaces reads as protocol.
+
+frame from the built exe at 80x24 with a third message added to `fixtures/cards.jsonl`:
+`carol @here see the docs and https://exampl…`, the bare link cut by the pane's own edge as any long row
+is.
+
+test: `broadcasts_and_links_draw_as_what_a_person_typed`, one message carrying all five forms on a
+drawn 120x30 frame, asserting each of `@here`, `the docs`, `https://example.com/raw` and `@design` is
+there and that none of `<!here>`, `<https://`, `|the docs>` and `<!subteam` is. plant: the `<!` branch
+disabled fails it; reverted, green.
+
+suite 485.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
