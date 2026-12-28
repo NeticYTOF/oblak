@@ -1031,6 +1031,37 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
 /// reads as four short lists rather than thirty rows.
 /// The settings hint line, which says how much of the list is out of sight: a screen that
 /// silently hides half its rows looks like a screen that only has half the rows.
+/// The footer of an overlay that names keys, as the rows it needs: one row when the whole list
+/// fits, two when it does not, and - when even two rows are too narrow - the tail of the list
+/// dropped whole. A footer the box cuts ends a key mid-word (`esc canc`) and takes whatever came
+/// after it with no sign, which is a key silently lost (review-log 551). The segments go in the
+/// order they may be dropped, so the ones left last are the keys a person can guess.
+fn key_footer_rows(segments: &[&str], width: usize) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for segment in segments {
+        let piece = if current.is_empty() {
+            format!(" {}", segment)
+        } else {
+            format!(" \u{00b7} {}", segment)
+        };
+        if current.is_empty() || crate::text::width(&current) + crate::text::width(&piece) <= width
+        {
+            current.push_str(&piece);
+        } else if rows.is_empty() {
+            rows.push(std::mem::take(&mut current));
+            current = format!(" {}", segment);
+        } else {
+            // Two rows are all an overlay footer gets: the rest of the list goes, whole.
+            break;
+        }
+    }
+    if !current.is_empty() {
+        rows.push(current);
+    }
+    rows
+}
+
 /// The footer of an overlay, cut to the width the box ended up with. The box is sized from the
 /// lines, so its width is only known after the layout - which is why the footer is written first and
 /// fitted here rather than guessed at beforehand (review-log 384).
@@ -2250,7 +2281,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             ));
         }
         lines.push(Line::from(spans));
-        if lines.len() + 2 >= area.height as usize {
+        if lines.len() + 3 >= area.height as usize {
             break;
         }
     }
@@ -2260,13 +2291,25 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    lines.push(Line::from(Span::styled(
-        // The tone key again, in the grid that shares this overlay, and after the two things enter
-        // and backspace do: the footer is cut at the end in a narrow box, and `unreact` was the word
-        // that got pushed off by putting the tone first (review-log 429).
-        " ⏎ react · ⌫ unreact · 1-6 tone · type to filter · arrows move · esc cancel",
-        Style::default().fg(palette::faint()),
-    )));
+    // Every key this overlay binds, in the order the footer may drop them: `unreact` and the tone
+    // keys are the two a person cannot guess, so they go last, and arrows and esc - the two keys
+    // every overlay has - are the tail that goes first (review-log 551).
+    for row in key_footer_rows(
+        &[
+            "\u{23ce} react",
+            "\u{232b} unreact",
+            "1-6 tone",
+            "type to filter",
+            "arrows move",
+            "esc cancel",
+        ],
+        area.width as usize,
+    ) {
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(palette::faint()),
+        )));
+    }
     // One row for the head above the grid; the box adds its own two.
     let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
@@ -2331,7 +2374,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             ));
         }
         lines.push(Line::from(spans));
-        if lines.len() + 2 >= area.height as usize {
+        if lines.len() + 3 >= area.height as usize {
             break;
         }
     }
@@ -2342,12 +2385,23 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    lines.push(Line::from(Span::styled(
-        // The tone key is named because 428 gave the grid a key nobody was told about, and this
-        // project does not ship keys that are a mystery (review-log 429).
-        " \u{23ce} insert \u{00b7} 1-6 tone \u{00b7} type to filter \u{00b7} arrows move \u{00b7} esc cancel",
-        Style::default().fg(palette::faint()),
-    )));
+    // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
+    // overlay, so they share the footer's rule too (review-log 551).
+    for row in key_footer_rows(
+        &[
+            "\u{23ce} insert",
+            "1-6 tone",
+            "type to filter",
+            "arrows move",
+            "esc cancel",
+        ],
+        area.width as usize,
+    ) {
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(palette::faint()),
+        )));
+    }
     // One row for the head above the grid; the box adds its own two.
     let area = overlay_sized(f, pane, Some("emoji"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
@@ -4857,6 +4911,33 @@ mod tests {
         assert_eq!(author, " Alice Mehta ");
         assert!(channel.contains("general"), "{:?}", channel);
         assert_eq!(stamp, "2025-12-18");
+    }
+
+    // A footer that names keys wraps before it cuts one: `esc canc` is a key nobody can read, and a
+    // footer the box clipped takes the keys after it with no sign (review-log 551).
+    #[test]
+    fn a_key_footer_wraps_before_it_cuts_a_key() {
+        let keys = [
+            "\u{23ce} react",
+            "\u{232b} unreact",
+            "1-6 tone",
+            "type to filter",
+            "arrows move",
+            "esc cancel",
+        ];
+        let one = key_footer_rows(&keys, 80);
+        assert_eq!(one.len(), 1, "{:?}", one);
+        assert!(one[0].contains("esc cancel"), "{:?}", one);
+        let two = key_footer_rows(&keys, 40);
+        assert_eq!(two.len(), 2, "{:?}", two);
+        assert!(two[0].contains("1-6 tone"), "{:?}", two);
+        assert!(two[1].contains("type to filter"), "{:?}", two);
+        assert!(two.iter().all(|r| crate::text::width(r) <= 40), "{:?}", two);
+        // Too narrow for two rows: the tail goes whole, never half a word.
+        let short = key_footer_rows(&keys, 24);
+        assert_eq!(short.len(), 2, "{:?}", short);
+        assert!(short.iter().any(|r| r.contains("unreact")), "{:?}", short);
+        assert!(short.iter().all(|r| !r.contains("canc")), "{:?}", short);
     }
 
     // The search footer keeps what the line does and the way out of it, and drops the kind switch,
@@ -7682,8 +7763,8 @@ mod tests {
         let frame = frame_text(&app);
         assert_eq!(
             box_rows(&frame),
-            (grid + 4).min(12) - 1,
-            "the grid is its own height"
+            (grid + 5).min(12) - 1,
+            "the grid is its own height, and its footer is two rows"
         );
         assert!(
             !frame.contains("actions"),
@@ -7754,8 +7835,8 @@ mod tests {
         app.person_open = false;
         app.emoji_picking = true;
         let grid = app.emoji_rows().len().div_ceil(crate::app::EMOJI_COLS);
-        // head, the grid, the footer, two of border, and the ceiling at 80x20 is twelve rows.
-        let want = (grid + 4).min(12) - 1;
+        // head, the grid, the two-row footer, two of border, and the ceiling at 80x20 is twelve.
+        let want = (grid + 5).min(12) - 1;
         assert_eq!(
             box_rows(&frame_text(&app)),
             want,
@@ -9420,43 +9501,21 @@ mod tests {
             text
         );
     }
-    // A footer cut by a narrow box ends with an ellipsis, not on the separator it stopped at: at 40
-    // columns the emoji grid's hint read `arrows move ·` and looked truncated rather than cut
-    // (review-log 384).
+    // A hint cut by a narrow box ends with an ellipsis, not on the separator it stopped at: `esc
+    // ·` reads as truncated rather than cut (review-log 384). Proved on the function that decides
+    // the cut: the emoji grid's footer takes a second row now instead of being cut (review-log
+    // 551), and the overlays that still cut route their footers through this.
     #[test]
     fn a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis() {
         let mut app = crate::fixture::app();
-        app.emoji_picking = true;
-        let mut term = Terminal::new(TestBackend::new(40, 24)).expect("backend");
-        term.draw(|f| draw(f, &app)).expect("draw");
-        let buf = term.backend().buffer().clone();
-        let mut rows: Vec<String> = Vec::new();
-        for y in 0..24u16 {
-            let mut line = String::new();
-            for x in 0..40u16 {
-                line.push_str(buf[(x, y)].symbol());
-            }
-            rows.push(line.trim_end().to_string());
-        }
-        // The head names the mode, so `insert` is on two rows and the footer is the lower one. It
-        // used to be found by `arrows move`, which is the first thing a narrow box cuts now that
-        // the footer says `type to filter` too (review-log 417, 418).
-        let footer = rows
-            .iter()
-            .rev()
-            .find(|r| r.contains("insert"))
-            .expect("the grid has a footer")
-            .clone();
-        let inside = footer.trim_end_matches('\u{2502}').trim_end();
-        assert!(
-            inside.ends_with('\u{2026}'),
-            "the footer says it was cut: {:?}",
-            footer
-        );
-        assert!(
-            !footer.contains("\u{00b7}\u{2026}"),
-            "and not on a separator: {:?}",
-            footer
+        let cut = fit_hint(" ⏎ open · ↑↓ move · esc cancel", 22);
+        assert!(cut.ends_with('…'), "the cut says so: {:?}", cut);
+        assert!(!cut.contains("·…"), "not on a separator: {:?}", cut);
+        assert!(crate::text::width(&cut) <= 22, "and it fits: {:?}", cut);
+        let whole = fit_hint(" ⏎ open · esc cancel", 30);
+        assert_eq!(
+            whole, " ⏎ open · esc cancel",
+            "a hint that fits is untouched"
         );
     }
 }

@@ -911,7 +911,12 @@ the store, and schedules a directory page when the filter has no match.
 ### 10.6 The emoji picker
 
 **Layout**: an overlay, 40 columns, 12 rows: a query line, then results as a grid
-of 4 columns of `emoji  name`, then a footer with `↑↓ · ⏎ · esc`. Recent emoji
+of 4 columns of `emoji  name`, then a footer naming every key the grid binds:
+`⏎ insert · 1-6 tone · type to filter · arrows move · esc cancel`, or
+`⏎ react · ⌫ unreact · …` in reaction mode. The footer takes a second row
+when one will not hold the list, and only when even two rows are too narrow does it drop
+the tail - arrows and esc first, then the filter key - so a key is never cut mid-word
+and never lost without a sign (review-log 551). Recent emoji
 first, then the ones this workspace uses most, then categories by name search.
 
 - Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
