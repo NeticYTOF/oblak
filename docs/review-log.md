@@ -8299,6 +8299,19 @@ bookmarks, pins) have the same shape and were not swept for this. The list panes
 already, but a short pane can still cost one of them its footer, and the same ceiling arithmetic
 applies.
 
+## 555 - the reactions box says its name once, 28 dec
+
+**What it did.** The box's border carried the title `reactions` and the head row said
+`reactions · 0`: the same word twice, one line apart, with the count only in the second. It is the
+shape 529, 532, 533 and 537 fixed in diagnostics, drafts, channel info and settings; this one was
+left.
+
+**What it does now.** The border is untitled and the head keeps the count.
+
+**How it is proved.** `the_reactions_box_says_its_name_once`: the frame's top border does not carry
+the word, and the head says ` reactions · 1` for a message with one reaction. Built exe at 40x14
+against `fixtures/rich.jsonl`: a plain top border, then `reactions · 0`, `loading`, `esc closes`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

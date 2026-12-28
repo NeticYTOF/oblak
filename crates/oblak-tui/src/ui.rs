@@ -1493,7 +1493,9 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("reactions"), (lines.len() + 1) as u16);
+    // The border said `reactions` and the head said `reactions · 0`: one title, and the copy
+    // with the count is the one to keep (review-log 555).
+    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -7902,6 +7904,28 @@ mod tests {
             box_rows(&frame_text(&app)),
             want,
             "the grid is its own height, not the pane's"
+        );
+    }
+
+    // The reactions box says `reactions` once: the border and the head both said it, and the
+    // head's copy carries the count (review-log 555).
+    #[test]
+    fn the_reactions_box_says_its_name_once() {
+        let mut app = crate::fixture::app();
+        app.reactions_open = true;
+        app.reactions_asked = true;
+        app.reactions_detail = vec![("tada".to_string(), vec!["U1".to_string()])];
+        let frame = frame_text(&app);
+        let top = frame.lines().find(|l| l.contains('\u{250c}')).unwrap_or("");
+        assert!(
+            !top.contains("reactions"),
+            "the border is not titled: {:?}",
+            top
+        );
+        assert!(
+            frame.contains(" reactions · 1"),
+            "and the head counts what is there:\n{}",
+            frame
         );
     }
 
