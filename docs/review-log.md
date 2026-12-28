@@ -9980,6 +9980,27 @@ disabled fails it; reverted, green.
 
 suite 485.
 
+### 648. a mention with no name yet says someone
+
+647 stopped Slack's brackets reaching the screen and left one of them half done: `<@U123>` drew
+`@` plus `app.name_of(id)`, and `name_of` falls back to the id when the client holds no name for it, so
+a mention of somebody whose name has not arrived yet read `@U123` - Slack's protocol again, and worse,
+it read as a broken mention rather than an unknown person.
+
+the mention branch asks whether the name it got back is the id it asked about, and draws `@someone` when
+it is. `someone` is the word the notification path already uses for a sender it cannot name
+(`apply.rs`, 7.4's toast), so the client says the same thing in both places. the fallback stays inside
+the mention branch: an author row still draws the id it has, because two unnamed authors must not both
+read as the same person in a list.
+
+spec 10.23's table row says `@someone` when the client has no name for the id yet.
+
+test: the 10.23 frame test carries `<@U404>` as a sixth form and asserts `@someone` is drawn and `@U404`
+is not. plant: the conditional replaced with a plain `out.push_str(&name)` fails it with `a mention with
+no name yet says someone`; reverted, green.
+
+suite 485.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
