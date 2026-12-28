@@ -8726,6 +8726,23 @@ that were not there, and it records that `Ctrl+Enter` is bound only while the li
 **How it is proved.** The line numbers are the keymap's own production sites, read from the file;
 `every_bound_key_has_an_audit_row` still passes and nothing about the client changed.
 
+## 577 - the answer keeps the keys, 28 dec
+
+**What it did.** 10.8 draws the answer as a pane, and a pane is the thing the keys are about while
+it is up. The pane only claimed the keys it knew - j/k, the arrows, tab, enter - and every other
+key fell through to the message list behind it. On the built exe with an answer up: `d` put
+`not your message` on the status line, `shift+a` opened the activity pane and closed the answer,
+and a plain letter moved the focus to the composer and typed into the draft.
+
+**What it does now.** The answer keeps every key. `esc` closes it and keeps the query for the next
+`ctrl+f`; everything else does nothing while it is up. The movement, tab and enter arms are
+unchanged, so the pane still walks its rows and still opens the row.
+
+**How it is proved.** `the_answer_keeps_the_keys`: `d` and `A` return no action and leave the pane
+up, no letter reaches the draft, and `esc` closes it. Seen failing once: with the final `return`
+removed the test failed with `left: Activity, right: None`. Built exe, `ctrl+f,a,enter,d` at 80x24:
+the answer is still up and the status line still reads `beginning of the channel`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
