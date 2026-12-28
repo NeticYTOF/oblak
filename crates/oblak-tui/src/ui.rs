@@ -1319,7 +1319,13 @@ fn search_hint(width: usize) -> String {
     if crate::text::width(short) <= width {
         return short.to_string();
     }
-    fit_hint(short, width)
+    // At 24x14 the composer gives 21 columns and this read `\u23ce search \u00b7 esc canc\u2026`, a way out cut
+    // mid-word (review-log 637). The word `cancel` goes before the way out does.
+    let narrow = " \u{23ce} search \u{00b7} esc";
+    if crate::text::width(narrow) <= width {
+        return narrow.to_string();
+    }
+    fit_hint(" esc cancel", width)
 }
 
 /// The first row an answer list shows, so the selected row is always on screen. The local kinds
@@ -8857,6 +8863,29 @@ mod tests {
     // uses (review-log 631).
     // At 24x14 the attach picker's head read ` pick a file · …`: a separator with nothing after
     // it (review-log 632).
+    // At 24x14 the search footer read `\u{23ce} search \u00b7 esc canc\u2026`, a way out cut mid-word
+    // (review-log 637).
+    #[test]
+    fn the_search_footer_keeps_the_way_out_whole() {
+        assert_eq!(
+            search_hint(60),
+            " \u{23ce} search \u{00b7} tab messages or files \u{00b7} esc cancel"
+        );
+        assert_eq!(search_hint(30), " \u{23ce} search \u{00b7} esc cancel");
+        assert_eq!(search_hint(21), " \u{23ce} search \u{00b7} esc");
+        assert_eq!(search_hint(12), " esc cancel");
+        assert!(search_hint(6).contains('\u{2026}'));
+        for width in [60usize, 30, 21, 12, 6] {
+            let line = search_hint(width);
+            assert!(
+                crate::text::width(&line) <= width,
+                "{:?} fits {}",
+                line,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_attach_head_keeps_its_words() {
         assert_eq!(
