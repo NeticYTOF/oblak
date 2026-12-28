@@ -1424,6 +1424,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 if let Some(id) = data.get("user_id").and_then(|v| v.as_str()) {
                     app.self_id = id.to_string();
                 }
+                // The hello line carries the protocol number and the sidecar's version, and
+                // 10.15's about row wants both (review-log 595).
+                if let Some(p) = data.get("protocol").and_then(|v| v.as_i64()) {
+                    app.protocol = p;
+                }
+                if let Some(v) = data.get("sidecar").and_then(|v| v.as_str()) {
+                    app.sidecar_version = v.to_string();
+                }
                 if let Some(state) = data.get("state").and_then(|v| v.as_str()) {
                     app.state = match state {
                         "live" => oblak_protocol::SessionState::Live,

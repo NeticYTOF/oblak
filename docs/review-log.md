@@ -9047,6 +9047,20 @@ described the worst case as if it were the normal one.
 now, and re-measuring needs a release build, which is his window to give. Nothing was re-measured,
 because a release build outside his window is not mine to run.
 
+## 595 - the about row names the protocol and the sidecar, 28 dec
+
+**What it did.** 10.15's table draws `oblak 0.1.0 · protocol 1 · sidecar 0.1.0`, and the row read `oblak
+0.1.0` alone. The client is told both numbers on the `hello` line at start-up and threw them away:
+the only place either appeared was the diagnostics pane behind `ctrl+shift+d`.
+
+**What it does now.** The hello handler keeps `protocol` and `sidecar`, `App::about_line()` joins them
+to the client's own version with ` · `, and each part appears only when it is known - a `protocol 0`
+would be worse than a shorter line.
+
+**How it is proved.** `the_about_row_names_all_three_when_it_can`: the bare version with nothing
+known, and `0.1.0 · protocol 1 · sidecar 0.1.0` once the hello line has been applied. Frame at
+100x40 with the list scrolled to its end: `oblak   0.1.0 · protocol 1 · sidecar 0.1.0`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
