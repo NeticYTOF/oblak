@@ -8118,6 +8118,20 @@ delegation back and re-ran green; `a_letter_in_the_list_starts_a_message` still 
 52 bin. On the built exe: `--keys "esc,tab,:"` opens the grid, `--keys "a,:"` types `a:`, `--keys
 "esc,tab,h"` types `h`.
 
+## 542: the list had a Backspace arm that could never run
+
+**what it did.** `main_keys` had an arm popping the draft on Backspace, under the delete-message arm
+that matches every Backspace without CONTROL and returns on every branch - mine, not mine, and the
+two-press confirm. Nothing could reach it, and a reader had to trace both arms to know that.
+
+**what it does now.** The arm is gone and a comment says why, so the next reader does not wonder
+whether Backspace edits a draft the list is showing.
+
+**why it is worth an entry.** It is not a behaviour change: the point is that I tried to make that
+arm take the composer first, on the theory that it was a live arm acting on an invisible draft, and
+the test I wrote for it failed because the delete arm takes the key first. The arm was dead, the
+fault I was fixing did not exist, and the fix was reverted. Suite 410 tui, 52 bin, unchanged.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
