@@ -10136,6 +10136,28 @@ the 652 test carries the assertion, so the whole set of per-workspace state is s
 
 suite 488.
 
+### 655. the store's keys belong to a workspace
+
+`ui_state` is one flat file for the device, and three of its keys mean something only inside a
+workspace: `last channel` is a channel id, `last section` a section name, `collapsed sections` a list of
+them. written flat, one workspace's `last channel` opens a channel in another as soon as the ids match,
+and a section closed in one is closed in both. 652-654 fixed the in-memory half of this; this is the
+persisted half, and it is the part of the spec's item 15 that was still open.
+
+those three are written as `<team_id>/<key>` and read the same way. everything else in `ui_state` stays
+bare and stays the device's - `workspace`, `save to`, the window size, the theme, the time format, the
+density, the switches this client keeps itself, the quiet hours and the unread mark. a value left under
+a bare key was written before this existed, so `adopt_workspace_keys` moves it under the workspace the
+session line names first and drops the bare key. there is deliberately no fallback read: a fallback
+would show that value in every workspace at once, which is the bug the partition exists to stop.
+
+test: `a_store_key_belongs_to_one_workspace` - a section collapsed in T1 is collapsed in T1, absent in
+T2, and still there when T1 comes back; a bare `last channel` is adopted by the workspace that is open
+and the bare key is gone afterwards. plant: `ws_key` made to return the bare key fails it on
+`another workspace has its own sections`; reverted, green.
+
+suite 489.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

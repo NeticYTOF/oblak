@@ -1199,6 +1199,57 @@ impl App {
         }
     }
 
+    /// A key the store keeps for one workspace rather than for this device. A channel id or a
+    /// section name means something only inside the workspace that gave it out, and a flat key lets
+    /// one workspace's `last channel` open a channel in another. The value is written under
+    /// `<team>/<key>`; a value still sitting under the bare key was written before this existed, so
+    /// it is read once and then written where it belongs (review-log 655).
+    fn ws_key(&self, key: &str) -> String {
+        if self.team_id.is_empty() {
+            key.to_string()
+        } else {
+            format!("{}/{}", self.team_id, key)
+        }
+    }
+
+    /// A workspace's value. No fallback to the bare key: a fallback would let a value written before
+    /// the partition show up in every workspace at once, which is the bug this exists to stop.
+    /// `adopt_workspace_keys` moves those old values where they belong.
+    fn ws_get(&self, key: &str) -> String {
+        self.ui
+            .get(&self.ws_key(key))
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// Move the values written before the partition under the workspace that is open now, once. A
+    /// bare `last channel` belongs to whichever workspace the client was in when it wrote it, and the
+    /// session line naming that workspace is the first moment the client can say which one that was
+    /// (review-log 655).
+    pub fn adopt_workspace_keys(&mut self) {
+        let mut moved = false;
+        for key in ["last channel", "last section", "collapsed sections"] {
+            if let Some(value) = self.ui.remove(key) {
+                let scoped = self.ws_key(key);
+                self.ui.set(&scoped, &value);
+                moved = true;
+            }
+        }
+        if moved {
+            self.save_ui();
+        }
+    }
+
+    /// Write a workspace's value and drop the bare key, so a value from the workspace that was open
+    /// before cannot come back through the fallback.
+    fn ws_set(&mut self, key: &str, value: &str) {
+        let scoped = self.ws_key(key);
+        self.ui.set(&scoped, value);
+        if scoped != key {
+            self.ui.remove(key);
+        }
+    }
+
     /// The settings list, built from what the app can actually change. A row that would
     /// write somewhere nothing reads yet is not here: the list shows what works, the same
     /// rule the keymap follows. The spec's other groups wait on the store's `ui_state`.
@@ -1771,9 +1822,7 @@ impl App {
     /// the workspace's, and the next sidebar reply brought a section a person had closed back
     /// open, because the client had no collapse of its own to remember.
     pub fn collapsed_sections(&self) -> Vec<String> {
-        self.ui
-            .get("collapsed sections")
-            .unwrap_or_default()
+        self.ws_get("collapsed sections")
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
@@ -1799,7 +1848,7 @@ impl App {
     /// The section last closed or opened here, for the case where the cursor has no row to sit
     /// on because the only section on the screen is closed.
     pub fn last_section(&self) -> String {
-        self.ui.get("last section").unwrap_or_default().to_string()
+        self.ws_get("last section")
     }
 
     /// Collapse or expand the section the cursor is in, and remember it.
@@ -1814,7 +1863,7 @@ impl App {
     /// Collapse or expand a section by name, and remember which ones are closed.
     pub fn toggle_section(&mut self, name: &str) {
         let name = name.to_string();
-        self.ui.set("last section", &name);
+        self.ws_set("last section", &name);
         let mut list = self.collapsed_sections();
         if let Some(i) = list.iter().position(|s| *s == name) {
             list.remove(i);
@@ -1823,7 +1872,7 @@ impl App {
             list.push(name.clone());
             self.status = format!("{} closed", name);
         }
-        self.ui.set("collapsed sections", &list.join(", "));
+        self.ws_set("collapsed sections", &list.join(", "));
         self.save_ui();
         self.rebuild_order();
         // The cursor goes back to the section's own row when it collapses under it, which is
@@ -1869,14 +1918,14 @@ impl App {
         // every launch started on `pick a channel` and the first thing a person did was find the
         // channel they were in an hour ago.
         if let Some(id) = self.rows.get(row_index).map(|r| r.id.clone()) {
-            self.ui.set("last channel", &id);
+            self.ws_set("last channel", &id);
             self.save_ui();
         }
     }
 
     /// The channel that was open when the client last closed, if the sidebar still has it.
     pub fn last_channel(&self) -> Option<String> {
-        let id = self.ui.get("last channel").unwrap_or_default().to_string();
+        let id = self.ws_get("last channel");
         if id.is_empty() {
             None
         } else {
