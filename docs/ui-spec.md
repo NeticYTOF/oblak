@@ -916,7 +916,8 @@ of 4 columns of `emoji  name`, then a footer naming every key the grid binds:
 `⏎ react · ⌫ unreact · …` in reaction mode. The footer takes a second row
 when one will not hold the list, and only when even two rows are too narrow does it drop
 the tail - arrows and esc first, then the filter key - so a key is never cut mid-word
-and never lost without a sign (review-log 551). Recent emoji
+and never lost without a sign (review-log 551). The switcher's three-key footer takes the
+same rows (review-log 552). Recent emoji
 first, then the ones this workspace uses most, then categories by name search.
 
 - Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
