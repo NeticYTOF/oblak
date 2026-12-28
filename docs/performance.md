@@ -152,6 +152,19 @@ target\release\oblak.exe --fake fixtures\perf_200.jsonl --answers fixtures\answe
 | release | 7 (second run) | 0.642 ms | 0.895 ms | 0.895 ms |
 | debug | 7 | 7.133 ms | 11.911 ms | 11.911 ms |
 
+And a switch, with the sequence a person actually uses - `ctrl+b` takes the keys to the sidebar, `k`
+or `j` moves, `enter` opens:
+
+| build | script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- | --- |
+| release | `ctrl+b,k,enter,ctrl+b,j,enter` (two switches) | 6 | 0.595 ms | 0.808 ms | 0.808 ms |
+| release | the same, three times (six switches) | 18 | 0.576 ms | 1.060 ms | 1.060 ms |
+
+The switch budgets are 100 ms cached and 400 ms cold, and this is neither: the fixture answers the open
+immediately, so there is no sidecar round trip and no cold read in it. It is a floor under
+`perf_switch_cached` - the client's own cost for the keys that switch - and the page says so rather than
+putting it in those rows.
+
 The budget is 16 ms at 200x60. What these are not: the console's size, not 200x60 - the live loop
 measures the terminal it is in, and there is no way to hand it a size the way `--dump-frame` takes
 one; and the seven keys move the cursor and open a channel, they are not a channel switch with a

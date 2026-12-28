@@ -548,7 +548,7 @@ names where it is enforced and how a test catches it.
 | UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written. A hand reading on 29 dec: **9.1 MiB steady** on the release binary with a channel open against a fake sidecar (9.6 on the debug one), at 3 s and 8 s (`docs/performance.md`). Still a floor rather than a pass: no socket, no history page, no decoded image |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself: **0.65 ms p50, 0.97 ms p99** on the release binary with a seven-key script (`docs/performance.md`). Not at 200x60 and not a switch, so it is a reading and not the row's conditions |
-| Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
+| Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached`, not written. A floor on 29 dec: the keys of a switch (`ctrl+b,k,enter`) cost 0.58-0.60 ms p50 and 1.06 ms p99 through `--key-time` on the release binary, with no sidecar round trip and no cold read in the fixture (`docs/performance.md`) |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
 | Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
 | Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
