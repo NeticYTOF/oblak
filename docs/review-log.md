@@ -9177,6 +9177,28 @@ test: `the_help_hint_keeps_the_way_out`, at 80, 30, 14 and 12, both rows. plante
 back in and watched it fail, reverted and green. the 40x20 frame from the built exe reads
 `j/k pages · esc closes`.
 
+### 602. the person card keeps its way out, and its comment stops saying itself twice
+
+framed the person card (`i`, after `esc` because `i` in the message list is the key that opens it) at
+40x20. the footer read `⏎ message · @ mention · esc`: cut by the box with no ellipsis, so the way out
+was named and then taken away, the same shape as 600 and 601.
+
+`person_keys` is the ladder: `⏎ message · @ mention · esc closes`, then
+`⏎ message · esc closes`, then ` esc closes`. at the 28 columns the card gets, it reads
+`⏎ message · esc closes`, and `@ mention` is what gives way - it is the rarer of the two actions and
+it is in the help pane. the loading state (a card with no id yet) still says `esc closes` alone,
+because neither action exists until there is a person.
+
+the comment above the line was written twice, word for word. removed one copy while I was there.
+
+test: `the_person_card_keeps_its_way_out`, at 80, 28 and 14, in both states. planted
+`fit(rows[0], ...)` back in and watched it fail, reverted and green. the 40x20 frame from the built
+exe reads `⏎ message · esc closes`.
+
+the emoji picker at 40x20 looked broken in my first read of the frame - a border with `18` where the
+edge should be - and it is not: the box is 36 wide and the `18` is the tail of a date on the message
+row behind it, showing past the box's right edge. no change made there, and none needed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
