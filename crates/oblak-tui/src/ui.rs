@@ -1157,6 +1157,17 @@ fn search_head_right(kind: &str, found: u64, pending: bool) -> String {
     format!(" {} \u{00b7} {} found ", kind, found)
 }
 
+/// 10.8's `searching` state keeps the previous answer up and dims it: still readable, clearly not
+/// this query's. Dim rather than gone, and the dim is the only sign, so it carries at every width
+/// (review-log 581).
+fn search_ink(pending: bool) -> Style {
+    if pending {
+        Style::default().fg(palette::dim())
+    } else {
+        Style::default().fg(palette::text())
+    }
+}
+
 /// A files answer that found nothing. The messages kind names what was asked
 /// (`no results for "<query>"`) and the two local kinds name it too; the files kind said only
 /// `nothing matched`, which leaves a person wondering whether the search ran at all
@@ -3110,7 +3121,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 edge,
                 Span::styled(
                     format!(" {} ", fit(&hit.name, name_w)),
-                    Style::default().fg(palette::text()).bg(bg),
+                    search_ink(app.search_pending).bg(bg),
                 ),
                 Span::styled(size, Style::default().fg(palette::faint()).bg(bg)),
             ]));
@@ -3162,7 +3173,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 edge,
                 Span::styled(
                     format!(" {} {} ", mark, name),
-                    Style::default().fg(palette::text()).bg(bg),
+                    search_ink(app.search_pending).bg(bg),
                 ),
             ]));
             if lines.len() >= height {
@@ -3222,11 +3233,11 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         );
         lines.push(Line::from(vec![
             edge,
-            Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
+            Span::styled(author, search_ink(app.search_pending).bg(bg)),
             Span::styled(where_, Style::default().fg(palette::dim()).bg(bg)),
             Span::styled(
                 pad(&fit(&body_text(app, &hit.text), text_w), text_w),
-                Style::default().fg(palette::text()).bg(bg),
+                search_ink(app.search_pending).bg(bg),
             ),
             Span::styled(
                 if stamp.is_empty() {
@@ -8297,6 +8308,12 @@ mod tests {
             search_head_right("messages", 7, false),
             " messages \u{00b7} 7 found "
         );
+    }
+
+    #[test]
+    fn the_previous_answer_is_dimmed_while_an_ask_is_out() {
+        assert_eq!(search_ink(true).fg, Some(palette::dim()));
+        assert_eq!(search_ink(false).fg, Some(palette::text()));
     }
 
     #[test]

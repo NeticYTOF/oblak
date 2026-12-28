@@ -2075,8 +2075,8 @@ fn open_search(app: &mut App) {
         app.focus = Focus::Main;
     }
     app.search_open = true;
-    app.search_hits.clear();
-    app.file_hits.clear();
+    // 10.8's `searching` state keeps the previous answer on screen and dims it. Clearing it here
+    // made the pane empty on every ask, which reads as a search that failed (review-log 581).
     app.search_cursor = 0;
     app.search_page = 1;
     app.search_pending = true;
@@ -2593,6 +2593,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                     return Action::None;
                 }
                 KeyCode::Enter => {
+                    // The rows on screen are the previous query's until the new answer lands, so
+                    // enter opens nothing while an ask is out (review-log 581).
+                    if app.search_pending {
+                        return Action::None;
+                    }
                     if let Some(hit) = app.file_hits.get(app.search_cursor) {
                         let (id, name) = (hit.id.clone(), hit.name.clone());
                         app.search_open = false;
@@ -2644,6 +2649,12 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 return Action::None;
             }
             KeyCode::Enter => {
+                // 10.8's searching state: the rows are the previous answer's while an ask is out,
+                // and the dim is the only thing saying so, so enter opens nothing until the new
+                // answer lands (review-log 581).
+                if app.search_pending {
+                    return Action::None;
+                }
                 // The two local kinds act on their own row: a channel opens, a person opens the
                 // same card the message list opens for its author. Without this the cursor moved
                 // and the row did nothing (review-log 570).
@@ -7366,6 +7377,32 @@ mod tests {
     // page instead of stopping the scroll.
     // The answer is the thing the keys are about while it is up. Before this, a letter typed into
     // the composer and `d` acted on the message list behind the pane (review-log 577).
+    // 10.8's searching state: the rows on screen belong to the old query, and the dim is the only
+    // thing saying so, so enter opens nothing until the new answer lands (review-log 581).
+    #[test]
+    fn enter_waits_for_the_new_answer() {
+        let mut app = App::new("x");
+        app.composer_focus = false;
+        app.search_open = true;
+        app.search_kind = "messages".into();
+        app.search_pending = true;
+        app.search_hits = vec![crate::app::SearchHit {
+            channel_id: "C1".into(),
+            channel_name: "general".into(),
+            user_id: None,
+            ts: "1.0".into(),
+            text: "the old answer".into(),
+        }];
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert!(app.search_open, "and the answer stays up");
+        app.search_pending = false;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::OpenChannel("C1".into()),
+            "once the answer lands the row opens again"
+        );
+    }
+
     #[test]
     fn the_answer_keeps_the_keys() {
         let mut app = App::new("x");
