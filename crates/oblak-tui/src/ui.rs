@@ -2680,10 +2680,9 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     let pane = area;
     let area = box_inner(box_rect(pane, None));
     let rows = app.emoji_rows();
-    let title = match rows.get(app.react_cursor) {
-        Some((name, _)) => format!(" react · :{}:", name),
-        None => " react".to_string(),
-    };
+    // The same ladder as the composer's picker: at 24x14 the box gives 16 columns and this read
+    // ` react · :thumbs`, a shortcode cut in half naming a different emoji (review-log 628).
+    let title = emoji_title(app, area.width as usize);
     let mut lines: Vec<Line> = Vec::new();
     // The same query line as the composer's picker: 10.6 says the two modes share the overlay,
     // and a filtered grid with nothing saying why is the worse half of that (review-log 418).
@@ -2747,12 +2746,28 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
 
 /// The emoji overlay's head: which mode it is in, and the shortcode under the cursor spelled out
 /// so a pick is never a guess at a glyph (ui-spec 10.6, review-log 417).
-fn emoji_title(app: &App) -> String {
+fn emoji_title(app: &App, width: usize) -> String {
     let mode = if app.reacting { "react" } else { "insert" };
-    match app.emoji_rows().get(app.react_cursor) {
-        Some((name, _)) => format!(" emoji \u{00b7} {} \u{00b7} :{}:", mode, name),
-        None => format!(" emoji \u{00b7} {}", mode),
+    let full = match app.emoji_rows().get(app.react_cursor) {
+        Some((name, _)) => format!("emoji \u{00b7} {} \u{00b7} :{}:", mode, name),
+        None => format!("emoji \u{00b7} {}", mode),
+    };
+    if crate::text::width(&full) + 1 <= width {
+        return format!(" {full}");
     }
+    // `emoji` is the word the box can spare; the mode and the shortcode are what a pick depends on.
+    let named = match app.emoji_rows().get(app.react_cursor) {
+        Some((name, _)) => format!("{} \u{00b7} :{}:", mode, name),
+        None => mode.to_string(),
+    };
+    if crate::text::width(&named) + 1 <= width {
+        return format!(" {named}");
+    }
+    // A shortcode cut in half names a different emoji, so below this the mode stands alone.
+    if crate::text::width(mode) + 1 <= width {
+        return format!(" {mode}");
+    }
+    format!(" {}", fit(mode, width.saturating_sub(1)))
 }
 
 /// The composer's emoji picker: the grid, the cursor, and the shortcode spelled out so a pick is
@@ -2766,7 +2781,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // 10.6: the header says which mode the overlay is in. Enter does one thing in react mode and
     // another in insert mode, and the title said `emoji` in both, so the one fact that changed
     // what the key would do was the one missing (review-log 417).
-    let title = emoji_title(app);
+    let title = emoji_title(app, area.width as usize);
     let mut lines: Vec<Line> = Vec::new();
     // The query line, first, as 10.6 draws it: what has been typed has to be visible, or a grid
     // that emptied looks like a grid that broke (review-log 418).
@@ -9327,18 +9342,44 @@ mod tests {
 
     // 10.6: the header says `react` or `insert`, because enter does one thing in each mode and
     // the title named neither (review-log 417).
+    // At 24x14 the overlay's own title read ` react \u{00b7} :thumbs` (review-log 628).
+    #[test]
+    fn the_emoji_title_fits_the_box() {
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        let full = emoji_title(&app, 80);
+        assert!(full.starts_with(" emoji \u{00b7} react"), "{:?}", full);
+        let narrow = emoji_title(&app, 22);
+        assert!(narrow.starts_with(" react \u{00b7} :"), "{:?}", narrow);
+        assert!(!narrow.contains('\u{2026}'), "{:?}", narrow);
+        // A shortcode cut in half names a different emoji, so the mode stands alone below this.
+        // 16 is the inner width the 24x14 box gives (proved by the frame).
+        assert_eq!(emoji_title(&app, 16), " react");
+        assert_eq!(emoji_title(&app, 10), " react");
+        assert!(emoji_title(&app, 5).contains('\u{2026}'));
+        for width in [80usize, 22, 12, 10, 5] {
+            let line = emoji_title(&app, width);
+            assert!(
+                crate::text::width(&line) <= width,
+                "{:?} fits {}",
+                line,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_emoji_overlay_says_which_mode_it_is_in() {
         let mut app = crate::fixture::app();
         app.emoji_picking = true;
         app.reacting = false;
         let frame = frame_text(&app);
-        let title = emoji_title(&app);
+        let title = emoji_title(&app, 80);
         assert!(title.contains(" insert "), "{:?}", title);
         assert!(frame.contains(&title), "the head carries it:\n{}", frame);
         app.reacting = true;
         let frame = frame_text(&app);
-        let title = emoji_title(&app);
+        let title = emoji_title(&app, 80);
         assert!(title.contains(" react "), "{:?}", title);
         assert!(frame.contains(&title), "and the other mode too:\n{}", frame);
     }
