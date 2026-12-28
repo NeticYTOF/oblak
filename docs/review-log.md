@@ -9232,6 +9232,26 @@ actually draws.
 
 docs only, no code: `cargo test --all` green at 452 before and after.
 
+### 605. the file picker and the react picker name a way out at forty columns
+
+framed the file picker (`ctrl+o`) and the react picker at 40x20. the file picker's line under the
+composer read `⏎ take · type to narrow · backspace` - the box cut it and `esc cancel` was gone
+entirely, so the one line that says how to leave the picker did not say it. the react picker's line
+had the same shape. `ui-coverage.md` claimed both fit at 40x20 with no defect, and that claim was
+mine, from 387: the picker had been read at that size but the line I read was shorter then.
+
+`pick_hint` is the ladder for both: the full row, then the row without its middle key, then
+`⏎ take · esc cancel` (or `⏎ react · esc cancel`), then the marked cut. at the width the box
+gives, the picker reads `⏎ take · backspace up · esc cancel` - `type to narrow` is what goes,
+because it is the only one of the three a person can find without being told.
+
+test: `the_picker_hint_keeps_the_way_out`, at 80, 40 and 24 in both modes, asserting the way out is
+named, nothing carries an ellipsis, and the row that comes back fits the width it was asked for. the
+width assertion is the one that matters: my first version checked only the text, and the planted
+`fit(rows[0], width)` passed it because a cut row still contains `esc cancel` in its untruncated
+string. planted the old single-row shape and watched the test fail, reverted and green. the 40x20
+frame from the built exe reads `⏎ take · backspace up · esc cancel`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
