@@ -9715,6 +9715,20 @@ i could not photograph this one from the exe: the fixture's expanded channel ans
 than messages, so the frame shows the loading row and not the row this changes. the test is the
 evidence here, not a frame, and the record should say so.
 
+### 634. every head fits sixteen columns, as a guard
+
+eleven items of this family (review-log 622 to 633) were each a head or a row built for a wider pane
+than the box it was drawn in, and each was found by framing one pane at a time. this is the guard
+instead of the next find: every head that a box draws gets its own function, and the test calls each
+of them at the 16 columns a 24x14 box gives and asks that the line fits and still names something.
+
+the heads it covers: the activity counts, the help head in both forms, the emoji title, the attach
+head, the composer hint and the drafts key line. a new head that does not fit its narrow box fails
+here rather than in a frame nobody looked at.
+
+test: `every_head_fits_sixteen_columns`. planted the activity counts as a raw full line and watched
+it fail, reverted and green. suite 475.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

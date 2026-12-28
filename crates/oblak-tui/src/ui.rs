@@ -10870,6 +10870,38 @@ mod tests {
     // own middle keys before the ellipsis takes the way out (review-log 599).
     // At 24x14 an expanded activity message row was built for a 55-column pane and the box cut it
     // mid-word with no mark (review-log 633).
+    // The heads of the panes that are drawn in a box get 16 columns at 24x14, and each of them was
+    // cut mid-word there before it had a ladder (review-log 622 to 633). This is the guard: a new
+    // head that does not fit its narrow box fails here rather than in a frame nobody looked at.
+    #[test]
+    fn every_head_fits_sixteen_columns() {
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        let heads: Vec<(&str, String)> = vec![
+            ("activity counts", activity_counts("3", "2", "14", 16)),
+            ("help head", help_head(1, 3, None, 16)),
+            ("help head filtered", help_head(2, 4, Some(12), 16)),
+            ("emoji title", emoji_title(&app, 16)),
+            ("attach head", pick_head("", "/Users/a/crates", 16)),
+            ("composer hint", composer_hint(true, 16)),
+            ("drafts keys", drafts_keys(16)),
+        ];
+        for (name, line) in heads {
+            assert!(
+                crate::text::width(&line) <= 16,
+                "{} fits sixteen: {:?}",
+                name,
+                line
+            );
+            assert!(
+                crate::text::width(&line) >= 4,
+                "{} still names something: {:?}",
+                name,
+                line
+            );
+        }
+    }
+
     #[test]
     fn the_activity_message_row_fits_the_box() {
         let wide = activity_message_row("alice", "the deploy is done", false, 80);
