@@ -1356,8 +1356,18 @@ field and draws nothing, which is most messages.
   asked for - the same rule 10.7 keeps for files, which save only when a person says so.
 - A card whose title, link and text are all empty is dropped rather than drawn.
 
-**States**: none. A card has no loading, no failure and no key: it is text the sidecar already
-carried with the message.
+`w` opens the first card's link. It is the same `OpenLink` the files pane already uses, not a
+second opener: the desktop's own `open::with_desktop`, behind `open::link_allowed`, which checks
+the scheme first so nothing but a link reaches Windows. The status line says `opened <url>`, or
+`not a link this will open` when the scheme is one it will not hand over. A message with no card,
+or a card with no link, says `no link on this message` and opens nothing.
+
+`w` because the row's own letters are taken - `o` saves an attachment, `L` copies a permalink, `l`
+copies the text, `v` opens the detail - and a card is a link to a web page, so the one letter left
+that still reads as "web" is the one to use.
+
+**States**: nothing on the card itself. The key has two answers on the status line, `opened <url>`
+and `not a link this will open`, and `no link on this message` when there is nothing to open.
 
 **Data**: `cards` on `wireMessage` (`runtime.go:142`), `wireCard` (`runtime.go:154`).
 

@@ -5623,6 +5623,23 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     } else {
         right
     };
+    // A status message is the answer to a key, so at a narrow window the left end gives way to it
+    // whole rather than the message being cut to `no…`: the team and the do-not-disturb mark go
+    // first, then the state word, and with no left end left there is nothing for the separator to
+    // separate, so the message takes the line on its own (review-log 646).
+    let mut left = left;
+    let mut centre = centre;
+    if !centre.is_empty()
+        && crate::text::width(&left) + crate::text::width(&centre) > area.width as usize
+    {
+        let short = format!(" {} {} ", mark, word);
+        if crate::text::width(&short) + crate::text::width(&centre) <= area.width as usize {
+            left = short;
+        } else {
+            left = String::new();
+            centre = format!(" {} ", app.status);
+        }
+    }
     let left_w = crate::text::width(&left);
     let right_w = crate::text::width(&right);
     let centre_w = (area.width as usize).saturating_sub(left_w + right_w);
@@ -10638,6 +10655,26 @@ mod tests {
             !after_text.contains('│'),
             "the line after the quote is not part of it: {}",
             rows[after]
+        );
+    }
+
+    // 10.22's key answers on the status line, and a line that cut that answer to `no…` said nothing
+    // at all: at 24 columns the left end gives way to the message instead (review-log 646).
+    #[test]
+    fn the_status_line_keeps_its_words_at_a_narrow_window() {
+        let mut app = crate::fixture::app();
+        app.status = "no link on this message".into();
+        let mut term = Terminal::new(TestBackend::new(24, 14)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut last = String::new();
+        for x in 0..24u16 {
+            last.push_str(buf[(x, 13)].symbol());
+        }
+        assert!(
+            last.contains("no link"),
+            "the answer survives the narrow window: {:?}",
+            last
         );
     }
 

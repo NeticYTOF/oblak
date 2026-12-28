@@ -3003,6 +3003,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
+        // 10.22: `w` opens the first card's link, through the same `OpenLink` the files pane uses -
+        // the desktop's own opener, scheme-checked on the way out. A card with no link is not a card
+        // worth a key, and a message with no card says so rather than doing nothing (review-log 646).
+        KeyCode::Char('w') => {
+            match app
+                .messages()
+                .get(app.msg_cursor)
+                .and_then(|m| m.cards.iter().find(|c| !c.link.is_empty()))
+                .map(|c| c.link.clone())
+            {
+                Some(link) => Action::OpenLink(link),
+                None => {
+                    app.status = "no link on this message".into();
+                    Action::None
+                }
+            }
+        }
         // `f` follows the thread on screen, or stops following it. Only inside a thread: on
         // the message list `f` would be a key that does something to a pane nobody is looking
         // at, which is how a key becomes a mystery.
@@ -4314,6 +4331,40 @@ mod tests {
     // 10.22 counts a link preview on the detail row, and only when there is one: `0 cards` on every
     // message would be noise on the box a person opened to see what is actually there
     // (review-log 645).
+    // 10.22: `w` hands the first card's link to the same `OpenLink` the files pane uses, skips a card
+    // that has no link, and says so on the status line when there is nothing to open (review-log 646).
+    #[test]
+    fn w_opens_the_link_on_the_first_card() {
+        let mut app = fixture::app();
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        let plain = oblak_store::Message::text("C2", "1766700030.000100", "alice", "no card");
+        let mut with = oblak_store::Message::text("C2", "1766700031.000100", "alice", "the deck");
+        with.cards.push(oblak_store::Card {
+            title: "Deck final (PDF)".into(),
+            link: "https://files.example.com/deck-final.pdf".into(),
+            text: String::new(),
+            service: "files.example.com".into(),
+        });
+        with.cards.push(oblak_store::Card {
+            title: "no link here".into(),
+            link: String::new(),
+            text: String::new(),
+            service: String::new(),
+        });
+        app.set_messages(vec![plain, with]);
+        app.msg_cursor = 0;
+        match handle(&mut app, key(KeyCode::Char('w'))) {
+            Action::None => assert_eq!(app.status, "no link on this message"),
+            other => panic!("expected no action on a cardless message, got {:?}", other),
+        }
+        app.msg_cursor = 1;
+        match handle(&mut app, key(KeyCode::Char('w'))) {
+            Action::OpenLink(link) => assert_eq!(link, "https://files.example.com/deck-final.pdf"),
+            other => panic!("expected the card's link, got {:?}", other),
+        }
+    }
+
     #[test]
     fn the_message_detail_counts_the_cards_a_message_carries() {
         let mut app = crate::fixture::app();
