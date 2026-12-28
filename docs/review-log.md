@@ -8483,6 +8483,22 @@ it the keys is another, and the frame check for the first did not ask the second
 opens while the composer has focus has this shape, and the next sweep should open each one and press
 its own esc.
 
+## 566 - search is a gap between 10.8 and the build, 28 dec
+
+**What it is.** 10.8 draws search as a full pane over the message list with a footer naming open, move,
+tab and esc, four kinds (`messages`, `files`, `people`, `channels`), Slack filter syntax as chips and
+paging on `↓`. The client draws a small `search` box over the list with a `results for <query>` pane
+beside it, and `search_kind` holds only `messages` or `files`. Both are on the screen; they are not the
+same screen.
+
+**Why it was not visible until now.** 564 and 565 made the box reachable from the keyboard. Before
+that, the flag it draws on was set only by tests, so nobody reading a frame had ever seen the state
+this row is about.
+
+**What this entry does.** Records the gap as a row at the top of `functional-gaps.md`, with the spec
+text, the two kinds against the four, and the frame that shows the shape. It does not choose between
+the pane and the overlay: that is his call, and the row says so rather than picking one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
