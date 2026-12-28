@@ -7928,6 +7928,24 @@ reverse. The built exe at 80x20 with `--keys "esc,ctrl+shift+d"` draws `┌ diag
 ` asking the sidecar`, then ` y copies · esc closes`, with the word appearing once. `cargo fmt
 --all` clean; suite 401 tui, 52 bin.
 
+## 530: the help pane pages by the rows its box has
+
+**what it does now.** `the_help_pane_pages_by_the_rows_its_box_has` pins `app.help_rows` at 80x20 to
+seven, which is the box's inner height minus the header and the footer. That is the number the pane
+pages by, so a change to the box's width or height has to move it and the test says so, rather than
+the page count drifting quietly.
+
+**why only a test.** Widening the box to 7.1's "80% of the window" was tried three ways and reverted
+each time. The window's height gives eleven rows a page but puts the box's bottom border under the
+composer, which is drawn after it. The window's width with the pane's height keeps seven rows and
+widens the description column from 23 to 41, so only the handful of descriptions over 41 characters
+still clip, but it also moves the box over the sidebar and the sidebar stops being drawn in that
+frame, which I could not explain from the code in the time available. Clearing the band fixed the
+overlap and cost two rows a page. So the width stays as it is and `functional-gaps.md` carries the
+measurements for the next attempt.
+
+**how it is proved.** The test fails if the box's height at 80x20 changes; suite 402 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
