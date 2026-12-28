@@ -9285,6 +9285,28 @@ test: `the_workspace_picker_fits_a_narrow_box` now asserts the 28-column line is
 can never fit and watched it fail (left `esc closes`, right `enter switches · esc closes`), reverted
 and green. the 40x20 frame from the built exe reads `enter switches · esc closes`.
 
+### 608. the last rung shortens the label instead of dropping the key
+
+his call on 607: `⏎ switch · esc` fits 21 columns and names both, and the 5.2 ruling is about which
+fact survives a cut, not about losing the only key a pane exists for. so the narrowest rung of a
+ladder may shorten its labels; what it may not do is keep the way out and drop the action.
+
+the four ladders whose last rung dropped the action have one more rung each:
+
+- workspace picker: `⏎ switch · esc`, so 21 columns names the switch and the way out (607 had it
+  naming `esc closes` alone)
+- settings: ` h/l change · esc`, so the change key survives a 20-column box
+- help: ` j/k · esc`, and ` type · esc` while the query line is open
+- person card: ` ⏎ · esc`
+
+browse, drafts, pickers, emoji, activity and the browser already ended on a rung that kept their
+action, so they are unchanged.
+
+test: the four tests that pinned the old rungs now pin the new ones, at the widths each box actually
+gets. planted a `short` that can never fit and watched `the_workspace_picker_fits_a_narrow_box` fail,
+reverted and green. frames from the built exe: the picker at 24x12 reads `⏎ switch · esc`, and at
+40x20 `enter switches · esc closes`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
