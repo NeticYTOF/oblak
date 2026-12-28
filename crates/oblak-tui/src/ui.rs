@@ -1300,7 +1300,9 @@ fn workspaces_keys(width: usize) -> String {
 }
 
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
-    let area = overlay(f, area, Some("help"));
+    let full = Rect::new(0, area.y, f.area().width, area.height);
+    f.render_widget(Clear, full);
+    let area = overlay(f, full, Some("help"));
     // A page is what fits: the head, the query line when there is one, the keys, and the footer.
     let query_line = app.help_searching || !app.help_query.is_empty();
     let rows = (area.height as usize)
@@ -6633,6 +6635,18 @@ mod tests {
 
     // The help pane is the keymap a person can read from inside the app, so it has to name every key the
     // audit names. A key in the audit and not in help is a key only the source knows about.
+    // The pane pages by the rows the box gives it, so the number it pages by is a fact about the
+    // box and not about the keymap. Seven at 80x20 is the box's inner height minus the header and
+    // the footer, measured on the built exe; a change to the box's width or height should move this
+    // number and this test should be the thing that says so (review-log 530).
+    #[test]
+    fn the_help_pane_pages_by_the_rows_its_box_has() {
+        let mut app = crate::fixture::app();
+        app.help_open = true;
+        let _ = frame_text_at(&app, 80, 20);
+        assert_eq!(app.help_rows.get(), 7, "rows on a page at 80x20");
+    }
+
     #[test]
     fn the_help_pane_names_every_key_in_the_audit() {
         let audit = include_str!("../../../docs/key-audit.md");
