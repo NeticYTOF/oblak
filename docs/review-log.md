@@ -9589,6 +9589,20 @@ test: `the_activity_counts_fit_the_box`, at 80, 36, 24, 16, 10 and 6 columns, ch
 that every line fits the width it was asked for. planted the full line as the only rung and watched
 it fail, reverted and green. suite 466.
 
+### 626. the help head fits the box
+
+framed the help pane at 24x14: its header read `keys · page 1 o`, clipped mid-word. the header was two
+raw `format!` strings with no rungs, and the box gives that row 16 columns.
+
+`help_head` has two rungs and a marked cut now: `keys · page 1 of 3`, then `page 1/3`, with the
+filtered form `12 · page 2/4`. the page number is what a reader needs from that row, so `keys` and
+the word `page` are what the box can spare. at 24x14 the header reads `page 1/25`; at 40 and 80 the
+full line is unchanged.
+
+test: `the_help_head_fits_the_box`, both forms, at 80, 18, 16, 12, 9 and 6 columns, checking each rung
+and that every line fits the width asked for. planted the full line as the only rung and watched it
+fail, reverted and green. suite 467.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -1579,16 +1579,16 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            if app.help_query.is_empty() {
-                format!(" keys · page {} of {}", app.help_page + 1, pages.max(1))
-            } else {
-                format!(
-                    " keys · {} matching · page {} of {}",
-                    listed.len(),
-                    app.help_page + 1,
-                    pages.max(1)
-                )
-            },
+            help_head(
+                app.help_page + 1,
+                pages,
+                if app.help_query.is_empty() {
+                    None
+                } else {
+                    Some(listed.len())
+                },
+                head.width as usize,
+            ),
             Style::default().fg(palette::text()).bg(palette::ground()),
         )))
         .style(Style::default().bg(palette::ground())),
@@ -2156,6 +2156,30 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// The activity pane's three counts in the width the box gives: the full line, then the same line
 /// with the labels shortened, then the two that fit, then a marked cut. `unreads` is the count that
 /// goes first - it is the one the sidebar's own badges carry (review-log 625).
+/// The help pane's header: where the reader is in the table, in the width the box gives. At 24x14
+/// the box gives it 16 columns and `keys · page 1 of 3` was clipped to `keys · page 1 o`
+/// (review-log 626).
+fn help_head(page: usize, pages: usize, matching: Option<usize>, width: usize) -> String {
+    let pages = pages.max(1);
+    let full = match matching {
+        Some(n) => format!("keys · {n} matching · page {page} of {pages}"),
+        None => format!("keys · page {page} of {pages}"),
+    };
+    if crate::text::width(&full) + 1 <= width {
+        return format!(" {full}");
+    }
+    // The page number is the part a reader needs; `keys` and the word `page` are what the box can
+    // spare.
+    let short = match matching {
+        Some(n) => format!("{n} · page {page}/{pages}"),
+        None => format!("page {page}/{pages}"),
+    };
+    if crate::text::width(&short) + 1 <= width {
+        return format!(" {short}");
+    }
+    format!(" {}", fit(&short, width.saturating_sub(1)))
+}
+
 fn activity_counts(threads: &str, mentions: &str, unreads: &str, width: usize) -> String {
     let full = format!("threads {threads} · mentions {mentions} · unreads {unreads}");
     if crate::text::width(&full) + 1 <= width {
@@ -10700,6 +10724,28 @@ mod tests {
 
     // At 40 columns the help footer was cut to `j/k pages · / searches · e…`, which took the way
     // out with it (review-log 601).
+    // At 24x14 the help header read `keys · page 1 o` (review-log 626).
+    #[test]
+    fn the_help_head_fits_the_box() {
+        assert_eq!(help_head(1, 3, None, 80), " keys · page 1 of 3");
+        assert_eq!(help_head(1, 3, None, 16), " page 1/3");
+        assert_eq!(
+            help_head(2, 4, Some(12), 80),
+            " keys · 12 matching · page 2 of 4"
+        );
+        assert_eq!(help_head(2, 4, Some(12), 16), " 12 · page 2/4");
+        assert!(help_head(1, 3, None, 6).contains('…'));
+        for width in [80usize, 18, 16, 12, 9, 6] {
+            let line = help_head(1, 3, None, width);
+            assert!(
+                crate::text::width(&line) <= width,
+                "{:?} fits {}",
+                line,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_help_hint_keeps_the_way_out() {
         assert_eq!(help_hint(false, 80), " j/k pages · / searches · esc closes");
