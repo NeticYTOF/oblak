@@ -9434,6 +9434,24 @@ step is a fake that stays up for the dump instead of exiting when its lines run 
 
 suite green at 460.
 
+### 616. the emoji overlay keeps its way out at eighteen columns too
+
+615 recorded that the react footer at 18 columns read ` ⏎ react  ⌫ unreact` and named no way out.
+`key_footer_rows` gives an overlay two rows and fills them in order, so at that width the exit is the
+segment that never lands.
+
+`emoji_footer_rows` now checks its own rows: if none of them carries `esc`, it draws one row of two
+short segments instead - ` ⏎ react · esc`, or ` ⏎ insert · esc` - which fits where the long labels do
+not. the guard runs to 18 columns now, and the emoji test checks both modes there.
+
+below 18 it still gives up, and the guard stops there rather than pretending otherwise: at 14 columns
+the short row itself no longer fits and the box cuts it. that is the width at which an overlay with a
+key line is not a thing a person can read anyway.
+
+test: `the_emoji_footer_keeps_the_way_out` at 18 in both modes, and the guard at 18 for all thirteen
+lines. planted `if true { return rows; }` over the fallback and watched the guard fail on exactly the
+line 615 named, reverted and green. suite 460.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
