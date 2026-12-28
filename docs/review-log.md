@@ -10001,6 +10001,33 @@ no name yet says someone`; reverted, green.
 
 suite 485.
 
+### 649. a channel link with no label is named, not numbered
+
+648 fixed the mention and left its twin: `<#C123>` drew `#` plus whatever followed, which is the label
+Slack puts after the `|` when it has one and the channel id when it does not, so a reference to a channel
+whose link carried no label read `#C123` - protocol, and it reads as a broken reference rather than a
+channel.
+
+the branch takes the id before the `|`, uses the label when there is one, and otherwise looks the id up
+in the sidebar rows the client already holds; a channel nobody can name draws `#a channel`, the same
+shape as 648's `@someone`. nothing new is asked of the sidecar: the sidebar is the list of channels this
+client knows, and a channel it does not list is one it cannot name.
+
+the test that covers 10.23 had grown the way the earlier ones did - a longer message, an assertion that
+silently depended on the pane's edge. the long forms are now read straight out of `rendered`, where no
+edge can cut them, and the frame keeps a short message. that is the same trap 648 fell into, written down
+here so the next one is not: a frame assertion about text near the end of a long row is an assertion
+about the width.
+
+frame from the built exe at 80x24 with the fixture's third message carrying `<#C404>`:
+`carol #a channel @here see the docs and htt…`.
+
+test: the 10.23 test now asserts `#general` for `<#C2>` (named from the sidebar), `#a channel` for
+`<#C404>`, and that `#C404` is not drawn. plant: the fallback replaced with the id fails it with
+`https://example.com/raw @design #general #C404`; reverted, green.
+
+suite 485.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

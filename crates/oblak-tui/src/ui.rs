@@ -4690,9 +4690,23 @@ fn rendered(app: &App, text: &str) -> String {
         if let Some(after) = rest.strip_prefix("<#") {
             if let Some(end) = after.find('>') {
                 let inner = &after[..end];
-                let label = inner.split('|').nth(1).unwrap_or(inner);
+                // A channel link carries its name after the `|` when Slack has one; without it the
+                // id is looked up in the sidebar the client already holds, and a channel nobody can
+                // name reads `#a channel` rather than `#C123` - the id is protocol, and it reads as a
+                // broken reference (review-log 649).
+                let id = inner.split('|').next().unwrap_or(inner);
+                let name = match inner.split('|').nth(1) {
+                    Some(label) if !label.is_empty() => label.to_string(),
+                    _ => app
+                        .rows
+                        .iter()
+                        .find(|r| r.id == id)
+                        .map(|r| r.name.clone())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| "a channel".to_string()),
+                };
                 out.push('#');
-                out.push_str(label);
+                out.push_str(&name);
                 rest = &after[end + 1..];
                 continue;
             }
@@ -10413,7 +10427,7 @@ mod tests {
             "C2",
             "1766700040.000100",
             "alice",
-            "<@U404> <!here> see <https://example.com/docs|the docs> and <https://example.com/raw> and <!subteam^S1|@design>",
+            "<@U404> <!here> see <https://example.com/docs|the docs>",
         );
         m.text = m.text.clone();
         app.set_messages(vec![m]);
@@ -10435,22 +10449,35 @@ mod tests {
             text
         );
         assert!(text.contains("the docs"), "the label is drawn:\n{}", text);
-        assert!(
-            text.contains("https://example.com/raw"),
-            "the bare link draws its url:\n{}",
-            text
+        // The long forms are read out of `rendered` itself: a pane edge would cut them off the row
+        // and the assertion would pass or fail on the width rather than on the rewrite (review-log 649).
+        let rest = rendered(
+            &app,
+            "<https://example.com/raw> <!subteam^S1|@design> <#C2> <#C404>",
         );
         assert!(
-            text.contains("@design"),
-            "the group draws its label:\n{}",
-            text
+            rest.contains("https://example.com/raw"),
+            "the bare link draws its url: {:?}",
+            rest
         );
+        assert!(rest.contains("@design"), "the group's label: {:?}", rest);
+        assert!(
+            rest.contains("#general"),
+            "a channel link without a label is named from the sidebar: {:?}",
+            rest
+        );
+        assert!(
+            rest.contains("#a channel"),
+            "and one nobody can name says so: {:?}",
+            rest
+        );
+        assert!(!rest.contains("#C404"), "and never its id: {:?}", rest);
         assert!(
             text.contains("@someone"),
             "a mention with no name yet says someone:\n{}",
             text
         );
-        for protocol in ["<!here>", "<https://", "|the docs>", "<!subteam", "@U404"] {
+        for protocol in ["<!here>", "<https://", "|the docs>", "@U404"] {
             assert!(
                 !text.contains(protocol),
                 "{:?} is protocol, not words:\n{}",
