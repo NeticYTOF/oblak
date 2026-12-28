@@ -994,9 +994,11 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         String::new(),
         Style::default().fg(palette::faint()),
     )));
-    // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("settings"), (shown.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    // The box's title says `settings`, so the head row that said it again is gone and its row went
+    // to the list, the way the diagnostics, drafts and channel info boxes lost theirs (review-log
+    // 529, 532, 533, 537). Only the box's own two rows are added.
+    let area = overlay_sized(f, pane, Some("settings"), shown.len() as u16);
+    let body = area;
     // Built once the box has a width: what it says depends on how much room it has, and the numbers
     // come before the keys (review-log 385).
     if let Some(last) = shown.last_mut() {
@@ -1005,14 +1007,6 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         ));
     }
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " settings",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
     f.render_widget(
         Paragraph::new(shown).style(Style::default().bg(palette::panel())),
         body,
@@ -6652,6 +6646,22 @@ mod tests {
     // A group heading is a section, and a section name used twice reads as one section with a gap
     // in it: the image rows sat under `files`, which the `save to` row already heads (review-log
     // 531).
+    // The box's title says `settings`, so no head row says it again (review-log 537).
+    #[test]
+    fn the_settings_box_does_not_repeat_its_title() {
+        let mut app = crate::fixture::app();
+        app.settings_open = true;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(
+            frame.contains("\u{250c} settings"),
+            "the title says it: {frame}"
+        );
+        assert!(
+            !frame.contains("\u{2502} settings"),
+            "and no head row says it again: {frame}"
+        );
+    }
+
     #[test]
     fn every_settings_group_has_one_run_of_rows() {
         let app = crate::fixture::app();

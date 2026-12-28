@@ -8045,6 +8045,20 @@ characters; planted a 62-character one and watched it fail with the key and the 
 back. Suite 406 tui, 52 bin. On the built exe at 80x20 `--keys "esc,?"` draws every description whole
 and `--keys "esc,ctrl+comma"` draws `theme  slack dark` and `density  comfortable` whole.
 
+## 537: the settings box said `settings` twice
+
+**what it did.** The box was titled `settings` and the first row inside said ` settings`, the fourth
+pane in this family after diagnostics (529), drafts (532) and channel info (533). At 40x12 that row
+was the difference between one setting on screen and none.
+
+**what it does now.** The title is the only place the word appears and the list starts at the box's
+first row, so the pane shows one more setting for the same box.
+
+**how it is proved.** `the_settings_box_does_not_repeat_its_title` asks for a corner followed by
+` settings` and for no body row beginning `│ settings`. Suite 407 tui, 52 bin. On the built exe at
+40x12 `--keys "esc,ctrl+comma"` draws `┌ settings ┐`, then `presence`, then the `1 above · 25 below`
+hint, where it used to draw the head first and one setting fewer.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
