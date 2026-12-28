@@ -3135,6 +3135,16 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
 
 /// `v`: the message's exact ts, author, thread and contents, over the conversation it is about
 /// (review-log 446).
+/// The detail box's rows, each fitted to the box it will be drawn in, with the cut marked. The ts is
+/// the one value here a person might copy down, so a cut through it has to look like a cut.
+fn detail_rows(lines: &[String], width: usize) -> Vec<String> {
+    let room = width.saturating_sub(2);
+    lines
+        .iter()
+        .map(|line| format!(" {} ", fit(line, room)))
+        .collect()
+}
+
 fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
     let lines: Vec<String> = app.detail_lines();
     if lines.is_empty() {
@@ -3156,6 +3166,16 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
     let box_area = overlay_sized(f, area, None, (rows.len() + 1) as u16);
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
+    // The box is only as wide as the window, and a row wider than that used to be cut by the border
+    // with no sign: at 40 columns the ts read `1766001400.00`, which is a different number from the
+    // one on the message (review-log 606).
+    let fitted = detail_rows(&lines, body.width as usize);
+    for (row, text) in rows.iter_mut().zip(fitted) {
+        *row = Line::from(Span::styled(
+            text,
+            Style::default().fg(palette::text()).bg(palette::panel()),
+        ));
+    }
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " message",
@@ -10418,6 +10438,33 @@ mod tests {
                     hint
                 );
             }
+        }
+    }
+
+    // At 40 columns the detail box cut the ts mid-number to `1766001400.00` with no sign (review-log
+    // 606).
+    #[test]
+    fn the_detail_rows_mark_their_cut() {
+        let lines = vec![
+            "#general · ts 1766001400.001500".to_string(),
+            "author bob".to_string(),
+        ];
+        let wide = detail_rows(&lines, 80);
+        assert!(wide[0].contains("1766001400.001500"), "{:?}", wide);
+        let narrow = detail_rows(&lines, 28);
+        assert!(
+            narrow[0].ends_with(' '),
+            "the padding stays: {:?}",
+            narrow[0]
+        );
+        assert!(narrow[0].contains('…'), "{:?}", narrow);
+        assert_eq!(narrow[1], " author bob ");
+        for row in &narrow {
+            assert!(
+                crate::text::width(row) <= 28,
+                "{:?} is wider than the box",
+                row
+            );
         }
     }
 
