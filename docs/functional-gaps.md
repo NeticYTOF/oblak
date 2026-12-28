@@ -17,6 +17,7 @@ have been fixed under it (review-log 364 and 365).
 
 | gap | evidence | what it takes |
 | --- | --- | --- |
+| Overlay boxes measure against the main pane, not the window | 7.1 says an overlay is "never wider than 80% of the window", and `box_rect` is handed the main pane, so at 80x20 the box's inner width is 44. On the built exe, `--keys "esc,?"` cuts four of the first nine keymap descriptions (`quick switcher: type a name, enter ope…`) and `--keys "esc,ctrl+comma"` cuts settings values (`theme  slack d…`, `density  comfort…`). The first attempt at the window width drew the box over the sidebar, because a background restyle leaves the sidebar's own glyphs showing and `overlay` does not clear its area (review-log 528) | Pass the window-wide rect to the blanking overlays in `draw_main`, add `Clear` to `overlay` so the sidebar band is erased, and re-check the help page arithmetic: `rows` comes from `area.height`, and with the window width the first page held five keys where the narrow box held ten |
 
 
 Checked again on 28 dec, after the thread pane and the diagnostics rows landed: what is left is one
