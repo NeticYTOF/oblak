@@ -8312,6 +8312,20 @@ left.
 the word, and the head says ` reactions · 1` for a message with one reaction. Built exe at 40x14
 against `fixtures/rich.jsonl`: a plain top border, then `reactions · 0`, `loading`, `esc closes`.
 
+## 556 - the quoting row stops describing work that is done, 28 dec
+
+**What it did.** `functional-gaps.md` marked the quoting row fixed (review-log 433, 434, 435) and then
+its second cell still read "what is left is the anchor and the quote", in the future tense, as if
+none of it had landed. A reader looking for open work would have taken it as open.
+
+**What it does now.** The cell says what each of the three steps did and keeps the one real limit:
+8.5 asks for a quoted selection, and the only selection this client has is in the composer, so
+quoting a message from the list is not built and is not claimed.
+
+**How it is proved.** By the tests the row now points at, which were already green:
+`a_selection_is_replaced_by_what_is_typed`, `the_composer_draws_the_selection_on_raised` and
+`alt_enter_quotes_the_selection_into_the_thread_message` (review-log 434, 435).
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
