@@ -8859,6 +8859,22 @@ forced true. The sidecar half is covered already by `TestTheChannelAndUnreadBloc
 reads `r react`, `t reply in thread`, `y copy text`, `l copy link` with no `p pin`, where the same
 keys on `rich.jsonl` put `p pin` after `copy link`. Nothing else in either frame moves.
 
+## 584 - the status line says dnd, 28 dec
+
+**What it did.** 10.13 says the status line shows `◌ dnd` when a snooze is active. The client knew
+the state - `dnd_on` and `dnd_minutes_left` are filled from Slack's answer and the settings row reads
+`on, 25m left` - but nothing outside the settings pane said it, so a snooze turned on in the morning
+was invisible for the rest of the session.
+
+**What it does now.** `dnd_status(on)` puts ` · ◌ dnd` on the status line's left, after the team
+name, and nothing when no snooze is on. The centre lost its leading space in the same pass: with the
+mark in place the line read `◌ dnd  · do not disturb on, 25m left` with two spaces, because the
+left side already ends with one.
+
+**How it is proved.** `the_status_line_says_dnd_while_a_snooze_is_on` (both forms) and frames from the
+built exe: `fixtures/dnd.jsonl` - `rich.jsonl` plus one `snooze` reply - reads
+`● live · hackclub · ◌ dnd` at 100x30, where `rich.jsonl` reads `● live · hackclub`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
