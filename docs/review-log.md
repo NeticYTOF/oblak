@@ -9022,6 +9022,20 @@ that a hand-edited value is clamped. Frame at 100x40: `thread pane width   45%  
 above a cap 219 states. That is a spec conflict and I have left the clamp where the client had it
 rather than pick one.
 
+## 593 - the pane clamp is 80% and the save folder is named, 28 dec
+
+**His two calls.** 219's 60% cap and 10.15's 30-80 clamp disagreed, and the client's widths (62 and
+75) sit above 60. 219 is amended to 80% with the reason in the row: 10.15 names the clamp explicitly
+and the 60 was the older line. And `save to` keeps its `oblak` subfolder - files from a chat client
+should not land loose in Downloads beside everything else - so the spec's table now shows
+`%USERPROFILE%\Downloads\oblak`.
+
+**Checked, no change needed.** The folder is created before a save (`create_dir_all` on `save_dir()`
+in the save path), the row prints the resolved path rather than the placeholder
+(`C:\Users\aarav\Downloads\oblak` at 100x40), and `the_save_folder_row_is_a_path_you_can_change`
+already holds both: the default ends with `oblak`, and it sits under Downloads when the system says
+where that is.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
