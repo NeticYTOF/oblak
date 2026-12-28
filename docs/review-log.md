@@ -9790,6 +9790,24 @@ design and joining them to measure a width measured a line that is never drawn.
 test: the guard itself, at sixteen columns, each line checked to fit and to still name something.
 planted the activity counts as a raw full line and watched it fail, reverted and green. suite 478.
 
+### 639. the gap page's last open row was already built
+
+`docs/functional-gaps.md` ended its `no network` row with "what is left is the code: a
+`net.Error`/`net.DNSError`/deadline test in the sidecar's socket loop, an `offline` state on the wire,
+and the client's arm for it". all three exist and have since review-log 519: `offlineState` in
+`sidecar/api.go:664` classifies DNS, dial and deadline failures through `errors.Is`, both socket-loop
+failure paths choose their state through it (`sessions.go:404`, `:455`), `api_test.go:106` holds the
+classification, and the client's `SessionState::Offline` draws `no network` (`ui.rs:5394`) with
+`an_offline_session_says_no_network_on_the_status_line` on the words.
+
+so this is a documentation correction, not a build: the page was claiming work that was done, which
+is the same fault as claiming work that was not. the row now says it is built, names the files, and
+says nothing is left.
+
+what that leaves on the page: the activity mention rows, which need one live `search` with Slack's
+own modifier (handover item 2), and the `disconnect` row that was never a gap. the page's own closing
+note already says exactly that, which is why this row was the only stale thing on it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
