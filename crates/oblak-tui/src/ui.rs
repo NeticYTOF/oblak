@@ -50,6 +50,13 @@ pub fn draw(f: &mut Frame, app: &App) {
         draw_status(f, status, app);
         return;
     }
+    // 10.1: a dead session says `couldn't reach slack. r to retry.` Until 611 the pane kept the
+    // last screen and a status word, so a person could type into a session that was gone.
+    if app.state == SessionState::Dead {
+        draw_dead(f, main, app);
+        draw_status(f, status, app);
+        return;
+    }
     draw_rail(f, rail, app);
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
@@ -4928,6 +4935,58 @@ fn expired_sentence(width: usize) -> String {
         }
     }
     fit(rows[2], width)
+}
+
+/// The dead pane's sentence, in the order it may be shortened: the state, the key, then the error.
+fn dead_sentence(width: usize) -> String {
+    let rows = [
+        " couldn't reach slack. r to retry.",
+        " couldn't reach slack. r retries.",
+        " r to retry",
+    ];
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
+}
+
+fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
+    let [_, mid, _] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(3),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+    let mut lines = vec![
+        Line::from(Span::styled(
+            dead_sentence(mid.width as usize),
+            Style::default().fg(palette::danger()),
+        )),
+        Line::from(Span::styled(
+            " ctrl+q quits",
+            Style::default().fg(palette::faint()),
+        )),
+    ];
+    // The last thing that went wrong, in dim, because it is what tells a person whether retrying
+    // is worth it (10.1).
+    if !app.status.is_empty() {
+        lines.insert(
+            1,
+            Line::from(Span::styled(
+                format!(
+                    " {}",
+                    fit(&app.status, (mid.width as usize).saturating_sub(1))
+                ),
+                Style::default().fg(palette::dim()),
+            )),
+        );
+    }
+    f.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(palette::ground())),
+        mid,
+    );
 }
 
 fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
@@ -10566,6 +10625,21 @@ mod tests {
         let frame = frame_text(&app);
         assert!(frame.contains("login"), "{}", frame);
         assert!(frame.contains("ctrl+q quits"), "{}", frame);
+    }
+
+    // 10.1: a dead session draws its own pane, says `r to retry`, and says the window still quits
+    // (review-log 611).
+    #[test]
+    fn the_dead_pane_says_retry_and_quit() {
+        assert_eq!(dead_sentence(80), " couldn't reach slack. r to retry.");
+        assert_eq!(dead_sentence(20), " r to retry");
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Dead;
+        app.status = "dial tcp: connection refused".into();
+        let frame = frame_text(&app);
+        assert!(frame.contains("r to retry"), "{}", frame);
+        assert!(frame.contains("ctrl+q quits"), "{}", frame);
+        assert!(frame.contains("connection refused"), "{}", frame);
     }
 
     #[test]

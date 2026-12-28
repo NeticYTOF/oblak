@@ -9344,6 +9344,30 @@ test: `the_expired_sentence_keeps_the_command`, on the ladder and on a drawn fra
 row five times did not fail the test, which told me the assertion was weaker than it looked - the
 single `fit(rows[0])` plant is the one that proves it.
 
+### 611. a dead session gets 10.1's pane, and `r` is the retry
+
+10.1 has said since the spec was written that a dead session draws `couldn't reach slack. r to retry.`
+with the last error in dim. the build kept whatever screen was up, put `✕ disconnected` in the status
+bar, and left every key working against a session that was gone - so a person could type a message
+and press enter into nothing, with no key that retried.
+
+`draw_dead` is the pane: the sentence, the last status line in dim, `ctrl+q quits`. `dead_sentence`
+shortens its own label at a narrow width rather than losing the key. in `handle`, a dead session takes
+the keys: `r` sends `connect` - the same command the boot sends, which re-runs the connection and
+starts the socket - and moves the state to connecting, `ctrl+q` quits, and every other key is
+nothing. `Action::Retry` is new and has one arm in the loop.
+
+`fixtures/dead.jsonl` is the session event with `state: "dead"` plus the boot reply. the built exe at
+100x30 reads ` couldn't reach slack. r to retry.` over ` beginning of the channel` in dim over
+` ctrl+q quits`, with the status bar's `✕ disconnected · hackclub`.
+
+tests: `the_dead_pane_says_retry_and_quit` reads a drawn frame and the ladder; `a_dead_session_retries_on_r`
+holds that `r` on a dead session is the retry and moves the state, that another key is nothing, and
+that a live session's `r` is still the react picker. planted `false &&` in front of the draw branch and
+watched the first fail, then the `Action::None` return and watched the second fail, reverted both and
+green. `key-audit.md` gains a row for `r` under a dead session and `ui-coverage.md` a row for
+`draw_dead`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

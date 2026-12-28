@@ -66,6 +66,7 @@ written `Space`, because a table row cannot hold a blank one.
 | `l` | 1521 | copy the message's permalink; on a settings row, the next value | 8.4 | keep |
 | `M` | 138 | mark every unread channel read, pressed twice, which is the confirm | 8.7 | named in 8.7 |
 | `m` | 1238 | mark the channel under the cursor read in the sidebar, or the channel being read in the message list (added 27 dec, review-log 442) | 8.3, 8.7 | keep |
+| `r` | dead session | retry the connection after `couldn't reach slack`, sending `connect` and moving the state to connecting; while the session is dead every other key is nothing, and `ctrl+q` still quits (added 28 dec, review-log 611) | 10.1 | keep: a pane with no way to act on it is the mystery key 8.6 forbids |
 | `n` | 1218 | next row with something unread | 8.7 | named in 8.7 |
 | `N` | 1218 | previous row with something unread | 8.7 | named in 8.7 |
 | `o` | 364 | attach a file in the composer, open the first attachment elsewhere | 8.2, 8.4 | keep |
