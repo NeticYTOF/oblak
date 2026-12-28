@@ -681,7 +681,7 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     // The head above the rows and the footer below are rows of this box too, so the room for facts
     // is what is left after both: the first cut forgot the head and the footer went off the bottom,
     // which is the failure the test caught.
-    let room = (area.height as usize).saturating_sub(lines.len() + 2);
+    let room = (area.height as usize).saturating_sub(lines.len() + 1);
     let show = if rows.len() > room {
         room.saturating_sub(1)
     } else {
@@ -711,17 +711,10 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
         " y copies · esc closes",
         Style::default().fg(palette::faint()),
     )));
-    // One row for the head above the facts; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("diagnostics"), (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " diagnostics",
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        head,
-    );
+    // The box's title already says `diagnostics`, so the head row that said it again is gone and
+    // its row went to the facts (review-log 529). Only the box's own two rows are added.
+    let area = overlay_sized(f, pane, Some("diagnostics"), lines.len() as u16);
+    let body = area;
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -7390,10 +7383,12 @@ mod tests {
         ];
         // Three rows more than the two facts: the frame time, the image cache line and this
         // process's resident set, the three this side draws for itself (review-log 420, 451, 483).
+        // Seven, not eight, since the head row that said `diagnostics` under a box titled
+        // `diagnostics` is gone and its row went to the facts (review-log 529).
         assert_eq!(
             box_rows(&frame_text(&app)),
-            8,
-            "two facts, the frame time, the image cache, the rss, a head, a footer, two of border"
+            7,
+            "two facts, the frame time, the image cache, the rss, a footer, two of border"
         );
         app.diag_open = false;
         app.info_open = true;
