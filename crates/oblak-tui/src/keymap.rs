@@ -2390,6 +2390,27 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The activity view: what Slack says is unread, across channels. It is the audit's sidebar key
+/// and it used to answer only from the message list, so the pane whose own key list names `A` did
+/// nothing on it (review-log 563).
+fn open_activity(app: &mut App) -> Action {
+    if app.activity_open {
+        app.activity_open = false;
+        return Action::None;
+    }
+    // Open on the press and say `loading`: waiting for the reply with nothing on the screen is what
+    // makes a key look broken.
+    app.activity_open = true;
+    app.activity_loaded = false;
+    // The last answer is not shown under `loading`: a stale row beside a waiting line is two claims
+    // at once, and the reader cannot tell which one is current.
+    app.activity.clear();
+    app.activity_cursor = 0;
+    // The old warning about stale counts goes with the old counts.
+    app.activity_stale = false;
+    Action::Activity
+}
+
 fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Up | KeyCode::Char('k') => {
@@ -2400,6 +2421,8 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
             app.move_cursor(1);
             Action::None
         }
+        // The audit names `A` on the sidebar, and the sidebar answered nothing on it (review-log 563).
+        KeyCode::Char('A') => open_activity(app),
         // 469: left closes the section under the cursor and right opens it, and the client
         // remembers which ones it closed: the next sidebar reply used to open them all again.
         KeyCode::Left | KeyCode::Char('h') => {
@@ -2921,23 +2944,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             }
         }
         // `A` is the activity view: what Slack says is unread, across channels.
-        KeyCode::Char('A') => {
-            if app.activity_open {
-                app.activity_open = false;
-                return Action::None;
-            }
-            // Open on the press and say `loading`: waiting for the reply with nothing on the
-            // screen is what makes a key look broken.
-            app.activity_open = true;
-            app.activity_loaded = false;
-            // The last answer is not shown under `loading`: a stale row beside a waiting line is two
-            // claims at once, and the reader cannot tell which one is current.
-            app.activity.clear();
-            app.activity_cursor = 0;
-            // The old warning about stale counts goes with the old counts.
-            app.activity_stale = false;
-            Action::Activity
-        }
+        KeyCode::Char('A') => open_activity(app),
         // `i` shows who wrote the message under the cursor: the card is one request
         // and says what the row cannot, like the title and the timezone.
         KeyCode::Char('i') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -6520,6 +6527,20 @@ mod tests {
 
     // A thread row in Activity opens the thread in its channel, which is what 10.11 says a
     // reply row does; an unread row expands instead.
+    // The audit names `A` on the sidebar and the sidebar answered nothing on it: the key worked
+    // only from the message list (review-log 563).
+    #[test]
+    fn a_opens_the_activity_view_from_the_sidebar() {
+        let mut app = crate::fixture::app();
+        app.focus = crate::app::Focus::Sidebar;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Char('A'))),
+            Action::Activity,
+            "the sidebar opens the view"
+        );
+        assert!(app.activity_open, "and says it is open");
+    }
+
     #[test]
     fn a_thread_row_in_activity_opens_the_thread() {
         let mut app = fixture::app();

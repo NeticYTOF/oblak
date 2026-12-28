@@ -8427,6 +8427,22 @@ column row; planted first (the match keyed on `Focus::Main` whatever the focus w
 failing, then reverted and green. Built exe with `tab,ctrl+b`: the row reads `⏎ open · m read ·
 I info · A unread · D drafts` with the sidebar focused, and the composer's own line is unchanged.
 
+## 563 - `A` works from the sidebar, where the audit puts it, 28 dec
+
+**What it did.** `docs/key-audit.md` and the help page list `A` under the sidebar - "what is unread,
+across channels" - and the arm lived in the message list's handler only. With the sidebar focused
+the key did nothing: the built exe printed no action for `tab,ctrl+b,A`, and the same three keys
+with the list focused printed `action: Activity`. A key the client documents on one pane and
+answers on another is a key that looks broken to whoever trusts the list.
+
+**What it does now.** The body moved into `open_activity(app) -> Action`, and both handlers call it:
+the list keeps its arm and the sidebar gains one, in the same place its other channel keys sit.
+
+**How it is proved.** `a_opens_the_activity_view_from_the_sidebar`: with `Focus::Sidebar`, `A`
+returns `Action::Activity` and sets `activity_open`. The before case is on the record from the
+built exe - no action line at all for the same keys - and after the change the same keys print
+`action: Activity`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
