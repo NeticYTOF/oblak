@@ -8247,6 +8247,19 @@ tests changed with this: the two grid-height tests expect a five-row allowance n
 `a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis` moved from a frame to `fit_hint`, because the
 emoji footer no longer gets cut.
 
+## 552 - the switcher's footer gets the same rule, 28 dec
+
+**What it did.** At 40 columns the switcher's footer was cut by its box to `esc canc`: the key that
+closes the overlay was half a word, and nothing said it had been cut.
+
+**What it does now.** It pushes its three keys through `key_footer_rows` like the emoji grids, so it
+is one row when the list fits and two when it does not, and a key is never left half-written
+(review-log 551).
+
+**How it is proved.** Built exe at 40x14: `⏎ open · ↑↓ move` over `esc cancel`. At 80x24 it is the
+one row it always was, and the switcher's own test still finds its footer by `esc cancel` there.
+The layout itself is the helper's test, written in 551.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
