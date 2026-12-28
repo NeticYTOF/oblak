@@ -1334,9 +1334,8 @@ fn browse_keys(width: usize) -> String {
 /// The channel browser's footer: the keys, then the state of the list - whether a page is behind the
 /// last row and how much of the list is out of sight. 10.20 asks for a paged list, and the head said
 /// `more below` while nothing on the screen said which key fetched it: the member list has said
-/// `more members \u00b7 j loads them` since 341 (review-log 422). `j loads more` travels with the state
-/// rather than with the keys, because losing it in a narrow box hides rows rather than hides
-/// documentation.
+/// `more members \u00b7 j loads them` since 341 (review-log 422). The keys come first and the state
+/// gives way: `j loads more` is worth saying, but not at the price of `esc close` (review-log 597).
 fn browse_footer(start: usize, shown: usize, total: usize, more: bool, width: usize) -> String {
     let mut state = String::new();
     if more {
@@ -1356,15 +1355,11 @@ fn browse_footer(start: usize, shown: usize, total: usize, more: bool, width: us
     if crate::text::width(&full) <= width {
         return full;
     }
-    let state = state.trim_start_matches(" \u{00b7} ").trim();
-    if !state.is_empty() {
-        let state = format!(" {}", state);
-        if crate::text::width(&state) <= width {
-            return state;
-        }
-        return fit_hint(&state, width);
-    }
-    fit_hint(&full, width)
+    // The keys win over the state. At 40 columns the old fallback returned the state alone, so the
+    // browser's line read `j loads more` and lost `esc close` - the cheapest key on the line kept,
+    // the way out dropped (review-log 597). `browse_keys` always fits the width on its own, so this
+    // always has an answer.
+    keys
 }
 
 /// A list pane's footer: the keys, then how much of the list is out of sight. The pins and bookmarks
@@ -8994,12 +8989,13 @@ mod tests {
             "{:?}",
             scrolled
         );
-        // A narrow box keeps the state and drops the keys: the state is what the list is doing.
+        // A narrow box keeps the keys and drops the state: the way out is not the cheapest thing on
+        // the line (review-log 597).
         let narrow = browse_footer(30, 20, 80, true, 24);
-        assert!(!narrow.contains("esc close"), "{:?}", narrow);
+        assert!(narrow.contains("esc close"), "{:?}", narrow);
         assert!(
-            narrow.contains("more") || narrow.contains("above"),
-            "{:?}",
+            !narrow.contains("loads more"),
+            "the state is what gives way: {:?}",
             narrow
         );
         // And the drawn pane carries it, not only the helper.
