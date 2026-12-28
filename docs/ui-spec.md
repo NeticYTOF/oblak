@@ -324,6 +324,10 @@ Rules:
   347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
+- In a pane too short for a box - under three rows, which is 20x6 - there is no interior
+  to draw in, and every overlay draws one line instead: ` widen the window`. A frame that
+  is two borders and nothing between says nothing, and eight panes drew exactly that
+  before review-log 538 and 539.
 - Only one overlay at a time. Opening another replaces it.
 - `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
   inside.
