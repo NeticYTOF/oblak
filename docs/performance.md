@@ -108,6 +108,28 @@ keypress lands in 0.24 ms.
 target\release\oblak.exe --fake perf_2000.jsonl --frame-time 1000 200x60
 ```
 
+## 29 dec, an idle client, not a one-frame run
+
+The readings above are one-frame runs. This one leaves the client running with a channel open
+against a fake sidecar and asks the process what it weighs:
+
+```
+target\debug\oblak.exe --fake fixtures\rich.jsonl
+powershell -NoProfile -Command "Get-Process oblak | Select-Object Id,@{n='WS_MiB';e={[math]::Round($_.WorkingSet64/1MB,1)}}"
+```
+
+| when | working set | peak |
+| --- | --- | --- |
+| 3 s after start | 9.6 MiB | 9.6 MiB |
+| 9 s after start | 9.6 MiB | - |
+
+What that is: a real event loop, a real store window (the rich fixture's fourteen messages),
+the sidebar, the composer and the frame loop, with no sidecar process, no socket and no
+decoded image. What it is not: the 40 MiB budget's live session - a websocket, a full history
+page, image previews and a reconnect path are all still missing from it - and it is the
+**debug** binary, which the page above says nobody runs. It is the first reading of an idle
+loop rather than a single frame, and it is a floor, not a pass.
+
 ## what these numbers are not
 
 - **Not an idle session.** Every run is a one-frame run against a canned fixture: no

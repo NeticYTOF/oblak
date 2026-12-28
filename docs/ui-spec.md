@@ -545,7 +545,7 @@ names where it is enforced and how a test catches it.
 
 | Budget | Value | Enforced in | Test |
 |---|---|---|---|
-| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written, and there is no CI to run it |
+| UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written. A hand reading on 29 dec: 9.6 MiB steady at 3 s and 9 s with a channel open on the debug binary against a fake sidecar (`docs/performance.md`), which is a floor rather than a pass - no socket, no history page, no decoded image |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
