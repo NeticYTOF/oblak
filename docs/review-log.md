@@ -9511,6 +9511,22 @@ the wording.
 
 docs only, suite untouched at 462.
 
+### 621. a very narrow row drops the date rather than cutting it
+
+framed the conversation at 40x20, 30x16 and 24x14. the first two were fine; at 24 the rows read
+`Alice Mehta  2025-1` - a date cut into a different date, and no words beside it. the row already
+drops the stamp below a width that leaves the author and a marker room, but the floor was the author
+plus the stamp plus seven columns, which still let the stamp through at 24.
+
+there is a second floor now: the author, the stamp and twelve columns of words, and below that the
+stamp goes whole. at 24x14 the rows read `Alice Mehta the …` and `Bob Chen this is`, and at 40 the
+date stays as it was. the date is the cheapest fact on a message row - it is on every row of a run,
+the detail box has the exact ts, and 5.2 rule 4 already treats it as the thing that gives way below
+60 columns.
+
+test: `a_very_narrow_row_drops_the_date_not_the_words`, at 24 columns. planted the old floor back
+(`let stamp = stamp;`) and watched it fail, reverted and green. suite 463.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
