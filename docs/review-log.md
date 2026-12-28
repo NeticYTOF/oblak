@@ -9559,6 +9559,22 @@ the line fits, names `esc`, and carries no ellipsis at 16. planted the two-rung 
 `the_drafts_keys_keep_the_way_out_whole` asserted that 14 columns ends in an ellipsis, which was true
 only while there were two rungs; it now asserts the third rung at 14 and the marked cut at 9. suite 465.
 
+### 624. the activity key rows keep their action at sixteen columns
+
+framed the activity pane at 24x14: its first key row read `⏎ open · → exp…`. the ladder had three
+rungs (40, 29 and 17 columns) and fell to `fit` in the 16-column box, which cut the row mid-word
+rather than dropping the keys beside the action.
+
+the ladder has four rungs now and ends at `⏎ open`, seven columns with its leading space. the
+closure that picks a rung took a fixed `[&'static str; 3]` and both rows shared it, so this was a
+signature change rather than an extra string: it takes a slice and cuts the last rung as the
+fallback. at 24x14 the pane reads `⏎ open` over `esc close`; at 40 and 80 the rows are unchanged.
+
+test: extended `the_activity_keys_never_cut_the_way_out` - at 16 columns the first row is exactly
+`⏎ open` with no ellipsis, and the marked cut is asserted at 6, since seven columns is the last
+width that holds the row whole. planted the three-rung ladder back and watched it fail, reverted and
+green. suite 465.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
