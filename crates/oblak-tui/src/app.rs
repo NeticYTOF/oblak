@@ -762,6 +762,9 @@ pub struct App {
     /// open. Switching is a whole-client thing: the sidebar, the messages and the open
     /// channel all belong to one workspace at a time.
     pub workspaces: Vec<Workspace>,
+    /// Whether the `workspaces` ask has been answered at least once: an empty list before the
+    /// answer is "still asking", and after it is "there are none" (review-log 613).
+    pub workspaces_answered: bool,
     pub ws_open: bool,
     pub ws_cursor: usize,
     pub thumbs: Vec<(String, String)>,
@@ -1568,6 +1571,7 @@ impl App {
             ui_path: None,
             previews: crate::imgcache::ImageCache::default(),
             workspaces: Vec::new(),
+            workspaces_answered: false,
             ws_open: false,
             ws_cursor: 0,
             thumbs: Vec::new(),
