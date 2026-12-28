@@ -701,6 +701,11 @@ pub struct App {
     /// The diagnostics pane: whether it is open, and the label/value rows the sidecar
     /// answered with. Empty before the first answer, and drawn as "asking" then.
     pub diag_open: bool,
+    /// The protocol number and the sidecar's version, from the `hello` line. 10.15's about row names
+    /// all three and the row showed only the client's, so the two numbers the client is told at
+    /// start-up were nowhere on screen but behind `ctrl+shift+d` (review-log 595).
+    pub protocol: i64,
+    pub sidecar_version: String,
     pub diag: Vec<(String, String)>,
     /// The channel info pane: whether it is open, and the label/value rows
     /// `channel_info` answered with. Empty before the first answer, drawn as "asking".
@@ -1066,6 +1071,19 @@ impl App {
         self.workspaces.iter().find(|w| w.team_id == self.team_id)
     }
 
+    /// 10.15's about row: the client, the protocol and the sidecar, each part only when it is
+    /// known, because a zero and a blank are worse than a shorter line.
+    pub fn about_line(&self) -> String {
+        let mut line = env!("CARGO_PKG_VERSION").to_string();
+        if self.protocol > 0 {
+            line.push_str(&format!(" \u{00b7} protocol {}", self.protocol));
+        }
+        if !self.sidecar_version.is_empty() {
+            line.push_str(&format!(" \u{00b7} sidecar {}", self.sidecar_version));
+        }
+        line
+    }
+
     /// Where a file someone sent is saved. The default is a folder of oblak's own inside
     /// Downloads, so a saved file is findable without being mixed into everything else
     /// already there. A path the person chose wins.
@@ -1367,7 +1385,7 @@ impl App {
                 pref: None,
                 group: "about",
                 label: "oblak".to_string(),
-                value: env!("CARGO_PKG_VERSION").to_string(),
+                value: self.about_line(),
                 kind: SettingKind::ReadOnly,
             },
         ];
@@ -1508,6 +1526,8 @@ impl App {
             topic_prompt: false,
             dnd_minutes_left: 0,
             diag_open: false,
+            protocol: 0,
+            sidecar_version: String::new(),
             diag: Vec::new(),
             info_open: false,
             info: Vec::new(),

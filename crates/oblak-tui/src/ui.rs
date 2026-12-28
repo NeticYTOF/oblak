@@ -8350,6 +8350,23 @@ mod tests {
 
     // The row was called `history per channel` and set the page size; the old key is still read so
     // a value already in `ui_state` survives the rename (review-log 590).
+    // 10.15's about row names the client, the protocol and the sidecar, and only what it knows
+    // (review-log 595).
+    #[test]
+    fn the_about_row_names_all_three_when_it_can() {
+        let mut app = crate::fixture::app();
+        assert_eq!(app.about_line(), env!("CARGO_PKG_VERSION"));
+        app.protocol = 1;
+        app.sidecar_version = "0.1.0".to_string();
+        assert_eq!(
+            app.about_line(),
+            format!(
+                "{} \u{00b7} protocol 1 \u{00b7} sidecar 0.1.0",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+    }
+
     // 219: the thread pane is 45% of the main width until somebody changes it (review-log 592).
     #[test]
     fn the_thread_pane_defaults_to_the_specs_width() {
