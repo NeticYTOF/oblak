@@ -4387,6 +4387,41 @@ mod tests {
     // 10.22 counts a link preview on the detail row, and only when there is one: `0 cards` on every
     // message would be noise on the box a person opened to see what is actually there
     // (review-log 645).
+    // The store's workspace keys belong to one workspace: what T1 remembers must not open in T2, and
+    // a value written before the partition is moved to whichever workspace is named first
+    // (review-log 655).
+    #[test]
+    fn a_store_key_belongs_to_one_workspace() {
+        let mut app = fixture::app();
+        app.team_id = "T1".into();
+        app.toggle_section("Priority");
+        assert_eq!(app.collapsed_sections(), vec!["Priority".to_string()]);
+        // A value a client from before the partition left behind.
+        app.ui.set("last channel", "C1");
+        app.adopt_workspace_keys();
+        assert_eq!(
+            app.last_channel().as_deref(),
+            Some("C1"),
+            "the old value is adopted by the workspace that is open"
+        );
+        assert!(
+            app.ui.get("last channel").is_none(),
+            "and the bare key is gone, so no other workspace can fall through to it"
+        );
+        app.team_id = "T2".into();
+        assert!(
+            app.collapsed_sections().is_empty(),
+            "another workspace has its own sections"
+        );
+        assert_eq!(app.last_channel(), None, "and its own last channel");
+        app.team_id = "T1".into();
+        assert_eq!(
+            app.collapsed_sections(),
+            vec!["Priority".to_string()],
+            "and the first workspace kept its own"
+        );
+    }
+
     // A workspace switch forgets the workspace: its names, its groups and the answers that came
     // from it. A pane that thinks it has already asked never asks the new workspace, and a mention
     // would resolve to somebody in the other one (review-log 652).

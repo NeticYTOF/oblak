@@ -1496,7 +1496,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // The name is what the header shows; the id is what every command
                 // takes, and boot used to send `sidebar` with no team at all.
                 if let Some(id) = data.get("team_id").and_then(|v| v.as_str()) {
+                    let changed = app.team_id != id;
                     app.team_id = id.to_string();
+                    // The workspace is named for the first time here, which is the first moment the
+                    // client can say which workspace a bare store key belonged to (review-log 655).
+                    if changed {
+                        app.adopt_workspace_keys();
+                    }
                 }
                 if let Some(id) = data.get("user_id").and_then(|v| v.as_str()) {
                     app.self_id = id.to_string();

@@ -1431,6 +1431,29 @@ answer, with `esc closes` kept under it; the sidecar's own error words on one ro
 
 **Data**: `usergroups`, `App::groups` (id, handle, name), `send` into the composer.
 
+### 10.25 What the store keeps per workspace (added 29 dec)
+
+`ui_state` is one flat key-value file for the device, and three of its keys mean something
+only inside a workspace: `last channel` is a channel id, `last section` is a section name,
+and `collapsed sections` is a list of them. Written flat, one workspace's `last channel` opens
+a channel in another the moment its id happens to match, and a section closed in one closes in
+both.
+
+- Those three are written as `<team_id>/<key>` and read back the same way. Everything else in
+  `ui_state` stays bare and stays the device's: `workspace`, `save to`, the window size, the
+  theme, the time format, the density, the notification switches this client keeps itself, the
+  quiet hours and the unread mark.
+- A value left under the bare key was written before this existed. It belongs to whichever
+  workspace the session line names first, so it is moved there once, when that line arrives,
+  and the bare key is dropped. No fallback read: a fallback would show that value in every
+  workspace at once, which is the bug the partition exists to stop.
+- Nothing is deleted. A workspace that never opens keeps its own keys, and they are there when
+  it opens again.
+
+**States**: none. A key with no value reads empty, and empty is what the client acts on.
+
+**Data**: `ui_state`, `App::ws_key`, `App::adopt_workspace_keys`.
+
 ## 11. Build order
 
 Ordered so that each tier is usable on its own. Do not start a tier before the one
