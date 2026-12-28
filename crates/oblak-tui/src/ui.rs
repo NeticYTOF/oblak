@@ -1846,7 +1846,13 @@ fn drafts_keys(width: usize) -> String {
     if crate::text::width(short) <= width {
         return short.to_string();
     }
-    fit(short, width)
+    // At 24x14 the box is 16 columns and `esc close` was cut to `esc c…` - the way out named and
+    // then chopped (review-log 623). The action keeps its glyph and the way out keeps its name.
+    let narrow = " ⏎ open · esc";
+    if crate::text::width(narrow) <= width {
+        return narrow.to_string();
+    }
+    fit(" esc close", width)
 }
 
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
@@ -10599,13 +10605,38 @@ mod tests {
     // The drafts footer was clipped by the box to `esc clo` at 40 columns: no ellipsis, no way out
     // (review-log 600).
     #[test]
+    fn the_drafts_keys_name_the_way_out_at_sixteen_columns() {
+        // At 24x14 the drafts key line read `⏎ open · esc c…` (review-log 623).
+        for w in [16usize, 14, 13, 10] {
+            let line = drafts_keys(w);
+            assert!(
+                crate::text::width(&line) <= w,
+                "{:?} fits {}: {}",
+                line,
+                w,
+                line
+            );
+            assert!(
+                line.contains("esc"),
+                "the way out is named at {}: {}",
+                w,
+                line
+            );
+        }
+        assert_eq!(drafts_keys(16), " ⏎ open · esc");
+        assert!(!drafts_keys(16).contains('…'));
+    }
+
+    #[test]
     fn the_drafts_keys_keep_the_way_out_whole() {
         assert_eq!(drafts_keys(80), " ⏎ open · j/k move · esc close");
         // 29 is the inner width the 40x20 box gives: the full row is 30 and no longer fits.
         assert_eq!(drafts_keys(29), " ⏎ open · esc close");
         assert!(!drafts_keys(29).contains('…'));
-        // Below the short row, the cut is marked rather than silent.
-        assert!(drafts_keys(14).contains('…'), "{:?}", drafts_keys(14));
+        // Below the short row the third rung keeps the action and the way out; the cut is marked
+        // only below that (review-log 623).
+        assert_eq!(drafts_keys(14), " ⏎ open · esc");
+        assert!(drafts_keys(9).contains('…'), "{:?}", drafts_keys(9));
     }
 
     // At 40 columns the help footer was cut to `j/k pages · / searches · e…`, which took the way

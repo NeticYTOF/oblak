@@ -9542,6 +9542,23 @@ short form for the narrow column (`real`, `role`, `tz`, `st`, `mail`) so no labe
 test: `the_person_card_gives_the_label_column_way`, at 24 columns. planted the fixed ten-column
 width back (`let w = 10;`) and watched it fail, reverted and green. suite 464.
 
+### 623. the drafts key line names the way out at sixteen columns
+
+framed the drafts pane at 24x14 and its key line read `⏎ open · esc c…`: the box is 16 columns
+there, the two rungs were 30 and 19 wide, and the fallback was `fit`, which cut the way out mid-word.
+the other panes in this family got a rung for exactly this; the drafts stopped at two (review-log 600
+added the second).
+
+there is a third rung now, `⏎ open · esc`, 13 columns: the action keeps its glyph and the way out
+keeps its name. below that the line is `esc close` alone rather than an ellipsis. at 24x14 the pane
+reads `⏎ open · esc`; at 40x20 the line is unchanged.
+
+test: `the_drafts_keys_name_the_way_out_at_sixteen_columns`, at 16, 14, 13 and 10 columns, checking
+the line fits, names `esc`, and carries no ellipsis at 16. planted the two-rung fallback back
+(`let narrow = "⏎ open · esc close";`) and watched it fail, reverted. the older test
+`the_drafts_keys_keep_the_way_out_whole` asserted that 14 columns ends in an ellipsis, which was true
+only while there were two rungs; it now asserts the third rung at 14 and the marked cut at 9. suite 465.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
