@@ -798,6 +798,7 @@ pub enum SettingKind {
     ThreadWidth,
     /// How many messages a history page asks for, kept in `ui_state`.
     HistoryPage,
+    HistoryWindow,
     /// Whether the sidebar marks who is online, kept in `ui_state`.
     ShowPresence,
     /// How many lines an expanded message may take before it says there is more.
@@ -914,6 +915,17 @@ impl App {
             .or_else(|| self.ui.get_i64("history per channel"))
             .unwrap_or(HISTORY_PAGE as i64);
         n.clamp(20, 500) as usize
+    }
+
+    /// How many messages a channel keeps: the store's window, 200 by default and 2000 at the cap
+    /// the budget table names. Its own row, apart from the page size, because the two numbers are
+    /// different things and one row was doing the other's job (review-log 591).
+    pub fn history_window(&self) -> usize {
+        let n = self
+            .ui
+            .get_i64("history window")
+            .unwrap_or(oblak_store::DEFAULT_CAP as i64);
+        n.clamp(20, oblak_store::HARD_CAP as i64) as usize
     }
 
     /// How a message time is written: `auto` (the time today, the date before that),
@@ -1242,6 +1254,13 @@ impl App {
                 label: "history page".to_string(),
                 value: format!("{}", self.history_page()),
                 kind: SettingKind::HistoryPage,
+            },
+            Setting {
+                pref: None,
+                group: "reading",
+                label: "history per channel".to_string(),
+                value: format!("{}", self.history_window()),
+                kind: SettingKind::HistoryWindow,
             },
             Setting {
                 pref: None,

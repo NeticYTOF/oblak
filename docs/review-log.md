@@ -8984,6 +8984,25 @@ window, which is the 200 the spec's settings table shows, is a separate thing th
 100 under the new one wins. The settings test that looked the row up by label was updated with it.
 Frame at 100x40: `history page   50   < >` where it read `history per channel`.
 
+## 591 - `history per channel` is a row again, and it moves the store, 28 dec
+
+**What it did.** 590 renamed the row that was doing two jobs. This is the other half, his call: a row
+of its own, `history per channel 200`, over the store's window. And the window was not 200 to begin
+with - `App::new` built the store at `HARD_CAP` (2000), so a channel held up to 2000 messages whatever
+the budget table said about a 200 default. A row that only changed the next window opened would have
+been a label over nothing.
+
+**What it does now.** `history_window()` reads its own key, `history window`, defaulting to
+`DEFAULT_CAP` (200) and clamped to the hard cap; `ChannelWindow::set_cap` and `Store::set_cap` trim
+what is already held, newest kept; the row steps 200 -> 500 -> 1000 -> 2000 and calls `store.set_cap`;
+and `main` applies the stored value at start-up, so the window is the one in the file rather than only
+the one after a change.
+
+**How it is proved.** `the_history_window_row_moves_the_store`: a stale `history per channel` of 500 is
+not read as the window (it stays 200), pressing enter on the row steps it to 500, and the channel's own
+window cap moves with it. Seen failing once with the window reading the old key. Frame at 100x40:
+`history page  50  < >` and `history per channel  200  < >` as two rows.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
