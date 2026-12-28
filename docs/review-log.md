@@ -8799,6 +8799,25 @@ the old sentence put back. Built exe with `--answers fixtures/answers.jsonl`, `c
 80x24 reads `search: deploy   files · 0 found` over `no files match "deploy". esc closes this.`,
 and at 30x10 the same note is cut to `no files match "deploy".…` under `search: … files · 0 found`.
 
+## 581 - the previous answer stays, dimmed, 28 dec
+
+**What it did.** His decision on the last open search question: 10.8's `searching` state keeps the
+previous results up and dims them, and `enter` does nothing until the new answer lands. The pane
+cleared its rows on every ask, so a slow session went from a full answer to an empty pane and back,
+which reads as a search that failed.
+
+**What it does now.** `open_search` keeps the previous answer and only resets the cursor;
+`search_ink(pending)` gives every row's name and words `dim` instead of `text` while an ask is out,
+in all three list kinds; `enter` returns nothing while `search_pending` is set, in the files arm and
+in the shared arm both, so no row of the old query can be opened.
+
+**How it is proved.** `the_previous_answer_is_dimmed_while_an_ask_is_out` reads the style's colour,
+and `enter_waits_for_the_new_answer` shows enter is nothing while pending and opens the row once the
+answer lands. No frame can show the dim: the frame dump is text without colour, so a style cannot
+appear in one at any width. What the frames do show is that the rows are there to dim - at 80x24
+three rows under `search: deploy   messages · 3 found`, and at 30x10 `Alice…  #gene… the dep…`
+(580) - so the dim sits on rows at every width the pane allows.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
