@@ -8655,6 +8655,27 @@ the chip row reads `in:#general   from:@al` above the answer under a head that s
 `search: deploy in:#general from:@al`; at 30x10 the head is cut to `searc... messages · 0 found` and
 the chip row is still whole above the answer.
 
+## 573 - the answer list follows its cursor, 28 dec
+
+**What it did.** The search answer drew its rows from the first one and stopped at the pane's height,
+so the cursor walked off the bottom of a short pane while the list went on showing its first rows.
+The two local kinds make it certain: people and channels are counted from the whole directory, which
+is longer than a 30x10 pane, and 10.8's paging is the server kinds' - a local kind has no page to
+load, so the only thing that can keep the selection on screen is the list moving.
+
+**What it does now.** `window_top(cursor, visible)` gives the first row an answer list shows: the top
+until the selection would fall past the last visible row, then one row per step, so the selection
+stays on the bottom row. All three kinds skip to it - files, people and channels, messages - and the
+files list now also stops at the pane's height, which it did not: it pushed every hit and let the
+paragraph clip them.
+
+**How it is proved.** `the_answer_list_follows_its_cursor`: five cases, the first rows, the last
+visible row, one past it, far past it, and a pane with no room. Seen failing once: with the offset
+forced to the cursor the test failed on "one past the bottom scrolls by one", left 5, right 1. Built
+exe: the people pane at 30x10 and 80x24 with `a` - `search: a  people · 3 found`, three rows,
+the edge on the third. No shipped fixture holds more than three people, so the scroll past the pane
+is proved by the test and not by a frame, and that is the honest limit of this entry.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
