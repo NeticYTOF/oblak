@@ -195,6 +195,9 @@ fn run(
 ) -> std::io::Result<()> {
     let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
+    // The moment of the last keystroke that asked to be shown as typing: the gap to the next one is
+    // what makes a new burst a new start (review-log 585).
+    let mut last_key: Option<std::time::Instant> = None;
     let mut dirty_since: Option<std::time::Instant> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
@@ -602,11 +605,14 @@ fn run(
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Typing => {
-                        // Best effort, and Slack rate limits it: one frame every three
-                        // seconds while the draft has something in it is enough to
-                        // show as typing without looking like a stuck key.
+                        // 10.13: a start goes out on the first keystroke after a second of no
+                        // input, and never more than one every four seconds after that - Slack
+                        // rate-limits it. The gap is measured between the keystrokes that asked to
+                        // be shown as typing, which is what the rule is about (review-log 585).
                         let now = std::time::Instant::now();
-                        let due = typing_due(last_typing, now);
+                        let gap = last_key.map(|t| now.duration_since(t));
+                        last_key = Some(now);
+                        let due = typing_due(last_typing, gap, now);
                         let open = app
                             .open_channel
                             .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
@@ -1583,10 +1589,20 @@ fn draft_clock(
 /// Typing is sent at most once every three seconds while there is something in the composer:
 /// Slack rate limits it, and one frame every few seconds shows as typing without looking like a
 /// stuck key.
-const TYPING_EVERY: Duration = Duration::from_secs(3);
+const TYPING_EVERY: Duration = Duration::from_secs(4);
 
-fn typing_due(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
-    last.map_or(true, |t| now.duration_since(t) >= TYPING_EVERY)
+/// 10.13: the first keystroke after a second of no input is a new burst and says so.
+const TYPING_PAUSE: Duration = Duration::from_secs(1);
+
+fn typing_due(
+    last_start: Option<std::time::Instant>,
+    gap_since_last_key: Option<Duration>,
+    now: std::time::Instant,
+) -> bool {
+    if !last_start.map_or(true, |t| now.duration_since(t) >= TYPING_EVERY) {
+        return false;
+    }
+    gap_since_last_key.map_or(true, |gap| gap >= TYPING_PAUSE)
 }
 
 /// What a fresh connection asks for, and whether each has been asked. One sequence for a first
@@ -2474,9 +2490,10 @@ mod tests {
 
     // The two clocks the composer runs on, which are the parts of the loop nothing could test
     // while they lived inside it: a draft is written two seconds after the last keystroke, and
-    // typing is sent at most once every three seconds.
+    // typing is sent on the first keystroke after a second of silence, then at most once every
+    // four seconds (review-log 585).
     #[test]
-    fn a_draft_waits_for_the_last_keystroke_and_typing_waits_three_seconds() {
+    fn a_draft_waits_for_the_last_keystroke_and_typing_waits_four_seconds() {
         let t0 = std::time::Instant::now();
 
         // A clean composer has no clock and nothing to write.
@@ -2501,15 +2518,33 @@ mod tests {
             "two seconds after the last keystroke, the draft is written"
         );
 
-        // Typing: the first frame is due, then not for three seconds.
-        assert!(typing_due(None, t0), "the first keystroke is sent");
+        // Typing: the first keystroke is due, then not for four seconds.
+        assert!(typing_due(None, None, t0), "the first keystroke is sent");
         assert!(
-            !typing_due(Some(t0), t0 + Duration::from_secs(2)),
-            "two seconds later, no"
+            !typing_due(Some(t0), None, t0 + Duration::from_secs(3)),
+            "three seconds later, no"
         );
         assert!(
-            typing_due(Some(t0), t0 + Duration::from_secs(3)),
-            "three seconds later, yes"
+            typing_due(Some(t0), None, t0 + Duration::from_secs(4)),
+            "four seconds later, yes"
+        );
+        // A pause of a second is a new burst, even inside the four.
+        assert!(
+            typing_due(
+                Some(t0),
+                Some(Duration::from_secs(1)),
+                t0 + Duration::from_secs(4)
+            ),
+            "a keystroke after a second of silence says so"
+        );
+        // Continuous typing waits for the four seconds to pass.
+        assert!(
+            !typing_due(
+                Some(t0),
+                Some(Duration::from_millis(200)),
+                t0 + Duration::from_secs(2)
+            ),
+            "a fast run of keys does not send twice"
         );
     }
 
