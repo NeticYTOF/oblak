@@ -7,6 +7,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 pub enum Action {
     None,
     Quit,
+    /// Retry a dead session: 10.1's `r`.
+    Retry,
     Send(String),
     OpenChannel(String),
     MarkRead(String),
@@ -153,6 +155,19 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
     }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+    // 10.1: a dead session takes the keys, because nothing in the panes behind it can do anything.
+    // `r` retries and `ctrl+q` quits; every other key is nothing (review-log 611).
+    if app.state == oblak_protocol::SessionState::Dead {
+        if key.code == KeyCode::Char('r') && !ctrl && !shift {
+            app.state = oblak_protocol::SessionState::Connecting;
+            app.status = "connecting".into();
+            return Action::Retry;
+        }
+        if key.code == KeyCode::Char('q') && ctrl {
+            return Action::Quit;
+        }
+        return Action::None;
+    }
     // 5.4's resize keys come first: they are about the frame rather than about whichever pane has
     // the keys, and they must win over the composer's own shift+arrow handling (review-log 505).
     if let Some(action) = resize_key(app, key) {
@@ -6244,6 +6259,34 @@ mod tests {
 
     // `A` asks for the activity view; the reply fills it with the unread channels, a
     // count that arrives as a string still counts, and a row with no channel is dropped.
+    // 10.1's `r`: a dead session takes the keys, `r` retries it, and every other key is nothing
+    // (review-log 611).
+    #[test]
+    fn a_dead_session_retries_on_r() {
+        let mut app = fixture::app();
+        app.state = oblak_protocol::SessionState::Dead;
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('r'))),
+            Action::Retry
+        ));
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        let mut app = fixture::app();
+        app.state = oblak_protocol::SessionState::Dead;
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('j'))),
+            Action::None
+        ));
+        // A live session's `r` is the react picker, not a retry.
+        let mut app = fixture::app();
+        app.state = oblak_protocol::SessionState::Live;
+        app.focus = Focus::Main;
+        app.composer_focus = false;
+        assert!(!matches!(
+            handle(&mut app, key(KeyCode::Char('r'))),
+            Action::Retry
+        ));
+    }
+
     #[test]
     fn a_opens_the_activity_view() {
         let mut app = fixture::app();

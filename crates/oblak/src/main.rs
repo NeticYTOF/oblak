@@ -995,6 +995,15 @@ fn run(
                         }
                         None => app.status = "no sidecar".into(),
                     },
+                    // 10.1's `r`: ask the sidecar to connect again. It re-runs the same `connect`
+                    // the boot does, which is what starts a fresh socket (review-log 611).
+                    Action::Retry => match side.ipc() {
+                        Some(c) => {
+                            let _ =
+                                c.send("connect", serde_json::json!({ "team_id": app.team_id }));
+                        }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
                             let _ = c
