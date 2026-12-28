@@ -9368,6 +9368,16 @@ watched the first fail, then the `Action::None` return and watched the second fa
 green. `key-audit.md` gains a row for `r` under a dead session and `ui-coverage.md` a row for
 `draw_dead`.
 
+### 612. the handover page names the one new thing a fixture cannot prove
+
+611's `r` retry sends `connect` on a dead session, and a fixture proves the key, the state and the
+sentence but not that `connect` re-arms a socket the sidecar has given up on. `live-session-handover.md`
+carries that as a seventh item, with what to do and what to send back: kill the network, watch
+`disconnected`, press `r`, and see whether the `session` event returns `live`. if it does not, the
+change is one line in the `Action::Retry` arm.
+
+docs only.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

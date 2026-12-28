@@ -162,6 +162,19 @@ what `apply_cloud_drafts` expects - the fields into `docs/protocol.md`.
 decision first and is the only one that writes to the session. 4, 5 and 6 are one look
 each at a screen no fixture can reach, and they need nothing decided.
 
+## one more that a fixture cannot settle
+
+**the retry against a session that is really dead** (review-log 611). the client now draws 10.1's
+dead pane and sends `connect` on `r`, which is the command the boot sends. a fixture can prove the
+key, the state and the sentence; it cannot prove that `connect` re-arms a socket the sidecar has
+already given up on, or whether the sidecar needs a restart instead. check it the same way as the
+others: kill the network for a workspace, watch the status bar go to `disconnected`, press `r`, and
+see whether the `session` event comes back as `live`.
+
+**what to send back**: whether `connect` alone re-armed it, and if it did not, what the sidecar's
+`error` event said. if it needs a different command, that is a one-line change in the `Action::Retry`
+arm of `crates/oblak/src/main.rs`.
+
 ## what is not on this list
 
 Anything that can be built against a fake sidecar. That is the rest of the parity
