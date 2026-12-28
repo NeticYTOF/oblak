@@ -8260,6 +8260,26 @@ is one row when the list fits and two when it does not, and a key is never left 
 one row it always was, and the switcher's own test still finds its footer by `esc cancel` there.
 The layout itself is the helper's test, written in 551.
 
+## 553 - a narrow list footer drops a key whole, 28 dec
+
+**What it did.** The pins and bookmarks footers are built by `list_footer`, which gives the numbers
+way to the keys and then cut what was left with an ellipsis. With nothing out of sight the numbers
+are empty, so the whole line was the keys, and at 40 columns both panes read
+`⏎ jump · j/k move · esc cl…` and `⏎ open · j/k move · esc cl…`: the way out was half a word.
+
+**What it does now.** Before cutting, it drops the middle segment of the key line - the movement keys
+in both footers - and keeps the first and the last, the action and the way out. A narrow pane reads
+`⏎ jump · esc close`, and a wide one keeps `j/k move`. The short form is derived from the key
+line itself, so a list pane that passes its keys the same way inherits the rule.
+
+**How it is proved.** `a_narrow_list_footer_drops_the_movement_keys_not_half_the_way_out`: the full
+line at 40 columns, the movement keys gone with no ellipsis left at 28, and a scrolled list still
+counting `3 above` and `2 below` at 24. Built exe at 40x14: `⏎ jump · esc close` and
+`⏎ open · esc close`; at 80x24 both keep `j/k move`.
+
+**Not done.** The message action list at 40x14 still draws no footer at all: the box is clamped by
+the pane height and the footer is the first row it eats. That is the next one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

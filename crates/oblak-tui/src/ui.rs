@@ -1299,6 +1299,17 @@ fn list_footer(keys: &str, start: usize, shown: usize, total: usize, width: usiz
     if crate::text::width(&full) <= width {
         return full;
     }
+    // A key is dropped whole before the line is cut. In every one of these footers the middle
+    // segment is the movement keys and the first and last are the action and the way out, which are
+    // the two that have to survive: at 40 columns these panes read `esc cl…`, a way out nobody can
+    // read (review-log 553).
+    let parts: Vec<&str> = keys.split(" · ").collect();
+    if parts.len() > 2 {
+        let kept = format!("{} · {}{}", parts[0], parts[parts.len() - 1], state);
+        if crate::text::width(&kept) <= width {
+            return kept;
+        }
+    }
     // The numbers are the state of the list; the keys are documentation, and documentation is what
     // gives way in a narrow box (review-log 385).
     let state = state.trim_start_matches(" \u{00b7} ").trim();
@@ -9508,6 +9519,34 @@ mod tests {
             text
         );
     }
+    // A narrow list footer drops the movement keys whole instead of cutting the way out mid-word
+    // (review-log 553).
+    #[test]
+    fn a_narrow_list_footer_drops_the_movement_keys_not_half_the_way_out() {
+        let keys = " ⏎ jump · j/k move · esc close";
+        let short = " ⏎ jump · esc close";
+        assert_eq!(
+            list_footer(keys, 0, 0, 0, 40),
+            keys,
+            "wide keeps the movement keys"
+        );
+        assert_eq!(
+            list_footer(keys, 0, 0, 0, 28),
+            short,
+            "narrow drops them whole"
+        );
+        let narrow = list_footer(keys, 0, 0, 0, 28);
+        assert!(
+            !narrow.contains('\u{2026}'),
+            "and does not cut a key: {:?}",
+            narrow
+        );
+        // Rows out of sight still come first, and the numbers are never the thing dropped.
+        let counted = list_footer(keys, 3, 5, 10, 24);
+        assert!(counted.contains("3 above"), "{:?}", counted);
+        assert!(counted.contains("2 below"), "{:?}", counted);
+    }
+
     // A hint cut by a narrow box ends with an ellipsis, not on the separator it stopped at: `esc
     // ·` reads as truncated rather than cut (review-log 384). Proved on the function that decides
     // the cut: the emoji grid's footer takes a second row now instead of being cut (review-log
