@@ -8199,6 +8199,25 @@ mid-phrase break.
 where the ragged break was found. No test asserts the wrapping - a frame test for it would pin one
 width's breaks - and the entry says so. Suite 413 tui, 52 bin.
 
+## 550: a custom emoji cell carries its name
+
+**what it did.** Every cell in both emoji grids was the glyph, so a workspace's own emoji came out as
+a row of `⌗    ⌗    ⌗`: three cells a person cannot tell apart, and the name - which is exactly what
+they would type to filter - was the half that was missing.
+
+**what it does now.** `emoji_cell_for` decides the cell: a custom emoji shows its `:name:`, a built-in
+shows its glyph, and both are padded to the grid's width in display columns. `emoji_cell_width` sets
+that width: five columns for the glyph grid, or, when the workspace has custom emoji, the longest
+name in the set plus one, capped at 20 and ellipsized past it. If four of those cells do not fit the
+box the grid falls back to five, so a genuinely narrow window keeps the glyph grid. Both grids - the
+composer's picker and the reaction picker - go through the same two functions.
+
+**how it is proved.** `a_custom_emoji_cell_carries_its_name_and_falls_back_to_the_glyph` (a set with
+`:shipit:`, a normal width gives a cell of at least eight and the name is in it, 20 columns gives the
+glyph cell, a built-in keeps its glyph). On the built exe against `fixtures/custom-emoji.jsonl` at
+100x24 the last grid row reads `:hackclub:  :party_parrot:  :shipit:` in aligned cells, and at 40x12
+the grid is the glyph one. 10.6 carries the rule. Suite 414 tui, 52 bin.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
