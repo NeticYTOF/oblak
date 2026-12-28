@@ -9122,6 +9122,27 @@ and carries no `below`; `the_settings_list_keeps_the_cursor_in_view` asserts the
 names the way out. planted the old count-first fallback back in and watched the first fail (1 failed),
 reverted and green. the 40x20 frame from the built exe reads `h/l change · esc closes`.
 
+### 599. the activity pane's two key rows drop their middle keys before the ellipsis
+
+framed the activity pane (`A`, with `esc` first because `A` in the composer is a letter) at 100x30 and
+40x20. at 40x20 both key rows were cut mid-word: `⏎ open · → expand · o chan…` and
+`f filter · j/k move · esc …`. the second is the one that matters: the way out was named and then
+taken away again by the cut, which is the shape 384 and 385 were about.
+
+`activity_keys` is a ladder per row now - the full row, then the row without its middle keys, then
+the shortest row that still names the action and the way out, and only then the cut. at the 29
+columns the 40x20 pane gets, the rows read `⏎ open · → expand` and `f filter · esc close`.
+`o channel` and `m read` go at that width; they are in the help pane, and 5.2 has every other pane
+making the same trade.
+
+the leading space counts against the width: the first version measured the row without it and drew a
+30-character row in a 29-column box, which the frame caught and the test did not, because the test
+asserted a width rather than what the box could hold. the test now walks four widths and asserts that
+neither row carries an ellipsis while a shorter row still fits.
+
+test: `the_activity_keys_never_cut_the_way_out`. planted the single `fit(rows[0], …)` back in and
+watched it fail, reverted and green. the 40x20 frame from the built exe carries both rows whole.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
