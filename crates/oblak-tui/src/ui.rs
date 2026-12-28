@@ -1147,6 +1147,16 @@ fn window_top(cursor: usize, visible: usize) -> usize {
     }
 }
 
+/// The head's right-hand word over an answer. 10.8's `searching` state puts `\u{27f3}` in the header
+/// while an ask is out: the count beside it would be the previous answer's, which is the thing the
+/// state exists to stop a person reading as current (review-log 579).
+fn search_head_right(kind: &str, found: u64, pending: bool) -> String {
+    if pending {
+        return format!(" {} \u{00b7} \u{27f3} ", kind);
+    }
+    format!(" {} \u{00b7} {} found ", kind, found)
+}
+
 /// 10.8's `searching` state: an ask is out and nothing has come back yet, so the pane says that
 /// rather than `no results`, which is a claim about an answer that has not arrived (review-log
 /// 578).
@@ -2805,7 +2815,11 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
-        let right = format!(" {} · {} found ", app.search_kind, app.search_count());
+        let right = search_head_right(
+            app.search_kind.as_str(),
+            app.search_count(),
+            app.search_pending,
+        );
         let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
         let left = format!(
             " search: {} ",
@@ -8259,6 +8273,19 @@ mod tests {
         assert_eq!(window_top(5, 5), 1, "one past the bottom scrolls by one");
         assert_eq!(window_top(9, 5), 5, "the selection stays on the last row");
         assert_eq!(window_top(3, 0), 0, "a pane with no room has no offset");
+    }
+
+    #[test]
+    fn the_head_says_searching_while_an_ask_is_out() {
+        assert_eq!(
+            search_head_right("messages", 7, true),
+            " messages \u{00b7} \u{27f3} ",
+            "an ask in flight does not show the old count"
+        );
+        assert_eq!(
+            search_head_right("messages", 7, false),
+            " messages \u{00b7} 7 found "
+        );
     }
 
     #[test]
