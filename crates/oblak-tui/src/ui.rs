@@ -788,6 +788,12 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
 /// The channel info pane: what the channel on screen is, one label and value per line.
 /// Read-only, so its footer says only how to leave. A purpose longer than the line is cut
 /// rather than wrapped, which is honest for a glance and wrong for reading it whole.
+/// How wide the channel info pane's label column is: twelve columns when the box can spare them,
+/// and never so wide that the value is left under six (review-log 636).
+fn info_label_width(width: usize) -> usize {
+    12.min(width.saturating_sub(8)).max(4)
+}
+
 fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 346).
     let pane = area;
@@ -799,14 +805,26 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
     }
+    // The label column gives way before the value does: at 24x14 the box gives 16 columns and a
+    // fixed twelve-column label left three for the value, so every row read `channel     …`
+    // (review-log 636).
+    let label_w = info_label_width(area.width as usize);
     for (label, value) in &app.info {
+        let cell = if crate::text::width(label) <= label_w {
+            format!("{:<label_w$}", label)
+        } else {
+            fit(label, label_w)
+        };
         lines.push(Line::from(vec![
             Span::styled(
-                format!(" {:<12}", label),
+                format!(" {} ", cell),
                 Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
-                format!("{} ", fit(value, (area.width as usize).saturating_sub(15))),
+                format!(
+                    "{} ",
+                    fit(value, (area.width as usize).saturating_sub(label_w + 3))
+                ),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -10833,6 +10851,20 @@ mod tests {
     // `esc clos` when it was one cut line (review-log 558).
     // At 24x14 the diagnostics box gives 16 columns and the pane read `sidecar`, `protocol`, `state`,
     // `socket` and no facts: the fixed sixteen-column label left the value nothing (review-log 630).
+    // At 24x14 the channel info pane read `channel     \u2026`, `kind        \u2026`: a fixed twelve-column
+    // label in a sixteen-column box left the value nothing (review-log 636).
+    #[test]
+    fn the_info_label_column_gives_way_to_the_value() {
+        assert_eq!(info_label_width(80), 12);
+        assert_eq!(info_label_width(24), 12);
+        assert_eq!(info_label_width(16), 8);
+        assert_eq!(info_label_width(10), 4);
+        for width in [80usize, 24, 16, 10] {
+            let label = info_label_width(width);
+            assert!(label + 6 <= width, "{} wide leaves a value column", width);
+        }
+    }
+
     #[test]
     fn the_diagnostics_label_column_gives_way_to_the_value() {
         assert_eq!(diagnostics_label_width(80), 16);

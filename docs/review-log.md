@@ -9743,6 +9743,22 @@ test: extended `a_narrow_list_footer_drops_the_movement_keys_not_half_the_way_ou
 sixteen-column rung. planted the old fallback back (`if false && ...`) and watched it fail, reverted
 and green. suite 476.
 
+### 636. the channel info label column gives way to the value
+
+framed the channel info pane (`I`) at 24x14: `channel     …`, `kind        …`, `members     …`, and
+the same for topic and purpose - five labels and no facts. the label column was a fixed twelve
+columns and the box gives that pane 16, so the value's room was one column and `fit` answered with an
+ellipsis.
+
+`info_label_width` gives the label twelve columns when the box can spare them and never so wide that
+the value is left under six, and a label longer than the column is cut with a marked ellipsis instead
+of running into the value. at 24x14 the pane reads `channel  gene…`, `kind     chan…`,
+`members  42`, `topic    laun…`, `purpose  what…`, `pins     3`; at 40 and 80 the column is unchanged.
+
+test: `the_info_label_column_gives_way_to_the_value`, at 80, 24, 16 and 10 columns, checking the
+numbers and that a value column is always left. planted the fixed twelve back and watched it fail,
+reverted and green. suite 477.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
