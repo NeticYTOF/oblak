@@ -8539,6 +8539,40 @@ people or channels answer is only as complete as the directory already loaded, w
 say rather than imply a server search.
 
 
+## 568 - the search answer is a pane, 28 dec
+
+His call on 566: build 10.8 as it is written, keep the overlay until the pane lands, then take it
+out. This is the pane.
+
+**What it did.** `draw_messages` drew the conversation and then put `draw_search` over it as a
+`overlay_soft_rows` box - a dimmed screen with a four-row box in the middle of it - and the composer
+area below repeated the answer in its own words (`results for <query>`) and its own key line. So one
+answer was on the screen twice, in two different shapes, and 10.8's full pane was not one of them.
+
+**What it does now.** With an answer up, `draw_search` takes the message list's rect: the rows in the
+list's own colours, no box, no dimming, and the pane's last row is the key line - which is where every
+other pane keeps its keys. The head keeps saying what was asked and which kind answered, and the
+composer area below keeps only the rule that separates it. `overlay_soft_rows` had no other caller
+and is gone.
+
+**How it is proved.** `a_search_replaces_the_message_list`: the answer is drawn, the conversation is
+not behind it, and there is no box glyph on the screen. `the_search_pane_keeps_its_last_row_for_the_
+keys`: the key line is there for one hit and still there for four. The old overlay's three tests -
+`a_search_leaves_the_message_behind_it`, `the_search_box_is_as_tall_as_its_rows` and
+`a_search_dims_the_screen_behind_it` - asserted the box's promises and went with it, which is the
+part of this entry worth reading twice: a test that encodes the wrong shape keeps the wrong shape.
+
+**Frames.** `ctrl+f,zz,enter` at 80x24: head `search: zz   messages · 0 found`, then `no results
+for "zz". esc closes this.`, then the key line. The same keys at 30x10: the head is cut to
+`searc... messages · 0 found`, the answer reads `no results for "zz". esc...`, and the key line
+`esc close · ctrl+f search...` sits in the pane's last row. `ctrl+f,z,tab,enter` - the files kind -
+reads `nothing matched. esc closes this.` in the same pane.
+
+**Still open, in the order 567 set.** The four kinds (`people` and `channels` as filters over the
+directories already loaded), the filter chips, paging on `↓` for every kind, and the footer's
+wording once Tab filters rather than flips kinds. The key line also cuts at 30 columns instead of
+dropping a whole key, which the same `key_footer_rows` treatment fixes.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
