@@ -8930,6 +8930,23 @@ unchanged when nobody is typing in the thread. No frame of the row itself: the f
 events before the first keystroke, so a `typing_start` for a thread arrives before that thread is
 open and is dropped - reaching the row needs a fixture the harness cannot express today.
 
+## 588 - the settings pane had two headings called notifications, 28 dec
+
+**What it did.** The frame at 100x40 showed `notifications` twice: once over Slack's own switches
+(`notifications.keywords`, `notifications.mentions`, `notifications.thread_replies`) and once over the
+client's own rows (`keywords`, `notify me`, `quiet hours`). Two blocks with one heading reads as one
+block that lost its place, and the first of them is full of raw dotted names.
+
+**What it does now.** The preference rows have their own heading, `slack notifications`, which says
+whose switches they are and why the labels look like that. The client's own rows keep
+`notifications`, which is where 10.15 puts them.
+
+**How it is proved.** `no_two_settings_groups_share_a_name` walks `App::settings()` with a preference
+in place and fails if a heading appears twice. `the_workspace_preferences_become_settings_rows` was
+updated to the new heading - it had been asserting the old one, which is why it failed first. Frame
+at 100x40: `slack notifications` over the three dotted rows and `notifications` over `keywords`,
+`notify me`, `quiet hours`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
