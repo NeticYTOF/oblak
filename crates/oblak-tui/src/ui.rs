@@ -10944,7 +10944,7 @@ mod tests {
     // cut mid-word there before it had a ladder (review-log 622 to 633). This is the guard: a new
     // head that does not fit its narrow box fails here rather than in a frame nobody looked at.
     #[test]
-    fn every_head_fits_sixteen_columns() {
+    fn every_narrow_line_fits_sixteen_columns() {
         let mut app = crate::fixture::app();
         app.reacting = true;
         let heads: Vec<(&str, String)> = vec![
@@ -10955,6 +10955,23 @@ mod tests {
             ("attach head", pick_head("", "/Users/a/crates", 16)),
             ("composer hint", composer_hint(true, 16)),
             ("drafts keys", drafts_keys(16)),
+            ("search footer", search_hint(16)),
+            (
+                "list footer",
+                list_footer(
+                    " \u{23ce} jump \u{00b7} j/k move \u{00b7} esc close",
+                    0,
+                    0,
+                    0,
+                    16,
+                ),
+            ),
+            (
+                "activity message row",
+                activity_message_row("alice", "the deploy is done", true, 16),
+            ),
+            ("person keys", person_keys(false, 16)),
+            ("settings keys", settings_keys(16)),
         ];
         for (name, line) in heads {
             assert!(

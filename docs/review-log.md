@@ -9777,6 +9777,19 @@ the test - because `fit_hint` already returns a line unchanged when it fits, so 
 change an answer. it is gone rather than kept as decoration, and the plant that fails is the one on the
 rung that does something.
 
+### 638. the narrow-line guard covers the rows as well as the heads
+
+review-log 634's guard covered the heads; the same fault then turned up in rows (the settings and
+diagnostics label columns, the activity message rows, the pins footer). the guard covers both now and
+is named for what it checks: `every_narrow_line_fits_sixteen_columns`. added to it: the search
+footer, a list footer, an activity message row, the person card's keys and the settings keys.
+
+one entry was removed from the guard while writing it: the emoji footer, because it is two rows by
+design and joining them to measure a width measured a line that is never drawn.
+
+test: the guard itself, at sixteen columns, each line checked to fit and to still name something.
+planted the activity counts as a raw full line and watched it fail, reverted and green. suite 478.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
