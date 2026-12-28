@@ -10158,6 +10158,27 @@ and the bare key is gone afterwards. plant: `ws_key` made to return the bare key
 
 suite 489.
 
+### 656. the first idle reading
+
+9.1's UI idle budget had no measurement behind it: every reading on `docs/performance.md` was a
+one-frame run, which says nothing about a loop that stays up. this is the first one that does. the
+client runs against `fixtures/rich.jsonl` with a channel open and no keys, and the process is asked
+what it weighs:
+
+`Get-Process oblak | Select WS` gives 9.6 MiB at three seconds and 9.6 MiB at nine, peak 9.6. the
+budget is 40 MiB.
+
+what it is not, and the page says so: the debug binary, no sidecar process, no socket, no history page
+beyond the fixture's fourteen messages, no decoded image. it is a floor under a live session's number,
+not a pass of it. the row in 9.1 now carries the reading and the caveat instead of saying there is
+nothing.
+
+the process was started for this and killed by explicit pid afterwards, printed first, which is the rule
+from tonight.
+
+no test: a memory ceiling that fails on somebody else's machine is worse than a reading, and
+`docs/performance.md` already argues that order. suite 489.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
