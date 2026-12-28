@@ -1827,6 +1827,53 @@ impl App {
             .unwrap_or_else(|| user_id.to_string())
     }
 
+    /// The people this client can name, filtered by the search query: the directory the `people`
+    /// reply already brought. Slack has no `search.people`, so this is the whole of what a people
+    /// answer can be, and the pane says so rather than implying a server search (10.8, review-log
+    /// 569).
+    pub fn people_hits(&self) -> Vec<(String, String)> {
+        let q = self.search_query.trim().to_lowercase();
+        let mut out: Vec<(String, String)> = Vec::new();
+        for (id, name) in &self.names {
+            if name.is_empty() || id.is_empty() {
+                continue;
+            }
+            let lower = name.to_lowercase();
+            if q.is_empty() || lower.contains(&q) || subsequence(&lower, &q) {
+                out.push((id.clone(), name.clone()));
+            }
+        }
+        out.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        out
+    }
+
+    /// The channels in the sidebar, filtered the same way.
+    pub fn channel_hits(&self) -> Vec<(String, String)> {
+        let q = self.search_query.trim().to_lowercase();
+        let mut out: Vec<(String, String)> = Vec::new();
+        for row in &self.rows {
+            if row.name.is_empty() || row.kind != RowKind::Channel {
+                continue;
+            }
+            let lower = row.name.to_lowercase();
+            if q.is_empty() || lower.contains(&q) || subsequence(&lower, &q) {
+                out.push((row.id.clone(), row.name.clone()));
+            }
+        }
+        out
+    }
+
+    /// How many rows the answer has, for the head: the two server kinds come from the reply, the
+    /// two local ones from the directory the client holds.
+    pub fn search_count(&self) -> u64 {
+        match self.search_kind.as_str() {
+            "files" => self.file_hits.len() as u64,
+            "people" => self.people_hits().len() as u64,
+            "channels" => self.channel_hits().len() as u64,
+            _ => self.search_hits.len() as u64,
+        }
+    }
+
     /// The author ids in the open page that no people reply has named yet, in page
     /// order and without repeats.
     pub fn unnamed(&self) -> Vec<String> {

@@ -2742,7 +2742,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
-        let right = format!(" {} · {} found ", app.search_kind, app.search_total);
+        let right = format!(" {} · {} found ", app.search_kind, app.search_count());
         let left_w = (area.width as usize).saturating_sub(crate::text::width(&right));
         let left = format!(
             " search: {} ",
@@ -2966,11 +2966,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     // The answer takes the list's rect, and its last row is the key line - where every other pane
     // keeps its keys (10.8, review-log 568).
     let [area, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let rows = if app.search_kind == "files" {
-        app.file_hits.len()
-    } else {
-        app.search_hits.len()
-    };
+    // The two server kinds count their hits; the two local ones count what the directory gives.
+    let rows = app.search_count() as usize;
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     // A files answer is a list of files: name and size, and the same focus edge, so the
@@ -3012,7 +3009,57 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             ]));
         }
     }
-    if app.search_hits.is_empty() && app.search_kind != "files" {
+    // The two local kinds: 10.8 lists people and channels beside messages and files, and Slack has
+    // no search for either, so they filter the directory the client already holds (review-log 569).
+    if app.search_kind == "people" || app.search_kind == "channels" {
+        let hits = if app.search_kind == "people" {
+            app.people_hits()
+        } else {
+            app.channel_hits()
+        };
+        if hits.is_empty() {
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                fit(
+                    &format!(
+                        "  no {} match \"{}\". esc closes this.",
+                        app.search_kind, app.search_query
+                    ),
+                    area.width as usize,
+                ),
+                Style::default().fg(palette::faint()),
+            )));
+        }
+        for (i, (_id, name)) in hits.iter().enumerate() {
+            let selected = i == app.search_cursor;
+            let bg = if selected {
+                palette::raised()
+            } else {
+                palette::panel()
+            };
+            let edge = if selected {
+                Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
+            } else {
+                Span::raw(" ")
+            };
+            let mark = if app.search_kind == "people" {
+                glyph::PERSON
+            } else {
+                glyph::CHANNEL
+            };
+            lines.push(Line::from(vec![
+                edge,
+                Span::styled(
+                    format!(" {} {} ", mark, name),
+                    Style::default().fg(palette::text()).bg(bg),
+                ),
+            ]));
+            if lines.len() >= height {
+                break;
+            }
+        }
+    }
+    if app.search_hits.is_empty() && app.search_kind == "messages" {
         lines.push(Line::from(""));
         // 6's state table asks for `no results for "<query>"`: the empty answer names what was
         // asked, so a person can see the query that found nothing rather than wondering whether
@@ -3031,6 +3078,9 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     for (i, hit) in app.search_hits.iter().enumerate() {
+        if app.search_kind != "messages" {
+            break;
+        }
         let selected = i == app.search_cursor;
         let bg = if selected {
             palette::raised()
@@ -8093,6 +8143,46 @@ mod tests {
             !frame.contains("more members"),
             "and the last page says nothing:\n{}",
             frame
+        );
+    }
+
+    // The two local kinds filter the directory the client holds - people by name, channels by
+    // name, with the same fuzzy rule the switcher uses - because Slack has no search for either
+    // (review-log 569).
+    #[test]
+    fn the_local_search_kinds_filter_the_directory() {
+        let mut app = crate::fixture::app();
+        // The fixture's names arrive with a people reply at run time, so the test puts three in.
+        app.names = vec![
+            ("U1".to_string(), "Alice Mehta".to_string()),
+            ("U2".to_string(), "Bob Chen".to_string()),
+            ("U3".to_string(), "Carol Diaz".to_string()),
+        ];
+        app.search_query = "al".to_string();
+        let people = app.people_hits();
+        assert!(
+            people.iter().any(|(_, n)| n.contains("Alice")),
+            "{:?}",
+            people
+        );
+        assert!(
+            people.len() <= app.names.len(),
+            "it is a filter over what is loaded, not a request"
+        );
+        app.search_kind = "people".to_string();
+        assert_eq!(
+            app.search_count(),
+            people.len() as u64,
+            "the head counts what is drawn"
+        );
+        // `gnrl` finds `general`: the subsequence rule the channel switcher uses.
+        app.search_query = "gnrl".to_string();
+        app.search_kind = "channels".to_string();
+        let channels = app.channel_hits();
+        assert!(
+            channels.iter().any(|(_, n)| n == "general"),
+            "{:?}",
+            channels
         );
     }
 

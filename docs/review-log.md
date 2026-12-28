@@ -8573,6 +8573,32 @@ directories already loaded), the filter chips, paging on `↓` for every kind, a
 wording once Tab filters rather than flips kinds. The key line also cuts at 30 columns instead of
 dropping a whole key, which the same `key_footer_rows` treatment fixes.
 
+## 569 - the four kinds 10.8 lists, 28 dec
+
+**What it did.** `search_kind` held `messages` or `files` and Tab flipped between the two. 10.8 lists
+four: messages, files, people, channels. The missing two are not a request - Slack has no
+`search.people` or `search.channels`, and the sidecar's `search` answers only the first two - so
+they filter the directory the client already holds, which is what 567 settled.
+
+**What it does now.** `next_search_kind` walks messages, files, people, channels, and round again;
+Tab asks the server only for the kinds it answers. `App::people_hits()` filters `names` by substring
+or by the same subsequence rule the channel switcher uses, `channel_hits()` does the same over the
+channel rows, and `search_count()` is what the head's `N found` reports, so the count and the rows
+cannot disagree. The pane draws people as `@ name` and channels as `# name` with the cursor edge the
+other rows use, and says `no people match "..."` when the filter finds nothing.
+
+**How it is proved.** `the_local_search_kinds_filter_the_directory`: a filter over what is loaded
+rather than a request, the head's count equal to the rows, and `gnrl` finding `general`.
+`tab_in_search_asks_again_under_the_new_kind`: the four-kind cycle, and no request for the two local
+ones. Frames at 80x24, one per kind: messages `search: de · messages · 0 found` with `no results
+for "de". esc closes this.`; files `nothing matched. esc closes this.`; people `people · 3 found` with
+`@ Aarav Singh`, `@ Alice Mehta`, `@ Carol Diaz`; channels `channels · 1 found` with `# general`.
+
+**Still open.** Filter chips parsed out of the query, paging on `↓` for the two local kinds (they
+have no pages and say nothing about that), `Enter` on a people or channels row - it does nothing yet,
+so the cursor moves and the row does not act - and the footer's wording once Tab filters rather than
+flips kinds.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
