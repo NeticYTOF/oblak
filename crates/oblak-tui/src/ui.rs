@@ -871,10 +871,15 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         if line.is_empty() {
             continue;
         }
-        lines.push(Line::from(Span::styled(
-            format!(" {}", fit(line, (area.width as usize).saturating_sub(1))),
-            Style::default().fg(palette::faint()),
-        )));
+        // Each key line is laid out as segments rather than cut to width: at 30 columns the members
+        // line read `esc c...`, so the way out lost its last word (review-log 560).
+        let segments: Vec<&str> = line.split(" \u{00b7} ").map(|s| s.trim()).collect();
+        for row in key_footer_rows(&segments, (area.width as usize).saturating_sub(1)) {
+            lines.push(Line::from(Span::styled(
+                row,
+                Style::default().fg(palette::faint()),
+            )));
+        }
     }
     // The title says `channel info`, so the head row that said it again is gone and its row went
     // to the facts, the way the diagnostics box lost its own (review-log 529, 533). Only the box's
@@ -9633,6 +9638,34 @@ mod tests {
         let counted = list_footer(keys, 3, 5, 10, 24);
         assert!(counted.contains("3 above"), "{:?}", counted);
         assert!(counted.contains("2 below"), "{:?}", counted);
+    }
+
+    // The channel info footer keeps its way out whole in a narrow box: at 30 columns it read
+    // `esc c...` when the line was cut to width (review-log 560).
+    #[test]
+    fn the_channel_info_footer_keeps_its_way_out() {
+        let mut app = crate::fixture::app();
+        app.info_open = true;
+        let mut term = Terminal::new(TestBackend::new(30, 10)).expect("backend");
+        term.draw(|f| draw(f, &app)).expect("draw");
+        let buf = term.backend().buffer().clone();
+        let mut frame = String::new();
+        for y in 0..10u16 {
+            for x in 0..30u16 {
+                frame.push_str(buf[(x, y)].symbol());
+            }
+            frame.push('\n');
+        }
+        assert!(
+            frame.contains("esc closes"),
+            "the way out is whole:\n{}",
+            frame
+        );
+        assert!(
+            frame.contains("m members"),
+            "and so is the count key:\n{}",
+            frame
+        );
     }
 
     // The diagnostics footer keeps both keys whole in a narrow box: at 30 columns it read
