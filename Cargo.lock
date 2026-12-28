@@ -863,7 +863,6 @@ dependencies = [
 name = "oblak-store"
 version = "0.1.0"
 dependencies = [
- "oblak-protocol",
  "serde",
  "serde_json",
 ]
