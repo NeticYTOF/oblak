@@ -1352,7 +1352,10 @@ impl App {
             .iter()
             .map(|(name, on)| Setting {
                 pref: Some(name.clone()),
-                group: "notifications",
+                // Their own heading, not `notifications`: the client has its own notification
+                // rows and the two blocks drew two headings with the same name, one of them full
+                // of raw dotted names (review-log 588).
+                group: "slack notifications",
                 label: name.clone(),
                 value: (if *on { "on" } else { "off" }).to_string(),
                 kind: SettingKind::Pref,

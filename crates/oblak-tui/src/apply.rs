@@ -4272,12 +4272,13 @@ mod tests {
             ],
             "the two switches are kept, sorted, and a value that is not a switch is left alone"
         );
-        // The client's own keywords row sits under the same heading now, so the count is of the
-        // rows that came off the wire: a preference is a row with a `pref` name on it.
+        // The preference rows have their own heading, apart from the client's notification rows
+        // (review-log 588), so the count is of the rows that came off the wire: a preference is a
+        // row with a `pref` name on it.
         let rows: Vec<crate::app::Setting> = app
             .settings()
             .into_iter()
-            .filter(|s| s.group == "notifications" && s.pref.is_some())
+            .filter(|s| s.group == "slack notifications" && s.pref.is_some())
             .collect();
         assert_eq!(rows.len(), 2, "one row per preference");
         assert_eq!(rows[0].label, "notifications.mentions");

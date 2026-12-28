@@ -8347,6 +8347,29 @@ mod tests {
         assert_eq!(search_ink(false).fg, Some(palette::text()));
     }
 
+    // Two blocks with one heading reads as one block that lost its place (review-log 588).
+    #[test]
+    fn no_two_settings_groups_share_a_name() {
+        let mut app = crate::fixture::app();
+        app.prefs = vec![("notifications.thread_replies".to_string(), true)];
+        let rows = app.settings();
+        let mut seen: Vec<&str> = Vec::new();
+        for r in &rows {
+            if !seen.contains(&r.group) {
+                seen.push(r.group);
+            }
+        }
+        let mut unique = seen.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(
+            seen.len(),
+            unique.len(),
+            "a heading appears twice: {:?}",
+            seen
+        );
+    }
+
     #[test]
     fn a_thread_typing_hint_names_who_is_typing() {
         let mut app = crate::fixture::app();
