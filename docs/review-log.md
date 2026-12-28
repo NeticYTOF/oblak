@@ -9397,6 +9397,23 @@ boot does not hit the reply id it carries, so the built exe still drew the old p
 in this entry is the harness's, not the exe's, and that is the one claim in this pass that is weaker
 than the others. the fixture needs the boot's own ids before it can drive the pane.
 
+### 614. 613's pane had no way to be reached, and now it does
+
+613 drew 10.1's `no workspaces found` when the `workspaces` answer came back empty, and then I could
+not photograph it. the reason was not the fixture: `connect_requests` asked `workspaces` only after
+`connect`, and `connect` is only sent when there is a team id. a login that found no workspace leaves
+no team id, so the ask never went and `workspaces_answered` could never be set - the sentence was
+correct and unreachable.
+
+the ask no longer waits for `connect`. `workspaces` is a question about what the sidecar holds, not
+about the workspace that is connected, so it goes as soon as the session is live. the suite is
+unchanged at 460, which is the point: nothing that had a team relied on the old order.
+
+**still not photographed**: the fixture now sends `workspaces` with an empty list, but the fake exits
+when its lines run out and the client marks the session dead before the frame is dumped, so the pane
+still is not on screen in a dump. that is a harness limit, not a claim about the client, and it is
+written here rather than left out.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
