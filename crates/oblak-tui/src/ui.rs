@@ -6,7 +6,7 @@ use crate::palette::{self, glyph};
 use crate::text::{fit, pad};
 use oblak_protocol::SessionState;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
@@ -553,8 +553,8 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// ground colour rather than left as it was, so what is under the box reads as background. Answers
 /// the area the contents go in.
 ///
-/// Every converted pane but search uses this one (review-log 336-338); `overlay_soft` is the same box
-/// over a dimmed screen, for the pane whose answer is read against what is behind it.
+/// Every converted pane but search uses this one (review-log 336-338); the soft pair below is the
+/// same box over a dimmed screen, for the pane whose answer is read against what is behind it.
 fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
     f.render_widget(
         Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
@@ -563,19 +563,11 @@ fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
     overlay_box(f, area, title, None)
 }
 
-/// The same box with the area outside dimmed instead of blanked, which is what 7.1 asks for. A
-/// search answer is read while looking at the message it came from, so erasing the conversation
-/// would erase the thing the search is for (review-log 338).
-fn overlay_soft(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
-    f.render_widget(
-        Block::default().style(Style::default().add_modifier(Modifier::DIM)),
-        area,
-    );
-    overlay_box(f, area, title, None)
-}
-
-/// The soft box, as tall as its content needs: for the panes that know how many rows they have
-/// before they draw, so a two-row answer does not sit in a tall empty box (review-log 339).
+/// The soft box, as tall as its content needs, over the area outside it dimmed instead of blanked:
+/// that is what 7.1 asks for, and a search answer is read while looking at the message it came from,
+/// so erasing the conversation would erase the thing the search is for (review-log 338, 339). The
+/// fixed-height twin of this went unused when search became the only soft pane and learned its own
+/// height, and it is gone rather than kept for a caller that does not exist.
 fn overlay_soft_rows(f: &mut Frame, area: Rect, title: Option<&str>, rows: u16) -> Rect {
     f.render_widget(
         Block::default().style(Style::default().add_modifier(Modifier::DIM)),
@@ -4586,7 +4578,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
 
 /// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
 /// names the command that fixes it because this client has no login of its own (6, review-log 518).
-fn draw_expired(f: &mut Frame, area: Rect, app: &App) {
+fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -9677,7 +9669,6 @@ mod tests {
     // 551), and the overlays that still cut route their footers through this.
     #[test]
     fn a_footer_cut_by_a_narrow_box_ends_with_an_ellipsis() {
-        let mut app = crate::fixture::app();
         let cut = fit_hint(" ⏎ open · ↑↓ move · esc cancel", 22);
         assert!(cut.ends_with('…'), "the cut says so: {:?}", cut);
         assert!(!cut.contains("·…"), "not on a separator: {:?}", cut);
