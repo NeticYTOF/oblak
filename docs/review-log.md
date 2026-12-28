@@ -9252,6 +9252,21 @@ width assertion is the one that matters: my first version checked only the text,
 string. planted the old single-row shape and watched the test fail, reverted and green. the 40x20
 frame from the built exe reads `⏎ take · backspace up · esc cancel`.
 
+### 606. the message detail marks a cut instead of slicing the ts
+
+framed the detail box (`v`) at 40x20. its first row read `#general · ts 1766001400.00`: the box is only
+as wide as the window, the row was pushed raw, and the border sliced the ts with no sign. a ts cut
+mid-number is worse than a ts left out, because `1766001400.00` reads as a value and is not the one on
+the message.
+
+`detail_rows` fits every row to the box it will be drawn in, with `fit`, so the cut is marked:
+`#general · ts 1766001400.…`. the box is sized from the rows first, so the fit happens after the
+layout, which is where the width is known.
+
+test: `the_detail_rows_mark_their_cut`, at 80 (untouched) and 28 (cut marked, padding kept, every row
+inside the width). planted the raw `format!(" {} ", line)` and watched it fail, reverted and green.
+the 40x20 frame from the built exe reads `1766001400.…`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
