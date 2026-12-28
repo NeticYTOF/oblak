@@ -563,19 +563,6 @@ fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
     overlay_box(f, area, title, None)
 }
 
-/// The soft box, as tall as its content needs, over the area outside it dimmed instead of blanked:
-/// that is what 7.1 asks for, and a search answer is read while looking at the message it came from,
-/// so erasing the conversation would erase the thing the search is for (review-log 338, 339). The
-/// fixed-height twin of this went unused when search became the only soft pane and learned its own
-/// height, and it is gone rather than kept for a caller that does not exist.
-fn overlay_soft_rows(f: &mut Frame, area: Rect, title: Option<&str>, rows: u16) -> Rect {
-    f.render_widget(
-        Block::default().style(Style::default().add_modifier(Modifier::DIM)),
-        area,
-    );
-    overlay_box(f, area, title, Some(rows))
-}
-
 /// The box itself: clear, `raised`, `line` border, a title, and one column of padding on each side.
 /// Its height is what the content asks for when the caller knows it, and 7.1's 80% ceiling is the
 /// cap either way. Answers the area the contents go in.
@@ -2962,26 +2949,28 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     // holds (review-log 396).
     // Where the read marker falls, so the first unread message has a line above it.
     let divider = app.divider_at();
-    draw_conversation(f, area, app, divider);
-    // 7.2: a search comes over the conversation rather than replacing it, so the message a
-    // person was reading stays on the screen behind the answer.
+    // 10.8: a search answer is a pane of its own, replacing the message list with the sidebar still
+    // there - not a box over the conversation. The box was what got built, and it is gone now that
+    // the pane draws the same rows (review-log 568).
     if app.search_open {
         draw_search(f, area, app);
+        return;
     }
+    draw_conversation(f, area, app, divider);
 }
 
 /// A search answer, in the 7.1 box over the conversation. The rows keep the message row shape so
 /// the eye reads them the same way, and each says which channel it came from: a result out of
 /// context is not a result. Widths come from the box, not from the pane.
 fn draw_search(f: &mut Frame, area: Rect, app: &App) {
-    // The answer's height is its row count: two hits get a four-row box, not a pane-sized one.
+    // The answer takes the list's rect, and its last row is the key line - where every other pane
+    // keeps its keys (10.8, review-log 568).
+    let [area, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let rows = if app.search_kind == "files" {
         app.file_hits.len()
     } else {
         app.search_hits.len()
     };
-    // Two rows when there is nothing: the blank line and `nothing matched`.
-    let area = overlay_soft_rows(f, area, Some("search"), (rows.max(2)) as u16);
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     // A files answer is a list of files: name and size, and the same focus edge, so the
@@ -3094,11 +3083,22 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
     );
+    // The key line, in the pane's last row where every other pane keeps it. It names the action the
+    // kind answers, the movement keys and the way out, and drops the least useful of them first
+    // rather than cutting a key (review-log 416, 568).
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            search_answer_hint(&app.search_kind, rows == 0, foot.width as usize),
+            Style::default().fg(palette::faint()),
+        )))
+        .style(Style::default().bg(palette::ground())),
+        foot,
+    );
 }
 
 /// The conversation itself: the message list, its rows, and the divider above the first unread
-/// message. Search used to live at the top of this function and take the pane; it is an overlay
-/// now, so the list is drawn whatever else is open.
+/// message. It is drawn only when no answer is up: 10.8's answer is a pane of its own and takes
+/// this rect, which is what the overlay in front of it never was (review-log 568).
 fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize>) {
     // 6's state table: a channel this user is not in says so in the message area, with the key
     // that joins it, rather than showing an empty conversation and no reason for it (review-log
@@ -4251,46 +4251,18 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         );
         return;
     }
-    // A search answer leaves nothing to type into: saying "send" over a list of
-    // results is an instruction that does the wrong thing.
+    // A search answer leaves nothing to type into: saying "send" over a list of results is an
+    // instruction that does the wrong thing. The pane above carries the head and the key line now,
+    // so this area keeps only its rule: the same line twice reads as a rendering fault (review-log
+    // 568).
     if app.search_open {
-        let [rule, input, help] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
-        ])
-        .areas(area);
+        let [rule, _] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 "─".repeat(area.width as usize),
                 Style::default().fg(palette::faint()),
             ))),
             rule,
-        );
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!(
-                    " results for {}",
-                    fit_tail(&app.search_query, (input.width as usize).saturating_sub(14))
-                ),
-                Style::default().fg(palette::text()),
-            ))),
-            input,
-        );
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                search_answer_hint(
-                    &app.search_kind,
-                    if app.search_kind == "files" {
-                        app.file_hits.is_empty()
-                    } else {
-                        app.search_hits.is_empty()
-                    },
-                    help.width as usize,
-                ),
-                Style::default().fg(palette::faint()),
-            ))),
-            help,
         );
         return;
     }
@@ -7836,10 +7808,10 @@ mod tests {
         );
     }
 
-    // 7.2: a search comes over the conversation rather than replacing it, so the message a person
-    // was reading is still on the screen behind the answer (review-log 338).
+    // 10.8: the answer is a pane of its own, replacing the message list rather than sitting over it.
+    // The message list is not drawn under it and there is no box around it (review-log 568).
     #[test]
-    fn a_search_leaves_the_message_behind_it() {
+    fn a_search_replaces_the_message_list() {
         let mut app = crate::fixture::app();
         app.search_open = true;
         app.search_total = 1;
@@ -7857,8 +7829,13 @@ mod tests {
             frame
         );
         assert!(
-            frame.contains("morning all"),
-            "and the conversation is still behind it:\n{}",
+            !frame.contains("morning all"),
+            "and the conversation is not behind it:\n{}",
+            frame
+        );
+        assert!(
+            !frame.contains('\u{250c}'),
+            "and there is no box around the answer:\n{}",
             frame
         );
     }
@@ -8119,21 +8096,10 @@ mod tests {
         );
     }
 
-    // A box is as tall as its rows, up to the 80% ceiling: a two-hit answer in a pane-sized box
-    // reads as a screen that is still loading (review-log 339).
+    // The pane's last row is its key line, where every other pane keeps its keys (10.8, review-log
+    // 568). The box it replaced sized itself to its rows; a pane does not.
     #[test]
-    fn the_search_box_is_as_tall_as_its_rows() {
-        fn box_rows(frame: &str) -> usize {
-            let top = frame
-                .lines()
-                .position(|l| l.contains('\u{250c}'))
-                .unwrap_or(0);
-            let bottom = frame
-                .lines()
-                .position(|l| l.contains('\u{2514}'))
-                .unwrap_or(0);
-            bottom - top
-        }
+    fn the_search_pane_keeps_its_last_row_for_the_keys() {
         let mut app = crate::fixture::app();
         app.search_open = true;
         app.search_total = 1;
@@ -8144,8 +8110,17 @@ mod tests {
             ts: "1766700000.000100".to_string(),
             text: "rollback policy".to_string(),
         }];
-        let short = box_rows(&frame_text(&app));
-        app.search_total = 4;
+        let frame = frame_text(&app);
+        let foot = frame
+            .lines()
+            .find(|l| l.contains("esc close"))
+            .unwrap_or_else(|| panic!("the key line is on the screen:\n{}", frame));
+        assert!(
+            foot.contains("open"),
+            "and it names what the row does: {:?}",
+            foot
+        );
+        // Four hits still leave the key line its row: the pane does not grow with its rows.
         app.search_hits = (0..4)
             .map(|i| crate::app::SearchHit {
                 channel_id: "C1".to_string(),
@@ -8155,36 +8130,11 @@ mod tests {
                 text: "rollback policy".to_string(),
             })
             .collect();
-        let tall = box_rows(&frame_text(&app));
-        assert_eq!(short, 3, "one hit draws a four-row box");
-        assert_eq!(tall, 5, "four hits draw a six-row box");
-    }
-
-    // 7.1 says the area outside an overlay is dimmed rather than blanked. For a search that is the
-    // point of the overlay: the message being read is still there, faint (review-log 338).
-    #[test]
-    fn a_search_dims_the_screen_behind_it() {
-        let mut app = crate::fixture::app();
-        app.search_open = true;
-        let buf = frame_buffer_at(&app, 80, 20);
-        // At 80 columns the sidebar is the narrow one, 18, so the message list is the 59-column
-        // pane from column 21, rows 1 to 15. The box takes 47 of those columns from column 27, so
-        // column 21 is in the pane and outside the box on every row of it.
-        let dimmed = (1..16u16)
-            .filter(|y| {
-                buf[(21, *y)]
-                    .modifier
-                    .contains(ratatui::style::Modifier::DIM)
-            })
-            .count();
-        assert_eq!(dimmed, 15, "every row of the pane behind the box is dimmed");
-        // The box is cleared and drawn over, so its own cells are not dimmed. An empty answer is
-        // two rows, so the box is four rows tall, from row 6 to row 9 (review-log 339).
+        let frame = frame_text(&app);
         assert!(
-            !buf[(50, 7)]
-                .modifier
-                .contains(ratatui::style::Modifier::DIM),
-            "the answer inside the box is not dimmed"
+            frame.lines().any(|l| l.contains("esc close")),
+            "the key line survives four hits:\n{}",
+            frame
         );
     }
 
