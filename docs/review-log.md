@@ -9527,6 +9527,21 @@ the detail box has the exact ts, and 5.2 rule 4 already treats it as the thing t
 test: `a_very_narrow_row_drops_the_date_not_the_words`, at 24 columns. planted the old floor back
 (`let stamp = stamp;`) and watched it fail, reverted and green. suite 463.
 
+### 622. the person card gives the label column way
+
+framed the card at 24x14. every value was cut to an initial - `title  p…`, `timezone  A…`,
+`status  s…` - because the label column was a fixed ten columns and the value took what was left,
+which at that box was six. the label is the cheaper fact: `role` and `tz` name the same thing as
+`title` and `timezone`.
+
+the label column is now `inner - 12`, capped at ten columns and dropped below four. the label has a
+short form for the narrow column (`real`, `role`, `tz`, `st`, `mail`) so no label is cut mid-word. at
+24x14 the card reads `name alice`, `real Alice Meh…`, `role platform`, `tz Asia/Calc…`,
+`st shipping`; at 40x16 it is unchanged, full words and full values.
+
+test: `the_person_card_gives_the_label_column_way`, at 24 columns. planted the fixed ten-column
+width back (`let w = 10;`) and watched it fail, reverted and green. suite 464.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

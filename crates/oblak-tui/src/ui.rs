@@ -2169,6 +2169,47 @@ fn activity_keys(width: usize) -> [String; 2] {
 
 /// The person card: who wrote the selected message, one line per fact that the
 /// sidecar actually sent, so an empty field is a line that is not drawn.
+/// How wide the person card's label column is: ten columns when the box can spare them, and twelve
+/// columns of value protected when it cannot (review-log 622).
+fn person_label_width(inner: usize) -> usize {
+    let w = inner.saturating_sub(12).min(10);
+    if w < 4 {
+        0
+    } else {
+        w
+    }
+}
+
+/// The label as it goes in a column of `w`. The full word when it fits, a short form when the column
+/// is narrow, and nothing at all when there is no column - a label cut to `rea…` is not a label.
+fn person_label(label: &str, w: usize) -> &'static str {
+    let short = match label {
+        "name" => "name",
+        "real name" => "real",
+        "title" => "role",
+        "timezone" => "tz",
+        "status" => "st",
+        "email" => "mail",
+        "kind" => "kind",
+        _ => "?",
+    };
+    if w == 0 {
+        ""
+    } else if w >= label.len() {
+        match label {
+            "name" => "name",
+            "real name" => "real name",
+            "title" => "title",
+            "timezone" => "timezone",
+            "status" => "status",
+            "email" => "email",
+            _ => "kind",
+        }
+    } else {
+        short
+    }
+}
+
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     // Same as the browser: the header carries the name and the id, so the border does not repeat it.
     // The rows come first and the box is drawn to them: a card with three facts is a small box
@@ -2194,15 +2235,23 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         if !app.person_asked || value.is_empty() {
             return;
         }
+        // The label column gives way before the values do. At 24 columns a fixed ten-column label
+        // left six for the value and the card read `title  p…`, `timezone  A…` - a list of initials
+        // (review-log 622). The label keeps ten columns when there is room, and twelve columns of
+        // value are protected below that.
+        let label_w = person_label_width(area.width as usize);
         lines.push(Line::from(vec![
             Span::styled(
-                format!(" {:<10}", label),
+                format!(" {:w$}", person_label(label, label_w), w = label_w),
                 Style::default().fg(palette::dim()).bg(palette::panel()),
             ),
             Span::styled(
                 // A long email or title is cut with an ellipsis rather than by the pane: a fact that
                 // stops mid-word reads as a fact that is wrong.
-                format!("{} ", fit(value, (area.width as usize).saturating_sub(14))),
+                format!(
+                    " {} ",
+                    fit(value, (area.width as usize).saturating_sub(label_w + 2))
+                ),
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
@@ -7913,6 +7962,41 @@ mod tests {
             .to_string();
         assert!(!row.contains("2025-1"), "no cut date: {:?}", row);
         assert!(row.contains("alpha"), "the words stay: {:?}", row);
+    }
+
+    // At 24 columns the card read `title  p…`, `timezone  A…`: ten columns of label and six of
+    // value (review-log 622).
+    #[test]
+    fn the_person_card_gives_the_label_column_way() {
+        assert_eq!(person_label_width(60), 10);
+        assert_eq!(person_label_width(22), 10);
+        assert_eq!(person_label_width(16), 4);
+        assert_eq!(person_label_width(11), 0);
+        assert_eq!(person_label("real name", 10), "real name");
+        assert_eq!(person_label("real name", 4), "real");
+        assert_eq!(person_label("timezone", 4), "tz");
+        assert_eq!(person_label("timezone", 0), "");
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        app.person_asked = true;
+        app.person = Some(crate::app::Person {
+            id: "alice".into(),
+            display_name: "alice".into(),
+            real_name: "Alice Mehta".into(),
+            title: "platform".into(),
+            email: "alice@hackclub.example".into(),
+            timezone: "Asia/Calcutta".into(),
+            status: "shipping".into(),
+            ..Default::default()
+        });
+        let frame = frame_text_at(&app, 24, 14);
+        assert!(frame.contains("platform"), "the title is whole: {}", frame);
+        assert!(frame.contains("shipping"), "the status is whole: {}", frame);
+        assert!(
+            !frame.contains("rea…") && !frame.contains("tim…") && !frame.contains("sta…"),
+            "no label is cut: {}",
+            frame
+        );
     }
 
     #[test]
