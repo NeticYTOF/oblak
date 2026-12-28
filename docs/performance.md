@@ -118,10 +118,15 @@ target\debug\oblak.exe --fake fixtures\rich.jsonl
 powershell -NoProfile -Command "Get-Process oblak | Select-Object Id,@{n='WS_MiB';e={[math]::Round($_.WorkingSet64/1MB,1)}}"
 ```
 
-| when | working set | peak |
-| --- | --- | --- |
-| 3 s after start | 9.6 MiB | 9.6 MiB |
-| 9 s after start | 9.6 MiB | - |
+| build | when | working set | peak |
+| --- | --- | --- | --- |
+| debug | 3 s after start | 9.6 MiB | 9.6 MiB |
+| debug | 9 s after start | 9.6 MiB | - |
+| release | 3 s after start | 9.1 MiB | 9.1 MiB |
+| release | 8 s after start | 9.1 MiB | - |
+
+The release row is the one 9.1 asks for; the debug row is here because it was taken first and the
+difference between them is the whole reason the page says debug builds are not evidence.
 
 What that is: a real event loop, a real store window (the rich fixture's fourteen messages),
 the sidebar, the composer and the frame loop, with no sidecar process, no socket and no

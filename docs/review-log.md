@@ -10179,6 +10179,28 @@ from tonight.
 no test: a memory ceiling that fails on somebody else's machine is worse than a reading, and
 `docs/performance.md` already argues that order. suite 489.
 
+### 657. the release reading
+
+656 took the idle figure on the debug binary, which `docs/performance.md` itself says nobody runs. he
+approved one release build for the table, in my own window, so the number 9.1 asks for now exists: with
+a channel open against `fixtures/rich.jsonl`, the release client holds **9.1 MiB** at three seconds and
+9.1 at eight, peak 9.1. the debug binary reads 9.6 on the same fixture, which is the whole argument for
+taking the release one.
+
+the budget is 40 MiB. what the reading still is not, and the page says so: no sidecar process, no
+socket, no history page past the fixture's fourteen messages, no decoded image, so it is a floor under
+a live session rather than a pass of it.
+
+`perf_switch_cached` and `perf_switch_cold` stay unwritten. a switch's cost is key-to-paint, and the
+only clock the client has is `--frame-time`, which times the draw alone - reporting it as the switch
+would be the same mistake the page already warns about. measuring key-to-paint needs a harness that
+marks the key and the frame that answers it, which is its own piece of work and not a reading.
+
+the release build was `cargo build --release -q` with `CARGO_BUILD_JOBS=1` and nothing else compiling;
+the client it produced was killed by explicit pid after the reading, printed first.
+
+suite 489. no code changed.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
