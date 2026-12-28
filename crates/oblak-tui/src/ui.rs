@@ -1136,6 +1136,24 @@ fn search_hint(width: usize) -> String {
     fit_hint(short, width)
 }
 
+/// 10.8's filter chips: the filters typed into the query, shown under it when they are
+/// recognised. The query is not rewritten - a chip is a view of the words, not a replacement for
+/// them - and a word that is none of these forms stays in the query and gets no chip (review-log
+/// 572).
+fn search_chips(query: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for word in query.split_whitespace() {
+        let lower = word.to_lowercase();
+        for prefix in ["in:", "from:", "before:", "after:", "during:"] {
+            if lower.starts_with(prefix) && word.len() > prefix.len() {
+                out.push(word.to_string());
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// The key line under a search answer. The answer is a list with a focus edge, and it named
 /// neither key it answers: that enter opens the row and that j/k move through it was nowhere
 /// on the screen. The word on enter follows the kind, because a files answer saves the file
@@ -2969,9 +2987,9 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     draw_conversation(f, area, app, divider);
 }
 
-/// A search answer, in the 7.1 box over the conversation. The rows keep the message row shape so
-/// the eye reads them the same way, and each says which channel it came from: a result out of
-/// context is not a result. Widths come from the box, not from the pane.
+/// A search answer, as 10.8's pane: the list's rect, the rows, and the key line in the last row. The
+/// rows keep the message row shape so the eye reads them the same way, and each says which channel
+/// it came from - a result out of context is not a result (review-log 568).
 fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     // The answer takes the list's rect, and its last row is the key line - where every other pane
     // keeps its keys (10.8, review-log 568).
@@ -2980,6 +2998,20 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     let rows = app.search_count() as usize;
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
+    // 10.8 draws the filters a person typed as chips under the query: `in:#general` and
+    // `from:@alice` read at a glance as chips and as noise as words in a sentence (review-log 572).
+    let chips = search_chips(&app.search_query);
+    if !chips.is_empty() {
+        let mut spans: Vec<Span> = Vec::new();
+        for chip in &chips {
+            spans.push(Span::styled(
+                format!(" {} ", chip),
+                Style::default().fg(palette::text()).bg(palette::raised()),
+            ));
+            spans.push(Span::raw(" "));
+        }
+        lines.push(Line::from(spans));
+    }
     // A files answer is a list of files: name and size, and the same focus edge, so the
     // pane reads the same way while the header says which kind it is.
     if app.search_kind == "files" {
@@ -8153,6 +8185,24 @@ mod tests {
             !frame.contains("more members"),
             "and the last page says nothing:\n{}",
             frame
+        );
+    }
+
+    // 10.8's chips: the recognised filters come out of the query, and a word that is not one of
+    // the forms stays in the query and gets no chip (review-log 572).
+    #[test]
+    fn the_search_chips_are_the_filters_in_the_query() {
+        assert_eq!(
+            search_chips("deploy in:#general from:@alice before:2026-12-01"),
+            vec!["in:#general", "from:@alice", "before:2026-12-01"]
+        );
+        assert!(
+            search_chips("deploy green").is_empty(),
+            "no filter, no chip"
+        );
+        assert!(
+            search_chips("in:").is_empty(),
+            "a prefix with nothing after it is not a filter"
         );
     }
 
