@@ -1157,6 +1157,17 @@ fn search_head_right(kind: &str, found: u64, pending: bool) -> String {
     format!(" {} \u{00b7} {} found ", kind, found)
 }
 
+/// A files answer that found nothing. The messages kind names what was asked
+/// (`no results for "<query>"`) and the two local kinds name it too; the files kind said only
+/// `nothing matched`, which leaves a person wondering whether the search ran at all
+/// (review-log 580).
+fn files_empty_note(query: &str) -> String {
+    if query.trim().is_empty() {
+        return "  no files. esc closes this.".to_string();
+    }
+    format!("  no files match \"{}\". esc closes this.", query.trim())
+}
+
 /// 10.8's `searching` state: an ask is out and nothing has come back yet, so the pane says that
 /// rather than `no results`, which is a claim about an answer that has not arrived (review-log
 /// 578).
@@ -3068,7 +3079,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 search_empty_note(
-                    "  nothing matched. esc closes this.".to_string(),
+                    files_empty_note(&app.search_query),
                     app.search_pending,
                     area.width as usize,
                 ),
@@ -8286,6 +8297,15 @@ mod tests {
             search_head_right("messages", 7, false),
             " messages \u{00b7} 7 found "
         );
+    }
+
+    #[test]
+    fn the_files_answer_names_what_was_asked() {
+        assert_eq!(
+            files_empty_note("deploy"),
+            "  no files match \"deploy\". esc closes this."
+        );
+        assert_eq!(files_empty_note("  "), "  no files. esc closes this.");
     }
 
     #[test]

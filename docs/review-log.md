@@ -8784,6 +8784,21 @@ under a head of `messages · ⟳`.
 not-pending gives ` messages · 7 found `), and the frames above, all from the built exe. The three
 wrong sentences now carry the correction and the numbers rather than being quietly rewritten.
 
+## 580 - a files answer names what was asked, 28 dec
+
+**What it did.** The messages kind says `no results for "<query>"`, and the two local kinds say
+`no people match "a"`. The files kind said only `nothing matched. esc closes this.`, which leaves a
+person wondering whether the search ran at all - the one state 10.8 asks the answer to name.
+
+**What it does now.** `files_empty_note(query)` gives `no files match "<query>". esc closes this.`,
+and `no files. esc closes this.` when nothing was typed. It goes through `search_empty_note`, so an
+ask in flight still reads `⟳ searching…` instead.
+
+**How it is proved.** `the_files_answer_names_what_was_asked` (both branches), seen failing once with
+the old sentence put back. Built exe with `--answers fixtures/answers.jsonl`, `ctrl+f,deploy,enter,tab`:
+80x24 reads `search: deploy   files · 0 found` over `no files match "deploy". esc closes this.`,
+and at 30x10 the same note is cut to `no files match "deploy".…` under `search: … files · 0 found`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
