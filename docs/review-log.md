@@ -9216,6 +9216,22 @@ test: `the_emoji_footer_keeps_the_way_out`, both modes at 80 and at 28, assertin
 and nothing carries an ellipsis. planted the old insert order (esc last) and watched it fail, reverted
 and green. the 40x20 frames from the built exe carry `esc cancel` in both modes.
 
+### 604. the coverage rows say what the six panes do now
+
+597 to 603 changed what seven panes draw at a narrow width, and `ui-coverage.md` still described the
+old shape in six of those rows: the browser's "keys giving way first", the settings footer's
+`j/k moves · enter changes` (a line the tree has not had since the change keys were renamed), the
+activity and drafts footers quoted whole, and the person and emoji rows saying nothing about a narrow
+box at all. a coverage page that describes a shape the tree no longer has is the drift the guards
+cannot catch, because the guards check that a row exists, not that it is true.
+
+each row now carries the new behaviour and the entry that changed it: 597 for the browser, 598 for
+settings, 599 for activity, 600 for drafts, 601 for help, 602 for the person card and 603 for the
+emoji overlay. the settings row also drops the stale `enter changes` for the `h/l change` the footer
+actually draws.
+
+docs only, no code: `cargo test --all` green at 452 before and after.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
