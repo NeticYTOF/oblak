@@ -8,8 +8,10 @@ with the evidence, and what closing it would take. It is a list of work, not a l
 wishes: each row names the command or the file that would change.
 
 Checked 26 dec by grepping the tree and reading the coverage page, not by reading the spec's
-own claims about itself, and checked again on 27 dec, which is when three rows below turned out to
-have been fixed under it (review-log 364 and 365).
+own claims about itself, checked again on 27 dec, which is when three rows below turned out to have
+been fixed under it (review-log 364 and 365), and checked again on 28 dec, which is when the custom
+emoji row, the thread header row and the overlay width row were closed under it (review-log 535,
+544, 545, 550) and the quoting row's prose was brought up to what is built (review-log 556).
 
 
 
