@@ -10244,6 +10244,23 @@ third); the harness's own output caught it and the assertion now matches the ind
 
 suite 489, and the bin's 54 - the new test is in the bin's harness, not the tui's.
 
+### 660. the keys that switch a channel, and what they cost
+
+659's harness needed a script that really switches a channel, and `tab,tab,j,enter` is not one - `tab`
+from the message list does not reach the sidebar, and that sequence opens a thread. `ctrl+b` is what
+takes the keys to the sidebar (`keymap.rs:236`), so `ctrl+b,k,enter` switches from `#general` to `#pxl`
+and `ctrl+b,j,enter` switches back, checked on a drawn frame rather than assumed.
+
+with that sequence, on the release binary through `--key-time`: two switches (six keys) p50 0.595 ms,
+p99 0.808; six switches (eighteen keys) p50 0.576, p99 1.060. the switch budgets are 100 ms cached and
+400 ms cold and this is neither - the fixture answers the open immediately, so there is no sidecar round
+trip and no cold read in it. `docs/performance.md` and 9.1's row say that plainly: it is a floor under
+`perf_switch_cached`, not the row.
+
+no code changed; the finding is the sequence and the reading.
+
+suite 489, bin 54.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
