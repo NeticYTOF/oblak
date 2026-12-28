@@ -8499,6 +8499,37 @@ this row is about.
 text, the two kinds against the four, and the frame that shows the shape. It does not choose between
 the pane and the overlay: that is his call, and the row says so rather than picking one.
 
+## 567 - the plan for 10.8's search pane, 28 dec
+
+His call on the 566 row: build the pane as 10.8 writes it, keep the overlay until the pane lands and
+then remove it, as its own window, with a frame for each of the four kinds. This entry is the map
+that window starts from, written down so the next run does not re-read the tree to find it.
+
+**What exists.** `draw_search` (ui.rs ~2976) is the overlay: `overlay_soft_rows` with a title, a
+`nothing matched` line and hit rows. `ui.rs ~2757` draws the `results for <query>` pane beside it.
+`search_keys` (keymap ~2065) owns the input row and `open_search` hands the box the keys (564, 565).
+`search_answer_hint` (ui.rs ~1158) is the answer's key line, already in three widths. Paging exists:
+`Action::SearchPage(page)` sends `search` with `page`, and `search_page` is reset on a new query.
+`search_kind` holds `messages` or `files`, and Tab flips between them.
+
+**What the pane needs, in the order it should land.**
+
+1. **The pane.** Draw search in the message list's rect when `search_open`, with the head line 10.8
+   draws (`search  <query>   <kind> ▾   in:anywhere`), the rows, and the footer. The overlay and its
+   tests come out in the same commit, so there is never a frame with both.
+2. **The footer, in 10.8's words** - `12 results · ⏎ open · ↑↓ move · tab filters · esc close` - once Tab
+   filters. Until then it says `tab kinds`, because the key flips kinds and a footer that promised
+   filters would be the kind of claim this project does not ship.
+3. **The four kinds.** `people` and `channels` need a request shape and a row renderer each. The
+   first question is what the sidecar's `search` accepts as a kind today: if it takes only messages
+   and files, people and channels are a Go change plus a decode, not a UI change.
+4. **Filter chips.** Parse `in:#x`, `from:@y` and `before:<date>` out of the query and draw them as
+   chips under the head. The query text stays as typed; the chips are a view of it, not a rewrite.
+5. **Paging on `↓`** past the last row for every kind, which messages already do.
+
+**Frames to report.** One per kind, at 80x24 and 30x10: what the pane says with hits, with no hits,
+and with the cursor on a row.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
