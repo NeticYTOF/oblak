@@ -3551,7 +3551,7 @@ mod tests {
     // 465: with a filter running, `g g` and `G` are the first and last match, not the first and
     // last loaded message.
     #[test]
-    fn g_and_G_are_the_first_and_last_match_under_a_filter() {
+    fn g_and_shift_g_are_the_first_and_last_match_under_a_filter() {
         let mut app = crate::fixture::app();
         app.composer_focus = false;
         assert!(app.messages().len() >= 2, "the fixture has two messages");
