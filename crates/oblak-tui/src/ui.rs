@@ -1982,14 +1982,6 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         .iter()
         .filter(|r| r.kind == crate::app::ActivityKind::Thread)
         .count();
-    let counts = if app.activity_asked {
-        format!(
-            "threads {} · mentions {} · unreads {}",
-            threads, app.activity_mentions, app.activity_unreads
-        )
-    } else {
-        "threads ? · mentions ? · unreads ?".to_string()
-    };
     // 7.1: this pane is a box. The title says what the pane is and which filter is on, and the
     // header row carries the counts alone: `activity · ` in front of them made the line 58 columns
     // wide and a box over the main pane gives it 44 (review-log 524).
@@ -2000,7 +1992,19 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     };
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    let title = format!(" {}", counts);
+    // The counts, in the width the box gives them: at 24x14 the box is 16 columns and the full line
+    // was clipped to `threads 0 · men` (review-log 625).
+    let counts = if app.activity_asked {
+        activity_counts(
+            &threads.to_string(),
+            &app.activity_mentions.to_string(),
+            &app.activity_unreads.to_string(),
+            head.width as usize,
+        )
+    } else {
+        activity_counts("?", "?", "?", head.width as usize)
+    };
+    let title = counts;
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
@@ -2149,6 +2153,25 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
 /// row of six keys does not fit a 44-column box (review-log 524), and at 40 columns the second row
 /// was cut by the ellipsis into `esc …`, so the way out was named and then taken away again. Each row
 /// now drops its own middle keys before it is cut (review-log 599).
+/// The activity pane's three counts in the width the box gives: the full line, then the same line
+/// with the labels shortened, then the two that fit, then a marked cut. `unreads` is the count that
+/// goes first - it is the one the sidebar's own badges carry (review-log 625).
+fn activity_counts(threads: &str, mentions: &str, unreads: &str, width: usize) -> String {
+    let full = format!("threads {threads} · mentions {mentions} · unreads {unreads}");
+    if crate::text::width(&full) + 1 <= width {
+        return format!(" {full}");
+    }
+    let short = format!("thr {threads} · men {mentions} · unr {unreads}");
+    if crate::text::width(&short) + 1 <= width {
+        return format!(" {short}");
+    }
+    let pair = format!("thr {threads} · men {mentions}");
+    if crate::text::width(&pair) + 1 <= width {
+        return format!(" {pair}");
+    }
+    format!(" {}", fit(&pair, width.saturating_sub(1)))
+}
+
 fn activity_keys(width: usize) -> [String; 2] {
     let pick = |rows: &[&'static str]| -> String {
         // The leading space is part of the row, so it counts against the width the pane gives.
@@ -10584,6 +10607,31 @@ mod tests {
     // 551), and the overlays that still cut route their footers through this.
     // The activity pane's two rows, at the width the 40x20 frame actually gets: each row drops its
     // own middle keys before the ellipsis takes the way out (review-log 599).
+    #[test]
+    fn the_activity_counts_fit_the_box() {
+        // At 24x14 the box gives the counts 16 columns and the line was clipped to
+        // `threads 0 · men` (review-log 625).
+        assert_eq!(
+            activity_counts("3", "2", "14", 80),
+            " threads 3 · mentions 2 · unreads 14"
+        );
+        assert_eq!(
+            activity_counts("3", "2", "14", 24),
+            " thr 3 · men 2 · unr 14"
+        );
+        assert_eq!(activity_counts("3", "2", "14", 16), " thr 3 · men 2");
+        assert!(activity_counts("3", "2", "14", 10).contains('…'));
+        for width in [80usize, 36, 24, 16, 10, 6] {
+            let line = activity_counts("3", "2", "14", width);
+            assert!(
+                crate::text::width(&line) <= width,
+                "{:?} fits {}",
+                line,
+                width
+            );
+        }
+    }
+
     #[test]
     fn the_activity_keys_never_cut_the_way_out() {
         let wide = activity_keys(80);

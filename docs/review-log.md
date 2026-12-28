@@ -9575,6 +9575,20 @@ test: extended `the_activity_keys_never_cut_the_way_out` - at 16 columns the fir
 width that holds the row whole. planted the three-rung ladder back and watched it fail, reverted and
 green. suite 465.
 
+### 625. the activity counts fit the box
+
+framed the activity pane at 24x14: its header read `threads 0 · men`, clipped mid-word. the counts were
+one raw `format!` with no rungs, and the box gives that row 16 columns there.
+
+`activity_counts` now has three rungs and a marked cut: the full line, the same line with short
+labels (`thr`, `men`, `unr`), then `thr n · men n`. `unreads` is the count that goes first, because
+the sidebar's own badges carry it. at 24x14 the header reads `thr 0 · men 2` - the two counts that fit, with `unreads` gone
+first - and at 40 the full line is unchanged.
+
+test: `the_activity_counts_fit_the_box`, at 80, 36, 24, 16, 10 and 6 columns, checking each rung and
+that every line fits the width it was asked for. planted the full line as the only rung and watched
+it fail, reverted and green. suite 466.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
