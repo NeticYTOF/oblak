@@ -1089,14 +1089,32 @@ fn fit_hint(text: &str, width: usize) -> String {
     format!("{}\u{2026}", head)
 }
 
+/// The settings key line, in 5.2's order: what the line does, then the way out. 385 dropped the
+/// keys to keep the count; 598 reverses that on 5.2, so the keys have a ladder of their own and the
+/// count is what gives way.
+fn settings_keys(width: usize) -> String {
+    let full = " j/k move \u{00b7} h/l change \u{00b7} esc closes";
+    if crate::text::width(full) <= width {
+        return full.to_string();
+    }
+    let short = " h/l change \u{00b7} esc closes";
+    if crate::text::width(short) <= width {
+        return short.to_string();
+    }
+    let least = " esc closes";
+    if crate::text::width(least) <= width {
+        return least.to_string();
+    }
+    fit_hint(least, width)
+}
+
 fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> String {
     // The keys that change a value are `h`/`l`, which 10.16 names, and the footer named neither:
     // `enter changes` described the value rows and hid the two keys a person would reach for. `enter`
     // is not named here because the row's own tail already says whether it opens something (`  ⏎`)
-    // or is changed with arrows (`  < >`), and a footer long enough to hold four keys loses all of
-    // them to the count at this box's width - measured at 100x34, where the first attempt drew
-    // `8 below` alone (review-log 411).
-    let keys = " j/k move · h/l change · esc closes";
+    // or is changed with arrows (`  < >`). A footer long enough to hold four keys once lost all of
+    // them to the count at 100x34 (review-log 411); the count is what gives way now (review-log 598).
+    let keys = settings_keys(width);
     let mut counts = String::new();
     if start > 0 {
         counts.push_str(&format!(" · {} above", start));
@@ -1108,18 +1126,10 @@ fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> Strin
     if crate::text::width(&full) <= width {
         return full;
     }
-    // The numbers are the state of the list; the keys are documentation, and documentation is what
-    // gives way in a narrow box. A footer that dropped `11 below` to keep `esc closes` had the
-    // priority backwards (review-log 385).
-    let numbers = counts.trim_start_matches(" \u{00b7} ").trim();
-    if !numbers.is_empty() {
-        let numbers = format!(" {}", numbers);
-        if crate::text::width(&numbers) <= width {
-            return numbers;
-        }
-        return fit_hint(&numbers, width);
-    }
-    fit_hint(&full, width)
+    // 5.2 wins everywhere, and this reverses review-log 385: a box a person cannot leave is worse
+    // than a count they cannot see, and the count is still in the list the pane is showing
+    // (review-log 598). `settings_keys` fits the width on its own, so this always has an answer.
+    keys
 }
 
 /// The search prompt's footer, in the same priority order as the settings one: what the line does,
@@ -5235,11 +5245,11 @@ mod tests {
             "{:?}",
             boxed
         );
-        // A narrow box drops the keys and keeps the numbers: the numbers are state, the keys are
-        // documentation (review-log 385).
+        // 5.2 wins in a narrow box: the way out stays and the count gives way, reversing 385
+        // (review-log 598).
         let narrow = settings_hint(0, 10, 14, 20);
-        assert!(narrow.contains("4 below"), "{}", narrow);
-        assert!(!narrow.contains("esc closes"), "{}", narrow);
+        assert!(narrow.contains("esc closes"), "{}", narrow);
+        assert!(!narrow.contains("below"), "{}", narrow);
         let both = settings_hint(3, 10, 20, 80);
         assert!(both.contains("3 above"), "{}", both);
         assert!(both.contains("7 below"), "{}", both);
@@ -9220,13 +9230,10 @@ mod tests {
             }
             text.push('\n');
         }
-        // The footer is drawn whatever it has room for: at 60 columns it keeps the count and drops
-        // the keys, and either way something is there (review-log 385).
+        // The footer is drawn whatever it has room for, and since 598 it always names the way out:
+        // the count is what gives way at a narrow width.
         assert!(
-            text.contains("j/k moves")
-                || text.contains(" above")
-                || text.contains(" below")
-                || text.contains('\u{2026}'),
+            text.contains("esc closes") || text.contains(" above") || text.contains('\u{2026}'),
             "the hint is drawn:\n{}",
             text
         );

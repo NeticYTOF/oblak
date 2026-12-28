@@ -5443,6 +5443,10 @@ pay for the same missing users forever. Reverted, and the test stands.
     `settings_hint` now takes the width and answers in priority order: the whole thing when it fits,
     otherwise the counts alone (` 12 below`), otherwise the counts cut. The keys are documentation and
     the numbers are state, and documentation gives way.
+    **Reversed by 598.** 5.2 says a pane's line names the way out, and a box a person cannot leave is
+    worse than a count they cannot see - the count is still in the list the pane is showing, and the
+    head counts it too. Since 598 the settings footer keeps the keys and drops the count, so this
+    entry's priority is history, not the rule. The reasoning below about the ellipsis still holds.
     It also moved where the footer is built: it was pushed as a finished string before the box had a
     width, and is written after the layout now, which is the only place the width is known.
     Photographed at 60x12, 80x24 and 120x40 from `fixtures/rich.jsonl` with `--keys "ctrl+comma"`:
@@ -5963,10 +5967,10 @@ pay for the same missing users forever. Reverted, and the test stands.
     row's own tail already says whether enter opens something (`  ⏎`) or the row is changed with
     arrows (`  < >`), and my first version - `j/k move · h/l change · ⏎ opens · esc closes` - was long
     enough that the box dropped every key for the count: measured at 100x34, the footer drew
-    `8 below` and nothing else. The count-before-keys priority is 385's rule and stays; the keys
-    had to get shorter to survive it.
-    Photographed at 100x34 (` j/k move · h/l change · esc closes · 8 below`) and 40x24, where the
-    narrow box drops the keys and keeps `16 below`, which is that priority working.
+    `8 below` and nothing else. The count-before-keys priority was 385's rule, reversed by 598; the
+    keys got shorter here anyway, and they are now the half that survives.
+    Photographed at 100x34 (` j/k move · h/l change · esc closes · 8 below`). The 40x24 frame
+    read `16 below` alone when this entry was written; since 598 it reads `h/l change · esc closes`.
     Plant watched failing: `j/k moves · enter changes` again reds
     `the_settings_hint_counts_what_is_out_of_sight`, which now also asserts that the change keys
     survive beside the count at the width the box actually gets.
@@ -6166,8 +6170,9 @@ pay for the same missing users forever. Reverted, and the test stands.
    the one key the pane did not name - the member list has said `more members \u00b7 j loads them` since
    341. The footer is `browse_footer` now: the keys, then `\u00b7 j loads more` when a page is behind
    the last row, then `N above` and `N below` for what the window is not showing. At a narrow width
-   the state survives and the keys give way, the rule 385 set for the settings footer, because
-   losing `j loads more` hides rows while losing `esc close` hides documentation.
+   the state survives and the keys give way, which was 385's rule for the settings footer - reversed
+   by 597 and 598, on 5.2: the line names the way out. Losing `j loads more` costs a key that is in
+   the head's own count; losing `esc close` leaves a box with no named exit.
    A bug in my own first version, found by the test I wrote for it: `below` counted from the list's
    length rather than from the window's start, so a list of 80 with 20 rows drawn from row 30 said
    `60 below` instead of `30 below`. Fixed before the commit, and the planted revert of that line is
@@ -9095,6 +9100,27 @@ the help pane and in the head's own count. that is the trade 5.2 makes everywher
 test: `the_channel_browser_footer_says_what_is_out_of_sight` now asserts the narrow footer keeps
 `esc close` and drops `loads more`. planted the old fallback back in and watched it fail (1 failed),
 reverted and green. the 40x20 frame from the built exe reads `⏎ open or join · esc close`.
+
+### 598. 5.2 wins: the settings footer keeps its way out
+
+his call, on the contradiction 597 exposed: 5.2 wins everywhere, a box a person cannot leave is worse
+than a count they cannot see. the settings footer was the one pane going the other way. at 40x20 it
+drew `24 below` as its last row and no key line at all, by review-log 385's priority.
+
+`settings_keys` is the ladder the search and browser lines already have: the whole
+` j/k move · h/l change · esc closes`, then ` h/l change · esc closes`, then ` esc closes`, then the cut.
+`settings_hint` puts the keys first and returns them when the two together do not fit, so the count is
+what gives way. the count is not lost: the list itself says how many rows it has, and the head counts
+the pane.
+
+385's entry says the rule changed and why, in place, rather than being overwritten; the two later
+entries that cited 385 as the standing rule (the settings-hint shortening, and the browser footer's
+note on 341) say so too.
+
+test: `the_settings_hint_counts_what_is_out_of_sight` asserts the 20-column footer keeps `esc closes`
+and carries no `below`; `the_settings_list_keeps_the_cursor_in_view` asserts the drawn 60-column frame
+names the way out. planted the old count-first fallback back in and watched the first fail (1 failed),
+reverted and green. the 40x20 frame from the built exe reads `h/l change · esc closes`.
 
 ## process note, 24 dec
 
