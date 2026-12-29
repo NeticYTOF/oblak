@@ -189,6 +189,10 @@ fn main() -> std::io::Result<()> {
         None => Vec::new(),
     };
     let key_time = args.iter().any(|a| a == "--key-time");
+    // Hold a canned answer until the frame after the key has been drawn, so a scripted switch paints
+    // first and the store read lands behind it - the order a real session sees behind a slow sidecar.
+    // The flag is the whole of the timing: nothing in this binary sleeps (review-log 663).
+    let answer_after = args.iter().any(|a| a == "--answer-after");
     // 9.3: a reading has to name the size it was taken at, and the live loop draws to whatever console
     // it is in. `--size WxH` hands it a fixed-size test backend instead - the same loop, the same keys
     // and the same clock, with the frame going nowhere, which is what a measurement wants
@@ -207,6 +211,7 @@ fn main() -> std::io::Result<()> {
             side,
             script_keys,
             key_time,
+            answer_after,
             answers,
         );
     }
@@ -225,6 +230,7 @@ fn main() -> std::io::Result<()> {
         side,
         script_keys,
         key_time,
+        answer_after,
         answers.clone(),
     );
     let _ = ratatui::crossterm::execute!(
@@ -241,6 +247,7 @@ fn run<B>(
     mut side: sidecar::Sidecar,
     script_keys: Vec<String>,
     key_time: bool,
+    answer_after: bool,
     answers: Vec<(String, oblak_protocol::Line)>,
 ) -> std::io::Result<()>
 where
@@ -263,6 +270,7 @@ where
     // measuring the wrong thing (review-log 659).
     let mut script: Vec<String> = script_keys;
     let mut key_at: Option<std::time::Instant> = None;
+    let mut pending_answer: Option<Action> = None;
     let mut key_samples: Vec<f32> = Vec::new();
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
@@ -480,6 +488,11 @@ where
         if let Some(at) = key_at.take() {
             key_samples.push(at.elapsed().as_secs_f32() * 1000.0);
         }
+        // The held answer lands here, after the paint the key caused, so the frame that follows is
+        // the first one that can show its data (review-log 663).
+        if let Some(action) = pending_answer.take() {
+            answer_action(app, &action, &answers);
+        }
         // The terminal's title, written only when it changes: a title written every frame is a
         // write per frame, and a title nobody reads is not worth one (review-log 450).
         let title = app.title();
@@ -503,7 +516,11 @@ where
                     // a scripted channel open actually completes inside the loop and the clock covers
                     // the store read it causes rather than only the keypress (review-log 662).
                     if !matches!(action, Action::None) {
-                        answer_action(app, &action, &answers);
+                        if answer_after {
+                            pending_answer = Some(action);
+                        } else {
+                            answer_action(app, &action, &answers);
+                        }
                     }
                 }
                 None => eprintln!("no such key: {}", tok),

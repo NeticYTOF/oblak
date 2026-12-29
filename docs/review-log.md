@@ -10304,6 +10304,26 @@ Limit: this is the store read from a canned reply, not a sidecar round trip, so 
 cold switch and says nothing about the cached one. `perf_switch_cached` and `perf_switch_cold` in 9.1
 stay unwritten until the fixture can hold a reply back for a set time.
 
+## 663 - a canned answer can be held until after the paint
+
+`--answer-after` holds the reply for a scripted key until the frame that key caused has been drawn, so
+the switch paints first and the store read lands behind it - the order a real session sees when the
+sidecar is slow. Nothing sleeps: the hold is one `Option<Action>` drained after the draw.
+
+`ctrl+b,k,enter` at 200x60 with `fixtures/answers-switch.jsonl`:
+
+| run | p50 | max |
+| --- | --- | --- |
+| answer applied in the keypress | 8.9 ms | 63.2 ms |
+| `--answer-after` | 7.2 ms | 9.3 ms |
+
+The 63.2 is the store read inside the keypress; with the hold the paint is 9.3 and the read happens
+on the next frame, which is the reading that says the frame does not wait for data. A `thread::sleep`
+version of this flag was written first and `test_no_timers` refused it, which is the guard being right:
+a measuring tool that needs a timer is testing something this client should not do.
+
+Limit: the frame after the hold is not inspected - the numbers say when the data lands, not that the
+rows are on screen in the next frame, and a photograph of that second frame is still owed.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
