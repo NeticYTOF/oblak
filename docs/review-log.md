@@ -10820,6 +10820,34 @@ Tests, written and not run: `only_the_word_of_the_unread_divider_is_accent`,
 `a_code_span_reads_on_both_rows_in_every_theme`, `a_long_empty_note_is_cut_with_an_ellipsis`,
 `an_unread_channel_is_bold_without_a_mention` and `a_state_screen_paints_behind_its_words_only`. Nothing
 in this entry has been compiled or seen in a frame.
+## 687 - 683 to 686 read back before the compiler does
+
+The whole diff since `96360e3` read against the definitions it calls: names, visibility, argument order,
+moves and borrows, types, imports, and the helpers each new test uses. No code was changed, because
+nothing was found that is certainly wrong. No crate denies warnings in its source or manifest.
+
+The guards, read against the same diff:
+- `every_surface_has_a_coverage_row`: no `draw_` function was added. `fill_bare` and `fill_band` are not
+  surfaces by its rule.
+- `every_numbered_screen_has_a_coverage_row`: no `### 10.` heading was added or renumbered.
+- `every_bound_key_has_an_audit_row` (both copies) and `the_help_pane_names_every_key_in_the_audit`: no
+  binding, no row of `KEYS` and no row of `key-audit.md` changed.
+- `every_narrow_line_fits_sixteen_columns` and `every_footer_rung_names_the_way_out`: none of the
+  functions they call changed.
+
+Still suspected, first to check first:
+- `palette.rs:379`, `palette.rs:392` and `keymap.rs:6280`: these tests wear looks, and the look worn is
+  one value for the whole process. They hold `test_lock`; most frame tests do not. A frame drawn in that
+  moment passes the check at `ui.rs:49` and gets a scene, which can put glyphs in a frame being read as
+  text, change a colour under `ui.rs:7858`, or take `ui.rs:6294` over its 96 KiB. The gap is short, so it
+  would come and go. A failure that is gone with `--test-threads=1` is this one.
+- `ui.rs:133` and `ui.rs:135`: `Line::width` and `Line::push_span` are used nowhere else here, and
+  ratatui's source could not be opened to confirm them for 0.30.2. They are written from memory.
+- `palette.rs:397`: the 4.5 to 1 for `text` on `line` is arithmetic by hand, never computed by the code.
+- The new frame tests in `ui.rs` (10490 to 10770) find their cells by layout worked out on paper. If one
+  fails alone, suspect its coordinates before the drawing.
+
+Nothing in this entry has been compiled or run.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
