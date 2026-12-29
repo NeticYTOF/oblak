@@ -10443,6 +10443,35 @@ heavy. They are consistent with the second open of a channel already loaded bein
 open of a page being the cost, but that is a suggestion, not a reading. The next step is a per-key
 dump - the same frame instrument, once per prefix - so each key's cost is attributable to the key
 rather than inferred from a median.
+## 669 - each key's cost, and there is no cache to save
+
+`--key-times` prints one line per key with the key's name, so a scripted run says what one key cost
+instead of leaving it to be inferred from a median over several. That was the thing missing since 665.
+
+`--fake fixtures/rich.jsonl --answers fixtures/answers-two.jsonl --key-time --key-times --size 200x60
+--script "ctrl+k,enter,ctrl+k,down,enter,ctrl+k,enter"` - `C1` holds 200 rows, `C2` 500:
+
+| key | ms |
+| --- | --- |
+| ctrl+k | 10.5 |
+| enter (opens C1) | 21.6 |
+| ctrl+k | 8.2 |
+| down | 5.8 |
+| enter (opens C2) | 34.8 |
+| ctrl+k | 8.1 |
+| enter (back to C1) | 19.1 |
+
+So opening a channel costs about 21 ms for 200 rows and 35 ms for 500, and opening C1 again after C2
+costs 19 ms - the same as the first time. There is no cache: the page is rebuilt from the reply on
+every open. The titles in the same run read `#general, #pxl, #general, #pxl`, so the three opens are
+three real channel changes and not one repeated.
+
+What a cache would be worth: about 19 ms on a 200-row channel, and the store already bounds what it
+would hold (eight channels of capped rows). Whether it is worth the memory is the question 9.1 asks,
+and it can now be answered with a number rather than a guess.
+
+Limit: single run, one machine, and the store's `was_open` path means a reopen of the channel already
+on screen is not what these numbers measure - this is a switch between two channels.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
