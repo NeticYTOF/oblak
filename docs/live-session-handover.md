@@ -1,9 +1,55 @@
 # what needs a real session
 
-Three things in oblak cannot be settled from fixtures, because each depends on a
-name or a shape only Slack's own answer carries. They are listed here so that the
-first live session is one job rather than a hunt. Everything else in the client is
-driven by fixtures and covered by the suite.
+Five things in oblak cannot be settled from fixtures, because each depends on a name or a shape only
+Slack's own answer carries. They are listed here so that the first live session is one job rather than
+a hunt. Everything else in the client is driven by fixtures and covered by the suite.
+
+## the one sitting: six commands, in order
+
+Nothing here needs the UI. Each line is one command against the live sidecar, and each prints the
+answer. Paste each reply back whole - the JSON, not a summary - because the rows get written from
+what Slack actually said.
+
+Set `S` to the absolute path of `oblak-sidecar.exe` once, and `T` to your team id, which the first
+command prints.
+
+```
+:: 0. the team id, and what is stored
+oblak-sidecar.exe status
+
+:: 1. does a channel's file list page, and does page two append or repeat?
+oblak.exe --ask files --args "{\"team_id\":\"T\",\"channel_id\":\"C\",\"limit\":20}" --sidecar S
+
+:: 2. the preference names, which is where the notification rows come from
+oblak.exe --ask prefs --args "{\"team_id\":\"T\"}" --sidecar S
+
+:: 3. which of the two notification shapes Slack honours
+oblak.exe --ask notify_settings_get --args "{\"team_id\":\"T\"}" --sidecar S
+
+:: 4. which query means "mentions of me" - run all three, keep the one whose count matches
+::    what the Slack client shows under Mentions
+oblak.exe --ask search --args "{\"query\":\"has:mention\",\"kind\":\"messages\"}" --sidecar S
+oblak.exe --ask search --args "{\"query\":\"mentions:me\",\"kind\":\"messages\"}" --sidecar S
+oblak.exe --ask search --args "{\"query\":\"<@U\",\"kind\":\"messages\"}" --sidecar S
+
+:: 5. the activity pane's own answer, which no fixture can photograph
+oblak.exe --ask activity --args "{\"team_id\":\"T\"}" --sidecar S
+```
+
+Replace `T` with the team id from step 0 and `C` with a channel id the client shows - the sidebar row
+carries it, or `--ask sidebar --args "{\"team_id\":\"T\"}"` prints them. `S` is the path, in quotes
+if it has spaces.
+
+What each one settles, and what to paste back:
+
+| # | paste back | what it settles |
+| --- | --- | --- |
+| 0 | the whole `status` output | the team id for the rest, and that the session is live |
+| 1 | the `files` reply | whether `next_cursor` is empty or a string, and whether page two repeats page one - the one failure the check exists for is an empty list for a channel that has files |
+| 2 | the `prefs` reply | the names containing `notif`, which become the settings rows |
+| 3 | the `notify_settings_get` reply | whether that shape or `notify_settings_set` is the one Slack honours; whichever answers is the one the pane sends |
+| 4 | all three `search` replies with their counts | which modifier means "mentions of me"; a superset is not it, and the count against Slack's own Mentions is the check |
+| 5 | the `activity` reply | the shape the pane draws rows from, so a frame can be taken of the answered pane |
 
 ## 10.21's file list: one answer nobody has seen
 
