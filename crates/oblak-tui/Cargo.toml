@@ -18,3 +18,4 @@ png.workspace = true
 jpeg-decoder.workspace = true
 rayon = "1"
 toml = "0.9"
+emojis = "0.9"

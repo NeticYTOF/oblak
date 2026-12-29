@@ -7,6 +7,7 @@
 mod alloc_probe;
 pub mod app;
 pub mod apply;
+pub mod emoji;
 pub mod fixture;
 pub mod imgcache;
 pub mod keymap;

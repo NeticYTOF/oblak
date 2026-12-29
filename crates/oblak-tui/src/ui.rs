@@ -4943,9 +4943,27 @@ fn rendered(app: &App, text: &str) -> String {
         if let Some(after) = rest.strip_prefix(':') {
             if let Some(end) = after.find(':') {
                 let name = &after[..end];
-                if let Some((_, glyph)) = crate::app::EMOJI.iter().find(|(n, _)| *n == name) {
+                let tail = &after[end + 1..];
+                // One letter against a word is not a shortcode: `a:b:c` is an address or a path,
+                // and `b` is the name of an emoji (review-log 689).
+                let glued =
+                    name.len() == 1 && out.ends_with(|c: char| c.is_alphanumeric() || c == ':');
+                // A tone is a second shortcode against the first, which is what the picker writes.
+                let toned = tail
+                    .strip_prefix(":skin-tone-")
+                    .and_then(|t| t.split_once(':'))
+                    .filter(|(tone, _)| matches!(*tone, "2" | "3" | "4" | "5" | "6"));
+                let (glyph, tail) = match toned {
+                    _ if glued => (None, tail),
+                    Some((tone, tail)) => {
+                        let name = format!("{}::skin-tone-{}", name, tone);
+                        (crate::app::emoji_by_name(&name), tail)
+                    }
+                    None => (crate::app::emoji_by_name(name), tail),
+                };
+                if let Some(glyph) = glyph {
                     out.push_str(glyph);
-                    rest = &after[end + 1..];
+                    rest = tail;
                     continue;
                 }
             }
@@ -5045,14 +5063,12 @@ fn file_size(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
-/// The glyph a reaction is drawn with: the emoji when the table knows the shortcode, and the
-/// shortcode itself when it does not, so a workspace's own emoji still reads as something rather
+/// The glyph a reaction is drawn with: the emoji in its tone when the shortcode is one, and the
+/// shortcode itself when it is not, so a workspace's own emoji still reads as something rather
 /// than vanishing (ui-spec 10.3).
 fn reaction_glyph(name: &str) -> String {
-    crate::app::EMOJI
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, glyph)| (*glyph).to_string())
+    crate::app::emoji_by_name(name)
+        .map(str::to_string)
         .unwrap_or_else(|| format!(":{}:", name))
 }
 
@@ -11054,6 +11070,28 @@ mod tests {
             "and not the shortcode:\n{}",
             frame
         );
+    }
+
+    // Any emoji Slack names is drawn, not only the picker's first page, and in the tone it was sent
+    // in. A workspace's own keeps its name, and colons that are not a shortcode stay (review-log 689).
+    #[test]
+    fn a_shortcode_is_drawn_beyond_the_first_page() {
+        let app = crate::fixture::app();
+        for (text, want) in [
+            ("out :palm_tree: friday", "out \u{1f334} friday"),
+            ("hi :wave::skin-tone-3:!", "hi \u{1f44b}\u{1f3fc}!"),
+            (":party_parrot: yes", ":party_parrot: yes"),
+            (
+                ":party_parrot::skin-tone-3:",
+                ":party_parrot::skin-tone-3:",
+            ),
+            ("fe80::a:b:c at 10:1:30", "fe80::a:b:c at 10:1:30"),
+            ("note: x: y", "note: x: y"),
+        ] {
+            assert_eq!(rendered(&app, text), want);
+        }
+        assert_eq!(reaction_glyph("+1::skin-tone-3"), "\u{1f44d}\u{1f3fc}");
+        assert_eq!(reaction_glyph("party_parrot"), ":party_parrot:");
     }
 
     // The same wire syntax appears in a search result and in the activity pane, so it is rendered

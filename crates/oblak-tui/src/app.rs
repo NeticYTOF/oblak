@@ -827,7 +827,8 @@ pub struct App {
 /// error the picker cannot show.
 /// The reactions the picker offers: the name Slack takes on the wire, and the glyph
 /// drawn for it. Names, not glyphs, because `reactions.add` wants `thumbsup`, and a
-/// glyph sent as the name is a rejection the user would never see.
+/// glyph sent as the name is a rejection the user would never see. This is the picker's first
+/// page; the rest are `emoji.rs`'s and come up when something is typed (review-log 689).
 pub const EMOJI: &[(&str, &str)] = &[
     ("thumbsup", "👍"),
     ("heart", "❤"),
@@ -847,10 +848,25 @@ pub const EMOJI: &[(&str, &str)] = &[
     ("muscle", "💪"),
 ];
 
-/// The emoji a skin tone applies to: the ones in the table that Unicode gives a tone to. Named one
-/// by one rather than guessed at from the glyph, because a modifier after an emoji that takes none
-/// draws as a box (ui-spec 10.6, review-log 428).
-pub const TONEABLE: &[&str] = &["thumbsup", "pray", "wave", "clap", "muscle"];
+/// The glyph for an emoji's name. The crate is asked first, and the table answers for what it does
+/// not know. None is a workspace's own emoji, or no emoji.
+pub fn emoji_by_name(name: &str) -> Option<&'static str> {
+    crate::emoji::glyph(name).or_else(|| EMOJI.iter().find(|(n, _)| *n == name).map(|(_, g)| *g))
+}
+
+/// The other way: the name Slack takes for a glyph, the crate first and then the table.
+pub fn emoji_by_glyph(glyph: &str) -> Option<String> {
+    crate::emoji::name(glyph).or_else(|| {
+        EMOJI
+            .iter()
+            .find(|(_, g)| *g == glyph)
+            .map(|(n, _)| (*n).to_string())
+    })
+}
+
+/// How many emoji a search adds to the grid: three rows of it. The grid does not scroll, and one
+/// letter fits hundreds of names, so the cursor would walk off the box (review-log 689).
+const EMOJI_FOUND: usize = 12;
 
 /// How many emoji sit on one row of the picker.
 pub const EMOJI_COLS: usize = 4;
@@ -2185,39 +2201,53 @@ impl App {
             return rows;
         }
         rows.retain(|(name, _)| name.trim_matches(':').to_lowercase().contains(&q));
+        // The first page keeps its own names, so what the search finds again is left out.
+        let shown: Vec<&'static str> = rows
+            .iter()
+            .filter_map(|(name, _)| emoji_by_name(name))
+            .collect();
+        for (name, glyph) in crate::emoji::search(&q, EMOJI_FOUND) {
+            if !shown.contains(&glyph) {
+                rows.push((name, glyph.to_string()));
+            }
+        }
+        // Enter takes the first row, so the closest name goes there.
+        rows.sort_by_key(|(name, _)| {
+            crate::emoji::rank(&q, &name.trim_matches(':').to_lowercase())
+        });
         rows
     }
 
-    /// The glyph to draw for an emoji, with the session's skin tone on the ones that take one. A
-    /// tone is a modifier character after the base glyph, which is what Unicode and Slack both do
-    /// (ui-spec 10.6, review-log 428).
-    pub fn emoji_glyph(&self, name: &str, glyph: &str) -> String {
-        let bare = name.trim_matches(':');
-        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
-            return glyph.to_string();
+    /// The glyph in the session's tone, or nothing when it takes none. The grid spells a
+    /// workspace's own emoji `:name:`, and those take no tone even when a built-in has the name.
+    fn emoji_toned(&self, name: &str) -> Option<&'static str> {
+        if name.starts_with(':') {
+            return None;
         }
-        // U+1F3FB is the lightest tone, and Slack's `skin-tone-2` is the first one it names.
-        // Skin-tone-2 is U+1F3FB, so the base is one below that: 0x1F3F9 + the tone number. The
-        // first version of this line used 0x1F3FA, which is a tone light every time.
-        let modifier = char::from_u32(0x1F3F9 + self.emoji_tone as u32).unwrap_or('\u{1F3FB}');
-        format!("{}{}", glyph, modifier)
+        crate::emoji::toned(name, self.emoji_tone)
+    }
+
+    /// The glyph to draw for an emoji, with the session's skin tone on the ones that take one. The
+    /// crate has each toned glyph whole, because the modifier does not always go at the end
+    /// (ui-spec 10.6, review-log 428, 689).
+    pub fn emoji_glyph(&self, name: &str, glyph: &str) -> String {
+        self.emoji_toned(name).unwrap_or(glyph).to_string()
     }
 
     /// The shortcode a pick writes into the draft: Slack spells a tone as a second shortcode,
     /// `:thumbsup::skin-tone-3:`, rather than as one name with the tone in it.
     pub fn emoji_shortcode(&self, name: &str) -> String {
-        let bare = name.trim_matches(':');
-        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
-            return format!(":{}:", bare);
-        }
-        format!(":{}::skin-tone-{}:", bare, self.emoji_tone)
+        format!(":{}:", self.emoji_reaction(name))
     }
 
     /// The reaction name the sidecar takes for an emoji: the same two-shortcode shape without the
-    /// colons, which is how Slack names a toned reaction.
+    /// colons, which is how Slack names a toned reaction. A glyph is turned into its name first,
+    /// because Slack refuses a glyph.
     pub fn emoji_reaction(&self, name: &str) -> String {
+        let named = emoji_by_glyph(name);
+        let name = named.as_deref().unwrap_or(name);
         let bare = name.trim_matches(':');
-        if self.emoji_tone <= 1 || !TONEABLE.contains(&bare) {
+        if self.emoji_toned(name).is_none() {
             return bare.to_string();
         }
         format!("{}::skin-tone-{}", bare, self.emoji_tone)

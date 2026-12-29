@@ -7509,6 +7509,33 @@ mod tests {
         assert!(app.emoji_rows().len() >= rows.len(), "and the grid widens");
     }
 
+    // Typing reaches past the first page, the closest name is the one enter takes, and what the
+    // search adds stays inside a grid that does not scroll (review-log 689).
+    #[test]
+    fn typing_finds_an_emoji_the_first_page_does_not_have() {
+        let mut app = fixture::app();
+        app.emoji_query = "palm_tree".to_string();
+        assert_eq!(app.emoji_rows()[0].0, "palm_tree");
+        app.emoji_query = "ear".to_string();
+        assert_eq!(app.emoji_rows()[0].0, "ear", "not the heart it is inside");
+        app.emoji_query = "thumbsup".to_string();
+        assert_eq!(app.emoji_rows().len(), 1, "one glyph is one row");
+        app.emoji_query = "a".to_string();
+        assert!(app.emoji_rows().len() <= crate::app::EMOJI.len() + 12);
+    }
+
+    // A workspace's own emoji takes no tone though a built-in has its name, and a glyph is sent as
+    // the name Slack takes (review-log 689).
+    #[test]
+    fn a_tone_is_for_the_built_in_ones() {
+        let mut app = fixture::app();
+        app.emoji_tone = 3;
+        assert_eq!(app.emoji_reaction(":wave:"), "wave");
+        assert_eq!(app.emoji_reaction("\u{1F44B}"), "wave::skin-tone-3");
+        app.emoji_tone = 1;
+        assert_eq!(app.emoji_reaction("\u{2764}"), "heart");
+    }
+
     // In react mode backspace takes the query back first and the reaction away only once the line
     // is empty: the narrower meaning first, which is the rule the file picker already follows
     // (review-log 418).

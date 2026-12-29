@@ -10885,6 +10885,43 @@ paper always being painted and has a correction. The comment in `ui::draw` that 
 Tests, written and not run: `a_terminal_is_asked_once_for_each_look_and_given_back_once` and
 `a_looks_paper_is_painted_only_when_it_cannot_be_asked_for`. The panic hook and the flags set in `main`
 have no test. Nothing in this entry has been compiled or seen in a terminal.
+## 689 - emoji by every name Slack has
+
+The other branch's emoji module is ported: `crates/oblak-tui/src/emoji.rs`, on the `emojis` crate 0.9,
+the one new dependency. The client knew the sixteen emoji of its own table and drew every other shortcode
+as `:name:`. A name now goes to the crate first and to the table after it, in a message, in a reaction and
+in the reaction detail.
+
+- `EMOJI` stays as the picker's first page, in its own order and with its own names. Typing searches the
+  crate as well, closest name first. A search adds twelve at most, because the grid does not scroll.
+- A search offers only names Slack is expected to take, and only names with the typed text in them, as
+  10.6 says. Typing `heart` does not find `cupid`, though Unicode calls it a heart with an arrow.
+- Tones come from the crate. `TONEABLE` is gone, so every emoji Unicode gives a tone takes one, not five.
+  A workspace's own emoji takes none, even when a built-in has its name.
+- A tone in a message is drawn. The picker writes `:wave::skin-tone-3:`, and the message drew the wave
+  and then `:skin-tone-3:` as words.
+- Not brought over: the branch's `Found`, its `USUAL` list and `others`, which nothing here would call.
+
+Changed from the module as it was there:
+- `+1` was also indexed as `1`, so `10:1:30` in a message would have had a thumb in it. A name with no
+  letter in it is only known as it is spelled.
+- Capitals, spaces and punctuation are no part of a name, or `note: x: y` would have had a cross in it.
+  In a message, a one-letter name against a word is left alone, so `a:b:c` stays as it is.
+- `crossed_fingers` is sent rather than its longer name, and `facepalm` is no longer offered as Slack's.
+
+Limits:
+- A reaction or a shortcode that is both a workspace's own emoji and a built-in's name draws the
+  built-in. The drawing does not ask the workspace's list.
+- `heart` is `U+2764` in the grid and has `U+FE0F` after it everywhere else, so it may be one column in
+  one place and two in the other.
+- `Cargo.lock` was edited by hand from the other branch's, because nothing was built.
+
+683 to 688 were read for a line saying the module is not ported. There is none, so nothing in them was
+changed. If the pull request's own text says it, that is still to be corrected there.
+
+Tests, written and not run: four in `emoji.rs`, `typing_finds_an_emoji_the_first_page_does_not_have`,
+`a_tone_is_for_the_built_in_ones` and `a_shortcode_is_drawn_beyond_the_first_page`. No existing test was
+changed. Nothing in this entry has been compiled or seen in a terminal.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
