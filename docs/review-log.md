@@ -10542,6 +10542,18 @@ What this says about the list itself: a build order written before the work is a
 and reading it as status cost two windows tonight - the first looking for unfurls that existed, the
 second looking for leave and create that existed. From here the list is checked against the tree and a
 frame before it is believed, the same way a number is.
+## 674 - the list that replaces the build order as a status
+
+The build order was a plan and got read as a status twice tonight (672, 673). `ui-coverage.md` now
+carries a "what is actually left" table derived from the tree and frames, and it has four rows: the
+activity mention rows (needs one live `search` with Slack's modifier), `notify_settings_get` and
+`notify_settings_set` (the sidecar exposes both shapes and which one Slack honours is a live
+question), `prefs_get` and `prefs_set` (not gaps - other names for commands already sent), and the
+cached-switch row in 9.1 (no cached path, not worth building).
+
+Everything else on the three coverage pages is built and has a frame or a test behind it. That is the
+first time that has been true, and it is written down where the next reader looks rather than inferred
+from a plan.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
