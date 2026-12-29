@@ -24,12 +24,6 @@ pub fn draw(f: &mut Frame, app: &App) {
         return;
     }
 
-    // The look's scene goes on first, over the whole window: everything drawn after this
-    // either fills its own ground or lets the paper through, and what is left over is pond.
-    if app.theme.scenery {
-        crate::scenery::gleam(f.buffer_mut(), &app.theme, area, app.motion.seconds());
-    }
-
     let [body, status] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
 
     let sidebar_w = sidebar_width(area.width, app);
@@ -39,6 +33,23 @@ pub fn draw(f: &mut Frame, app: &App) {
         Constraint::Min(0),
     ])
     .areas(body);
+
+    // The look's scene: the paper wash over the whole window, then the pond and the koi behind
+    // the conversation and under the composer. Everything drawn after this either fills its own
+    // ground or lets the paper through, which is what leaves the scenery visible (his scene(),
+    // with this layout's rects: the page is the conversation with no header or composer over it).
+    // Only when a look is worn: the two built-in palettes have no scene, and a plain run, a
+    // dump and a test keep the frames they have always had.
+    if app.theme.scenery && palette::wearing_look() {
+        let now = app.motion.seconds();
+        let shown = app.motion.enter(&format!("scene:{}", app.theme.look().name()), 1100.0);
+        let page = Rect { y: main.y + 2, height: main.height.saturating_sub(8), ..main };
+        let below = Rect { y: body.y, height: area.bottom() - 1 - body.y, ..area };
+        let clock = app.motion.on().then_some(now);
+        let buf = f.buffer_mut();
+        crate::scenery::gleam(buf, &app.theme, area, now);
+        app.world.borrow_mut().draw(buf, &app.theme, below, page, now, shown, clock);
+    }
 
     // Nothing stored yet: there is no workspace to draw, and a sidebar of nothing with a
     // spinner is the screen that leaves a person wondering whether it is broken. Say what

@@ -347,6 +347,8 @@ pub struct App {
     pub theme: crate::theme::Theme,
     /// Every value that is on its way somewhere, asked for by name.
     pub motion: crate::motion::Motion,
+    /// The look's scenery: where the pond, the koi and the rest of it are.
+    pub(crate) world: std::cell::RefCell<crate::scenery::World>,
     pub team: String,
     /// The id the sidecar's commands take, as opposed to the name on screen.
     pub team_id: String,
@@ -1704,6 +1706,7 @@ impl App {
             ws_open: false,
             theme: crate::theme::Theme::default(),
             motion: crate::motion::Motion::default(),
+            world: std::cell::RefCell::default(),
             ws_cursor: 0,
             thumbs: Vec::new(),
             thumb_asks: Vec::new(),
@@ -2129,6 +2132,12 @@ impl App {
             }
         }
         out
+    }
+
+    /// Put the scenery's first inhabitants where a number says, so the same number is the
+    /// same picture twice and a frame can be taken of it.
+    pub fn place_scene(&mut self, lot: usize) {
+        self.world.replace(crate::scenery::World::begin(lot));
     }
 
     /// The picker's rows: the built-in table first, then this workspace's own emoji marked

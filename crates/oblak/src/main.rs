@@ -60,7 +60,14 @@ fn main() -> std::io::Result<()> {
             }
         }
     }
-    app.motion.set(app.theme.motion);
+    // Motion stays off until the loop turns it on: a dumped frame and a test see the end of
+    // every animation, which is what makes the same picture twice (motion.rs says so too).
+    let dumped = args.iter().any(|a| a == "--cells" || a == "--dump-frame");
+    if !dumped {
+        app.motion.set(app.theme.motion);
+    }
+    // The same number is the same picture: a frame taken twice shows the same pond.
+    app.place_scene(0);
 
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
     // says after a copy or a save, so a dump asks for it by name.
