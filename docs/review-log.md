@@ -10523,6 +10523,25 @@ from_url) and `card_lines` draws them (644, 645).
 
 So item 14 is marked done in the build order with the frame reference, and the lesson is the one this
 day kept teaching: "unbuilt" is a claim, and the frame is what settles it.
+## 673 - item 13 was already built too
+
+The build order listed pins, bookmarks, channel join/leave/create and user groups as unbuilt. All of
+it is there, and the frames say so:
+
+- `--script "ctrl+n" --dump-frame 80x24` draws `new channel: ▏` with `⏎ create · esc cancel`, which is
+  `Action::CreateChannel` (keymap 96) sending `create_channel` (main.rs 1284, sidecar ipc.go 543).
+- `--script "ctrl+b,x" --dump-frame 80x24` puts `leave #general? x again to confirm, esc cancels` on
+  the status line: `Action::Leave` (keymap 28) sending `leave` (main.rs 1302, sidecar ipc.go 487).
+- Join, archive and rename are wired the same way (`Action::JoinChannel` main.rs 892, `Archive` 1293,
+  `Rename` 1311), pins and bookmarks have their panes, and user groups are 651.
+
+So both remaining Tier 3 items turned out built: 14 (unfurls) and 13 (this). The build order is now
+marked with what each item is and the frame or test that shows it.
+
+What this says about the list itself: a build order written before the work is a plan, not a status,
+and reading it as status cost two windows tonight - the first looking for unfurls that existed, the
+second looking for leave and create that existed. From here the list is checked against the tree and a
+frame before it is believed, the same way a number is.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
