@@ -1487,9 +1487,27 @@ fn answer_action(
     answers: &[(String, oblak_protocol::Line)],
 ) -> usize {
     let name = action_name(action);
+    // A reply can name the channel it is for - `OpenChannel:C1` - so two channels can hold
+    // different pages in one file. Without it every open got the same page, and a switch back to a
+    // held channel could not be told apart from a first open (review-log 668).
+    let keyed = match action {
+        Action::OpenChannel(id) => Some(format!("{}:{}", name, id)),
+        _ => None,
+    };
+    // A line that names the channel is the one meant: when the file has one for this channel, the
+    // plain `OpenChannel` line is not applied as well, or a two-channel file would answer both
+    // channels with the same page (review-log 668).
+    let named = keyed
+        .as_deref()
+        .is_some_and(|k| answers.iter().any(|(want, _)| want == k));
     let mut applied = 0;
     for (want, reply) in answers {
-        if *want == name {
+        let hit = if named {
+            Some(want.as_str()) == keyed.as_deref()
+        } else {
+            *want == name
+        };
+        if hit {
             oblak_tui::apply_line(app, reply);
             applied += 1;
         }
@@ -3584,6 +3602,42 @@ mod answers {
         assert_eq!(one, 1);
         assert!(app.thread_open, "the thread pane is filled by the answer");
         assert_eq!(app.thread_root.as_deref(), Some("1.0"));
+    }
+
+    // Two channels can hold different pages in one file, and the line that names the channel is the
+    // one that answers: without that, every open got the same page and a switch back to a held
+    // channel could not be told from a first open (review-log 668).
+    #[test]
+    fn a_channel_keyed_reply_answers_only_its_channel() {
+        let answers = answers_from_str(
+            r#"{"action":"OpenChannel:C1","reply":{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1","topic":"the C1 page"},"messages":[{"ts":"1.0","text":"in pxl"}]}}}
+{"action":"OpenChannel:C2","reply":{"kind":"reply","id":2,"ok":true,"data":{"channel":{"id":"C2","topic":"the C2 page"},"messages":[{"ts":"2.0","text":"in general"},{"ts":"3.0","text":"second"}]}}}
+{"action":"OpenChannel","reply":{"kind":"reply","id":3,"ok":true,"data":{"channel":{"id":"C9","topic":"the plain page"},"messages":[{"ts":"4.0","text":"the plain line"}]}}}"#,
+            "test",
+        );
+        let mut app = oblak_tui::App::new("x");
+        assert_eq!(
+            answer_action(&mut app, &Action::OpenChannel("C1".into()), &answers),
+            1,
+            "only the line naming C1 answers C1, not C2 and not the plain line"
+        );
+        assert_eq!(
+            app.head_topic, "the C1 page",
+            "the page that landed is the one naming C1, not the plain line"
+        );
+        assert_eq!(
+            answer_action(&mut app, &Action::OpenChannel("C2".into()), &answers),
+            1,
+            "and the C2 line answers C2"
+        );
+        assert_eq!(app.head_topic, "the C2 page");
+        // A channel with no line of its own still gets the plain one, which is what keeps a
+        // single-channel file working.
+        assert_eq!(
+            answer_action(&mut app, &Action::OpenChannel("C7".into()), &answers),
+            1,
+            "a channel nobody named falls back to the plain line"
+        );
     }
 
     // The variant name is what the file keys on, so a tuple action must not come out as

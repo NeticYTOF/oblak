@@ -10418,6 +10418,31 @@ A cache was written and reverted today: `App::open_from_store`, which showed a h
 skipped the request. Planted out it read the same, because re-opening the channel already on screen
 never reached it - `apply_open`'s `was_open` path already covers that case. It was not on the path, so
 it is not in the tree.
+## 668 - an answer can name the channel it is for
+
+`--answers` keyed a reply by action name, so every `OpenChannel` got the same page and two channels
+could not hold different ones. A line may now name the channel - `{"action":"OpenChannel:C1", ...}` -
+and when the file has one for the channel being opened, the plain `OpenChannel` line is not applied
+beside it; a channel nobody named still falls back to the plain line, so a single-channel file keeps
+working.
+
+`fixtures/answers-two.jsonl` holds a 200-message `C1` page and a 500-message `C2` page. The test
+`a_channel_keyed_reply_answers_only_its_channel` reads the topic each reply sets, so it fails on the
+page rather than on a count: planted out (`named = false`), it fails; reverted, 56 green.
+
+First readings with two channels, 200x60, `--key-time`:
+
+| script | p50 | max |
+| --- | --- | --- |
+| `ctrl+k,enter` (C1, 200 rows) | 18.7 ms | 18.7 ms |
+| `ctrl+k,enter,ctrl+k,down,enter` (C1 then C2) | 7.2 ms | 32.4 ms |
+| the same, then `ctrl+k,enter` again (back to C1) | 7.3 ms | 30.3 ms |
+
+What these do not say: they are single runs, and the p50 of an odd number of keys hides which key was
+heavy. They are consistent with the second open of a channel already loaded being cheap and a first
+open of a page being the cost, but that is a suggestion, not a reading. The next step is a per-key
+dump - the same frame instrument, once per prefix - so each key's cost is attributable to the key
+rather than inferred from a median.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
