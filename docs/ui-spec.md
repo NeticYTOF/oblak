@@ -1518,6 +1518,12 @@ reply arrive live, kill the sidecar and watch it recover.
 
 13. Pins, bookmarks, channel join/leave/create, user groups.
 14. Slack mrkdwn completeness, custom emoji, link unfurls as text.
+    - mrkdwn through 647-649 (brackets, `@someone`, `#a channel`); custom emoji through the
+      workspace table (10.6); unfurls built as cards: the sidecar decodes `attachments` into
+      `wireCard` and `card_lines` draws site, title and one line of text, no image. Frame:
+      `--fake fixtures/cards.jsonl --dump-frame 80x24` reads
+      `▸ Deck final (PDF) · files.example.com` / `The final deck, ready to send.` and
+      `▸ Deploy bot · deploybot` / `build 419 is green`.
 15. Multi-workspace polish, per-workspace store partitioning, memory tuning to
     the 9.1 numbers.
 
