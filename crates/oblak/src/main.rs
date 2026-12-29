@@ -145,6 +145,17 @@ fn main() -> std::io::Result<()> {
         );
         return Ok(());
     }
+    // `--cells PATH` writes the frame as styled runs for a screenshot: a terminal cannot be
+    // photographed and a text dump has no colours, and the colours are the theme (review-log 682).
+    let mut cells: Option<(String, String)> = None;
+    if let Some(spec) = args.iter().position(|a| a == "--cells") {
+        let path = args
+            .get(spec + 1)
+            .cloned()
+            .unwrap_or_else(|| "oblak-cells.tsv".into());
+        let size = arg_value(&args, "--size").unwrap_or_else(|| "150x40".into());
+        cells = Some((size, path));
+    }
     let mut dump_size: Option<String> = None;
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
         let size = args
@@ -213,7 +224,7 @@ fn main() -> std::io::Result<()> {
         let (w, h) = parse_size(&spec);
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h))
             .map_err(std::io::Error::other)?;
-        return run(
+        let out = run(
             &mut terminal,
             &mut app,
             side,
@@ -221,9 +232,13 @@ fn main() -> std::io::Result<()> {
             key_time,
             key_times,
             answer_after,
-            dump_size.is_some(),
+            dump_size.is_some() || cells.is_some(),
             answers,
         );
+        if let Some((size, path)) = cells.as_ref() {
+            dump_cells(size, path, &app)?;
+        }
+        return out;
     }
     let mut terminal = ratatui::init();
     // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
@@ -242,11 +257,14 @@ fn main() -> std::io::Result<()> {
         key_time,
         key_times,
         answer_after,
-        dump_size.is_some(),
+        dump_size.is_some() || cells.is_some(),
         answers.clone(),
     );
     if let Some(size) = dump_size.as_deref() {
         dump_frame(size, &app)?;
+    }
+    if let Some((size, path)) = cells.as_ref() {
+        dump_cells(size, path, &app)?;
     }
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
@@ -3482,6 +3500,61 @@ fn frame_samples(frames: usize, size: &str, app: &oblak_tui::App) -> (Vec<f64>, 
     }
     samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     (samples, w, h)
+}
+
+/// The frame as styled runs, one line per run: `row<TAB>col<TAB>fg<TAB>bg<TAB>text`. A screenshot
+/// has to come from the cells the client drew, because the colours are the theme and a text dump
+/// loses them (review-log 682).
+fn dump_cells(size: &str, path: &str, app: &oblak_tui::App) -> std::io::Result<()> {
+    let (w, h) = size
+        .split_once('x')
+        .and_then(|(w, h)| Some((w.parse::<u16>().ok()?, h.parse::<u16>().ok()?)))
+        .unwrap_or((150, 40));
+    let backend = ratatui::backend::TestBackend::new(w, h);
+    let mut terminal = ratatui::Terminal::new(backend).map_err(std::io::Error::other)?;
+    terminal
+        .draw(|f| ui::draw(f, app))
+        .map_err(std::io::Error::other)?;
+    let buf = terminal.backend().buffer().clone();
+    let mut out = String::new();
+    for y in 0..h {
+        let mut x = 0;
+        while x < w {
+            let cell = &buf[(x, y)];
+            let (fg, bg) = (cell.fg, cell.bg);
+            let mut text = String::new();
+            let mut xx = x;
+            while xx < w {
+                let c = &buf[(xx, y)];
+                if c.fg != fg || c.bg != bg {
+                    break;
+                }
+                text.push_str(c.symbol());
+                xx += 1;
+            }
+            out.push_str(&format!(
+                "{}\t{}\t{}\t{}\t{}\n",
+                y,
+                x,
+                hex_colour(fg),
+                hex_colour(bg),
+                text
+            ));
+            x = xx;
+        }
+    }
+    std::fs::write(path, out)
+}
+
+/// A colour as `#rrggbb`, `i<N>` for an ANSI index (the client draws in the terminal's own 256
+/// colours, which is what a terminal theme can recolour), or `-` for a colour nobody set - the
+/// renderer fills that from the palette it knows rather than guessing black.
+fn hex_colour(c: ratatui::style::Color) -> String {
+    match c {
+        ratatui::style::Color::Rgb(r, g, b) => format!("#{:02x}{:02x}{:02x}", r, g, b),
+        ratatui::style::Color::Indexed(n) => format!("i{}", n),
+        _ => "-".to_string(),
+    }
 }
 
 fn dump_frame(size: &str, app: &oblak_tui::App) -> std::io::Result<()> {
