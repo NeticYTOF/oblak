@@ -6,6 +6,7 @@
 //! background and nobody else's, and it is given back when oblak leaves.
 
 use std::io::Write;
+use std::sync::Mutex;
 
 use ratatui::style::Color;
 
@@ -60,11 +61,38 @@ pub fn deaf_here() -> bool {
     deaf(cfg!(windows), listens, program.as_deref(), std::env::var("TERM").ok().as_deref())
 }
 
-/// write one of the above to the terminal
-pub fn send(said: &str) {
-    let mut out = std::io::stdout();
+/// write one of the above to the terminal, or to whatever stands in for one
+pub fn send(out: &mut impl Write, said: &str) {
     let _ = out.write_all(said.as_bytes());
     let _ = out.flush();
+}
+
+/// what a terminal was last asked for, which is nothing while it has its own colours
+#[derive(Debug, Default)]
+pub struct Worn(String);
+
+impl Worn {
+    /// ask for this, if it is not what was asked for last. asking for nothing gives the
+    /// terminal back, and one that was never asked is not told anything
+    pub fn change(&mut self, out: &mut impl Write, asked: String) {
+        if asked == self.0 {
+            return;
+        }
+        send(out, if asked.is_empty() { GIVE_BACK } else { asked.as_str() });
+        self.0 = asked;
+    }
+}
+
+/// kept here and not in the event loop, because the panic hook has to give the terminal back
+/// too, and a hook can reach nothing of the loop's
+static WORN: Mutex<Worn> = Mutex::new(Worn(String::new()));
+
+/// the same, for the terminal oblak is in
+pub fn change(asked: String) {
+    // a panic hook must never wait here, since its own thread may be what holds the lock
+    if let Ok(mut worn) = WORN.try_lock() {
+        worn.change(&mut std::io::stdout(), asked);
+    }
 }
 
 /// a profile for Windows Terminal, which only lets a window be seen through when a profile
@@ -121,6 +149,24 @@ mod tests {
             assert!(asked.contains(&format!("\x1b]{what};")));
             assert!(GIVE_BACK.contains(&format!("\x1b]{back}\x1b\\")), "{what} is not given back");
         }
+    }
+
+    #[test]
+    fn a_terminal_is_asked_once_for_each_look_and_given_back_once() {
+        let mut worn = Worn::default();
+        let mut said: Vec<u8> = Vec::new();
+        // one that was never asked has nothing to be given back
+        worn.change(&mut said, String::new());
+        assert!(said.is_empty());
+        for look in [Look::Marble, Look::Marble, Look::Koi, Look::Koi] {
+            worn.change(&mut said, wear(&Theme::of(look)));
+        }
+        worn.change(&mut said, String::new());
+        worn.change(&mut said, String::new());
+        let (marble, koi) = (wear(&Theme::of(Look::Marble)), wear(&Theme::of(Look::Koi)));
+        // the bytes and not the name: 111 is what brings back the terminal's own background
+        let back = "\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\";
+        assert_eq!(String::from_utf8(said).unwrap(), format!("{marble}{koi}{back}"));
     }
 
     #[test]

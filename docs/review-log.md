@@ -10759,6 +10759,9 @@ colour and may be meant, so it is noted and not changed.
 Tests, written and not run: `the_space_round_a_state_message_is_the_themes`,
 `the_space_round_a_box_is_the_themes` and `filling_the_bare_cells_leaves_the_painted_ones`. Nothing in
 this entry has been compiled or seen in a frame.
+
+Correction, added with 688: under a look the paper now colours every cell only where the terminal cannot
+be asked for it. Where it can, bare space is left bare, and the fills above do nothing under a look.
 ## 685 - a raised row is raised under a look, and reaches the edge
 
 The thread's reaction line that 684 left is a mistake and not the palette's choice. 403 put it on `panel`
@@ -10848,6 +10851,40 @@ Still suspected, first to check first:
   fails alone, suspect its coordinates before the drawing.
 
 Nothing in this entry has been compiled or run.
+## 688 - the terminal is asked for the look's paper
+
+`backdrop.rs` was in the tree and nothing called it. The live loop calls it now, before each draw: the
+look's ink, paper and cursor go to the terminal when they change and only then.
+
+- `Theme::fill` is the one switch. The loop asks only while it is off, and `ui::draw` paints a look's
+  paper into bare cells only while it is on (`fill_paper`). It is on for a terminal `deaf_here` names,
+  for a dump, for a `--size` run, and below 24-bit colour, where the paper asked for would not match the
+  nearest colour the panes are painted in.
+- `coarse` is set from `fine_here`, except in a dump, which would otherwise differ by the terminal it was
+  taken in. `App::wear` makes a new theme and would have dropped both flags; it carries them over.
+- `slack dark` and `slack light` are painted as before and ask for nothing. `app.theme` is the default
+  look under them, so asking without that check would have asked for creme's paper. Going from a look to
+  one of them gives the terminal back.
+- The give-back is after `run`, which its `break`s, its `return` and its errors all come past, and in a
+  panic hook in front of ratatui's. A sidecar that dies does not end the loop, so the look stays on and
+  nothing is given back there.
+- The seam: `send` takes a writer, and `Worn` remembers what was last asked for. The process's own `Worn`
+  is a static, because the panic hook can reach nothing the loop owns.
+
+Limits:
+- Nothing reads an answer. `deaf_here` is a list of names, so a terminal that ignores the question and is
+  not on it shows its own background in the bare cells.
+- The give-back resets to the terminal's configured colours. A background some other program had set while
+  the terminal was running is not remembered. A process killed from outside gives nothing back.
+- Most panes still paint `ground` or `panel` behind their words, so only what they leave bare can be seen
+  through.
+
+683 to 687 were read for a line saying the terminal is not asked. None says so in words; 684 rested on the
+paper always being painted and has a correction. The comment in `ui::draw` that did say it is changed.
+
+Tests, written and not run: `a_terminal_is_asked_once_for_each_look_and_given_back_once` and
+`a_looks_paper_is_painted_only_when_it_cannot_be_asked_for`. The panic hook and the flags set in `main`
+have no test. Nothing in this entry has been compiled or seen in a terminal.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

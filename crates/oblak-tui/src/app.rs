@@ -2143,6 +2143,8 @@ impl App {
     /// look chosen in the app is the same look it is at start-up. A name nobody knows is dark,
     /// which is `set_theme`'s own rule for a settings file edited by hand.
     pub fn wear(&mut self, name: &str) {
+        // these two are about the terminal and not the look, so a new look must not lose them.
+        let (fill, coarse) = (self.theme.fill, self.theme.coarse);
         match crate::looks::Look::named(name) {
             Some(look) => {
                 self.theme = crate::theme::Theme::of(look);
@@ -2153,6 +2155,8 @@ impl App {
                 crate::palette::set_theme(name);
             }
         }
+        self.theme.fill = fill;
+        self.theme.coarse = coarse;
         self.motion.set(self.may_move && self.theme.motion);
         self.place_scene(0);
     }

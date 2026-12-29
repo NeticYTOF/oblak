@@ -55,13 +55,13 @@ pub fn draw(f: &mut Frame, app: &App) {
         let buf = f.buffer_mut();
         crate::scenery::gleam(buf, &app.theme, area, now);
         app.world.borrow_mut().draw(buf, &app.theme, below, page, now, shown, clock);
-        // Nothing asks the terminal for the look's paper yet (backdrop.rs is in but not wired),
-        // so the paper goes into whatever the scene left empty. It has to be after the scene and
+        // A terminal that cannot be asked for the look's paper has it painted into whatever the
+        // scene left empty (review-log 688). It has to be after the scene and
         // not before: his scenery treats a cell whose background is Reset as a cell with nothing
         // in it, so painting the paper first made the whole window look spoken for and the pond
         // vanished. Asked of the palette rather than of the theme: it is the same colour, brought
         // down to what the terminal can draw, and the theme's own is always 24-bit.
-        fill_bare(buf, area, palette::ground());
+        fill_paper(buf, area, app, palette::ground());
     }
 
     // Nothing stored yet: there is no workspace to draw, and a sidebar of nothing with a
@@ -70,7 +70,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     if app.team_id.is_empty() && app.rows.is_empty() {
         // This screen and the two below draw no rail and no sidebar, so the whole window is
         // filled and not only the pane the words are in.
-        fill_bare(f.buffer_mut(), area, palette::ground());
+        fill_paper(f.buffer_mut(), area, app, palette::ground());
         draw_first_run(f, main, app);
         draw_status(f, status, app);
         return;
@@ -79,7 +79,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     // login of its own - login is the sidecar's command - so the line names the command rather
     // than a key that could not work (review-log 518).
     if app.state == SessionState::Expired {
-        fill_bare(f.buffer_mut(), area, palette::ground());
+        fill_paper(f.buffer_mut(), area, app, palette::ground());
         draw_expired(f, main, app);
         draw_status(f, status, app);
         return;
@@ -87,7 +87,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     // 10.1: a dead session says `couldn't reach slack. r to retry.` Until 611 the pane kept the
     // last screen and a status word, so a person could type into a session that was gone.
     if app.state == SessionState::Dead {
-        fill_bare(f.buffer_mut(), area, palette::ground());
+        fill_paper(f.buffer_mut(), area, app, palette::ground());
         draw_dead(f, main, app);
         draw_status(f, status, app);
         return;
@@ -112,9 +112,22 @@ pub fn draw(f: &mut Frame, app: &App) {
     draw_status(f, status, app);
 }
 
+/// fill what is bare, unless the terminal has been asked to be that colour itself: a painted cell is
+/// solid, and would cover the background that was asked for. only a look is ever asked for, so the
+/// two built-in palettes are always painted.
+fn fill_paper(
+    buf: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    app: &App,
+    colour: ratatui::style::Color,
+) {
+    if app.theme.fill || !palette::wearing_look() {
+        fill_bare(buf, area, colour);
+    }
+}
+
 /// Give a colour to every cell that still has the terminal's own background, and leave the rest.
-/// A scene has already coloured every cell by the time a pane is drawn, so this fills the space
-/// round a message under the two built-in palettes and never paints over a look's scenery.
+/// What a look's scene has coloured is not bare, so this never paints over it.
 fn fill_bare(buf: &mut ratatui::buffer::Buffer, area: Rect, colour: ratatui::style::Color) {
     let area = area.intersection(buf.area);
     for y in area.top()..area.bottom() {
@@ -1945,7 +1958,7 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     };
     let box_title = format!("drafts · {}", count);
     // `box_draw` paints the box alone, and nothing else draws the list's space round it.
-    fill_bare(f.buffer_mut(), pane, palette::ground());
+    fill_paper(f.buffer_mut(), pane, app, palette::ground());
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2355,7 +2368,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         format!("activity · filter {}", app.activity_filter.name())
     };
     // The space round the box, as in the drafts pane.
-    fill_bare(f.buffer_mut(), pane, palette::ground());
+    fill_paper(f.buffer_mut(), pane, app, palette::ground());
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // The counts, in the width the box gives them: at 24x14 the box is 16 columns and the full line
@@ -2862,7 +2875,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     // (review-log 527).
     let box_title = format!("bookmarks · {}", app.bookmarks.len());
     // The space round the box, as in the drafts pane.
-    fill_bare(f.buffer_mut(), area, palette::ground());
+    fill_paper(f.buffer_mut(), area, app, palette::ground());
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2933,7 +2946,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     // row used to put it (review-log 527).
     let box_title = format!("pinned · {}", app.pins.len());
     // The space round the box, as in the drafts pane.
-    fill_bare(f.buffer_mut(), area, palette::ground());
+    fill_paper(f.buffer_mut(), area, app, palette::ground());
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -4044,7 +4057,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     if !app.open_member() {
         // `panel` and not `ground`: it is what the list is drawn on, and what the sentence's own
         // row is on, so the row does not show as a stripe.
-        fill_bare(f.buffer_mut(), area, palette::panel());
+        fill_paper(f.buffer_mut(), area, app, palette::panel());
         let [_, mid, _] = Layout::vertical([
             Constraint::Min(0),
             Constraint::Length(1),
@@ -10751,6 +10764,28 @@ mod tests {
             assert_eq!(buf[(x, y)].bg, palette::ground());
             assert_eq!(buf[(79, y)].bg, behind);
         }
+    }
+
+    // the paper is painted or asked for and never both, and changing the look does not change which.
+    #[test]
+    fn a_looks_paper_is_painted_only_when_it_cannot_be_asked_for() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.state = oblak_protocol::SessionState::Expired;
+        for fill in [true, false] {
+            app.theme.fill = fill;
+            app.theme.coarse = fill;
+            app.wear("koi");
+            assert_eq!((app.theme.fill, app.theme.coarse), (fill, fill));
+            // a scene colours cells too, and this is about the ones nothing else does.
+            app.theme.scenery = false;
+            let bare = ratatui::style::Color::Reset;
+            let wanted = if fill { palette::ground() } else { bare };
+            assert_eq!(ground_of(&app, 0, 0), wanted);
+        }
+        // a built-in palette is painted whatever the flag says.
+        app.wear("slack dark");
+        assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);
     }
 
     // What a scene has painted is not bare, so filling leaves it as it is.

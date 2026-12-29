@@ -8,7 +8,7 @@ mod ipc;
 mod open;
 mod sidecar;
 
-use oblak_tui::{fixture, handle, ui, Action};
+use oblak_tui::{backdrop, fixture, handle, palette, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::time::Duration;
 
@@ -64,7 +64,18 @@ fn main() -> std::io::Result<()> {
     if !dumped {
         app.may_move = true;
         app.motion.set(app.theme.motion);
+        // a dump keeps the fine scenery wherever it is taken: it is not this terminal that shows it.
+        app.theme.coarse = !backdrop::fine_here();
     }
+    // `fill` is the one switch between painting a look's paper and asking the terminal for it: the
+    // loop asks only while it is off, and the frame paints only while it is on. a dump and a
+    // `--size` run have no terminal to ask. one short of 24-bit colour is painted too, because the
+    // paper it was asked for would not match the nearest colour the panes are drawn in
+    // (review-log 688).
+    app.theme.fill |= dumped
+        || args.iter().any(|a| a == "--size")
+        || backdrop::deaf_here()
+        || palette::depth() != palette::Depth::True;
     // The same number is the same picture: a frame taken twice shows the same pond.
     app.place_scene(0);
 
@@ -264,6 +275,13 @@ fn main() -> std::io::Result<()> {
         return out;
     }
     let mut terminal = ratatui::init();
+    // ratatui's own hook gives the screen back and knows nothing of the background, so this goes in
+    // front of it. a release build aborts on a panic, so nothing after `run` could do it instead.
+    let restore = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        backdrop::change(String::new());
+        restore(info);
+    }));
     // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
     // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
     // - which is what stops a pasted three-line block from typing its own newlines and sending the
@@ -293,6 +311,9 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::DisableBracketedPaste
     );
+    // every way out of `run` comes past here, an error included. if nothing was asked for, this
+    // says nothing.
+    backdrop::change(String::new());
     ratatui::restore();
     result
 }
@@ -538,6 +559,14 @@ where
             app.thread_typing.clear();
             app.typing_at = None;
         }
+        // the look's paper, asked for when it changes and only then. the two slack palettes ask for
+        // nothing, which gives back what a look before them asked for: `app.theme` is the default
+        // look under them, and its paper is not theirs (review-log 688).
+        backdrop::change(if app.theme.fill || !palette::wearing_look() {
+            String::new()
+        } else {
+            backdrop::wear(&app.theme)
+        });
         let started = std::time::Instant::now();
         terminal
             .draw(|f| ui::draw(f, app))
