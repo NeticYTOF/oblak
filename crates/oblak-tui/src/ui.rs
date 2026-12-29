@@ -47,6 +47,15 @@ pub fn draw(f: &mut Frame, app: &App) {
         let below = Rect { y: body.y, height: area.bottom() - 1 - body.y, ..area };
         let clock = app.motion.on().then_some(now);
         let buf = f.buffer_mut();
+        // Nothing asks the terminal for the look's paper yet (backdrop.rs is in but not wired),
+        // so it is painted into every cell here. Without this a light look is dark ink on
+        // whatever the terminal already was, and reads as a mistake.
+        let paper = app.theme.paper();
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                buf[(x, y)].set_bg(paper);
+            }
+        }
         crate::scenery::gleam(buf, &app.theme, area, now);
         app.world.borrow_mut().draw(buf, &app.theme, below, page, now, shown, clock);
     }
