@@ -290,6 +290,11 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::EnableBracketedPaste
     );
+    // here and not in `run`, which a `--size` harness runs too. a dump can come this way as well,
+    // with `--script`, and it has no frames to wait for.
+    if !dumped {
+        fine_clock();
+    }
     let result = run(
         &mut terminal,
         &mut app,
@@ -316,6 +321,53 @@ fn main() -> std::io::Result<()> {
     backdrop::change(String::new());
     ratatui::restore();
     result
+}
+
+/// while something moves on its own there is a frame this often. a key does not wait for it
+const FRAME: Duration = Duration::from_micros(16_667);
+/// a terminal that cannot take that many is given fewer, but never fewer than this
+const SLOWEST: Duration = Duration::from_millis(50);
+/// what the scenery is given in a terminal that is a page in an app. what a key does is still
+/// drawn at once
+const PAGE: Duration = Duration::from_millis(66);
+/// with nothing moving there is nothing to draw until something happens
+const STILL: Duration = Duration::from_secs(60);
+/// the longest the loop waits whatever the frame clock says. only a key wakes the poll: the
+/// sidecar's lines, the draft clock and a respawn are looked at when the loop turns, so a wait of
+/// `STILL` would leave a reply unread for a minute
+const LISTEN: Duration = Duration::from_millis(80);
+
+/// windows wakes a program up 64 times a second unless it is asked for better, which is too
+/// coarse to wait for a frame with
+#[cfg(windows)]
+fn fine_clock() {
+    #[link(name = "winmm")]
+    extern "system" {
+        fn timeBeginPeriod(ms: u32) -> u32;
+    }
+    // SAFETY: it takes a number, and what it sets ends with the process
+    unsafe {
+        timeBeginPeriod(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn fine_clock() {}
+
+/// how long from one frame to the next, when one takes this long to make and to hand over: a
+/// third of the time is left for everything else
+fn pace(cost: Duration) -> Duration {
+    (cost * 3 / 2).clamp(FRAME, SLOWEST)
+}
+
+/// when the next frame is due. counted from when the last one was due and not from when it came,
+/// or every wait that is a little long would make all of the rest late
+fn next_due(
+    due: std::time::Instant,
+    started: std::time::Instant,
+    every: Duration,
+) -> std::time::Instant {
+    (due + every).max(started + every / 2).min(started + every)
 }
 
 fn run<B>(
@@ -355,6 +407,9 @@ where
     // leaving it to be inferred from a median over several (review-log 669).
     let mut key_names: Vec<String> = Vec::new();
     let mut pending_name: Option<String> = None;
+    let mut cost = Duration::ZERO;
+    let mut frame_due = std::time::Instant::now();
+    let page = backdrop::page_here();
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
@@ -574,6 +629,8 @@ where
         // Key to paint is the promise this client is measured by, so it is measured: the draw and its
         // flush, not the loop around it (review-log 451).
         app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
+        // one slow frame is an accident and a row of them is a slow terminal
+        cost = (cost * 7 + started.elapsed()) / 8;
         // The frame that answers a key has just been drawn and flushed: that is the interval 9.1
         // budgets, and it is taken here rather than around the draw alone (9.3).
         if let Some(at) = key_at.take() {
@@ -636,7 +693,21 @@ where
             }
             return Ok(());
         }
-        if event::poll(Duration::from_millis(16))? {
+        // the same question `ui::draw` asks before it paints a scene: the two slack palettes have
+        // none, whatever the look under them says
+        let scenery = app.theme.scenery && palette::wearing_look() && app.motion.on();
+        let every = if app.motion.wait() < FRAME {
+            pace(cost).max(if page { FRAME * 2 } else { FRAME })
+        } else if scenery {
+            pace(cost).max(if page { PAGE } else { FRAME })
+        } else {
+            STILL
+        };
+        frame_due = next_due(frame_due, started, every);
+        let wait = frame_due
+            .saturating_duration_since(std::time::Instant::now())
+            .min(LISTEN);
+        if event::poll(wait)? {
             match event::read()? {
                 // A paste arrives as text, and used to be dropped: the loop answered key presses
                 // only (review-log 424, 425). It goes to whichever line has the keys and sends
@@ -2874,6 +2945,33 @@ mod tests {
             ),
             "a fast run of keys does not send twice"
         );
+    }
+
+    // a frame cannot show how it was paced, so the arithmetic is held here (review-log 690)
+    #[test]
+    fn the_pace_follows_what_a_frame_costs_between_two_ends() {
+        let ms = Duration::from_millis;
+        assert_eq!(pace(Duration::ZERO), FRAME, "nothing drawn yet");
+        assert_eq!(pace(ms(5)), FRAME, "a fast terminal gets no more than this");
+        assert_eq!(pace(ms(20)), ms(30), "a third of the time is left over");
+        assert_eq!(pace(ms(40)), SLOWEST, "a slow one gets no fewer than this");
+        assert_eq!(pace(Duration::from_secs(5)), SLOWEST);
+    }
+
+    #[test]
+    fn a_late_frame_is_made_up_for_and_an_early_one_is_not_waited_for_twice() {
+        let ms = Duration::from_millis;
+        let every = ms(20);
+        let due = std::time::Instant::now();
+        assert_eq!(next_due(due, due, every), due + ms(20), "on time");
+        // a little late: the one after it keeps to the beat
+        assert_eq!(next_due(due, due + ms(5), every), due + ms(20));
+        // very late: half a wait at least, so the lost frames do not all come at once
+        assert_eq!(next_due(due, due + ms(50), every), due + ms(60));
+        // early, because a key was pressed: a whole wait from when it came, and no longer
+        assert_eq!(next_due(due + ms(8), due, every), due + ms(20));
+        // something starts to move after a rest: the far end of `STILL` is not waited for
+        assert_eq!(next_due(due + STILL, due, every), due + ms(20));
     }
 
     // The reader drops a line when the queue is full, and the loop has to hear about it: a

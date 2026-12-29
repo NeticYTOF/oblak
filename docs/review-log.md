@@ -10922,6 +10922,42 @@ changed. If the pull request's own text says it, that is still to be corrected t
 Tests, written and not run: four in `emoji.rs`, `typing_finds_an_emoji_the_first_page_does_not_have`,
 `a_tone_is_for_the_built_in_ones` and `a_shortcode_is_drawn_beyond_the_first_page`. No existing test was
 changed. Nothing in this entry has been compiled or seen in a terminal.
+
+## 690 - the frame clock
+
+The live loop polled for 16 ms after every frame, whatever the frame had cost and whether or not anything
+moved. The wait is now worked out each time, the way the other branch's loop does it.
+
+- `pace` gives a frame half as long again as the last ones took, between 16.7 and 50 ms. `cost` is that
+  average, seven parts old to one new, timed round the draw and its flush.
+- While a value moves or a scene is on screen the wait is `pace(cost)`, and longer in a terminal that is a
+  page in an app. Otherwise it is `STILL`. `next_due` counts from when the last frame was due.
+- `fine_clock` asks winmm for a 1 ms timer, once, in `main` just before the live `run`. A `--size` run
+  has returned before it, and a `--dump-frame` or `--cells` run with a `--script` is kept out by `dumped`.
+- The loop is still a poll and still takes one event a turn. What a key does was not touched.
+
+Different from the other branch:
+- `LISTEN`, 80 ms, is new and caps every wait. There, replies come down the channel the loop waits on, and
+  `app.wait()` knows the timers. Here only a terminal event wakes the poll and there is no `app.wait()`, so
+  `STILL` alone would leave a sidecar's reply unread for a minute. In practice `STILL` is never reached.
+- Whether a scene is on asks `wearing_look()` too, as `ui::draw` does. Whether the window has the focus is
+  not asked, because this tree does not listen for it: a scene nobody is looking at keeps moving.
+
+The buffered writer was left out. ratatui's source could not be opened to read what `init` and `restore`
+do in 0.30, and a writer dropped while a panic unwinds, after the hook has restored the screen, could
+flush part of a frame onto it. The terminal is still ratatui's own. Mouse capture was named as a step to
+keep; this tree never turns it on.
+
+Limits:
+- With nothing moving, a sidecar's reply can wait up to 80 ms to be read, where it was 16. Each step of
+  the connect at start-up can pay that. The cure is a wait that a reply can end, which is the channel loop.
+- At rest there are still about twelve frames a second, not none.
+- Work done before the draw, such as decoding a preview, is not in `cost`.
+
+Tests, written and not run: `the_pace_follows_what_a_frame_costs_between_two_ends` and
+`a_late_frame_is_made_up_for_and_an_early_one_is_not_waited_for_twice`. The choice between moving, scenery
+and still has no test, nor does `LISTEN`. Nothing in this entry has been compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
