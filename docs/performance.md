@@ -217,7 +217,7 @@ table is still the target.
 
 ## switching a channel
 
-`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-switch.jsonl --key-time --size 200x60 --script "ctrl+k,enter"`
+`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-one.jsonl --key-time --size 200x60 --script "ctrl+k,enter"`
 
 `ctrl+k` opens the quick switcher and `enter` opens the row under the cursor; the frame shows the
 switcher with `#pxl` under it, and the frame after `enter` shows the 500 canned messages. That
@@ -228,13 +228,20 @@ the channel that was already open and switched nothing.
 | run | p50 | max |
 | --- | --- | --- |
 | no reply, no hold | 11.0 ms | 11.0 ms |
-| 500-message reply applied in the keypress | 66.6 ms | 66.6 ms |
-| 500-message reply held until after the paint | 8.9 ms | 8.9 ms |
+| one 500-message reply, applied in the keypress | 30.9 ms | 30.9 ms |
+| one 500-message reply, held until after the paint | 8.8 ms | 8.8 ms |
+| two switches, no hold | 30.3 ms | 31.2 ms |
+| two switches, held | 9.2 ms | 14.7 ms |
 
-The 66.6 is the store load inside the keypress and the 11.0 is the same two keys with nothing to
-load, so the difference is the read. With the reply held, the paint is 8.9 and the load lands on the
-frame after, which is the paint-then-data order a slow sidecar produces.
+The 30.9 is the store load inside the keypress and 8.8 is the same two keys with the load held out
+of it, so about 22 ms is the read and the row build for 500 messages. Paint on its own is not the
+cost: `--frame-time 300 --size 200x60` reads p50 14.7 ms at `perf_200` and 14.8 ms at `perf_2000`,
+because the pane shows about twenty rows whatever the store holds.
+
+Two switches cost what one costs - p50 30.3 against 30.9, and the second switch's max is 31.2 - so
+there is no cached path: every open loads the page again. That is the finding, and it is why 9.1's
+`perf_switch_cached` has nothing to measure yet.
 
 Still a floor, not a cold switch: the reply is a canned line, not a sidecar round trip, so there is
-no IPC or network in it. A switch to a channel already in the store is not measured at all.
+no IPC or network in it.
 
