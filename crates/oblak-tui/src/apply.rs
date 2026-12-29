@@ -784,6 +784,11 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
 /// The person reply. Read field by field off the generic value for the same reason as
 /// the others: a title sent as a number costs the title and not the card.
 fn apply_person(app: &mut App, data: &serde_json::Value) {
+    // An answer for a card nobody is looking at any more is dropped: the pane is opened by the key
+    // that asks, so a closed pane means the person has moved on (review-log 678).
+    if !app.person_open {
+        return;
+    }
     let field = |key: &str| {
         data.get(key)
             .and_then(|v| v.as_str())
@@ -821,6 +826,11 @@ fn apply_bookmarks(app: &mut App, payload: BookmarksPayload) {
             .unwrap_or_default()
             .to_string()
     };
+    // The pane is opened by the key that asks, so a closed pane means the person has moved on and
+    // the answer is dropped rather than reopening it (review-log 678).
+    if !app.bookmarks_open {
+        return;
+    }
     app.bookmarks = payload
         .bookmarks
         .iter()
@@ -846,6 +856,11 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
             .unwrap_or_default()
             .to_string()
     };
+    // Same rule as the bookmarks pane: the key opens it, so a closed pane drops the answer
+    // (review-log 678).
+    if !app.pins_open {
+        return;
+    }
     app.pins = payload
         .pins
         .iter()
@@ -4323,6 +4338,68 @@ mod tests {
             !app.thread_open,
             "a page for another thread does not open it"
         );
+    }
+
+    // An answer that lands after the pane it belongs to was closed is dropped rather than reopening
+    // it: the keys open each pane on the press, so a closed pane means the person moved on
+    // (review-log 678).
+    #[test]
+    fn an_answer_for_a_closed_pane_does_not_reopen_it() {
+        let mut app = App::new("x");
+        // The key opens the pane before it asks, which is what makes the answer one to apply.
+        app.pins_open = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"pins":[{"ts":"1.0","text":"pinned"}]}}"#,
+            ),
+        );
+        assert_eq!(app.pins.len(), 1, "the answer fills the pane that asked");
+        app.pins_open = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"pins":[{"ts":"2.0","text":"late"}]}}"#,
+            ),
+        );
+        assert!(!app.pins_open, "a late pins answer leaves the pane closed");
+
+        app.bookmarks_open = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"bookmarks":[{"title":"t","link":"https://x"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.bookmarks.len(),
+            1,
+            "the answer fills the pane that asked"
+        );
+        app.bookmarks_open = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":4,"ok":true,"data":{"bookmarks":[{"title":"late","link":"https://y"}]}}"#,
+            ),
+        );
+        assert!(
+            !app.bookmarks_open,
+            "a late bookmarks answer leaves the pane closed"
+        );
+
+        app.person_open = true;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":5,"ok":true,"data":{"id":"U1","display_name":"alice"}}"#),
+        );
+        assert!(app.person.is_some(), "the answer fills the card that asked");
+        app.person_open = false;
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U2","display_name":"bob"}}"#),
+        );
+        assert!(!app.person_open, "a late card leaves the pane closed");
     }
 
     // Page two is appended to page one, because the reader is scrolling one result

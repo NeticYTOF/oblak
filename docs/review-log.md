@@ -10609,6 +10609,23 @@ Three existing tests had to say what the client does before a page can arrive - 
 before the page is applied in `a_thread_reply_fills_the_pane`, `an_action_is_answered_by_the_lines_that_
 name_it` and `a_whole_session_on_one_script`. That is not a workaround: those tests were applying pages
 nobody had asked for, which a real session cannot do.
+## 678 - the three small panes drop answers for a pane that closed
+
+The rest of the robustness sweep, and the same shape as 676 and 677: `apply_person`, `apply_bookmarks`
+and `apply_pins` each set their pane open on every answer, so an answer that landed after the person
+had pressed `esc` put the pane back on screen.
+
+Each one now returns early when its pane is closed. No new state was needed: the keys open the pane on
+the press (`keymap.rs` 3105, 3198, and the person key), which is what makes "closed" mean "the person
+moved on" rather than "the answer is early".
+
+Test: `an_answer_for_a_closed_pane_does_not_reopen_it` opens each pane the way the key does, checks the
+answer fills it, closes it, applies a late answer and checks it stays closed. Planted out for pins
+(`if false && !app.pins_open`) it fails; reverted, tui 492 green.
+
+What is left of the sweep: `apply_search` fills its rows on any reply and clears `search_pending` - the
+rows are invisible with the pane closed, so it is untidy rather than wrong, and the same "closed means
+moved on" rule could be applied to it if the pane ever grows state that outlives it.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
