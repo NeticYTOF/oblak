@@ -10393,6 +10393,31 @@ shows about twenty rows whatever the store holds.
 The second switch costs what the first one does, so there is no cached path - every open loads the
 page again. That is the honest state of 9.1's two switch rows: `perf_switch_cached` has no cached case
 to measure, and `perf_switch_cold` is measurable in shape but still has no IPC in its number.
+## 667 - what 666 got wrong, and why the cached row still cannot be measured
+
+666 said the second switch costs what the first does, so there is no cached path. Frames say otherwise.
+With `fixtures/answers-one.jsonl` (one 500-message reply for `C2`) and `--dump-frame 80x24`:
+
+- `ctrl+k,down` - the switcher has `#general` under the cursor.
+- `ctrl+k,down,enter` - the frame after it shows `message 499` on screen, so `#general` opened.
+- `ctrl+k,down,enter,ctrl+k,down,enter` - still `#general`, still the 500 rows, and `--key-time` reads
+  one ~30 ms spike across six keys (p50 7.4, max 29.7). The second open of the same channel pays
+  nothing.
+
+666's numbers came from `ctrl+k,enter` twice, which opens `#pxl` both times while the reply for `C2`
+is applied to it - two opens of a channel that is not the one being loaded. That is where "two
+switches cost the same" came from, and it was measuring the reply twice, not the switch.
+
+What a cache could still be worth, and why it cannot be measured yet: `--answers` keys a reply by
+action name (`OpenChannel`), not by channel, so every open gets the same page. A cached-versus-cold
+pair needs two channels with different replies, and the file cannot express that. That is the next
+harness change: let an answer name the channel it is for, so `C1` and `C2` can hold different pages
+and the second open of `C1` can be shown to cost nothing or something.
+
+A cache was written and reverted today: `App::open_from_store`, which showed a held channel and
+skipped the request. Planted out it read the same, because re-opening the channel already on screen
+never reached it - `apply_open`'s `was_open` path already covers that case. It was not on the path, so
+it is not in the tree.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
