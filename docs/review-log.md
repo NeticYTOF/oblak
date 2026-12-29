@@ -10730,6 +10730,35 @@ values and nothing else in v1.
 Tests, written and not run: `the_theme_row_changes_the_screen_and_is_kept` walks the whole ring,
 `drawing_moves_the_motion_clock` and `the_search_line_is_on_the_themes_ground` are new. Nothing in this
 entry has been compiled, so none of it has been planted out or seen in a frame.
+## 684 - the space round a message is the theme's
+
+The rest of the sweep 683 left. The expired and dead screens, and the not-a-member line, draw a few rows
+in the middle of the pane and nothing round them. With a look worn the scene and then the paper have
+already coloured every cell by then, so the bare space was only ever there under `slack dark` and
+`slack light`, which have no scene. So it can be filled without covering one: `fill_bare` colours a cell
+only while its background is still the terminal's own. It is the paper loop from `ui::draw`, moved into a
+function and used for both.
+
+- Expired and dead fill the whole window, because neither draws the rail or the sidebar. The first-run
+  screen had the same bare columns on its left and is filled the same way.
+- Not-a-member fills the list with `panel` rather than `ground`: the list is drawn on `panel` and so is
+  the sentence's own row, which would otherwise show as a stripe.
+
+The read-through of `ui.rs` found two more of the same kind and no colour written in by hand. Activity,
+drafts, bookmarks and pins call `box_draw` themselves and so missed the ground the other overlays put
+round their box; they fill what is bare. The one-line `help - widen the window` left the rest of its row
+bare, as `box_draw`'s own line did before 683.
+
+ui-spec 10.15 now says what the theme row offers: the two palettes, then the thirteen looks.
+
+Left alone: the rows the state sentences are on still paint `ground` or `panel` under the whole row, so a
+scene keeps its glyphs there and loses the colour behind them, as it does behind every message. A
+reaction line in the thread pane is on `panel` even under the root's `raised` band; that is the palette's
+colour and may be meant, so it is noted and not changed.
+
+Tests, written and not run: `the_space_round_a_state_message_is_the_themes`,
+`the_space_round_a_box_is_the_themes` and `filling_the_bare_cells_leaves_the_painted_ones`. Nothing in
+this entry has been compiled or seen in a frame.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

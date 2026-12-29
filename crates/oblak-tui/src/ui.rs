@@ -61,20 +61,16 @@ pub fn draw(f: &mut Frame, app: &App) {
         // in it, so painting the paper first made the whole window look spoken for and the pond
         // vanished. Asked of the palette rather than of the theme: it is the same colour, brought
         // down to what the terminal can draw, and the theme's own is always 24-bit.
-        let paper = palette::ground();
-        for y in area.y..area.bottom() {
-            for x in area.x..area.right() {
-                if buf[(x, y)].bg == ratatui::style::Color::Reset {
-                    buf[(x, y)].set_bg(paper);
-                }
-            }
-        }
+        fill_bare(buf, area, palette::ground());
     }
 
     // Nothing stored yet: there is no workspace to draw, and a sidebar of nothing with a
     // spinner is the screen that leaves a person wondering whether it is broken. Say what
     // to do instead. Login is the sidecar's own command, by its own design.
     if app.team_id.is_empty() && app.rows.is_empty() {
+        // This screen and the two below draw no rail and no sidebar, so the whole window is
+        // filled and not only the pane the words are in.
+        fill_bare(f.buffer_mut(), area, palette::ground());
         draw_first_run(f, main, app);
         draw_status(f, status, app);
         return;
@@ -83,6 +79,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     // login of its own - login is the sidecar's command - so the line names the command rather
     // than a key that could not work (review-log 518).
     if app.state == SessionState::Expired {
+        fill_bare(f.buffer_mut(), area, palette::ground());
         draw_expired(f, main, app);
         draw_status(f, status, app);
         return;
@@ -90,6 +87,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     // 10.1: a dead session says `couldn't reach slack. r to retry.` Until 611 the pane kept the
     // last screen and a status word, so a person could type into a session that was gone.
     if app.state == SessionState::Dead {
+        fill_bare(f.buffer_mut(), area, palette::ground());
         draw_dead(f, main, app);
         draw_status(f, status, app);
         return;
@@ -112,6 +110,20 @@ pub fn draw(f: &mut Frame, app: &App) {
     }
     draw_main(f, main, app, area.width < 40, area.width);
     draw_status(f, status, app);
+}
+
+/// Give a colour to every cell that still has the terminal's own background, and leave the rest.
+/// A scene has already coloured every cell by the time a pane is drawn, so this fills the space
+/// round a message under the two built-in palettes and never paints over a look's scenery.
+fn fill_bare(buf: &mut ratatui::buffer::Buffer, area: Rect, colour: ratatui::style::Color) {
+    let area = area.intersection(buf.area);
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            if buf[(x, y)].bg == ratatui::style::Color::Reset {
+                buf[(x, y)].set_bg(colour);
+            }
+        }
+    }
 }
 
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
@@ -1685,7 +1697,9 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
             Paragraph::new(Line::from(Span::styled(
                 " help \u{b7} widen the window",
                 Style::default().fg(palette::dim()).bg(palette::ground()),
-            ))),
+            )))
+            // The rest of the row too, as in `box_draw`'s own version of this line.
+            .style(Style::default().bg(palette::ground())),
             area,
         );
         return;
@@ -1915,6 +1929,8 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         "?".to_string()
     };
     let box_title = format!("drafts · {}", count);
+    // `box_draw` paints the box alone, and nothing else draws the list's space round it.
+    fill_bare(f.buffer_mut(), pane, palette::ground());
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2323,6 +2339,8 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     } else {
         format!("activity · filter {}", app.activity_filter.name())
     };
+    // The space round the box, as in the drafts pane.
+    fill_bare(f.buffer_mut(), pane, palette::ground());
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // The counts, in the width the box gives them: at 24x14 the box is 16 columns and the full line
@@ -2828,6 +2846,8 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     // gets every row it had and the pane stops being one of the interim full-pane views
     // (review-log 527).
     let box_title = format!("bookmarks · {}", app.bookmarks.len());
+    // The space round the box, as in the drafts pane.
+    fill_bare(f.buffer_mut(), area, palette::ground());
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2897,6 +2917,8 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     // 7.1: a box, like the bookmarks view beside it, with the count in the title where the header
     // row used to put it (review-log 527).
     let box_title = format!("pinned · {}", app.pins.len());
+    // The space round the box, as in the drafts pane.
+    fill_bare(f.buffer_mut(), area, palette::ground());
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -4000,6 +4022,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // that joins it, rather than showing an empty conversation and no reason for it (review-log
     // 509).
     if !app.open_member() {
+        // `panel` and not `ground`: it is what the list is drawn on, and what the sentence's own
+        // row is on, so the row does not show as a stripe.
+        fill_bare(f.buffer_mut(), area, palette::panel());
         let [_, mid, _] = Layout::vertical([
             Constraint::Min(0),
             Constraint::Length(1),
@@ -10449,6 +10474,62 @@ mod tests {
             assert_eq!(ground_of(&app, 79, y), crate::palette::LIGHT.ground);
         }
         crate::palette::set_theme("slack dark");
+    }
+
+    // The screens that are a sentence and nothing else have the theme behind the empty part too,
+    // the columns where the rail and the sidebar would be included.
+    #[test]
+    fn the_space_round_a_state_message_is_the_themes() {
+        use oblak_protocol::SessionState;
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack light");
+        let mut app = crate::fixture::app();
+        for state in [SessionState::Expired, SessionState::Dead] {
+            app.state = state;
+            for (x, y) in [(0, 0), (79, 0), (0, 18), (79, 18)] {
+                assert_eq!(ground_of(&app, x, y), crate::palette::LIGHT.ground);
+            }
+        }
+        app.state = SessionState::Live;
+        app.open_channel = Some(0);
+        app.rows[0].member = false;
+        // The list is rows 1 to 15 at 80x20, and it is drawn on `panel`.
+        for y in [1, 15] {
+            assert_eq!(ground_of(&app, 79, y), crate::palette::LIGHT.panel);
+        }
+        crate::palette::set_theme("slack dark");
+    }
+
+    // The four panes that draw their box without `overlay` have the ground round it as well.
+    #[test]
+    fn the_space_round_a_box_is_the_themes() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack light");
+        let panes: [fn(&mut App); 4] = [
+            |a| a.activity_open = true,
+            |a| a.drafts_open = true,
+            |a| a.bookmarks_open = true,
+            |a| a.pins_open = true,
+        ];
+        for open in panes {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            assert_eq!(ground_of(&app, 79, 1), crate::palette::LIGHT.ground);
+        }
+        crate::palette::set_theme("slack dark");
+    }
+
+    // What a scene has painted is not bare, so filling leaves it as it is.
+    #[test]
+    fn filling_the_bare_cells_leaves_the_painted_ones() {
+        use ratatui::style::Color;
+        let area = Rect::new(0, 0, 2, 1);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        buf[(0, 0)].set_symbol("▀").set_bg(Color::Rgb(1, 2, 3));
+        fill_bare(&mut buf, area, Color::Rgb(9, 9, 9));
+        assert_eq!(buf[(0, 0)].bg, Color::Rgb(1, 2, 3));
+        assert_eq!(buf[(0, 0)].symbol(), "▀");
+        assert_eq!(buf[(1, 0)].bg, Color::Rgb(9, 9, 9));
     }
 
     // 7.4: the toast sits on the status line's right end, on `raised`, and the unread count gives

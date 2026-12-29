@@ -1217,7 +1217,7 @@ dms | all | nothing`, keywords, quiet hours.
 - Every value is persisted in `ui_state` except the account ones, which go to
   Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
 - Wired today: `presence` (`set_presence`), `do not disturb` (`snooze` / `unsnooze`),
-  `theme` (`slack dark` / `slack light`, applied to every colour and kept in `ui_state`),
+  `theme` (the two palettes and the thirteen looks, applied to every colour and kept in `ui_state`),
   `density` (`comfortable` / `compact`; compact names a run of messages from one person
   once and keeps the column, so the text still lines up),
   `timestamps` (`auto` / `clock` / `date`, kept in `ui_state`; `auto` is Slack's rule -
@@ -1239,7 +1239,10 @@ dms | all | nothing`, keywords, quiet hours.
   the string-valued ones deserve a row of their own - and that needs a live `prefs` answer
   (`docs/live-session-handover.md` item 1). Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
-- `theme` offers `slack dark` and `slack light`; nothing else in v1.
+- `theme` offers `slack dark` and `slack light`, then the thirteen looks: `creme`, `marble`,
+  `porcelain`, `sakura`, `matcha`, `dusk`, `koi`, `tide`, `rain`, `aurora`, `lagoon`, `kintsugi`
+  and `mango`, and round again. A look brings a scene with its colours; the two palettes have
+  none (review-log 683).
 - Changing `history per channel` or `image cache budget` takes effect
   immediately, and the store trims to the new bound without a restart.
 - `sign out` removes that workspace's session record and asks the sidecar to
