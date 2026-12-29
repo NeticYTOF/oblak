@@ -2025,6 +2025,21 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             cards: cards_of(m.cards),
         })
         .collect();
+    // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
+    // reopen it, and one for another thread must not take the pane over (review-log 677).
+    let asked_root = if payload.root_ts.is_empty() {
+        None
+    } else {
+        Some(payload.root_ts.clone())
+    };
+    let waited = match (&app.thread_asked, &asked_root) {
+        (Some(asked), Some(root)) => asked == root,
+        _ => app.thread_open,
+    };
+    if !waited {
+        return;
+    }
+    app.thread_asked = None;
     // An older page goes in front of the rows already there, and the cursor moves with them so it
     // stays on the reply the reader was looking at (10.4, review-log 504).
     if older {
@@ -4257,6 +4272,7 @@ mod tests {
     #[test]
     fn a_thread_reply_fills_the_pane() {
         let mut app = App::new("x");
+        app.thread_asked = Some("100.0".into());
         apply_line(
             &mut app,
             &line(
@@ -4270,6 +4286,43 @@ mod tests {
         assert_eq!(app.thread_messages[2].text, "third");
         assert_eq!(app.thread_messages[0].channel_id, "C1");
         assert_eq!(app.thread_participants.len(), 3);
+    }
+
+    // A page for a thread nobody is waiting for does not reopen the pane: a slow reply that lands
+    // after the person closed the thread must not put it back on screen, and one for another thread
+    // must not take the pane over (review-log 677).
+    #[test]
+    fn a_page_for_a_thread_nobody_is_waiting_for_does_not_reopen_the_pane() {
+        let mut app = App::new("x");
+        app.thread_asked = Some("100.0".into());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","root_ts":"100.0","replies":[{"ts":"100.0","user_id":"alice","text":"root"}],"participants":["alice"],"next_cursor":""}}"#,
+            ),
+        );
+        assert!(app.thread_open);
+        // The person closes the pane, and a page for that thread lands afterwards.
+        app.thread_open = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C1","root_ts":"100.0","replies":[{"ts":"101.0","user_id":"bob","text":"late"}],"participants":["alice","bob"],"next_cursor":""}}"#,
+            ),
+        );
+        assert!(!app.thread_open, "the pane stays closed");
+        // And a page for a thread the person has moved on from does not take the pane either.
+        app.thread_asked = Some("200.0".into());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"channel_id":"C1","root_ts":"300.0","replies":[{"ts":"300.0","user_id":"bob","text":"other"}],"participants":["bob"],"next_cursor":""}}"#,
+            ),
+        );
+        assert!(
+            !app.thread_open,
+            "a page for another thread does not open it"
+        );
     }
 
     // Page two is appended to page one, because the reader is scrolling one result

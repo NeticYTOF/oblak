@@ -10590,6 +10590,25 @@ new branch. A third channel is what makes the case real.
 The other two cases were already handled and are worth recording as such rather than "fixed":
 `apply_history` drops a page for a channel that is not open and dedupes by ts, so a page arriving
 twice cannot double the list.
+## 677 - a page for a closed thread does not reopen it
+
+The second robustness case. `apply_thread` set `app.thread_open = true` unconditionally, so a thread
+page that landed after the person had closed the pane put it back on screen, and a page for one thread
+that landed after they had opened another took the pane over.
+
+`App::thread_asked` holds the root a page is outstanding for, set where the `thread` request is sent
+(both the open and the older-page ask). A page is waited for when its root is the one asked for, or -
+when nothing is asked - when the pane is already open on it. Anything else is dropped: a thread page
+has no store window to warm, so unlike a channel page there is nothing to keep for later.
+
+Tests: `a_page_for_a_thread_nobody_is_waiting_for_does_not_reopen_the_pane` opens a thread, closes the
+pane, applies a late page (stays closed) and then a page for another root while a third is asked for
+(stays closed). Planted (`waited = true`) it fails; reverted, tui 491 green.
+
+Three existing tests had to say what the client does before a page can arrive - `thread_asked` is set
+before the page is applied in `a_thread_reply_fills_the_pane`, `an_action_is_answered_by_the_lines_that_
+name_it` and `a_whole_session_on_one_script`. That is not a workaround: those tests were applying pages
+nobody had asked for, which a real session cannot do.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

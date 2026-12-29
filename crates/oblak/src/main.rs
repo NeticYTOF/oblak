@@ -698,6 +698,9 @@ where
                     }
                     Action::OpenThread(channel_id, root_ts) => match side.ipc() {
                         Some(c) => {
+                            // Which root the next page is for: a page naming another is one nobody
+                            // is waiting for (review-log 677).
+                            app.thread_asked = Some(root_ts.clone());
                             let _ = c.send(
                                 "thread",
                                 serde_json::json!({
@@ -2407,7 +2410,9 @@ mod tests {
         assert!(app.open_channel.is_some(), "a channel is open");
         assert_eq!(app.messages().len(), 2, "its history is on screen");
 
-        // 5. the thread under the newest message.
+        // 5. the thread under the newest message. The client asks for it first, which is what makes
+        // the page one it is waiting for (review-log 677).
+        app.thread_asked = Some("110.0".into());
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 5"));
         assert!(app.thread_open, "the thread is open");
         assert_eq!(
@@ -3613,6 +3618,9 @@ mod answers {
             "an action nobody wrote a reply for changes nothing"
         );
         assert!(!app.thread_open);
+        // The client asks before a page can arrive, so the test says so: a page nobody asked for is
+        // dropped (review-log 677).
+        app.thread_asked = Some("1.0".into());
         let one = answer_action(
             &mut app,
             &Action::OpenThread("C2".into(), "1.0".into()),
