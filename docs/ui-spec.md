@@ -1517,6 +1517,12 @@ reply arrive live, kill the sidecar and watch it recover.
 ### Tier 3: the long tail
 
 13. Pins, bookmarks, channel join/leave/create, user groups.
+    - built: pins and bookmarks panes, `join` from the browser (`Action::JoinChannel`), `leave` with
+      the second-press confirm (`Action::Leave`), `create_channel` from the `ctrl+n` prompt
+      (`Action::CreateChannel`), archive and rename, user groups (`Ctrl+Shift+G`, 651). Frames:
+      `--script "ctrl+n" --dump-frame 80x24` draws `new channel: ▏` / `⏎ create · esc cancel`, and
+      `--script "ctrl+b,x" --dump-frame 80x24` puts `leave #general? x again to confirm, esc cancels`
+      on the status line.
 14. Slack mrkdwn completeness, custom emoji, link unfurls as text.
     - mrkdwn through 647-649 (brackets, `@someone`, `#a channel`); custom emoji through the
       workspace table (10.6); unfurls built as cards: the sidecar decodes `attachments` into
