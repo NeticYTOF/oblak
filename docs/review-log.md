@@ -10958,6 +10958,42 @@ Tests, written and not run: `the_pace_follows_what_a_frame_costs_between_two_end
 `a_late_frame_is_made_up_for_and_an_early_one_is_not_waited_for_twice`. The choice between moving, scenery
 and still has no test, nor does `LISTEN`. Nothing in this entry has been compiled or seen in a terminal.
 
+## 691 - what is drawn over the screen is cleared to the paper
+
+ratatui's `Clear` leaves the terminal's own background. `clear_to_paper` in `ui.rs` takes its place: it is
+`paint::fill` with the palette's ground, so what was there goes, the scene with it, and the paper is flat.
+`Clear` is not called in this crate any more.
+
+It was called in three places, and every box comes through two of them:
+- `box_draw`, twice: for the box, and for the one line it draws when there is no room for a box.
+- `draw_main`, for the thread when it opens over the list.
+
+From reading, none of the three left the terminal's background on the screen. `box_draw` paints `raised`
+over all it cleared, its one line painted `ground`, and the thread paints `ground` over its whole pane. So
+these are not expected to look any different, and if a box still shows the terminal's background the cause
+is somewhere else.
+
+Two places cleared nothing and only coloured the cells, which leaves a scene's glyphs where they were.
+They are cleared now:
+- The search pane, between and under its results.
+- `help - widen the window`, after its words. In a wide and very short window its rows also lose the
+  pieces of the sidebar that were left there. That is so under every theme.
+
+The box is still `raised`, as 7.1 asks and as 685 made it under a look: the border and the one column of
+padding are that tone, and the rows inside the padding are on the paper. The toast paints every cell of
+its own on `raised` and was not touched.
+
+`paint::fill` also blanks a two-column glyph that is cut by the left side of the rectangle. `Clear` did not.
+
+Limits:
+- Round a box the scene's glyphs can still be drawn, in `dim` on `ground`, because `overlay` and
+  `overlay_sized` colour that space and do not clear it. It is outside the box, so it was left.
+
+Tests, written and not run: `the_emoji_picker_is_on_the_looks_paper` and
+`the_person_card_is_on_the_looks_paper`. From reading, both would have passed before this change too: they
+hold the boxes where they are and do not show a fault being mended. The search pane, the help line and the
+thread have no test for this. Nothing in this entry has been compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

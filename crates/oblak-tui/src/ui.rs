@@ -8,7 +8,7 @@ use oblak_protocol::SessionState;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::Frame;
 
 const RAIL_W: u16 = 3;
@@ -137,6 +137,14 @@ fn fill_bare(buf: &mut ratatui::buffer::Buffer, area: Rect, colour: ratatui::sty
             }
         }
     }
+}
+
+/// empty a rectangle that something is about to be drawn over, down to the look's paper. ratatui's
+/// `Clear` empties it to the terminal's own background, which is only the look's when the terminal
+/// did as it was asked. flat, because what is drawn here is read on its own: the scene goes with the
+/// rest of what was there.
+fn clear_to_paper(f: &mut Frame, area: Rect) {
+    crate::paint::fill(f.buffer_mut(), area, palette::ground());
 }
 
 /// carry a row's background on to the pane's edge. a line's own spans stop where its words do, so a
@@ -573,10 +581,10 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
         // says the thread should be on top (review-log 520).
         if window < 120 {
             draw_messages(f, list, app);
-            // `Clear` blanks the cells rather than restyling them: a style leaves the list's text
+            // This blanks the cells rather than restyling them: a style leaves the list's text
             // in place under the pane, which is what put a message stamp on the thread header
             // (review-log 520).
-            f.render_widget(Clear, list);
+            clear_to_paper(f, list);
             draw_thread(f, list, app);
         } else {
             let w = thread_pane_width(list.width, app.thread_pct());
@@ -744,21 +752,19 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
     // At 20x6 every overlay gets exactly that, so the box becomes one line that names the pane and
     // says what to do (review-log 539).
     if boxed.height < 3 {
-        f.render_widget(Clear, boxed);
+        clear_to_paper(f, boxed);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 // The instruction comes first: at twenty columns a title in front of it is all the
                 // reader would see (review-log 539).
                 " widen the window".to_string(),
                 Style::default().fg(palette::dim()).bg(palette::ground()),
-            )))
-            // The rest of the row too: `Clear` left it in the terminal's own background.
-            .style(Style::default().bg(palette::ground())),
+            ))),
             boxed,
         );
         return Rect::new(boxed.x + 2, boxed.y + 1, 0, 0);
     }
-    f.render_widget(Clear, boxed);
+    clear_to_paper(f, boxed);
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette::line()))
@@ -1721,13 +1727,13 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     // At 20x6 the pane is two rows tall and 80% of two rows is a box with no interior: a frame that
     // says nothing at all. One line says what the pane is and what to do about it (review-log 538).
     if area.height < 3 {
+        // The rest of the row too, as in `box_draw`'s own version of this line.
+        clear_to_paper(f, area);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 " help \u{b7} widen the window",
                 Style::default().fg(palette::dim()).bg(palette::ground()),
-            )))
-            // The rest of the row too, as in `box_draw`'s own version of this line.
-            .style(Style::default().bg(palette::ground())),
+            ))),
             area,
         );
         return;
@@ -3840,6 +3846,9 @@ fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
 /// rows keep the message row shape so the eye reads them the same way, and each says which channel
 /// it came from - a result out of context is not a result (review-log 568).
 fn draw_search(f: &mut Frame, area: Rect, app: &App) {
+    // the pane's own style colours the cells and leaves their glyphs, so a scene stayed drawn between
+    // the results.
+    clear_to_paper(f, area);
     // The answer takes the list's rect, and its last row is the key line - where every other pane
     // keeps its keys (10.8, review-log 568).
     let [area, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
@@ -10802,6 +10811,50 @@ mod tests {
         // a built-in palette is painted whatever the flag says.
         app.wear("slack dark");
         assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);
+    }
+
+    /// wear a look with its scene on and check the one box on the frame: the first and last rows
+    /// inside it are on the paper, and the column of padding is `raised` with nothing drawn in it.
+    fn the_box_is_flat_under_a_look(app: &mut App) {
+        // no messages, so the only corners on the frame are the box's.
+        app.set_messages(Vec::new());
+        app.wear("koi");
+        // with motion on the first frame of a scene is empty, and would prove nothing.
+        app.motion.set(false);
+        let buf = frame_buffer_at(app, 80, 20);
+        let (left, top) = cells_of(&buf, "┌")[0];
+        let (right, _) = cells_of(&buf, "┐")[0];
+        let (_, bottom) = cells_of(&buf, "└")[0];
+        for y in [top + 1, bottom - 1] {
+            for x in [left + 2, right - 2] {
+                assert_eq!(buf[(x, y)].bg, app.theme.paper(), "at {x},{y}");
+            }
+        }
+        for y in top + 1..bottom {
+            for x in [left + 1, right - 1] {
+                assert_eq!(buf[(x, y)].bg, palette::raised(), "at {x},{y}");
+                assert_eq!(buf[(x, y)].symbol(), " ", "at {x},{y}");
+            }
+        }
+        app.wear("slack dark");
+    }
+
+    // the grid is on the look's paper and not on the terminal's own background.
+    #[test]
+    fn the_emoji_picker_is_on_the_looks_paper() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.emoji_picking = true;
+        the_box_is_flat_under_a_look(&mut app);
+    }
+
+    // the card is on the look's paper and not on the terminal's own background.
+    #[test]
+    fn the_person_card_is_on_the_looks_paper() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.person_open = true;
+        the_box_is_flat_under_a_look(&mut app);
     }
 
     // What a scene has painted is not bare, so filling leaves it as it is.
