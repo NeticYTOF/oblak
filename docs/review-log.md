@@ -10368,6 +10368,31 @@ How it was missed: the dump returned before the loop until 664, so every frame I
 the client started in, and a frame that never moves looks the same whether the keys are right or
 wrong. The lesson is the one 9.3 keeps teaching - photograph the state the keys produced, not the
 state the process started in.
+## 666 - what a switch actually costs, and there is no cached one
+
+One reply line, not three. `fixtures/answers-switch.jsonl` carried the same 500-message reply three
+times (ids 1, 2 and 3), and `answer_action` applies every line that names the action, so each open
+loaded 1500 messages. That is where 665's 66.6 ms came from; the fixture was wrong, not the client.
+`fixtures/answers-one.jsonl` is the same reply once, and `answers-switch.jsonl` is deleted rather
+than left in the tree as a trap for the next reading.
+
+At 200x60, `ctrl+k,enter`, `fixtures/rich.jsonl`:
+
+| run | p50 | max |
+| --- | --- | --- |
+| no reply, no hold | 11.0 ms | 11.0 ms |
+| one 500-message reply in the keypress | 30.9 ms | 30.9 ms |
+| one 500-message reply held until after the paint | 8.8 ms | 8.8 ms |
+| two switches, no hold | 30.3 ms | 31.2 ms |
+| two switches, held | 9.2 ms | 14.7 ms |
+
+So about 22 ms is the load and row build of 500 messages, and the paint is not the cost:
+`--frame-time 300` reads p50 14.7 ms at `perf_200` and 14.8 ms at `perf_2000`, flat because the pane
+shows about twenty rows whatever the store holds.
+
+The second switch costs what the first one does, so there is no cached path - every open loads the
+page again. That is the honest state of 9.1's two switch rows: `perf_switch_cached` has no cached case
+to measure, and `perf_switch_cold` is measurable in shape but still has no IPC in its number.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
