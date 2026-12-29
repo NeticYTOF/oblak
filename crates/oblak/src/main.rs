@@ -195,6 +195,8 @@ fn main() -> std::io::Result<()> {
         None => Vec::new(),
     };
     let key_time = args.iter().any(|a| a == "--key-time");
+    // One line per key, with the key's name, when `--key-times` is also given.
+    let key_times = args.iter().any(|a| a == "--key-times");
     // Hold a canned answer until the frame after the key has been drawn, so a scripted switch paints
     // first and the store read lands behind it - the order a real session sees behind a slow sidecar.
     // The flag is the whole of the timing: nothing in this binary sleeps (review-log 663).
@@ -217,6 +219,7 @@ fn main() -> std::io::Result<()> {
             side,
             script_keys,
             key_time,
+            key_times,
             answer_after,
             dump_size.is_some(),
             answers,
@@ -237,6 +240,7 @@ fn main() -> std::io::Result<()> {
         side,
         script_keys,
         key_time,
+        key_times,
         answer_after,
         dump_size.is_some(),
         answers.clone(),
@@ -258,6 +262,7 @@ fn run<B>(
     mut side: sidecar::Sidecar,
     script_keys: Vec<String>,
     key_time: bool,
+    key_times: bool,
     answer_after: bool,
     stop_when_script_ends: bool,
     answers: Vec<(String, oblak_protocol::Line)>,
@@ -284,6 +289,10 @@ where
     let mut key_at: Option<std::time::Instant> = None;
     let mut pending_answer: Option<Action> = None;
     let mut key_samples: Vec<f32> = Vec::new();
+    // Which key each sample belongs to, so a scripted run can say what one key cost instead of
+    // leaving it to be inferred from a median over several (review-log 669).
+    let mut key_names: Vec<String> = Vec::new();
+    let mut pending_name: Option<String> = None;
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
@@ -499,6 +508,7 @@ where
         // budgets, and it is taken here rather than around the draw alone (9.3).
         if let Some(at) = key_at.take() {
             key_samples.push(at.elapsed().as_secs_f32() * 1000.0);
+            key_names.push(pending_name.take().unwrap_or_default());
         }
         // The held answer lands here, after the paint the key caused, so the frame that follows is
         // the first one that can show its data (review-log 663).
@@ -525,6 +535,7 @@ where
             match key_event(&tok) {
                 Some(k) => {
                     key_at = Some(std::time::Instant::now());
+                    pending_name = Some(tok.clone());
                     let action = handle(app, k);
                     if matches!(action, Action::Quit) {
                         break;
@@ -547,6 +558,11 @@ where
         if key_time && script.is_empty() {
             if let Some(line) = key_summary(&key_samples) {
                 println!("{}", line);
+            }
+            if key_times {
+                for (name, ms) in key_names.iter().zip(key_samples.iter()) {
+                    println!("key {} {:.3}ms", name, ms);
+                }
             }
             return Ok(());
         }

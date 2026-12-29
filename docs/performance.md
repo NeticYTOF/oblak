@@ -248,3 +248,17 @@ answer file keys replies by action name, so two channels cannot hold different p
 Still a floor, not a cold switch: the reply is a canned line, not a sidecar round trip, so there is
 no IPC or network in it.
 
+With two channels in the answer file (`fixtures/answers-two.jsonl`, `C1` 200 rows and `C2` 500),
+`--key-times` attributes the cost to the key:
+
+| key | ms |
+| --- | --- |
+| ctrl+k | 10.5 |
+| enter, opens C1 (200 rows) | 21.6 |
+| enter, opens C2 (500 rows) | 34.8 |
+| enter, back to C1 | 19.1 |
+
+So a page costs about 21 ms per 200 rows and is paid again on the way back: there is no cache, and
+that is the number a cache would save.
+
+
