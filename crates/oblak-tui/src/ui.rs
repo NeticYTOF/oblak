@@ -47,17 +47,21 @@ pub fn draw(f: &mut Frame, app: &App) {
         let below = Rect { y: body.y, height: area.bottom() - 1 - body.y, ..area };
         let clock = app.motion.on().then_some(now);
         let buf = f.buffer_mut();
+        crate::scenery::gleam(buf, &app.theme, area, now);
+        app.world.borrow_mut().draw(buf, &app.theme, below, page, now, shown, clock);
         // Nothing asks the terminal for the look's paper yet (backdrop.rs is in but not wired),
-        // so it is painted into every cell here. Without this a light look is dark ink on
-        // whatever the terminal already was, and reads as a mistake.
+        // so the paper goes into whatever the scene left empty. It has to be after the scene and
+        // not before: his scenery treats a cell whose background is Reset as a cell with nothing
+        // in it, so painting the paper first made the whole window look spoken for and the pond
+        // vanished.
         let paper = app.theme.paper();
         for y in area.y..area.bottom() {
             for x in area.x..area.right() {
-                buf[(x, y)].set_bg(paper);
+                if buf[(x, y)].bg == ratatui::style::Color::Reset {
+                    buf[(x, y)].set_bg(paper);
+                }
             }
         }
-        crate::scenery::gleam(buf, &app.theme, area, now);
-        app.world.borrow_mut().draw(buf, &app.theme, below, page, now, shown, clock);
     }
 
     // Nothing stored yet: there is no workspace to draw, and a sidebar of nothing with a
