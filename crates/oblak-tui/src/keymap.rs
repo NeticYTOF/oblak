@@ -1372,13 +1372,10 @@ fn settings_change(app: &mut App) -> Action {
             Action::None
         }
         SettingKind::Theme => {
-            let themes = crate::palette::THEMES;
-            let at = themes
-                .iter()
-                .position(|t| *t == crate::palette::theme_name())
-                .unwrap_or(0);
-            let next = themes[(at + 1) % themes.len()];
-            crate::palette::set_theme(next);
+            // The two built-in palettes, then the thirteen looks. `wear` is the path start-up takes,
+            // so the colours, the scenery and the motion all change on the frame after the key.
+            let next = crate::palette::next_theme();
+            app.wear(next);
             app.ui.set("theme", next);
             app.save_ui();
             Action::None
@@ -6278,8 +6275,24 @@ mod tests {
             "slack light",
             "the row says what it did"
         );
+        // Then every look in turn, each one worn whole: the name on the row, the value that is
+        // kept, the look the scenery is drawn from and the paper under it all.
+        for look in crate::Look::ALL {
+            handle(&mut app, key(KeyCode::Enter));
+            assert_eq!(app.settings()[row].value, look.name());
+            assert_eq!(app.ui.get("theme"), Some(look.name()));
+            assert_eq!(app.theme.look(), look);
+            assert!(crate::palette::wearing_look());
+            assert_eq!(crate::palette::current().ground, app.theme.paper());
+            assert!(!app.motion.on(), "nothing moves until the loop allows it");
+        }
         handle(&mut app, key(KeyCode::Enter));
         assert_eq!(crate::palette::theme_name(), "slack dark");
+        assert!(!crate::palette::wearing_look(), "the look came off");
+        // In the live loop the same key brings the theme's motion with it.
+        app.may_move = true;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.motion.on(), app.theme.motion);
         // Leave the palette as the rest of the tests expect it.
         crate::palette::set_theme("slack dark");
     }

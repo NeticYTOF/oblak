@@ -10701,6 +10701,35 @@ without an overlay until that is understood.
 What the pictures are: the open channel, the thread pane, and a second channel reached through the
 switcher. The status line says `fixture data`, because that is what the client says when it is reading a
 fixture rather than a sidecar; nothing in the frame was edited.
+## 683 - the theme row wears the looks
+
+The settings row cycled `slack dark` and `slack light` and nothing else, so koi could only be worn with
+`--theme`. It now goes through the two palettes and then the thirteen looks, in `Look::ALL`'s order, and
+round again. `App::wear(name)` is the one path: start-up, `--theme` and the row all call it, and it sets
+the colours, the theme, the scenery and the motion together. The choice is kept under `theme` in
+`ui_state`, as before; `--theme` still wears a look for one run and keeps nothing.
+
+Three things found on the way:
+- `palette::wear` stored that a look was worn but not which one, so the row read `slack light` under
+  every look. It stores the look's place now.
+- Nothing called `motion.begin()`, so with motion on the clock stood at nought and the scene was held at
+  nothing: a dump showed the pond and the live client could not have. `ui::draw` turns the clock over at
+  the top of each frame.
+- A theme picked by a `--keys` or `--script` dump would have turned motion on in a frame that has to be
+  the same twice. `App::may_move` is off until the loop allows it, and `wear` asks it.
+
+The sweep of `ui.rs` for colours that go round the palette found three clear cases: the paper under a
+scene was the theme's 24-bit colour on a terminal that asked for 256; the filter, search, picker and
+path lines had an ink and no ground, which in `slack light` is near-black on the terminal's own
+background; and the one-line `widen the window` box left the rest of its row bare.
+
+Left alone: the scenery's own cells are still 24-bit at every depth, the bare space around the expired,
+dead and not-a-member lines is still the terminal's own, and ui-spec 10.15 still says `theme` offers two
+values and nothing else in v1.
+
+Tests, written and not run: `the_theme_row_changes_the_screen_and_is_kept` walks the whole ring,
+`drawing_moves_the_motion_clock` and `the_search_line_is_on_the_themes_ground` are new. Nothing in this
+entry has been compiled, so none of it has been planted out or seen in a frame.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

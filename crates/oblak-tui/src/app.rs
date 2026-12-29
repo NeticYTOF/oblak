@@ -347,6 +347,9 @@ pub struct App {
     pub theme: crate::theme::Theme,
     /// Every value that is on its way somewhere, asked for by name.
     pub motion: crate::motion::Motion,
+    /// Whether a theme may turn motion on at all. Off until the loop says so, so a theme picked
+    /// by a `--keys` dump or a test leaves the frame as still as it found it.
+    pub may_move: bool,
     /// The look's scenery: where the pond, the koi and the rest of it are.
     pub(crate) world: std::cell::RefCell<crate::scenery::World>,
     pub team: String,
@@ -1706,6 +1709,7 @@ impl App {
             ws_open: false,
             theme: crate::theme::Theme::default(),
             motion: crate::motion::Motion::default(),
+            may_move: false,
             world: std::cell::RefCell::default(),
             ws_cursor: 0,
             thumbs: Vec::new(),
@@ -2132,6 +2136,25 @@ impl App {
             }
         }
         out
+    }
+
+    /// Put on a theme by name: a look with its colours, its scenery and its motion, or one of the
+    /// two built-in palettes. Start-up, `--theme` and the settings row all come through here, so a
+    /// look chosen in the app is the same look it is at start-up. A name nobody knows is dark,
+    /// which is `set_theme`'s own rule for a settings file edited by hand.
+    pub fn wear(&mut self, name: &str) {
+        match crate::looks::Look::named(name) {
+            Some(look) => {
+                self.theme = crate::theme::Theme::of(look);
+                crate::palette::wear(&self.theme);
+            }
+            None => {
+                self.theme = crate::theme::Theme::default();
+                crate::palette::set_theme(name);
+            }
+        }
+        self.motion.set(self.may_move && self.theme.motion);
+        self.place_scene(0);
     }
 
     /// Put the scenery's first inhabitants where a number says, so the same number is the

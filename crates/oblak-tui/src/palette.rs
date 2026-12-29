@@ -1,5 +1,6 @@
 //! Slack's own colours, as a terminal palette. See docs/ui-spec.md 4.2.
 
+use crate::looks::Look;
 use ratatui::style::Color;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -59,7 +60,8 @@ pub const LIGHT: Palette = Palette {
 /// drawing function in the file.
 static THEME: AtomicU8 = AtomicU8::new(0);
 
-/// The theme names, in the order the settings row cycles them.
+/// The two built-in palettes, which the settings row cycles first. The looks come after them,
+/// so a value of `THEME` past the end of this list is a place in `Look::ALL`.
 pub const THEMES: [&str; 2] = ["slack dark", "slack light"];
 
 /// Choose a theme by name. An unknown name is dark rather than nothing: a settings file
@@ -85,9 +87,24 @@ pub mod test_lock {
     }
 }
 
+/// The name at a place in the settings row's ring: the two built-in palettes, then every look,
+/// then round to the first again.
+fn name_at(at: usize) -> &'static str {
+    let at = at % (THEMES.len() + Look::ALL.len());
+    match at.checked_sub(THEMES.len()) {
+        Some(look) => Look::ALL[look].name(),
+        None => THEMES[at],
+    }
+}
+
 /// The theme in force, by name.
 pub fn theme_name() -> &'static str {
-    THEMES[(THEME.load(Ordering::Relaxed) as usize).min(THEMES.len() - 1)]
+    name_at(THEME.load(Ordering::Relaxed) as usize)
+}
+
+/// The name after the one in force, which is what the settings row changes to.
+pub fn next_theme() -> &'static str {
+    name_at(THEME.load(Ordering::Relaxed) as usize + 1)
 }
 
 /// A palette made from a look, when one is worn. Nothing here is a look's own business:
@@ -114,12 +131,14 @@ pub fn wear(theme: &crate::theme::Theme) {
         danger: theme.color(Token::Danger),
     };
     *LOOKED.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(worn);
-    THEME.store(2, Ordering::Relaxed);
+    // Which look and not only that there is one: with a bare flag here the settings row read
+    // `slack light` whatever was worn. The looks are declared in the order `Look::ALL` lists them.
+    THEME.store(THEMES.len() as u8 + theme.look() as u8, Ordering::Relaxed);
 }
 
 /// Whether a look is being worn, rather than one of the two built-in palettes.
 pub fn wearing_look() -> bool {
-    THEME.load(Ordering::Relaxed) == 2
+    THEME.load(Ordering::Relaxed) as usize >= THEMES.len()
 }
 
 pub fn current() -> Palette {

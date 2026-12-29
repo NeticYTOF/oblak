@@ -16,6 +16,12 @@ const SIDEBAR_W: u16 = App::SIDEBAR_DEFAULT_W;
 const SIDEBAR_MIN_W: u16 = App::SIDEBAR_MIN_W;
 
 pub fn draw(f: &mut Frame, app: &App) {
+    // The motion clock turns over here and nowhere else. Until it did, the clock stood at nought
+    // with motion on, so a look's scene was for ever about to arrive and only a still dump showed
+    // it. The last frame is finished at the start of this one because this function returns early
+    // in several places, and what nobody asked for last time is known by now either way.
+    app.motion.finish();
+    app.motion.begin();
     let area = f.area();
     if area.width < 20 || area.height < 6 {
         let p = Paragraph::new("oblak needs a bigger window")
@@ -53,8 +59,9 @@ pub fn draw(f: &mut Frame, app: &App) {
         // so the paper goes into whatever the scene left empty. It has to be after the scene and
         // not before: his scenery treats a cell whose background is Reset as a cell with nothing
         // in it, so painting the paper first made the whole window look spoken for and the pond
-        // vanished.
-        let paper = app.theme.paper();
+        // vanished. Asked of the palette rather than of the theme: it is the same colour, brought
+        // down to what the terminal can draw, and the theme's own is always 24-bit.
+        let paper = palette::ground();
         for y in area.y..area.bottom() {
             for x in area.x..area.right() {
                 if buf[(x, y)].bg == ratatui::style::Color::Reset {
@@ -704,7 +711,9 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
                 // reader would see (review-log 539).
                 " widen the window".to_string(),
                 Style::default().fg(palette::dim()).bg(palette::ground()),
-            ))),
+            )))
+            // The rest of the row too: `Clear` left it in the terminal's own background.
+            .style(Style::default().bg(palette::ground())),
             boxed,
         );
         return Rect::new(boxed.x + 2, boxed.y + 1, 0, 0);
@@ -5218,6 +5227,13 @@ fn composer_line(
 }
 
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
+    // The ground under every state of these rows. Only the plain composer painted its own: the
+    // filter, search, picker and path lines named an ink and no ground, so `slack light` wrote
+    // them in near-black on whatever the terminal's own background was.
+    f.render_widget(
+        Block::default().style(Style::default().bg(palette::ground())),
+        area,
+    );
     // 452: the filter line is not the composer. It narrows the messages already loaded and
     // sends nothing, so it says `/`, the query and the two ways out, and never "send".
     if app.filtering || app.filter_on() {
@@ -10404,6 +10420,34 @@ mod tests {
         crate::palette::set_theme("slack light");
         assert_eq!(ground_of(&app, 0, 0), crate::palette::LIGHT.ground);
         assert_ne!(crate::palette::LIGHT.ground, crate::palette::DARK.ground);
+        crate::palette::set_theme("slack dark");
+    }
+
+    // With motion on, drawing has to turn the clock over: a clock that stands at nought holds a
+    // look's scene at nothing for as long as the window is open.
+    #[test]
+    fn drawing_moves_the_motion_clock() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack dark");
+        let app = crate::fixture::app();
+        app.motion.set(true);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        ground_of(&app, 0, 0);
+        assert!(app.motion.seconds() > 0.0);
+    }
+
+    // The search line sits on the theme's ground like the composer it replaces, not on whatever
+    // the terminal's own background is.
+    #[test]
+    fn the_search_line_is_on_the_themes_ground() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack light");
+        let mut app = crate::fixture::app();
+        app.searching = true;
+        // 80x20: the status line is row 19, and the three rows above it are the composer's.
+        for y in 16..19 {
+            assert_eq!(ground_of(&app, 79, y), crate::palette::LIGHT.ground);
+        }
         crate::palette::set_theme("slack dark");
     }
 

@@ -41,19 +41,17 @@ fn main() -> std::io::Result<()> {
         }
         app.ui_path = Some(path);
         // The theme is read before the first frame, so a person who chose the light one
-        // never sees a dark flash at start-up.
-        oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
+        // never sees a dark flash at start-up. A look chosen in settings comes back the same way.
+        let kept = app.ui.get_or("theme", "slack dark").to_string();
+        app.wear(&kept);
     }
 
     // A look from `looks.rs`, worn for this run. `--theme koi` takes the colours from the
-    // recipe and draws its pond behind the messages. Without it the client wears the palette
-    // it has always worn, so a plain run, a dump and a test all look exactly as they did.
+    // recipe and draws its pond behind the messages. Without it the client wears what the
+    // settings kept, and a `--fake` dump and a test, which have no settings, look as they did.
     if let Some(name) = arg_value(&args, "--theme") {
         match oblak_tui::Look::named(&name) {
-            Some(look) => {
-                app.theme = oblak_tui::Theme::of(look);
-                oblak_tui::palette::wear(&app.theme);
-            }
+            Some(look) => app.wear(look.name()),
             None => {
                 let known = oblak_tui::Look::ALL.map(oblak_tui::Look::name).join(", ");
                 app.status = format!("there is no theme called {name}; there are {known}");
@@ -64,6 +62,7 @@ fn main() -> std::io::Result<()> {
     // every animation, which is what makes the same picture twice (motion.rs says so too).
     let dumped = args.iter().any(|a| a == "--cells" || a == "--dump-frame");
     if !dumped {
+        app.may_move = true;
         app.motion.set(app.theme.motion);
     }
     // The same number is the same picture: a frame taken twice shows the same pond.
