@@ -2296,6 +2296,11 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.drafts_wanted = true;
 
     if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
+        // the thread belongs to the channel being left. a reopen of the same channel, which is what
+        // a respawn does, keeps it (review-log 693).
+        if !was_open {
+            app.close_thread();
+        }
         app.open_channel = Some(idx);
     }
     // A first page shorter than a page's worth is the whole channel, so there is nothing

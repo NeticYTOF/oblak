@@ -11029,6 +11029,46 @@ Tests, written and not run: `only_the_mention_count_is_in_the_mention_colour`,
 the person header's name, and the emoji in the person reply. #10 has no test. Nothing in this entry has
 been compiled or seen in a terminal.
 
+## 693 - a reply goes to its own thread, in its own channel
+
+The fault 692 found. `thread_root` outlived a change of channel, and `send_args` put it beside whatever
+channel was open.
+
+- The send. `thread_channel` was there since 504 but was set only when the page landed, so until then it
+  could hold the last thread's channel. `t` now sets it with the root. `send_args` takes both for a reply,
+  and refuses a thread whose channel is not known; the loop puts the words back, as for any failed send.
+- `Alt+Enter`. It used `send_args` too, and with a thread from Activity in the pane it would have taken
+  that thread's channel with this message's root. `SendToThread` now carries the message's own channel.
+- The switch. `App::close_thread` is one body for `t`, `App::open`, `apply_open` and `leave_workspace`.
+  A reopen of the same channel keeps the thread. It also forgets the page that was asked for, so a late
+  one does not reopen the pane; before this it did after `t` as well.
+
+Limits:
+- When the open is not from the sidebar, the channel changes when the reply lands. Until then the thread is
+  open and a send goes to it.
+- A thread asked for from Activity while a channel is still opening is dropped if the channel lands first.
+
+Found and not fixed, all from reading:
+- Enter in the sidebar moves `open_channel` before the loop stashes the draft, so the draft is kept under
+  the new channel and stays in the composer. Words typed for one channel, or for a thread, are then one
+  Enter away from another channel.
+- `apply_sidebar` replaces `rows` and leaves `open_channel`, which is an index. If the order changed, the
+  open channel is now another one, and the thread is not closed. A reply is still sent to its own channel.
+- `apply_open` for a channel that is not in the sidebar fills the pane and leaves `open_channel` on the old
+  one, so the pane shows one channel and a send goes to another.
+- `editing` outlives a change of channel, so Enter sends the old ts with the new channel's id. An edit, a
+  delete or a reaction from the pane of a thread in another channel takes the open channel's id as well.
+- `FollowThread` and `Typing` still pair the thread's root with the open channel.
+- A draft typed as a reply is kept as the channel's draft, so after the thread closes it is a message to
+  the whole channel. A refused send puts its words in whatever composer is open by then.
+- An upload takes no thread, so a file attached with a thread open goes to the open channel.
+
+Tests, written and not run: `a_reply_goes_to_the_threads_channel_and_not_the_open_one` and
+`a_change_of_channel_closes_the_thread`. The first moves `open_channel` by hand, because a real switch
+closes the thread. Both press the key and build the command with `send_args`; the loop's own call to the
+pipe is not covered. `a_send_carries_the_channel_and_the_thread` and the `Alt+Enter` test ask for the
+channel too. Nothing in this entry has been compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

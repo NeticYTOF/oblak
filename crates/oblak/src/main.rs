@@ -736,18 +736,14 @@ where
                             (Err(why), _) => app.send_failed(&text, &why),
                         }
                     }
-                    Action::SendToThread(text, root) => {
-                        match (send_args(&app, &text), side.ipc()) {
-                            (Ok(mut args), Some(c)) => {
-                                // The thread is named by the action rather than by the pane, which is
-                                // what makes `Alt+Enter` work with the pane closed (review-log 398).
-                                args["thread_ts"] = serde_json::Value::String(root);
-                                let _ = c.send("send", args);
-                            }
-                            (Ok(_), None) => app.status = "no sidecar".into(),
-                            (Err(why), _) => app.status = why.into(),
+                    Action::SendToThread(text, channel, root) => match side.ipc() {
+                        Some(c) => {
+                            // The thread is named by the action rather than by the pane, which is
+                            // what makes `Alt+Enter` work with the pane closed (review-log 398).
+                            let _ = c.send("send", reply_args(&app, &text, &channel, &root));
                         }
-                    }
+                        None => app.status = "no sidecar".into(),
+                    },
                     Action::OpenChannel(id) => {
                         // The composer's text belongs to the channel it was typed in,
                         // so it is kept before the open replaces it.
@@ -1909,20 +1905,39 @@ fn archive_commands(
 /// What a message send puts on the wire: the team, the channel and the words, plus the thread when
 /// one is open - with a thread on screen the composer is pointing at it. No channel is an answer of
 /// its own rather than a command with a blank channel in it.
+///
+/// A reply takes the thread's channel and not the open one: a thread opened from Activity can be in
+/// another channel. A thread that does not know its channel is refused, because guessing the open
+/// one is how a reply went to the wrong place (review-log 693).
 fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
     let channel_id = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
         .ok_or("open a channel first")?;
-    let mut args = serde_json::json!({
+    if let Some(root) = app.thread_root.as_deref() {
+        let home = app
+            .thread_channel
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .ok_or("this thread's channel is not known, open it again")?;
+        return Ok(reply_args(app, text, home, root));
+    }
+    Ok(serde_json::json!({
         "team_id": app.team_id,
         "channel_id": channel_id,
         "text": text,
-    });
-    if let Some(root) = app.thread_root.clone() {
-        args["thread_ts"] = serde_json::Value::String(root);
-    }
-    Ok(args)
+    }))
+}
+
+/// A reply on the wire. The channel and the root are taken together, so neither can be filled in
+/// from somewhere else (review-log 693).
+fn reply_args(app: &oblak_tui::App, text: &str, channel_id: &str, root: &str) -> serde_json::Value {
+    serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "text": text,
+        "thread_ts": root,
+    })
 }
 
 /// How long the composer waits after the last keystroke before the cloud draft is written:
@@ -2872,6 +2887,11 @@ mod tests {
 
         app.thread_open = true;
         app.thread_root = Some("110.0".to_string());
+        assert!(
+            send_args(&app, "in the thread").is_err(),
+            "a thread with no channel is refused, not sent to the open one"
+        );
+        app.thread_channel = Some(want.clone());
         let args = send_args(&app, "in the thread").expect("a channel is open");
         assert_eq!(
             args["thread_ts"],
@@ -2885,6 +2905,94 @@ mod tests {
             "open a channel first",
             "no channel is an answer, not a command with a blank channel"
         );
+    }
+
+    // Open the thread of the message under the cursor with the key a person uses.
+    fn with_a_thread_open() -> (oblak_tui::App, String) {
+        let mut app = fixture::app();
+        let root = app.messages()[app.msg_cursor].ts.clone();
+        let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);
+        assert_eq!(
+            handle(&mut app, t),
+            Action::OpenThread("C2".into(), root.clone())
+        );
+        (app, root)
+    }
+
+    // Type a line, press Enter, and build the command the loop builds from that action.
+    fn sent_by_enter(app: &mut oblak_tui::App, words: &str) -> serde_json::Value {
+        app.composer_focus = true;
+        app.draft = words.to_string();
+        match handle(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+            Action::Send(text) => send_args(app, &text).expect("there is somewhere to send it"),
+            other => panic!("expected a send, got {:?}", other),
+        }
+    }
+
+    // A reply carries the thread's own channel and ts whatever channel is open. The open channel is
+    // moved by hand here, because a real switch also closes the thread and this half has to hold
+    // on its own if one ever does not (review-log 693).
+    #[test]
+    fn a_reply_goes_to_the_threads_channel_and_not_the_open_one() {
+        let (mut app, root) = with_a_thread_open();
+        app.open_channel = Some(0);
+        assert_eq!(app.open_channel_id(), "C1", "another channel is open");
+        let args = sent_by_enter(&mut app, "for the thread");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+        assert_eq!(args["thread_ts"], serde_json::json!(root));
+        assert_eq!(args["text"], serde_json::json!("for the thread"));
+    }
+
+    // Both ways a channel changes close the thread: the open reply, and Enter in the sidebar, which
+    // moves before any reply. The next send is then a plain message to the new channel, and a
+    // thread page that was still on its way does not bring the pane back (review-log 693).
+    #[test]
+    fn a_change_of_channel_closes_the_thread() {
+        let line = |data: serde_json::Value| {
+            let reply = serde_json::json!({ "kind": "reply", "id": 1, "ok": true, "data": data });
+            ipc::parse_line(&reply.to_string()).expect("a reply line")
+        };
+        let page = |id: &str| {
+            line(serde_json::json!({
+                "channel": { "id": id },
+                "messages": [{ "ts": "1.0", "text": "one" }],
+            }))
+        };
+        for by_sidebar in [false, true] {
+            let (mut app, root) = with_a_thread_open();
+            // the loop notes this when it asks for the page.
+            app.thread_asked = Some(root.clone());
+            oblak_tui::apply_line(&mut app, &page("C2"));
+            assert!(app.thread_open, "a reopen of the same channel keeps it");
+
+            if by_sidebar {
+                app.composer_focus = false;
+                app.focus = oblak_tui::app::Focus::Sidebar;
+                app.cursor = 0;
+                let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+                assert_eq!(handle(&mut app, enter), Action::OpenChannel("C1".into()));
+            } else {
+                oblak_tui::apply_line(&mut app, &page("C1"));
+            }
+            assert_eq!(app.open_channel_id(), "C1");
+            assert!(!app.thread_open, "the pane is closed");
+            assert!(app.thread_root.is_none(), "so the composer is not a reply");
+            assert!(app.thread_channel.is_none(), "and no channel is left over");
+
+            let late = line(serde_json::json!({
+                "channel_id": "C2",
+                "root_ts": root,
+                "replies": [{ "ts": "1.0", "text": "root" }],
+                "participants": [],
+                "next_cursor": "",
+            }));
+            oblak_tui::apply_line(&mut app, &late);
+            assert!(!app.thread_open, "a late page does not reopen it");
+
+            let args = sent_by_enter(&mut app, "for the channel");
+            assert_eq!(args["channel_id"], serde_json::json!("C1"));
+            assert!(args.get("thread_ts").is_none(), "and carries no thread");
+        }
     }
 
     // The two clocks the composer runs on, which are the parts of the loop nothing could test

@@ -57,8 +57,8 @@ pub enum Action {
     /// the first page).
     Files(String),
     /// Send the draft into a thread without opening its pane: `Alt+Enter` on a message, with the
-    /// root ts it belongs to (review-log 398).
-    SendToThread(String, String),
+    /// channel and the root ts it belongs to (review-log 398, 693).
+    SendToThread(String, String, String),
     JoinChannel(String),
     Drafts,
     Copy(String),
@@ -713,8 +713,13 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     // which is 8.5's "send to thread". The other half of that line - quoting the selection - is not
     // built, and `functional-gaps.md` says so (review-log 398).
     if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
-        let root = match app.messages().get(app.msg_cursor) {
-            Some(m) => m.thread_ts.clone().unwrap_or_else(|| m.ts.clone()),
+        // the channel is the message's own, as it is when `t` opens the thread: the pane may be
+        // showing a thread from another channel (review-log 693).
+        let (channel, root) = match app.messages().get(app.msg_cursor) {
+            Some(m) => (
+                m.channel_id.clone(),
+                m.thread_ts.clone().unwrap_or_else(|| m.ts.clone()),
+            ),
             None => {
                 app.status = "open a channel first".into();
                 return Action::None;
@@ -751,7 +756,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         app.draft_dirty = true;
         app.status = format!("sent into the thread {}", root);
-        return Action::SendToThread(text, root);
+        return Action::SendToThread(text, channel, root);
     }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
@@ -2304,19 +2309,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
         }
     }
     if app.thread_open {
-        app.thread_open = false;
-        app.thread_root = None;
-        app.thread_messages.clear();
-        app.thread_participants.clear();
-        app.thread_cursor = 0;
-        // The count belonged to that opening of the pane: a new thread starts with nothing waiting
-        // (review-log 500).
-        app.new_replies = 0;
-        // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
-        // the thing the next keystroke goes to.
-        if app.focus == Focus::Thread {
-            app.focus = Focus::Main;
-        }
+        app.close_thread();
         return Action::None;
     }
     let m = match app.messages().get(app.msg_cursor) {
@@ -2328,6 +2321,8 @@ fn open_or_close_thread(app: &mut App) -> Action {
     // Open the pane now, empty, rather than when the reply lands: the second press of
     // `t` closes it, and until the page arrives it says there are no replies yet.
     app.thread_root = Some(root.clone());
+    // with the root and not when the page lands: a reply can be sent before then (review-log 693).
+    app.thread_channel = Some(channel.clone());
     app.thread_messages.clear();
     app.thread_participants.clear();
     app.thread_cursor = 0;
@@ -3489,7 +3484,7 @@ mod tests {
             "the first three are selected"
         );
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(text, _) => {
+            Action::SendToThread(text, _, _) => {
                 assert_eq!(text, "> hi\nthere", "the quote sits above the words");
             }
             other => panic!("not a thread send: {:?}", other),
@@ -5058,8 +5053,9 @@ mod tests {
         app.msg_cursor = 0;
         app.draft = "in the thread".to_string();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(text, root) => {
+            Action::SendToThread(text, channel, root) => {
                 assert_eq!(text, "in the thread");
+                assert_eq!(channel, "C2", "the message's own channel goes with it");
                 assert_eq!(root, "100.0");
             }
             other => panic!("expected SendToThread, got {:?}", other),
@@ -5072,7 +5068,7 @@ mod tests {
         app.draft = "a new thread".to_string();
         let ts = app.messages()[0].ts.clone();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(_, root) => assert_eq!(root, ts),
+            Action::SendToThread(_, _, root) => assert_eq!(root, ts),
             other => panic!("expected SendToThread, got {:?}", other),
         }
         // An empty draft sends nothing.

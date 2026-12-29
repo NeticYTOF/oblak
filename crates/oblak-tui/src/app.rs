@@ -427,7 +427,8 @@ pub struct App {
     /// who is in it. A thread is a page of its own, not a filter over the list.
     pub thread_root: Option<String>,
     /// The channel the open thread lives in, kept so an older page can be asked for from the pane's
-    /// own keys (review-log 504).
+    /// own keys (review-log 504). A reply is sent here and not to whatever channel is open, so it is
+    /// set with `thread_root` and cleared with it (review-log 693).
     pub thread_channel: Option<String>,
     /// Whether the thread on screen is followed, as the sidecar last said. A followed thread's
     /// replies reach Activity; the header says which it is.
@@ -1131,10 +1132,7 @@ impl App {
         self.open_channel = None;
         self.set_messages(Vec::new());
         self.msg_cursor = 0;
-        self.thread_open = false;
-        self.thread_root = None;
-        self.thread_messages.clear();
-        self.thread_participants.clear();
+        self.close_thread();
         self.drafts.clear();
         self.cloud_drafts.clear();
         self.pins.clear();
@@ -1947,7 +1945,36 @@ impl App {
         self.order.get(self.cursor).and_then(|i| self.rows.get(*i))
     }
 
+    /// Close the thread pane and forget which thread it was. One body for `t`, a change of channel
+    /// and a change of workspace, so none of them can leave a root behind for the next send to pick
+    /// up (review-log 693).
+    pub fn close_thread(&mut self) {
+        self.thread_open = false;
+        self.thread_root = None;
+        self.thread_channel = None;
+        // a page still on its way was asked for by the pane that just closed: landing now would open
+        // it again, over a channel it does not belong to.
+        self.thread_asked = None;
+        self.thread_next = None;
+        self.thread_paging = false;
+        self.thread_messages.clear();
+        self.thread_participants.clear();
+        self.thread_cursor = 0;
+        // The count belonged to that opening of the pane: a new thread starts with nothing waiting
+        // (review-log 500).
+        self.new_replies = 0;
+        // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
+        // the thing the next keystroke goes to.
+        if self.focus == Focus::Thread {
+            self.focus = Focus::Main;
+        }
+    }
+
     pub fn open(&mut self, row_index: usize) {
+        // opening the channel already on screen is not a change, and keeps its thread.
+        if self.open_channel != Some(row_index) {
+            self.close_thread();
+        }
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;
         self.msg_cursor = self.messages().len().saturating_sub(1);
