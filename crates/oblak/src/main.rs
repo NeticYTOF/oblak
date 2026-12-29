@@ -145,12 +145,18 @@ fn main() -> std::io::Result<()> {
         );
         return Ok(());
     }
+    let mut dump_size: Option<String> = None;
     if let Some(spec) = args.iter().position(|a| a == "--dump-frame") {
         let size = args
             .get(spec + 1)
             .cloned()
             .unwrap_or_else(|| "100x30".into());
-        return dump_frame(&size, &app);
+        // A dump taken before the loop can never show what a key did, so with a script the frame is
+        // taken when the script runs out rather than here (review-log 664).
+        if !args.iter().any(|a| a == "--script") {
+            return dump_frame(&size, &app);
+        }
+        dump_size = Some(size);
     }
     // The connection has to outlive this block: it used to be dropped here, so the
     // four boot commands were written into a pipe nobody read and the UI never saw a
@@ -212,6 +218,7 @@ fn main() -> std::io::Result<()> {
             script_keys,
             key_time,
             answer_after,
+            dump_size.is_some(),
             answers,
         );
     }
@@ -231,8 +238,12 @@ fn main() -> std::io::Result<()> {
         script_keys,
         key_time,
         answer_after,
+        dump_size.is_some(),
         answers.clone(),
     );
+    if let Some(size) = dump_size.as_deref() {
+        dump_frame(size, &app)?;
+    }
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
         ratatui::crossterm::event::DisableBracketedPaste
@@ -248,6 +259,7 @@ fn run<B>(
     script_keys: Vec<String>,
     key_time: bool,
     answer_after: bool,
+    stop_when_script_ends: bool,
     answers: Vec<(String, oblak_protocol::Line)>,
 ) -> std::io::Result<()>
 where
@@ -503,6 +515,11 @@ where
         }
         // A scripted key is handled here, in the live loop, and the iteration ends without polling:
         // the next turn of the loop draws, which is exactly the frame a real key would cause.
+        // A script that has run out ends the run when a frame was asked for: the alternative is a
+        // loop that polls for keys nobody will press and a dump that never happens (review-log 664).
+        if script.is_empty() && stop_when_script_ends {
+            break;
+        }
         if !script.is_empty() {
             let tok = script.remove(0);
             match key_event(&tok) {

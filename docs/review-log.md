@@ -10324,6 +10324,20 @@ a measuring tool that needs a timer is testing something this client should not 
 
 Limit: the frame after the hold is not inspected - the numbers say when the data lands, not that the
 rows are on screen in the next frame, and a photograph of that second frame is still owed.
+## 664 - the dump is taken after the script, and a spent script exits
+
+`--dump-frame` returned before the loop, so it could only ever photograph the state the client
+started in. With `--script` the frame is now taken when the script runs out, and a scripted run with a
+dump asked for breaks the loop there instead of polling for keys nobody will press. That second half
+matters on its own: a `--script` run used to sit in the loop forever if nothing else ended it, and the
+first attempt at this change left two `oblak.exe` running exactly that way.
+
+What the frame shows now that it could not before: the status line of the finished run (`no sidecar at
+oblak-sidecar.exe`) rather than `beginning of the channel`, which is the state the client starts in.
+That is the whole claim - the dump is taken at the end. It is not yet a photograph of a switch, and
+`ctrl+b,k` with `--dump-frame` still draws the message list with no switcher on it, which is the next
+thing to chase: either the sequence is wrong or the overlay does not live in `App` where the dump can
+see it.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
