@@ -174,15 +174,6 @@ fn main() -> std::io::Result<()> {
         app.status = "fixture data".into();
     }
 
-    let mut terminal = ratatui::init();
-    // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
-    // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
-    // - which is what stops a pasted three-line block from typing its own newlines and sending the
-    // first line (review-log 424, 425, 426). Restored on the way out with the rest of the terminal.
-    let _ = ratatui::crossterm::execute!(
-        std::io::stdout(),
-        ratatui::crossterm::event::EnableBracketedPaste
-    );
     // 9.3's harness: `--script` feeds keys into the live loop and `--key-time` prints what they cost.
     // Both are harness flags and neither changes a frame.
     let script_keys: Vec<String> = match args.iter().position(|a| a == "--script") {
@@ -198,6 +189,29 @@ fn main() -> std::io::Result<()> {
         None => Vec::new(),
     };
     let key_time = args.iter().any(|a| a == "--key-time");
+    // 9.3: a reading has to name the size it was taken at, and the live loop draws to whatever console
+    // it is in. `--size WxH` hands it a fixed-size test backend instead - the same loop, the same keys
+    // and the same clock, with the frame going nowhere, which is what a measurement wants
+    // (review-log 661).
+    if let Some(spec) = args
+        .iter()
+        .position(|a| a == "--size")
+        .map(|i| args.get(i + 1).cloned().unwrap_or_else(|| "200x60".into()))
+    {
+        let (w, h) = parse_size(&spec);
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h))
+            .map_err(std::io::Error::other)?;
+        return run(&mut terminal, &mut app, side, script_keys, key_time);
+    }
+    let mut terminal = ratatui::init();
+    // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
+    // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
+    // - which is what stops a pasted three-line block from typing its own newlines and sending the
+    // first line (review-log 424, 425, 426). Restored on the way out with the rest of the terminal.
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        ratatui::crossterm::event::EnableBracketedPaste
+    );
     let result = run(&mut terminal, &mut app, side, script_keys, key_time);
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
@@ -207,13 +221,20 @@ fn main() -> std::io::Result<()> {
     result
 }
 
-fn run(
-    terminal: &mut ratatui::DefaultTerminal,
+fn run<B>(
+    terminal: &mut ratatui::Terminal<B>,
     app: &mut oblak_tui::App,
     mut side: sidecar::Sidecar,
     script_keys: Vec<String>,
     key_time: bool,
-) -> std::io::Result<()> {
+) -> std::io::Result<()>
+where
+    B: ratatui::backend::Backend,
+    // A backend's own error is not `io::Error` - the test backend's is `Infallible` - so the loop
+    // turns whichever one it gets into an `io::Error` and keeps one error type for its caller
+    // (review-log 661).
+    B::Error: std::error::Error + Send + Sync + 'static,
+{
     let mut done = Connected::default();
     let mut last_typing: Option<std::time::Instant> = None;
     // The moment of the last keystroke that asked to be shown as typing: the gap to the next one is
@@ -433,7 +454,9 @@ fn run(
             app.typing_at = None;
         }
         let started = std::time::Instant::now();
-        terminal.draw(|f| ui::draw(f, app))?;
+        terminal
+            .draw(|f| ui::draw(f, app))
+            .map_err(std::io::Error::other)?;
         // Key to paint is the promise this client is measured by, so it is measured: the draw and its
         // flush, not the loop around it (review-log 451).
         app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
@@ -2313,6 +2336,16 @@ mod tests {
     // The frame-time harness draws the count it was asked for and hands back sorted samples:
     // the numbers are only worth reading if the harness counted what it said it counted.
     #[test]
+    fn the_size_flag_reads_what_it_is_given() {
+        assert_eq!(parse_size("200x60"), (200, 60));
+        assert_eq!(parse_size("24x14"), (24, 14));
+        // Anything that is not two numbers falls back to the size 9.1's budgets name rather than to
+        // whatever the console happens to be.
+        assert_eq!(parse_size("nonsense"), (200, 60));
+        assert_eq!(parse_size("0x0"), (1, 1), "a zero is clamped, not drawn");
+    }
+
+    #[test]
     fn the_key_time_line_says_what_the_keys_cost() {
         assert_eq!(key_summary(&[]), None, "no keys is not a result");
         let line = key_summary(&[4.0, 1.0, 3.0, 2.0]).expect("a line");
@@ -3243,6 +3276,16 @@ fn ui_state_path() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
     base.join("oblak").join("ui_state.json")
+}
+
+/// `--size WxH`, as the harness reads it. Anything that is not two numbers is 200x60, which is the size
+/// 9.1's budgets name, and a harness that silently measured a different size would be worse than one
+/// that refused (review-log 661).
+fn parse_size(spec: &str) -> (u16, u16) {
+    let (w, h) = spec.split_once('x').unwrap_or(("200", "60"));
+    let w = w.trim().parse::<u16>().unwrap_or(200).max(1);
+    let h = h.trim().parse::<u16>().unwrap_or(60).max(1);
+    (w, h)
 }
 
 /// 9.3's line: what the keys cost, from the key being taken to the frame that answered it drawn and

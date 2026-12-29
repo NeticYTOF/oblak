@@ -165,11 +165,19 @@ immediately, so there is no sidecar round trip and no cold read in it. It is a f
 `perf_switch_cached` - the client's own cost for the keys that switch - and the page says so rather than
 putting it in those rows.
 
-The budget is 16 ms at 200x60. What these are not: the console's size, not 200x60 - the live loop
-measures the terminal it is in, and there is no way to hand it a size the way `--dump-frame` takes
-one; and the seven keys move the cursor and open a channel, they are not a channel switch with a
-store read behind it. So this is the first honest key-to-paint reading, not yet the 9.1 row's exact
-conditions, and the debug binary's 11.9 ms is why the release number is the one that counts.
+`--size WxH` hands the same loop a fixed-size test backend, so the reading can name its size. At
+**200x60**, which is what 9.1 budgets, on the release binary:
+
+| script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `tab,j,enter,j,enter,j,enter` | 7 | 1.208 ms | 1.264 ms | 1.264 ms |
+| `ctrl+b,k,enter,ctrl+b,j,enter` (two switches) | 6 | 1.147 ms | 1.250 ms | 1.250 ms |
+| the same, three times (six switches) | 18 | 1.130 ms | 1.384 ms | 1.384 ms |
+
+The budget is 16 ms at 200x60 and these meet it with room. What they are still not: a channel switch
+with a cold store read or a sidecar round trip behind it - the fixture answers the open immediately -
+so the switch budgets' own rows stay unwritten and this is the floor under them. And the debug
+binary's 11.9 ms is why the release numbers are the ones that count.
 
 ## what these numbers are not
 

@@ -10261,6 +10261,35 @@ no code changed; the finding is the sequence and the reading.
 
 suite 489, bin 54.
 
+### 661. a reading can name its size
+
+659 took key to paint at whatever size the console happened to be. 9.1 budgets 16 ms *at 200x60*, so
+the reading could not fill the row. `--size WxH` fixes that: `run` is generic over its backend now, and
+with a size the loop is handed a `TestBackend` of exactly that size - the same loop, the same keys, the
+same clock, with the frame going nowhere.
+
+the generic part cost more than a flag: a backend's error type is its own (`Infallible` for the test
+backend), so the loop maps whichever error it gets into an `io::Error` and keeps one error type for its
+caller. `parse_size` reads `WxH`, falls back to 200x60 rather than to the console, and clamps a zero to
+one.
+
+readings, release binary, `--size 200x60`:
+
+| script | keys | p50 | p99 |
+| --- | --- | --- | --- |
+| `tab,j,enter,j,enter,j,enter` | 7 | 1.208 ms | 1.264 ms |
+| two channel switches | 6 | 1.147 ms | 1.250 ms |
+| six channel switches | 18 | 1.130 ms | 1.384 ms |
+
+the budget is 16 ms and these meet it with room. what they are still not: a switch with a cold store
+read or a sidecar round trip behind it - the fixture answers the open immediately - so
+`perf_switch_cached` and `perf_switch_cold` stay unwritten and this is the floor under them.
+
+test: `the_size_flag_reads_what_it_is_given` - 200x60 and 24x14 read as given, `nonsense` falls back to
+200x60, and `0x0` clamps to 1x1 rather than drawing nothing.
+
+suite 489, bin 55.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
