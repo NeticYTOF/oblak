@@ -10565,6 +10565,31 @@ That covers all four rows of `ui-coverage.md`'s left-over table plus the files-p
 activity pane, so one sitting at his laptop should clear the lot rather than starting a hunt. His time
 is the scarce thing here; a handover that needs a second visit is a handover that was not written down
 properly.
+## 676 - a slow open cannot drag the reader back
+
+The first of the three robustness cases: a reply for a channel the client has moved on from.
+`apply_open` moved the view to whatever channel the reply named, so a slow open for `C1` that landed
+after the person had opened `C2` would pull them back to `C1` - and on a slow sidecar that is the
+shape of "the client keeps jumping back on its own".
+
+`App::opening` now holds the channel an open is outstanding for, set where the request is sent. A
+reply is stale only when a *different* open is outstanding; with nothing outstanding it is the answer
+to the last ask (the boot open, or a respawn's reopen) and it lands as before. A stale reply is not
+dropped: its page goes into the store for the channel it names, so the next open of that channel is
+warm, and the view stays where the person put it.
+
+Test: `a_reply_for_a_channel_nobody_is_waiting_for_does_not_move_the_view` opens `C1`, sets
+`opening = C2` (the person has asked for another channel), then applies a late page for `C3` - a
+channel that is neither open nor awaited - and asserts the view is still `C1` and the late row is in
+`C3`'s window. Planted (`waited = true`) it fails; reverted, tui 490 green.
+
+The first version of that test used `C1` for the late page, and it passed with the guard planted out:
+a reply for the channel already open is a reopen, which `was_open` covers, so it never reached the
+new branch. A third channel is what makes the case real.
+
+The other two cases were already handled and are worth recording as such rather than "fixed":
+`apply_history` drops a page for a channel that is not open and dedupes by ts, so a page arriving
+twice cannot double the list.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
