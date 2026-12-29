@@ -459,6 +459,9 @@ pub struct App {
     pub head_topic: String,
     /// The quick switcher: what has been typed into it and which hit the cursor is on.
     pub switching: bool,
+    /// The channel an open request is outstanding for, if any. A reply that names a different
+    /// channel is a reply nobody is waiting for any more (review-log 676).
+    pub opening: Option<String>,
     pub switch_query: String,
     pub switch_cursor: usize,
     /// The channel's pinned messages, as the sidecar answered them.
@@ -1700,6 +1703,7 @@ impl App {
             head_members: -1,
             head_topic: String::new(),
             switching: false,
+            opening: None,
             switch_query: String::new(),
             switch_cursor: 0,
             pins: Vec::new(),

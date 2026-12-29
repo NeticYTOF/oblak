@@ -616,6 +616,9 @@ where
                         {
                             app.stash_draft(&from);
                         }
+                        // Which channel the next open reply should be for: a reply naming another
+                        // channel is one nobody is waiting for (review-log 676).
+                        app.opening = Some(id.clone());
                         match side.ipc() {
                             Some(c) => {
                                 let _ = c.send(

@@ -2216,6 +2216,20 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // entering the pane rather than a rule per entry point.
     let newest = messages.len().saturating_sub(1);
     let (messages, _) = oblak_store::cap_rows(messages, oblak_store::HARD_CAP, newest, false);
+    // A reply nobody is waiting for is not a channel change. A slow open for one channel that lands
+    // after the person has opened another must not drag them back: the page goes into the store for
+    // the channel it names, so the next open of it is warm, and the view stays where the person put
+    // it (review-log 676).
+    // A reply is stale only when a different open is outstanding: with nothing outstanding it is the
+    // answer to the last ask (the boot open, or a respawn's reopen), and it must land.
+    let waited = was_open || app.opening.is_none() || app.opening.as_deref() == Some(id.as_str());
+    if !waited {
+        for m in messages {
+            app.store.channel_mut(&id).insert(m);
+        }
+        return;
+    }
+    app.opening = None;
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
@@ -2393,6 +2407,47 @@ mod tests {
 
     use super::*;
     use crate::app::App;
+
+    // A slow open for one channel that lands after the person has opened another must not drag them
+    // back to it: the page is kept in the store for the channel it names, and the view stays where
+    // they put it (review-log 676).
+    #[test]
+    fn a_reply_for_a_channel_nobody_is_waiting_for_does_not_move_the_view() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"sections":[{"name":"P","channel_ids":["C1","C2","C3"]}],"channels":[{"id":"C1","name":"one","kind":"channel"},{"id":"C2","name":"two","kind":"channel"},{"id":"C3","name":"three","kind":"channel"}],"me":{"user_name":"a","user_id":"a"}}}"#,
+            ),
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"one"}]}}"#,
+            ),
+        );
+        assert_eq!(app.open_channel_id(), "C1");
+        // The person asks for C2; C1's slow reply lands afterwards.
+        app.opening = Some("C2".into());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":3,"ok":true,"data":{"channel":{"id":"C3"},"messages":[{"ts":"2.0","text":"late"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.open_channel_id(),
+            "C1",
+            "the view stays where the person put it, not where the reply points"
+        );
+        assert!(
+            app.store
+                .channel("C3")
+                .map(|w| w.rows().iter().any(|m| m.text == "late"))
+                .unwrap_or(false),
+            "the late page is kept for the next open of that channel"
+        );
+    }
 
     // A reply is a page of things the sidecar wrote, and the sidecar is a separate process
     // with its own bugs. One message that cannot be read must cost that message, not the page
