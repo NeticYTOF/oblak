@@ -230,3 +230,7 @@ behind it. The second is the same three keys with the reply to the open applied 
 canned line, not a sidecar round trip, so it has no network or IPC in it, and it says nothing about
 a switch to a channel already in the store.
 
+`--answer-after` holds the canned reply until the frame the key caused has been drawn, so the paint no
+longer contains the store read: the same script reads max 63.2 ms with the reply in the keypress and
+9.3 ms with it held, and the read lands on the frame after.
+
