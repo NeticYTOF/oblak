@@ -1510,12 +1510,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 }
             }
             "session" | "hello" => {
-                if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
+                // the workspace is the one the client asked for: a switch writes `team_id` before it
+                // asks to connect. every connected workspace sends this event, so an event may name
+                // the workspace only while none is set (review-log 696).
+                let named = data.get("team_id").and_then(|v| v.as_str());
+                let ours = named.map_or(true, |id| app.team_id.is_empty() || app.team_id == id);
+                let team_name = data.get("team_name").and_then(|v| v.as_str());
+                if let Some(team) = team_name.filter(|_| ours) {
                     app.team = team.to_string();
                 }
                 // The name is what the header shows; the id is what every command
                 // takes, and boot used to send `sidebar` with no team at all.
-                if let Some(id) = data.get("team_id").and_then(|v| v.as_str()) {
+                if let Some(id) = named.filter(|_| ours) {
                     let changed = app.team_id != id;
                     app.team_id = id.to_string();
                     // The workspace is named for the first time here, which is the first moment the
@@ -2975,6 +2981,40 @@ mod tests {
             ),
         );
         assert_eq!(app.state, oblak_protocol::SessionState::Reconnecting);
+    }
+
+    // every connected workspace sends session events, and sends and kept drafts take their team from
+    // `team_id`, so only the open workspace's event may touch it (review-log 696).
+    #[test]
+    fn a_session_event_from_another_workspace_does_not_switch() {
+        let mut app = crate::fixture::app();
+        let mut session = |data: &str| {
+            let event = format!(
+                r#"{{"kind":"event","seq":1,"event":"session","data":{}}}"#,
+                data
+            );
+            apply_line(&mut app, &line(&event));
+            (
+                app.team_id.clone(),
+                app.team.clone(),
+                app.open_channel_id(),
+            )
+        };
+        let open = ("T1".to_string(), "hackclub".to_string(), "C2".to_string());
+        assert_eq!(
+            session(r#"{"team_id":"T1","team_name":"hackclub","state":"live"}"#),
+            open,
+            "the first event names a client that has no workspace yet"
+        );
+        // the short line a background socket sends when it reconnects, then the long one a connect
+        // sends, which carries a name too.
+        assert_eq!(session(r#"{"team_id":"T2","state":"live"}"#), open);
+        assert_eq!(
+            session(r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#),
+            open
+        );
+        assert_eq!(session(r#"{"team_id":"T1","state":"offline"}"#), open);
+        assert_eq!(app.state, oblak_protocol::SessionState::Offline);
     }
 
     // 6's state table: the status line says a rate limit is being waited out, and says nothing when

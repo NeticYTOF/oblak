@@ -11155,6 +11155,40 @@ repeats the loop's two lines by hand, with the same channel id in both workspace
 channel open have no test, because what should happen to them is not decided. Nothing in this entry has been
 compiled or seen in a terminal.
 
+## 696 - a session event does not switch the workspace
+
+This closes the fault 695 found on the way: a `session` event wrote `team_id` and the team's name from
+whichever connected workspace sent it, and sends and kept drafts take their team from `team_id`.
+
+- The rule. `team_id` already is the workspace the client asked for: a switch writes it before it sends
+  `connect`, so no new field was needed. An event for another workspace now leaves `team_id` and the team's
+  name alone. An event still names the workspace when none is set, which is how the fixtures start.
+- What is still applied, from any workspace: `state` and `user_id`, as before.
+- The stored settings. The same lines moved bare `last channel` and section keys (655) under the event's
+  workspace, so a background event could file them under the wrong one. It no longer can.
+
+What remains, all from reading:
+- `state` is one field for the whole client. A background workspace going offline or expired shows on the
+  open one, and one going live clears the open one's upload line and lets the boot requests go early.
+- `self_id` is one field too. "Connect all" in the picker makes every workspace send its `user_id`, and the
+  last one stays. If that is not the open workspace's, the client misjudges which messages are the user's own
+  and which mention them. Before this change `team_id` moved with it; now the two can disagree.
+- A sidecar respawn asks for the stored sessions again, and `apply_sessions` sets `team_id` to the first one.
+  After a switch to another workspace, that moves the client back with the other one's channels on screen,
+  so a send can still go to the wrong workspace that way.
+- `apply_sessions` sets `team_id` without moving the bare keys, so the session event that follows sees no
+  change and 655's move does not happen on a normal start.
+- Other events are not checked for their workspace here; this entry covers `session` only.
+- All seven of the faults 694 lists as remaining from 693, the two 694 found that 695 left (`apply_open`
+  leaves `draft_dirty` set, and the sidebar's cursor is a position), and 695's words typed with no channel open.
+
+For the owner, not decided here: whether `state` and `user_id` from another workspace should be ignored too,
+or kept per workspace. The same check would cover the first; this round asked for them to stay applied.
+
+Test, written and not run: `a_session_event_from_another_workspace_does_not_switch`. It sends the short line
+of a reconnect and the long line of a connect for a second workspace, then an offline line for the open one.
+Nothing in this entry has been compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
