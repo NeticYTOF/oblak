@@ -1974,6 +1974,19 @@ impl App {
         // opening the channel already on screen is not a change, and keeps its thread.
         if self.open_channel != Some(row_index) {
             self.close_thread();
+            // the words belong to the channel they were typed in, so they are kept there before the
+            // channel moves. the loop's own stash runs after this and is too late (review-log 694).
+            let from = self.open_channel_id();
+            self.stash_draft(&from);
+            // words typed with nothing open belong to no channel yet, and stay where they are.
+            if !from.is_empty() || self.draft.is_empty() {
+                let to = self.rows.get(row_index).map(|r| r.id.clone());
+                let kept = self.kept_draft(&to.unwrap_or_default());
+                self.draft_set(kept);
+                // the change was to the other channel's draft. left set, the loop would delete this
+                // channel's cloud draft because the composer is empty.
+                self.draft_dirty = false;
+            }
         }
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;

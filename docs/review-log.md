@@ -11069,6 +11069,53 @@ closes the thread. Both press the key and build the command with `send_args`; th
 pipe is not covered. `a_send_carries_the_channel_and_the_thread` and the `Alt+Enter` test ask for the
 channel too. Nothing in this entry has been compiled or seen in a terminal.
 
+## 694 - a draft stays in its channel, and a refresh does not move the open one
+
+The two worst of the faults 693 listed.
+
+- The draft. Drafts are kept in `drafts` by channel id, through `stash_draft` and `kept_draft`. The loop
+  stashed after `App::open` had moved the channel, so the words went under the new one. `App::open` now
+  stashes for the channel being left and puts the new one's own draft in the composer. The loop's stash is
+  unchanged: the other ways of opening still use it, and after `App::open` it stores the new channel's
+  draft over itself. Words typed with no channel open stay in the composer.
+- `draft_dirty` is cleared with it. The cloud write runs two seconds later against the open channel, so an
+  emptied composer would have deleted the new channel's cloud draft.
+- The refresh. `apply_sidebar` finds the open channel again by id and moves the index. The field stays an
+  index, because its readers and the tests use it as one. A channel that is gone from the new list keeps
+  its old row, in no section: the pane still shows it, and with nothing open the loop opens the last
+  channel by itself, which can be one nobody chose.
+
+Limits:
+- A switch within two seconds of the last key skips the cloud write for the channel being left. Its words
+  are kept in memory only. If the last key was the Enter that sent them, the old cloud draft is not deleted
+  and can come back into the composer.
+- A kept row stays in `rows` while its channel is open, so the quick switcher can still offer a channel
+  that was left, and its last unread count is still in the total.
+
+What remains of 693's list:
+- `apply_open` for a channel that is not in the sidebar leaves `open_channel` on the old one, so the pane
+  shows one channel and a send goes to another.
+- `editing` outlives a change of channel. The text of the edit is now kept with the channel that was left,
+  so Enter sends the old ts with whatever is in the new channel's composer.
+- An edit, a delete or a reaction from the pane of a thread in another channel takes the open channel's id.
+- `FollowThread` and `Typing` pair the thread's root with the open channel.
+- A draft typed as a reply is kept as the channel's draft, and is a message to the whole channel later.
+- A refused send puts its words in whatever composer is open by then.
+- An upload takes no thread.
+
+Found on the way and not fixed:
+- `leave_workspace` clears the kept drafts and not the composer, so the words can follow into a channel of
+  the next workspace. Clearing them would lose them, so that one is a choice.
+- When the open is not from the sidebar, `apply_open` replaces the composer and leaves `draft_dirty` set, so
+  the new channel's cloud draft can be deleted there. Words typed between the ask and the page are lost.
+- The sidebar's cursor is a position too, so a refresh can put it on another row.
+
+Tests, written and not run: `a_draft_stays_with_the_channel_it_was_typed_in` and
+`a_sidebar_refresh_does_not_change_where_a_send_goes`. The first presses Enter in the sidebar and repeats
+the loop's stash by hand, because the loop cannot be called from a test. The second applies a sidebar reply
+with a new channel above the open one, then one without the open channel. Nothing in this entry has been
+compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

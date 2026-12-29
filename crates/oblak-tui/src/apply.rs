@@ -1970,6 +1970,17 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
         })
         .collect();
     if !rows.is_empty() {
+        // `open_channel` is a place in the old rows, so it is found again by id in the new ones: a
+        // channel added above it would otherwise make every send go to its neighbour. one that is
+        // gone from the list keeps its row, in no section, because the pane still shows it and
+        // with nothing open the loop would open the last channel by itself (review-log 694).
+        if let Some(open) = app.open_row().cloned() {
+            let at = rows.iter().position(|r| r.id == open.id);
+            app.open_channel = Some(at.unwrap_or(rows.len()));
+            if at.is_none() {
+                rows.push(open);
+            }
+        }
         app.rows = rows;
     }
     if !sections.is_empty() {

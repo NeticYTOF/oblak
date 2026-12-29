@@ -2995,6 +2995,89 @@ mod tests {
         }
     }
 
+    // Words typed in one channel stay with it when Enter in the sidebar opens another: the composer
+    // takes the new channel's own draft, and the old one's comes back with it (review-log 694).
+    #[test]
+    fn a_draft_stays_with_the_channel_it_was_typed_in() {
+        let enter_on = |app: &mut oblak_tui::App, cursor: usize, id: &str| {
+            app.composer_focus = false;
+            app.focus = oblak_tui::app::Focus::Sidebar;
+            app.cursor = cursor;
+            let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(handle(app, enter), Action::OpenChannel(id.into()));
+            // the loop stashes after the key, and by then the channel has moved.
+            let open = app.open_channel_id();
+            assert_eq!(open, id);
+            app.stash_draft(&open);
+            // then the page lands.
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": { "channel": { "id": id }, "messages": [{ "ts": "1.0", "text": "one" }] },
+            });
+            let page = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &page);
+        };
+        let mut app = fixture::app();
+        assert_eq!(app.open_channel_id(), "C2");
+        app.drafts = vec![("C1".to_string(), "for pxl".to_string())];
+        app.cloud_drafts = vec![("Dr1".to_string(), "D1".to_string(), "cloud".to_string())];
+        app.draft = "for general".to_string();
+        app.draft_dirty = true;
+
+        // the fixture's first section is C1, C2, D1.
+        enter_on(&mut app, 2, "D1");
+        assert_eq!(app.draft, "", "nothing was typed for alice");
+        assert_eq!(app.kept_draft("C2"), "for general");
+        assert!(
+            app.draft_to_delete().is_none(),
+            "the empty composer does not delete alice's cloud draft"
+        );
+        enter_on(&mut app, 0, "C1");
+        assert_eq!(app.draft, "for pxl", "a channel's own draft comes back");
+        enter_on(&mut app, 1, "C2");
+        assert_eq!(app.draft, "for general");
+        assert_eq!(app.kept_draft("C1"), "for pxl");
+        assert_eq!(app.kept_draft("D1"), "");
+    }
+
+    // A refresh replaces the rows, and the open channel is a place in them. A new channel above it
+    // moves it down one, and a refresh without it must not hand its place to another channel; the
+    // send carries the same id through both (review-log 694).
+    #[test]
+    fn a_sidebar_refresh_does_not_change_where_a_send_goes() {
+        let refresh = |app: &mut oblak_tui::App, ids: &[&str]| {
+            let channels: Vec<serde_json::Value> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "id": id, "name": id, "kind": "channel" }))
+                .collect();
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ids }],
+                    "channels": channels,
+                    "me": { "user_name": "a", "user_id": "a" },
+                },
+            });
+            let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &line);
+        };
+        let mut app = fixture::app();
+        assert_eq!(app.open_channel_id(), "C2");
+
+        refresh(&mut app, &["C1", "C0", "C2", "C3"]);
+        assert_eq!(app.rows[1].id, "C0", "the new channel took the old place");
+        let args = sent_by_enter(&mut app, "still for general");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+
+        refresh(&mut app, &["C1", "C0", "C3"]);
+        let args = sent_by_enter(&mut app, "the pane still shows general");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+        assert!(
+            app.sections.iter().all(|s| s.rows.len() == 3),
+            "and the sidebar does not list it"
+        );
+    }
+
     // The two clocks the composer runs on, which are the parts of the loop nothing could test
     // while they lived inside it: a draft is written two seconds after the last keystroke, and
     // typing is sent on the first keystroke after a second of silence, then at most once every
