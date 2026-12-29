@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 /// One theme's colours. Two of these exist and nothing else reads a colour directly, so
 /// the settings list can change the whole screen by choosing one.
+#[derive(Clone, Copy)]
 pub struct Palette {
     pub ground: Color,
     pub panel: Color,
@@ -89,10 +90,49 @@ pub fn theme_name() -> &'static str {
     THEMES[(THEME.load(Ordering::Relaxed) as usize).min(THEMES.len() - 1)]
 }
 
-pub fn current() -> &'static Palette {
+/// A palette made from a look, when one is worn. Nothing here is a look's own business:
+/// a look says which of its colours is the paper, the text and the accent, and this is
+/// the mapping the rest of the drawing already speaks.
+static LOOKED: std::sync::RwLock<Option<Palette>> = std::sync::RwLock::new(None);
+
+/// Wear a theme from `looks.rs`. The panels become the paper the terminal was asked to be,
+/// which is what lets the scenery show through them.
+pub fn wear(theme: &crate::theme::Theme) {
+    use crate::theme::Token;
+    let worn = Palette {
+        ground: theme.paper(),
+        panel: theme.ground(Token::Surface),
+        raised: theme.ground(Token::SurfaceAlt),
+        line: theme.color(Token::Border),
+        text: theme.color(Token::Text),
+        dim: theme.color(Token::Muted),
+        faint: theme.color(Token::Faint),
+        accent: theme.color(Token::Accent),
+        mention: theme.color(Token::Accent),
+        ok: theme.color(Token::Ok),
+        warn: theme.color(Token::Warn),
+        danger: theme.color(Token::Danger),
+    };
+    *LOOKED.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(worn);
+    THEME.store(2, Ordering::Relaxed);
+}
+
+/// Whether a look is being worn, rather than one of the two built-in palettes.
+pub fn wearing_look() -> bool {
+    THEME.load(Ordering::Relaxed) == 2
+}
+
+pub fn current() -> Palette {
+    if wearing_look() {
+        if let Ok(worn) = LOOKED.read() {
+            if let Some(worn) = *worn {
+                return worn;
+            }
+        }
+    }
     match THEME.load(Ordering::Relaxed) {
-        1 => &LIGHT,
-        _ => &DARK,
+        1 => LIGHT,
+        _ => DARK,
     }
 }
 

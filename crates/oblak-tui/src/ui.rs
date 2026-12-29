@@ -24,6 +24,12 @@ pub fn draw(f: &mut Frame, app: &App) {
         return;
     }
 
+    // The look's scene goes on first, over the whole window: everything drawn after this
+    // either fills its own ground or lets the paper through, and what is left over is pond.
+    if app.theme.scenery {
+        crate::scenery::gleam(f.buffer_mut(), &app.theme, area, app.motion.seconds());
+    }
+
     let [body, status] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
 
     let sidebar_w = sidebar_width(area.width, app);

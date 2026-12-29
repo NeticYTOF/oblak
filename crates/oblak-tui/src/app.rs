@@ -343,6 +343,10 @@ pub struct FileHit {
 }
 
 pub struct App {
+    /// The look this window is wearing: colours, scenery, icons, and whether anything moves.
+    pub theme: crate::theme::Theme,
+    /// Every value that is on its way somewhere, asked for by name.
+    pub motion: crate::motion::Motion,
     pub team: String,
     /// The id the sidecar's commands take, as opposed to the name on screen.
     pub team_id: String,
@@ -1698,6 +1702,8 @@ impl App {
             workspaces: Vec::new(),
             workspaces_answered: false,
             ws_open: false,
+            theme: crate::theme::Theme::default(),
+            motion: crate::motion::Motion::default(),
             ws_cursor: 0,
             thumbs: Vec::new(),
             thumb_asks: Vec::new(),

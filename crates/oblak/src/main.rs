@@ -45,6 +45,23 @@ fn main() -> std::io::Result<()> {
         oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
     }
 
+    // A look from `looks.rs`, worn for this run. `--theme koi` takes the colours from the
+    // recipe and draws its pond behind the messages. Without it the client wears the palette
+    // it has always worn, so a plain run, a dump and a test all look exactly as they did.
+    if let Some(name) = arg_value(&args, "--theme") {
+        match oblak_tui::Look::named(&name) {
+            Some(look) => {
+                app.theme = oblak_tui::Theme::of(look);
+                oblak_tui::palette::wear(&app.theme);
+            }
+            None => {
+                let known = oblak_tui::Look::ALL.map(oblak_tui::Look::name).join(", ");
+                app.status = format!("there is no theme called {name}; there are {known}");
+            }
+        }
+    }
+    app.motion.set(app.theme.motion);
+
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
     // says after a copy or a save, so a dump asks for it by name.
     if let Some(text) = arg_value(&args, "--toast") {
