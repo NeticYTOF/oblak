@@ -201,7 +201,14 @@ fn main() -> std::io::Result<()> {
         let (w, h) = parse_size(&spec);
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h))
             .map_err(std::io::Error::other)?;
-        return run(&mut terminal, &mut app, side, script_keys, key_time);
+        return run(
+            &mut terminal,
+            &mut app,
+            side,
+            script_keys,
+            key_time,
+            answers,
+        );
     }
     let mut terminal = ratatui::init();
     // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
@@ -212,7 +219,14 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::EnableBracketedPaste
     );
-    let result = run(&mut terminal, &mut app, side, script_keys, key_time);
+    let result = run(
+        &mut terminal,
+        &mut app,
+        side,
+        script_keys,
+        key_time,
+        answers.clone(),
+    );
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
         ratatui::crossterm::event::DisableBracketedPaste
@@ -227,6 +241,7 @@ fn run<B>(
     mut side: sidecar::Sidecar,
     script_keys: Vec<String>,
     key_time: bool,
+    answers: Vec<(String, oblak_protocol::Line)>,
 ) -> std::io::Result<()>
 where
     B: ratatui::backend::Backend,
@@ -480,8 +495,15 @@ where
             match key_event(&tok) {
                 Some(k) => {
                     key_at = Some(std::time::Instant::now());
-                    if matches!(handle(app, k), Action::Quit) {
+                    let action = handle(app, k);
+                    if matches!(action, Action::Quit) {
                         break;
+                    }
+                    // A scripted key is answered from the same canned replies a `--keys` run gets, so
+                    // a scripted channel open actually completes inside the loop and the clock covers
+                    // the store read it causes rather than only the keypress (review-log 662).
+                    if !matches!(action, Action::None) {
+                        answer_action(app, &action, &answers);
                     }
                 }
                 None => eprintln!("no such key: {}", tok),

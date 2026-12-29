@@ -214,3 +214,19 @@ to do with the change in front of them, so the honest order is: measure by hand,
 number down with its command, and only turn it into a test once it has been stable across
 a few weeks and more than one machine. Until then this page is the evidence and 9.1's
 table is still the target.
+
+## switching a channel, with the open answered
+
+`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-switch.jsonl --script "ctrl+b,k,enter" --key-time --size 200x60`
+
+| run | p50 | p99 | max |
+| --- | --- | --- | --- |
+| open unanswered (keys only) | 7.4 ms | 7.6 ms | 7.6 ms |
+| open answered with 500 messages | 7.4 ms | 59.5 ms | 59.5 ms |
+
+The first row is what `--script` measured before 662: the keypress and the frame, with nothing
+behind it. The second is the same three keys with the reply to the open applied mid-script, so the
+59.5 is the store read and the redraw it causes. It is a floor for a cold switch: the reply is a
+canned line, not a sidecar round trip, so it has no network or IPC in it, and it says nothing about
+a switch to a channel already in the store.
+

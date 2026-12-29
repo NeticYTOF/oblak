@@ -10290,6 +10290,20 @@ test: `the_size_flag_reads_what_it_is_given` - 200x60 and 24x14 read as given, `
 
 suite 489, bin 55.
 
+## 662 - a scripted key is answered inside the loop
+
+`--script` pressed keys but nothing answered them, so a scripted channel open asked the sidecar and
+got silence: the store never reloaded and the clock covered the keypress only. The loop now runs the
+same `answer_action` pass a `--keys` run does, so a reply file keyed `OpenChannel` lands mid-script.
+
+`fixtures/answers-switch.jsonl` holds that reply for `C2` with 500 messages. At 200x60, `ctrl+b,k,enter`
+reads p50 7.4 ms and max 59.5 ms over three keys: the keypress is the 7.4, the store read the 59.5.
+The unanswered run of the same script is p50 7.4 / max 7.6, which is how the two are told apart.
+
+Limit: this is the store read from a canned reply, not a sidecar round trip, so it is a floor for a
+cold switch and says nothing about the cached one. `perf_switch_cached` and `perf_switch_cold` in 9.1
+stay unwritten until the fixture can hold a reply back for a set time.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
