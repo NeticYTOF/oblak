@@ -10500,6 +10500,29 @@ Two things learned worth keeping:
   `apply_open`'s `was_open` path already covers. Planting it out and seeing no change is what said so.
 - A per-key reading is what made this answerable at all. A median over seven keys hid which key was
   heavy and let two wrong conclusions stand for an hour each (666, and the cache's first attempt).
+## 672 - item 14 was already built, and the frame says so
+
+The build order listed "link unfurls as text" as unbuilt. It is built, and this is the frame that says
+it rather than a reading of the code:
+
+`--fake fixtures/cards.jsonl --dump-frame 80x24` draws
+
+```
+  Alice Mehta the deck is up
+  ▸ Deck final (PDF) · files.example.com
+    The final deck, ready to send.
+  ▸ example.com
+    a post about shipping
+  ▸ Deploy bot · deploybot
+    build 419 is green
+```
+
+Site, title and one line of text, no image and no card box - which is the shape 10.22 asks for. The
+sidecar decodes `attachments` into `wireCard` (`sidecar/api.go:502`, service name, title, text,
+from_url) and `card_lines` draws them (644, 645).
+
+So item 14 is marked done in the build order with the frame reference, and the lesson is the one this
+day kept teaching: "unbuilt" is a claim, and the frame is what settles it.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
