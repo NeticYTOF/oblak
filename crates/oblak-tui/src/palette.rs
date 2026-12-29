@@ -116,10 +116,16 @@ static LOOKED: std::sync::RwLock<Option<Palette>> = std::sync::RwLock::new(None)
 /// which is what lets the scenery show through them.
 pub fn wear(theme: &crate::theme::Theme) {
     use crate::theme::Token;
+    // no look names a colour for `raised`, and the paper in its place hid every selected row, open
+    // channel and box. `near` is the theme's own tone for the row the cursor is on.
+    let raised = match theme.color(Token::SurfaceAlt) {
+        Color::Reset => theme.near(),
+        chosen => chosen,
+    };
     let worn = Palette {
         ground: theme.paper(),
         panel: theme.ground(Token::Surface),
-        raised: theme.ground(Token::SurfaceAlt),
+        raised,
         line: theme.color(Token::Border),
         text: theme.color(Token::Text),
         dim: theme.color(Token::Muted),
@@ -367,6 +373,19 @@ mod tests {
         assert_eq!(theme_name(), "slack dark");
         assert_eq!(text(), DARK.text);
     }
+    // a selected row is told from its neighbours by `raised` and its edge and nothing else, so a
+    // look where `raised` is the paper has next to no selection to see.
+    #[test]
+    fn every_look_has_a_raised_that_is_not_its_paper() {
+        let _turn = test_lock::take();
+        for look in Look::ALL {
+            wear(&crate::theme::Theme::of(look));
+            assert_ne!(raised(), panel(), "{}", look.name());
+            assert_ne!(raised(), ground(), "{}", look.name());
+        }
+        set_theme("slack dark");
+    }
+
     // The terminal's depth comes from what it says about itself, and an explicit `OBLAK_COLOR` wins
     // over all of it (review-log 381).
     #[test]

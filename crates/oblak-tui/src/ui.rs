@@ -126,6 +126,20 @@ fn fill_bare(buf: &mut ratatui::buffer::Buffer, area: Rect, colour: ratatui::sty
     }
 }
 
+/// carry a row's background on to the pane's edge. a line's own spans stop where its words do, so a
+/// raised message with a reaction or a card under it had a ragged right side.
+fn fill_band(lines: &mut [Line], width: usize, bg: ratatui::style::Color) {
+    for line in lines {
+        let used = line.width();
+        if used < width {
+            line.push_span(Span::styled(
+                " ".repeat(width - used),
+                Style::default().bg(bg),
+            ));
+        }
+    }
+}
+
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
 /// do. The command is the sidecar's, verbatim, because it is the thing that works.
 fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
@@ -391,6 +405,8 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
                 Span::styled(badge, Style::default().fg(palette::mention()).bg(bg)),
                 Span::styled(draft, Style::default().fg(palette::accent()).bg(bg)),
+                // the column before the edge: without it the open row's band stopped one short.
+                Span::styled(" ", Style::default().bg(bg)),
             ]));
             flat += 1;
         }
@@ -3485,6 +3501,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         // it is never lost". It was drawn like any other row, so the band is what was missing
         // (review-log 497).
         let bg = thread_row_bg(app, idx);
+        let from = lines.len();
         lines.push(Line::from(vec![
             Span::styled(
                 if picked { glyph::FOCUS } else { " " },
@@ -3505,7 +3522,11 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         // The reaction line under the message, the same as in the list: ours in accent, the rest
         // in dim, then a `+` (ui-spec 10.3, review-log 403).
         if !m.reactions.is_empty() {
-            lines.push(Line::from(reaction_line(&m.reactions, palette::panel())));
+            // on the message's own background, as in the list: on `panel` it cut the root's band.
+            lines.push(Line::from(reaction_line(&m.reactions, bg)));
+        }
+        if picked || idx == 0 {
+            fill_band(&mut lines[from..], body.width as usize, bg);
         }
     }
     // 10.4's `↓ N new replies`, on the pane's last row: the pane has no composer of its own - the one
@@ -4037,9 +4058,10 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     " you're not in this channel. press ↵ to join.",
                     mid.width as usize,
                 ),
-                Style::default().fg(palette::faint()),
-            )))
-            .style(Style::default().bg(palette::panel())),
+                // behind the words only: under the whole row it was a stripe across the scene that
+                // the rows above and below let through.
+                Style::default().fg(palette::faint()).bg(palette::panel()),
+            ))),
             mid,
         );
         return;
@@ -4142,6 +4164,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // The label is remembered whether or not a divider was drawn: the first message on
             // the screen sets it, so the second one can compare against it.
             prev_day = Some(label);
+            // after the dividers, which are not part of the message and are never lit with it.
+            let from = lines.len();
             let selected = i == app.msg_cursor;
             let bg = if selected {
                 palette::raised()
@@ -4165,6 +4189,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     format!("{}{}", " ".repeat(left), text),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
+                if selected {
+                    fill_band(&mut lines[from..], area.width as usize, bg);
+                }
                 continue;
             }
             // A message being read in full: its text wrapped under the row, one line
@@ -4292,7 +4319,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             ));
             row.push(Span::styled(
                 if narrow {
-                    suffix
+                    // two of the columns `text_w` holds back: unpainted, the row stopped short of
+                    // the edge.
+                    format!("{}  ", suffix)
                 } else {
                     format!(" {} ", stamp)
                 },
@@ -4570,6 +4599,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         )));
                     }
                 }
+            }
+            if selected {
+                fill_band(&mut lines[from..], area.width as usize, bg);
             }
         }
     }
@@ -10517,6 +10549,74 @@ mod tests {
             assert_eq!(ground_of(&app, 79, 1), crate::palette::LIGHT.ground);
         }
         crate::palette::set_theme("slack dark");
+    }
+
+    /// The row of a frame that has these words on it.
+    fn row_of(buf: &ratatui::buffer::Buffer, words: &str) -> u16 {
+        (0..buf.area.height)
+            .find(|y| {
+                (0..buf.area.width)
+                    .map(|x| buf[(x, *y)].symbol())
+                    .collect::<String>()
+                    .contains(words)
+            })
+            .unwrap_or_else(|| panic!("no row says {:?}", words))
+    }
+
+    fn thumbs() -> Vec<oblak_store::Reaction> {
+        vec![oblak_store::Reaction {
+            name: "thumbsup".to_string(),
+            count: 2,
+            mine: true,
+        }]
+    }
+
+    // a selected message is one band to the pane's edge, its reaction line included, in the wide
+    // row and in the narrow one, which are measured differently.
+    #[test]
+    fn the_selected_message_is_lit_to_the_edge() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700001.000100", "U1", "green light");
+        m.reactions = thumbs();
+        app.set_messages(vec![m]);
+        app.msg_cursor = 0;
+        for width in [80, 140] {
+            let buf = frame_buffer_at(&app, width, 20);
+            let row = row_of(&buf, "green light");
+            assert_eq!(buf[(width - 1, row)].bg, palette::raised());
+            assert_eq!(buf[(width - 1, row + 1)].bg, palette::raised());
+        }
+    }
+
+    // the open channel's band meets the sidebar's edge.
+    #[test]
+    fn the_open_channel_is_lit_to_the_edge() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        let buf = frame_buffer_at(&app, 80, 20);
+        let row = row_of(&buf, "# pxl");
+        let edge = (0..80u16)
+            .find(|x| buf[(*x, row)].symbol() == "│")
+            .expect("no edge");
+        assert_eq!(buf[(edge - 1, row)].bg, palette::raised());
+    }
+
+    // the root's band takes in its reaction line and reaches the pane's edge.
+    #[test]
+    fn the_thread_roots_band_holds_its_reactions() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        let mut m = oblak_store::Message::text("C1", "1766700002.000100", "U1", "ROOT");
+        m.reactions = thumbs();
+        app.thread_open = true;
+        app.thread_root = Some(m.ts.clone());
+        app.thread_messages = vec![m];
+        let buf = frame_buffer_at(&app, 140, 30);
+        let row = row_of(&buf, "ROOT");
+        assert_eq!(buf[(139, row)].bg, palette::raised());
+        assert_eq!(buf[(139, row + 1)].bg, palette::raised());
     }
 
     // What a scene has painted is not bare, so filling leaves it as it is.

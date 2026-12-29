@@ -10759,6 +10759,38 @@ colour and may be meant, so it is noted and not changed.
 Tests, written and not run: `the_space_round_a_state_message_is_the_themes`,
 `the_space_round_a_box_is_the_themes` and `filling_the_bare_cells_leaves_the_painted_ones`. Nothing in
 this entry has been compiled or seen in a frame.
+## 685 - a raised row is raised under a look, and reaches the edge
+
+The thread's reaction line that 684 left is a mistake and not the palette's choice. 403 put it on `panel`
+when every row of that pane was on `panel`; 497 gave the root its `raised` band and did not move the
+line. The message list has always passed the message's own background. The thread does too now.
+
+Reading that through found the larger one. No look names a colour for `SurfaceAlt`, so `palette::wear`
+fell back to the paper and `raised` was the same colour as `panel` and `ground` under all thirteen: the
+selected message, the open channel, the thread's root, the picked row of every list, the composer's
+selection, the rail's initial and every box had no background of their own. `raised` is `Theme::near()`
+now, the theme's own tone for the message the cursor is on, which nothing had called. A `SurfaceAlt`
+that is set still wins. No look was changed. It reaches further than the three surfaces, because
+`raised` is one token.
+
+Bands that stopped short, under every theme:
+- A sidebar row ended one column before the edge.
+- A message row in a list under 60 columns ended two columns short; `text_w` holds them back and only
+  the wide row painted them.
+- The lines under a selected message (reactions, cards, the buttons note, the text read in full, the
+  file card) and a selected system message ended where their words did. `fill_band` carries them on.
+- The thread's root and its cursor row ended one column short, and use the same function.
+
+The not-a-member sentence painted `panel` across its whole row while the rows round it let the scene
+through. It is behind the words only now. This changes what 684 left alone for that one row.
+
+No measurement was changed: what is painted was already held back or already empty. The rail needed
+nothing of its own, and the dividers were already as wide as the list.
+
+Tests, written and not run: `every_look_has_a_raised_that_is_not_its_paper`,
+`the_selected_message_is_lit_to_the_edge`, `the_open_channel_is_lit_to_the_edge` and
+`the_thread_roots_band_holds_its_reactions`. The not-a-member row has no test of its own. Nothing in
+this entry has been compiled or seen in a frame.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
