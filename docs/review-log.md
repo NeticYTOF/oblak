@@ -10554,6 +10554,17 @@ cached-switch row in 9.1 (no cached path, not worth building).
 Everything else on the three coverage pages is built and has a frame or a test behind it. That is the
 first time that has been true, and it is written down where the next reader looks rather than inferred
 from a plan.
+## 675 - the live session is six commands and a paste-back
+
+`docs/live-session-handover.md` was 200 lines of prose that explained what was blocked. It now opens
+with the sitting itself: six commands in order (`status`, `files`, `prefs`, `notify_settings_get`,
+three `search` candidates, `activity`), what to paste back for each, and one line on what each
+settles. The prose below it stays as the detail for whoever reads the answers.
+
+That covers all four rows of `ui-coverage.md`'s left-over table plus the files-paging question and the
+activity pane, so one sitting at his laptop should clear the lot rather than starting a hunt. His time
+is the scarce thing here; a handover that needs a second visit is a handover that was not written down
+properly.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
