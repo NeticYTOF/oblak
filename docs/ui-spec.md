@@ -329,7 +329,8 @@ Rules:
   switcher, search, the reaction detail, the message menu, the emoji picker, the attach picker,
   the channel browser, the person card, settings, help, the drafts, the activity, the
   diagnostics, the workspaces and the channel card - build their rows first and have the box
-  drawn to their height (`overlay`, `overlay_soft_rows`, `overlay_sized`, `box_draw`; review-log
+  drawn to their height (`overlay`, `overlay_box`, `overlay_sized`, `box_draw`; `overlay_soft_rows` was the old name for
+`overlay_box` and was gone by review-log 681; review-log
   347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
