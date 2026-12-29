@@ -10338,6 +10338,36 @@ That is the whole claim - the dump is taken at the end. It is not yet a photogra
 `ctrl+b,k` with `--dump-frame` still draws the message list with no switcher on it, which is the next
 thing to chase: either the sequence is wrong or the overlay does not live in `App` where the dump can
 see it.
+## 665 - the switch sequence is ctrl+k, and the switch numbers are retaken
+
+`ctrl+b,k,enter` is not the switch. The quick switcher is `ctrl+k` (`keymap.rs:360`), and `switch_keys`
+opens the row under the cursor on `enter`. Frames: `--script "ctrl+k" --dump-frame 80x24` shows the
+`jump to:` box with `#pxl` under the cursor and `#general` below it; `--script "ctrl+k,enter"` with
+`fixtures/answers-switch.jsonl` shows the 500 canned messages on screen afterwards.
+
+What `ctrl+b,k,enter` actually does: `ctrl+b` focuses the sidebar (8.2), `k` moves the cursor up, and
+`enter` opens the row under it. The sidebar already sits on `#general`, the top row, so `k` cannot move
+and `enter` re-opens the channel that is already open - the frame says `Message #general` before and
+after. `ctrl+b,down,enter` does switch (`Message #pxl`), so the sequence was wrong in the one key that
+mattered, and the numbers in 662 and 663 were taken with it. The mechanism 662 added is sound - the
+reply lands, and the frame now proves it - but the readings around it were of something else.
+
+Retaken at 200x60, two keys, `fixtures/answers-switch.jsonl`:
+
+| run | p50 | max |
+| --- | --- | --- |
+| no reply, no hold | 11.0 ms | 11.0 ms |
+| reply in the keypress | 66.6 ms | 66.6 ms |
+| reply held until after the paint | 8.9 ms | 8.9 ms |
+
+The 66.6 is the store load and 11.0 is the same keys with nothing to load, so the gap is the read;
+with the hold the paint is 8.9 and the load lands on the frame after. `docs/performance.md` carries
+the corrected table.
+
+How it was missed: the dump returned before the loop until 664, so every frame I took was the state
+the client started in, and a frame that never moves looks the same whether the keys are right or
+wrong. The lesson is the one 9.3 keeps teaching - photograph the state the keys produced, not the
+state the process started in.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

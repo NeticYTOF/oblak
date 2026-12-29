@@ -215,22 +215,26 @@ number down with its command, and only turn it into a test once it has been stab
 a few weeks and more than one machine. Until then this page is the evidence and 9.1's
 table is still the target.
 
-## switching a channel, with the open answered
+## switching a channel
 
-`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-switch.jsonl --script "ctrl+b,k,enter" --key-time --size 200x60`
+`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-switch.jsonl --key-time --size 200x60 --script "ctrl+k,enter"`
 
-| run | p50 | p99 | max |
-| --- | --- | --- | --- |
-| open unanswered (keys only) | 7.4 ms | 7.6 ms | 7.6 ms |
-| open answered with 500 messages | 7.4 ms | 59.5 ms | 59.5 ms |
+`ctrl+k` opens the quick switcher and `enter` opens the row under the cursor; the frame shows the
+switcher with `#pxl` under it, and the frame after `enter` shows the 500 canned messages. That
+sequence is the one every row below was taken with. The earlier `ctrl+b,k,enter` rows in review-log
+661-663 moved the sidebar cursor up from `#general`, which is already the top row, so they re-opened
+the channel that was already open and switched nothing.
 
-The first row is what `--script` measured before 662: the keypress and the frame, with nothing
-behind it. The second is the same three keys with the reply to the open applied mid-script, so the
-59.5 is the store read and the redraw it causes. It is a floor for a cold switch: the reply is a
-canned line, not a sidecar round trip, so it has no network or IPC in it, and it says nothing about
-a switch to a channel already in the store.
+| run | p50 | max |
+| --- | --- | --- |
+| no reply, no hold | 11.0 ms | 11.0 ms |
+| 500-message reply applied in the keypress | 66.6 ms | 66.6 ms |
+| 500-message reply held until after the paint | 8.9 ms | 8.9 ms |
 
-`--answer-after` holds the canned reply until the frame the key caused has been drawn, so the paint no
-longer contains the store read: the same script reads max 63.2 ms with the reply in the keypress and
-9.3 ms with it held, and the read lands on the frame after.
+The 66.6 is the store load inside the keypress and the 11.0 is the same two keys with nothing to
+load, so the difference is the read. With the reply held, the paint is 8.9 and the load lands on the
+frame after, which is the paint-then-data order a slow sidecar produces.
+
+Still a floor, not a cold switch: the reply is a canned line, not a sidecar round trip, so there is
+no IPC or network in it. A switch to a channel already in the store is not measured at all.
 
