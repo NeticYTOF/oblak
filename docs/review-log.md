@@ -10472,6 +10472,34 @@ and it can now be answered with a number rather than a guess.
 
 Limit: single run, one machine, and the store's `was_open` path means a reopen of the channel already
 on screen is not what these numbers measure - this is a switch between two channels.
+## 670 - a switch cache is not worth building
+
+A cache was written twice today and reverted twice, and the second time the numbers say why.
+
+`App::open_from_store(id)` showed a channel the store already held and skipped the `conversation_open`
+send. It costs no memory the client is not already paying, because the store's windows are what it
+holds anyway (eight channels of capped rows). Per key, 200x60, `fixtures/answers-two.jsonl` (`C1` 200
+rows, `C2` 500):
+
+| key | ms |
+| --- | --- |
+| enter, first open of C1 | 18.2 |
+| enter, first open of C2 | 30.3 |
+| enter, back to C1 | 21.9 |
+
+The way back is not cheaper, so the fast path saves nothing worth having - and the paint figures say
+why: `--frame-time 300 --size 200x60` reads p50 14.7 ms for a 200-row channel, so of an ~20 ms switch
+about 15 ms is drawing rows that a cache cannot skip, and only a few ms is the page build it could.
+
+So 9.1's cached row is marked "no cached path, not worth building" rather than left unwritten or
+quietly dropped: a row that disappears is how a spec starts lying to the next reader. The cold row is
+written from these figures with its floor stated - a canned reply has no IPC in it.
+
+Two things learned worth keeping:
+- The first attempt at this was inert because the channel being re-opened was already on screen, which
+  `apply_open`'s `was_open` path already covers. Planting it out and seeing no change is what said so.
+- A per-key reading is what made this answerable at all. A median over seven keys hid which key was
+  heavy and let two wrong conclusions stand for an hour each (666, and the cache's first attempt).
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
