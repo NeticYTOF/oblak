@@ -547,7 +547,7 @@ names where it is enforced and how a test catches it.
 |---|---|---|---|
 | UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written. A hand reading on 29 dec: **9.1 MiB steady** on the release binary with a channel open against a fake sidecar (9.6 on the debug one), at 3 s and 8 s (`docs/performance.md`). Still a floor rather than a pass: no socket, no history page, no decoded image |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
-| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself: **0.65 ms p50, 0.97 ms p99** on the release binary with a seven-key script (`docs/performance.md`). Not at 200x60 and not a switch, so it is a reading and not the row's conditions |
+| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself. **At 200x60 on the release binary: 1.21 ms p50, 1.26 ms p99** for a seven-key script, and 1.13 / 1.38 ms across six channel switches (`docs/performance.md`). The budget is 16 ms |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached`, not written. A floor on 29 dec: the keys of a switch (`ctrl+b,k,enter`) cost 0.58-0.60 ms p50 and 1.06 ms p99 through `--key-time` on the release binary, with no sidecar round trip and no cold read in the fixture (`docs/performance.md`) |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
 | Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
@@ -1462,7 +1462,9 @@ an event, so the frame a key causes is the next iteration's. A draw number repor
 switch budget would be a smaller number than the truth.
 
 `--script` feeds keys into the live loop - not `--keys`, which runs before the loop starts and so
-cannot time a paint - and `--key-time` measures the interval that matters, in that same loop:
+cannot time a paint - and `--key-time` measures the interval that matters, in that same loop.
+`--size WxH` gives that loop a fixed-size test backend, so a reading can name the size it was taken
+at instead of whatever console it happened to be in:
 
 - the loop already handles one key per iteration and draws at the top of the next, so the
   harness stamps the clock when the key is taken and again when the frame that follows has been
