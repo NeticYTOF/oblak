@@ -365,13 +365,12 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 format!(" {} ", kind)
             };
-            let name_style = if row.mention > 0 {
+            // 4.2: any unread is bold, not only a mention. the badge is what tells the two apart.
+            let name_style = if row.mention > 0 || row.unread > 0 {
                 Style::default()
                     .fg(palette::text())
                     .bg(bg)
                     .add_modifier(Modifier::BOLD)
-            } else if row.unread > 0 {
-                Style::default().fg(palette::text()).bg(bg)
             } else {
                 Style::default().fg(palette::dim()).bg(bg)
             };
@@ -4110,7 +4109,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     area.width as usize,
                 )
             } else {
-                app.empty_note()
+                // it can hold a person's name, so it can be wider than any pane.
+                fit(&app.empty_note(), area.width as usize)
             },
             Style::default().fg(palette::faint()),
         )));
@@ -4137,13 +4137,14 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // The unread divider sits above the first message past the read marker,
             // and only when that message is actually on screen.
             if Some(i) == divider {
-                lines.push(Line::from(Span::styled(
-                    format!(
-                        " new {}",
-                        "─".repeat((area.width as usize).saturating_sub(5))
+                // only the word is `accent` (10.3): a whole rule of it outshouts the selection.
+                lines.push(Line::from(vec![
+                    Span::styled(" new ", Style::default().fg(palette::accent())),
+                    Span::styled(
+                        "─".repeat((area.width as usize).saturating_sub(5)),
+                        Style::default().fg(palette::line()),
                     ),
-                    Style::default().fg(palette::accent()),
-                )));
+                ]));
             }
             // 476: a date divider when the day changes.
             let label = day_label(&m.ts);
@@ -4185,10 +4186,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     (area.width as usize).saturating_sub(4),
                 );
                 let left = (area.width as usize).saturating_sub(crate::text::width(&text)) / 2;
-                lines.push(Line::from(Span::styled(
-                    format!("{}{}", " ".repeat(left), text),
-                    Style::default().fg(palette::dim()).bg(bg),
-                )));
+                // the cursor stops here too, so it has the same edge as any row. the edge takes the
+                // first of the centring spaces, so the words do not move when it arrives.
+                lines.push(Line::from(vec![
+                    edge,
+                    Span::styled(
+                        format!("{}{}", " ".repeat(left.saturating_sub(1)), text),
+                        Style::default().fg(palette::dim()).bg(bg),
+                    ),
+                ]));
                 if selected {
                     fill_band(&mut lines[from..], area.width as usize, bg);
                 }
@@ -4432,7 +4438,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                             } else {
                                 palette::text()
                             })
-                            .bg(if seg.code { palette::raised() } else { bg });
+                            // `line` and not `raised`: a selected row is `raised` itself.
+                            .bg(if seg.code { palette::line() } else { bg });
                         if seg.bold {
                             style = style.add_modifier(ratatui::style::Modifier::BOLD);
                         }
@@ -4735,7 +4742,8 @@ fn body_spans(
         used += taken;
         let mut style = Style::default()
             .fg(if code { palette::text() } else { fg })
-            .bg(if code { palette::raised() } else { bg });
+            // `line` and not `raised`: a selected row is `raised` itself.
+            .bg(if code { palette::line() } else { bg });
         if bold {
             style = style.add_modifier(Modifier::BOLD);
         }
@@ -5711,14 +5719,17 @@ fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
         Constraint::Min(0),
     ])
     .areas(area);
+    // behind the words only, here and on the expired screen: under the whole row it was a stripe
+    // across a look's scene. `draw` has already filled the rest where there is no scene.
+    let bg = palette::ground();
     let mut lines = vec![
         Line::from(Span::styled(
             dead_sentence(mid.width as usize),
-            Style::default().fg(palette::danger()),
+            Style::default().fg(palette::danger()).bg(bg),
         )),
         Line::from(Span::styled(
             " ctrl+q quits",
-            Style::default().fg(palette::faint()),
+            Style::default().fg(palette::faint()).bg(bg),
         )),
     ];
     // The last thing that went wrong, in dim, because it is what tells a person whether retrying
@@ -5731,14 +5742,11 @@ fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
                     " {}",
                     fit(&app.status, (mid.width as usize).saturating_sub(1))
                 ),
-                Style::default().fg(palette::dim()),
+                Style::default().fg(palette::dim()).bg(bg),
             )),
         );
     }
-    f.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(palette::ground())),
-        mid,
-    );
+    f.render_widget(Paragraph::new(lines), mid);
 }
 
 fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
@@ -5748,20 +5756,20 @@ fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
         Constraint::Min(0),
     ])
     .areas(area);
+    let bg = palette::ground();
     f.render_widget(
         Paragraph::new(vec![
             Line::from(Span::styled(
                 expired_sentence(mid.width as usize),
-                Style::default().fg(palette::danger()),
+                Style::default().fg(palette::danger()).bg(bg),
             )),
             // The window still quits, and a pane that says what went wrong without saying that
             // reads as a window that has to be killed (review-log 610).
             Line::from(Span::styled(
                 " ctrl+q quits",
-                Style::default().fg(palette::faint()),
+                Style::default().fg(palette::faint()).bg(bg),
             )),
-        ])
-        .style(Style::default().bg(palette::ground())),
+        ]),
         mid,
     );
 }
@@ -10617,6 +10625,132 @@ mod tests {
         let row = row_of(&buf, "ROOT");
         assert_eq!(buf[(139, row)].bg, palette::raised());
         assert_eq!(buf[(139, row + 1)].bg, palette::raised());
+    }
+
+    /// where these words start, every time they are on the frame, top row first.
+    fn cells_of(buf: &ratatui::buffer::Buffer, words: &str) -> Vec<(u16, u16)> {
+        let mut out = Vec::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                let rest: String = (x..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+                if rest.starts_with(words) {
+                    out.push((x, y));
+                }
+            }
+        }
+        out
+    }
+
+    // 10.3: the unread divider is a `line` rule, and only its word is `accent`.
+    #[test]
+    fn only_the_word_of_the_unread_divider_is_accent() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.rows[0].last_read = "1766700001.000100".to_string();
+        app.set_messages(vec![
+            oblak_store::Message::text("C1", "1766700001.000100", "U1", "read"),
+            oblak_store::Message::text("C1", "1766700002.000100", "U1", "fresh"),
+        ]);
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cells_of(&buf, " new ─")[0];
+        assert_eq!(buf[(x + 1, y)].fg, palette::accent());
+        assert_eq!(buf[(x + 5, y)].fg, palette::line());
+        assert_eq!(buf[(79, y)].fg, palette::line());
+    }
+
+    // a system message has the edge when the cursor is on it, and its words stay where they were.
+    #[test]
+    fn a_selected_system_message_has_the_edge() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        let mut joined =
+            oblak_store::Message::text("C1", "1766700001.000100", "U1", "alice joined");
+        joined.is_system = true;
+        let after = oblak_store::Message::text("C1", "1766700002.000100", "U1", "hello");
+        app.set_messages(vec![joined, after]);
+        let mut places = Vec::new();
+        for (cursor, mark) in [(0, glyph::FOCUS), (1, " ")] {
+            app.msg_cursor = cursor;
+            let buf = frame_buffer_at(&app, 80, 20);
+            let (x, y) = cells_of(&buf, "alice joined")[0];
+            // the list starts in the column after the sidebar's own edge.
+            let edge = (0..80u16)
+                .find(|x| buf[(*x, y)].symbol() == "│")
+                .expect("no edge");
+            assert_eq!(buf[(edge + 1, y)].symbol(), mark);
+            places.push((x, y));
+        }
+        assert_eq!(places[0], places[1]);
+    }
+
+    // a code span is told from the selected row it is in, on the row and in the text read in full.
+    #[test]
+    fn a_code_span_shows_on_a_selected_row() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.set_messages(vec![oblak_store::Message::text(
+            "C1",
+            "1766700001.000100",
+            "U1",
+            "run `cargo` first",
+        )]);
+        app.msg_cursor = 0;
+        app.expanded = Some("1766700001.000100".to_string());
+        let buf = frame_buffer_at(&app, 80, 20);
+        let spans = cells_of(&buf, "cargo");
+        assert_eq!(spans.len(), 2);
+        for at in spans {
+            assert_eq!(buf[at].bg, palette::line());
+        }
+        assert_ne!(palette::line(), palette::raised());
+    }
+
+    // the empty channel's note is cut with a mark and not by the pane's edge.
+    #[test]
+    fn a_long_empty_note_is_cut_with_an_ellipsis() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(0);
+        app.rows[0].kind = crate::app::RowKind::Dm;
+        app.rows[0].name = "a".repeat(80);
+        app.set_messages(Vec::new());
+        let buf = frame_buffer_at(&app, 80, 20);
+        let row = row_of(&buf, "this is the start");
+        assert_eq!(buf[(79, row)].symbol(), "…");
+    }
+
+    // 4.2: a channel with something unread is bold with no mention in it, and a read one is not.
+    #[test]
+    fn an_unread_channel_is_bold_without_a_mention() {
+        let mut app = crate::fixture::app();
+        app.set_messages(Vec::new());
+        let buf = frame_buffer_at(&app, 140, 20);
+        let unread = cells_of(&buf, "announcements")[0];
+        let read = cells_of(&buf, "leadership")[0];
+        assert!(buf[unread].modifier.contains(Modifier::BOLD));
+        assert!(!buf[read].modifier.contains(Modifier::BOLD));
+    }
+
+    // the expired and dead screens paint behind their words and leave the rest of the row alone.
+    #[test]
+    fn a_state_screen_paints_behind_its_words_only() {
+        let _turn = crate::palette::test_lock::take();
+        let app = crate::fixture::app();
+        let behind = ratatui::style::Color::Rgb(1, 2, 3);
+        let screens: [fn(&mut Frame, Rect, &App); 2] = [draw_expired, draw_dead];
+        for screen in screens {
+            let mut term = Terminal::new(TestBackend::new(80, 20)).expect("backend");
+            term.draw(|f| {
+                let area = f.area();
+                fill_bare(f.buffer_mut(), area, behind);
+                screen(f, area, &app);
+            })
+            .expect("draw");
+            let buf = term.backend().buffer().clone();
+            let (x, y) = cells_of(&buf, "ctrl+q quits")[0];
+            assert_eq!(buf[(x, y)].bg, palette::ground());
+            assert_eq!(buf[(79, y)].bg, behind);
+        }
     }
 
     // What a scene has painted is not bare, so filling leaves it as it is.

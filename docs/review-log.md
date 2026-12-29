@@ -10791,6 +10791,35 @@ Tests, written and not run: `every_look_has_a_raised_that_is_not_its_paper`,
 `the_selected_message_is_lit_to_the_edge`, `the_open_channel_is_lit_to_the_edge` and
 `the_thread_roots_band_holds_its_reactions`. The not-a-member row has no test of its own. Nothing in
 this entry has been compiled or seen in a frame.
+
+Correction, added with 686: six defects were found in this round and left, and this entry did not say
+so. They are listed in 686, which changes all six.
+## 686 - the six that 685 left
+
+Found while doing 685 and not written down there. None of them turned out to be deliberate.
+
+- The unread divider was `accent` from end to end. 10.3 asks for a `line` rule with `new` in `accent`,
+  and that is what it draws.
+- A selected system message was `raised` with no `▌`. 10.3 gives a system message no gutter, but 5.3 and
+  10.3 both give the selected row its edge, and the cursor does stop on these. The edge takes the first
+  of the centring spaces, so the words stay in their column.
+- A code span was on `raised`, which is the selected row's own colour, in the row and in the text read
+  in full. It is on `line` now. The spec names no colour for a code span; 372 asks only that it keep a
+  background of its own. `line` is a token every theme already has, so no look was changed and no token
+  added. By hand from the hex values it differs from `panel` and `raised` in both palettes and all
+  thirteen looks, and `text` on it is over 4.5 to 1. On a 16-colour terminal all three can still come
+  out as the same black, as `panel` and `raised` already could.
+- The empty channel's note was clipped by the pane. 4.6 asks for `…`, and it goes through `fit`.
+- A channel with unreads and no mention was `text` and not bold. 4.2 makes any unread bold. That
+  includes a muted one, which was already in `text` and for which the spec makes no exception.
+- The expired and dead screens painted `ground` across their rows. It is behind their words only, like
+  the not-a-member line, so this changes the last of what 684 left alone.
+
+Tests, written and not run: `only_the_word_of_the_unread_divider_is_accent`,
+`a_selected_system_message_has_the_edge`, `a_code_span_shows_on_a_selected_row`,
+`a_code_span_reads_on_both_rows_in_every_theme`, `a_long_empty_note_is_cut_with_an_ellipsis`,
+`an_unread_channel_is_bold_without_a_mention` and `a_state_screen_paints_behind_its_words_only`. Nothing
+in this entry has been compiled or seen in a frame.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

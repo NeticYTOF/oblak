@@ -386,6 +386,27 @@ mod tests {
         set_theme("slack dark");
     }
 
+    // `line` is behind a code span, on a plain row and on a selected one, so it has to be neither of
+    // their colours and has to leave the words readable.
+    #[test]
+    fn a_code_span_reads_on_both_rows_in_every_theme() {
+        let _turn = test_lock::take();
+        let check = |name: &str| {
+            assert_ne!(line(), panel(), "{}", name);
+            assert_ne!(line(), raised(), "{}", name);
+            assert!(crate::paint::contrast(text(), line()) >= 4.5, "{}", name);
+        };
+        for name in THEMES {
+            set_theme(name);
+            check(name);
+        }
+        for look in Look::ALL {
+            wear(&crate::theme::Theme::of(look));
+            check(look.name());
+        }
+        set_theme("slack dark");
+    }
+
     // The terminal's depth comes from what it says about itself, and an explicit `OBLAK_COLOR` wins
     // over all of it (review-log 381).
     #[test]
