@@ -96,6 +96,22 @@ still draw them, so their photos are real; the other four are not photographable
 way and belong in `docs/live-session-handover.md`. `opening_the_person_pane_asks_again`
 pins the person case: the key asks and the card in hand is not the answer.
 
+## What is actually left, 29 dec
+
+The build order in `ui-spec.md` 11 is a plan written before the work, and twice tonight it was read
+as a status: items 13 and 14 were listed as unbuilt and both were built (review-log 672, 673). This
+list is the status, derived from the tree and a frame rather than from the plan, and it is short:
+
+| what | why it is not done | what it needs |
+| --- | --- | --- |
+| activity mention rows | mentions need Slack's own search modifier, which is nowhere in the tree | one live `search` with the modifier (`docs/live-session-handover.md` item 2), then a third row kind |
+| `notify_settings_get` / `notify_settings_set` | the sidecar exposes both shapes and which one Slack honours is a live question | a live session to see which answers, then the settings pane sends that one |
+| `prefs_get` / `prefs_set` | not gaps: the sidecar's other names for `prefs` and `set_pref`, which are sent | nothing |
+| the cached-switch row in 9.1 | there is no cached path and it is not worth building | nothing: marked in the row, see review-log 670 |
+| `a_dead_sidecar_is_spawned_again` | failed once tonight, passed on an immediate re-run | a second sighting before it is chased (main's call, and it has already cost one wrong diagnosis) |
+
+Everything else on the three coverage pages is built and has a frame or a test behind it.
+
 ## How to keep this true
 
 The three greps that produced it, and that will catch drift: the state fields are
