@@ -7,6 +7,10 @@ use oblak_store::Message;
 
 pub fn app() -> App {
     let mut app = App::new("hackclub");
+    // A fixture is a still screen that has to be the same every time. A look worn by another test
+    // in the same process shares one palette, and would draw its scene into these frames; the
+    // scene is off here, and a test that wants one asks for it (review-log 687).
+    app.theme.scenery = false;
 
     let rows = vec![
         row(
