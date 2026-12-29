@@ -1478,8 +1478,10 @@ What it will not say: which part of the interval was the store, which was the si
 was the draw. A number that is too big sends a person to the code with a stopwatch, not to a
 dashboard.
 
-Until it exists, `perf_switch_cached` and `perf_switch_cold` stay unwritten, and
-`docs/performance.md` says so rather than carrying a draw time in their row.
+Both switch rows in 9.1 were written from this on 29 dec: the cold one from per-key figures, and
+the cached one marked "no cached path, not worth building" with the reason in the row (review-log
+669, 670). `--key-times` prints one line per key, because a median over several keys hides which key
+was heavy.
 
 ## 11. Build order
 
