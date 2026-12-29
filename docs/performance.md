@@ -238,9 +238,12 @@ of it, so about 22 ms is the read and the row build for 500 messages. Paint on i
 cost: `--frame-time 300 --size 200x60` reads p50 14.7 ms at `perf_200` and 14.8 ms at `perf_2000`,
 because the pane shows about twenty rows whatever the store holds.
 
-Two switches cost what one costs - p50 30.3 against 30.9, and the second switch's max is 31.2 - so
-there is no cached path: every open loads the page again. That is the finding, and it is why 9.1's
-`perf_switch_cached` has nothing to measure yet.
+The two-switch rows above open `#pxl` twice while the reply is for `#general`, so they measure the
+same page applied twice and say nothing about caching. Corrected by review-log 667: `ctrl+k,down,enter`
+opens `#general`, and doing it twice reads one ~30 ms spike across six keys (p50 7.4, max 29.7) - the
+second open of the channel already on screen costs nothing, because `apply_open` takes its `was_open`
+path. Whether a switch back to a channel that is held but not on screen is cheap is not measured: the
+answer file keys replies by action name, so two channels cannot hold different pages yet.
 
 Still a floor, not a cold switch: the reply is a canned line, not a sidecar round trip, so there is
 no IPC or network in it.
