@@ -608,7 +608,8 @@ pub struct App {
     /// into one `people` request for the page.
     pub names_wanted: bool,
     /// Half-written messages per channel, so switching away and back does not throw
-    /// away what was typed. In memory only: nothing writes these to disk yet.
+    /// away what was typed. In memory only: nothing writes these to disk yet. The channel is
+    /// under its workspace, as `ws_key` writes it, because two workspaces can share a channel id.
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
@@ -1122,9 +1123,13 @@ impl App {
     }
 
     /// Forget everything that belongs to the workspace that was open: the sidebar, the
-    /// messages, the thread, the drafts in memory and the cursor. The store of settings and
-    /// the people directory stay, because they are the person's, not the workspace's.
+    /// messages, the thread and the cursor. The store of settings and the people directory
+    /// stay, because they are the person's, not the workspace's. The kept drafts stay too, each
+    /// under its own workspace.
     pub fn leave_workspace(&mut self) {
+        // first, while the channel and the team the words were typed in are still the open ones.
+        // no channel is open after this, so there is no draft to put in their place (review-log 695).
+        self.swap_draft("");
         self.sections.clear();
         self.rows.clear();
         self.order.clear();
@@ -1133,7 +1138,6 @@ impl App {
         self.set_messages(Vec::new());
         self.msg_cursor = 0;
         self.close_thread();
-        self.drafts.clear();
         self.cloud_drafts.clear();
         self.pins.clear();
         self.bookmarks.clear();
@@ -1974,19 +1978,8 @@ impl App {
         // opening the channel already on screen is not a change, and keeps its thread.
         if self.open_channel != Some(row_index) {
             self.close_thread();
-            // the words belong to the channel they were typed in, so they are kept there before the
-            // channel moves. the loop's own stash runs after this and is too late (review-log 694).
-            let from = self.open_channel_id();
-            self.stash_draft(&from);
-            // words typed with nothing open belong to no channel yet, and stay where they are.
-            if !from.is_empty() || self.draft.is_empty() {
-                let to = self.rows.get(row_index).map(|r| r.id.clone());
-                let kept = self.kept_draft(&to.unwrap_or_default());
-                self.draft_set(kept);
-                // the change was to the other channel's draft. left set, the loop would delete this
-                // channel's cloud draft because the composer is empty.
-                self.draft_dirty = false;
-            }
+            let to = self.rows.get(row_index).map(|r| r.id.clone());
+            self.swap_draft(&to.unwrap_or_default());
         }
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;
@@ -2040,28 +2033,46 @@ impl App {
         self.msg_cursor = c as usize;
     }
 
+    /// Keep the composer's words with the open channel and put another channel's own in their
+    /// place. One body for a change of channel and a change of workspace.
+    fn swap_draft(&mut self, to: &str) {
+        // the words belong to the channel they were typed in, so they are kept there before the
+        // channel moves. the loop's own stash runs after this and is too late (review-log 694).
+        let from = self.open_channel_id();
+        self.stash_draft(&from);
+        // words typed with nothing open belong to no channel yet, and stay where they are.
+        if !from.is_empty() || self.draft.is_empty() {
+            let kept = self.kept_draft(to);
+            self.draft_set(kept);
+            // the change was to the other channel's draft. left set, the loop would delete this
+            // channel's cloud draft because the composer is empty.
+            self.draft_dirty = false;
+        }
+    }
+
     /// Keep the composer's text for a channel, or forget it when the composer is
     /// empty: an empty draft is the absence of a draft, not a draft of nothing.
     pub fn stash_draft(&mut self, channel_id: &str) {
         if channel_id.is_empty() {
             return;
         }
+        let key = self.ws_key(channel_id);
         let text = self.draft.clone();
-        match self.drafts.iter_mut().find(|(id, _)| id == channel_id) {
+        match self.drafts.iter_mut().find(|(id, _)| *id == key) {
             Some((_, slot)) => *slot = text.clone(),
-            None => self.drafts.push((channel_id.to_string(), text.clone())),
+            None => self.drafts.push((key.clone(), text.clone())),
         }
         if text.is_empty() {
-            self.drafts
-                .retain(|(id, t)| !(id == channel_id && t.is_empty()));
+            self.drafts.retain(|(id, t)| !(*id == key && t.is_empty()));
         }
     }
 
     /// The text kept for a channel, or nothing.
     pub fn kept_draft(&self, channel_id: &str) -> String {
+        let key = self.ws_key(channel_id);
         self.drafts
             .iter()
-            .find(|(id, _)| id == channel_id)
+            .find(|(id, _)| *id == key)
             .map(|(_, text)| text.clone())
             .unwrap_or_default()
     }
@@ -2371,7 +2382,8 @@ impl App {
     /// for it: a draft was invisible from the one place a person switches channels, and the `D`
     /// pane is not where you look while deciding where to go (review-log 440).
     pub fn has_draft(&self, channel_id: &str) -> bool {
-        self.drafts.iter().any(|(id, _)| id == channel_id)
+        let key = self.ws_key(channel_id);
+        self.drafts.iter().any(|(id, _)| *id == key)
     }
 
     pub fn draft_rows(&self) -> Vec<DraftRow> {
@@ -2384,12 +2396,17 @@ impl App {
                 local: false,
             })
             .collect();
-        for (channel, text) in &self.drafts {
-            if text.trim().is_empty() || rows.iter().any(|r| &r.channel == channel) {
+        let here = self.ws_key("");
+        for (key, text) in &self.drafts {
+            // another workspace's drafts are kept too, and enter on one here could not open it.
+            let Some(channel) = key.strip_prefix(&here) else {
+                continue;
+            };
+            if text.trim().is_empty() || rows.iter().any(|r| r.channel == channel) {
                 continue;
             }
             rows.push(DraftRow {
-                channel: channel.clone(),
+                channel: channel.to_string(),
                 text: text.clone(),
                 local: true,
             });

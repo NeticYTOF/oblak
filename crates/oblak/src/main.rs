@@ -3040,6 +3040,67 @@ mod tests {
         assert_eq!(app.kept_draft("D1"), "");
     }
 
+    // Words in the composer stay in the workspace they were typed in. Both workspaces have a C2
+    // here, as they do when a channel is shared, so the id alone cannot keep them apart
+    // (review-log 695).
+    #[test]
+    fn a_workspace_switch_leaves_the_words_behind() {
+        let switch = |app: &mut oblak_tui::App, at: usize, team: &str| {
+            app.ws_open = true;
+            app.ws_cursor = at;
+            let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(handle(app, enter), Action::SwitchWorkspace(team.into()));
+            // the loop's own two lines, repeated because the loop cannot be called from here.
+            app.leave_workspace();
+            app.team_id = team.to_string();
+        };
+        let sidebar = |app: &mut oblak_tui::App| {
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ["C2"] }],
+                    "channels": [{ "id": "C2", "name": "general", "kind": "channel" }],
+                    "me": { "user_name": "a", "user_id": "a" },
+                },
+            });
+            let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &line);
+        };
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.workspaces = ["T1", "T2"]
+            .iter()
+            .map(|id| oblak_tui::app::Workspace {
+                team_id: id.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        assert_eq!(app.open_channel_id(), "C2");
+        app.draft = "for the first".to_string();
+        app.draft_dirty = true;
+
+        switch(&mut app, 1, "T2");
+        assert_eq!(app.draft, "", "no channel is open and no words wait for one");
+        assert!(!app.draft_dirty, "so no cloud draft is written or deleted");
+        sidebar(&mut app);
+        app.open(0);
+        assert_eq!(app.open_channel_id(), "C2");
+        assert_eq!(app.draft, "", "nor do they come back under the same id");
+        assert!(!app.has_draft("C2"), "the sidebar does not mark it");
+        assert!(app.draft_rows().is_empty(), "the drafts list has none");
+        app.draft = "for the second".to_string();
+
+        switch(&mut app, 0, "T1");
+        assert_eq!(app.kept_draft("C2"), "for the first");
+        assert_eq!(app.draft_rows()[0].channel, "C2", "listed by its own id");
+        sidebar(&mut app);
+        app.open(0);
+        assert_eq!(app.draft, "for the first", "the channel still has them");
+
+        switch(&mut app, 1, "T2");
+        assert_eq!(app.kept_draft("C2"), "for the second");
+    }
+
     // A refresh replaces the rows, and the open channel is a place in them. A new channel above it
     // moves it down one, and a refresh without it must not hand its place to another channel; the
     // send carries the same id through both (review-log 694).

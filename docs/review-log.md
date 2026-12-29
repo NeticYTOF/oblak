@@ -11116,6 +11116,45 @@ the loop's stash by hand, because the loop cannot be called from a test. The sec
 with a new channel above the open one, then one without the open channel. Nothing in this entry has been
 compiled or seen in a terminal.
 
+## 695 - a workspace switch leaves the words behind
+
+This closes one fault, for words typed in an open channel: the first of the three 694 found on the way,
+where `leave_workspace` cleared the kept drafts and not the composer. For words typed with no channel open
+it is still there, and waits on the first choice below.
+
+- The switch. The stash and load that 694 put in `App::open` is now `App::swap_draft`, and
+  `leave_workspace` calls it before it clears anything. The words are kept with the channel they were typed
+  in, and the composer is empty until the new workspace opens a channel, whose own draft is then loaded. If
+  it opens none, the composer stays empty. `draft_dirty` is cleared with it, as for a channel.
+- The store. `drafts` is the same list, keyed through `ws_key` (655) as `<team>/<channel>`, because a
+  shared channel can have one id in two workspaces. `leave_workspace` no longer clears it, so every kept
+  draft now outlives a switch, not only the open channel's. The sidebar mark and the drafts list show the
+  current workspace's only.
+
+For the owner, not decided here:
+- Whether words that belong to no channel are kept anywhere. Typed with nothing open, they still stay in the
+  composer through a switch, and the next channel to open takes them. Emptying the composer would lose them.
+- Whether a switch asks before discarding words. It does not ask, and this change discards none.
+
+Limits:
+- The drafts are in memory only, so closing the client loses them.
+- A switch within two seconds of the last key skips the cloud write, as 694 says for a channel.
+
+What remains:
+- All seven of the faults 694 lists as remaining from 693. Two of them also cross a workspace switch:
+  `editing` outlives it, and a send refused after it puts its words in the new workspace's composer.
+- The other two 694 found on the way: `apply_open` leaves `draft_dirty` set, and the sidebar's cursor is a
+  position.
+
+Found on the way and not fixed, from reading: a `session` event sets `team_id` to whichever workspace sent
+it, and the sidecar can hold several. One from a workspace that is not on screen would move `team_id` with
+no switch. Sends already take their team from that field, and kept drafts now do too.
+
+Test, written and not run: `a_workspace_switch_leaves_the_words_behind`. It presses Enter in the picker and
+repeats the loop's two lines by hand, with the same channel id in both workspaces. Words typed with no
+channel open have no test, because what should happen to them is not decided. Nothing in this entry has been
+compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
