@@ -10680,6 +10680,27 @@ The mistake in the sweep: it treated every backticked identifier as a claim, so 
 question and a command already listed as never-sent both came out as "nothing behind it". A sweep can
 find candidates; it cannot tell a claim from a question. That distinction is the whole audit, and it
 is the reason the frame and the file settle these and the sweep only points.
+## 682 - screenshots: the frame as cells, and a demo workspace
+
+A terminal cannot be photographed and a text dump loses the colours, which are the theme. `--cells PATH`
+writes the frame as styled runs - `row<TAB>col<TAB>fg<TAB>bg<TAB>text` - from the same `ui::draw` the
+client paints, with colours as `#rrggbb`, `i<N>` for an ANSI index (the client draws in the terminal's
+256 colours) or `-` where the theme set nothing. `tools/render_cells.py` (in the workspace, not the
+repo) turns that into a PNG with DejaVu Sans Mono.
+
+`fixtures/demo-koi.jsonl` is a believable workspace for pictures: `koi studio`, four channels, thirteen
+messages across two days with an edited row, two custom-emoji reactions and a thread, plus
+`demo-koi-thread.jsonl`, `demo-koi-design.jsonl` and `demo-koi-person.jsonl` for the answers.
+
+Finding while doing it, recorded rather than fixed: with an overlay open (the quick switcher, the person
+card) the cells dump has an empty message pane, while the same script through `--dump-frame` on the
+live path draws the list behind the overlay. So the app state after the loop differs between the
+TestBackend path and the live path when an overlay is up. The screenshots were taken from states
+without an overlay until that is understood.
+
+What the pictures are: the open channel, the thread pane, and a second channel reached through the
+switcher. The status line says `fixture data`, because that is what the client says when it is reading a
+fixture rather than a sidecar; nothing in the frame was edited.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
