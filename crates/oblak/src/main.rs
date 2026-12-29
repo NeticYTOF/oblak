@@ -2423,7 +2423,9 @@ mod tests {
         assert_eq!(app.thread_messages.len(), 2, "the root and its reply");
         assert_eq!(app.thread_participants.len(), 2, "and who is in it");
 
-        // 6. a search, which takes the pane and counts what it found.
+        // 6. a search, which takes the pane and counts what it found. The key opens the pane before
+        // it asks, which is what makes the answer one to apply (review-log 679).
+        app.search_open = true;
         oblak_tui::apply_line(&mut app, &acts.next().expect("act 6"));
         assert!(app.search_open, "the answer opens the pane");
         assert_eq!(app.search_total, 1, "the total the header draws");

@@ -2095,6 +2095,14 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
+    // An answer for a search nobody is looking at any more is dropped, and the indicator is cleared
+    // with it: a closed pane must not leave `searching` behind, and it must not reopen the pane
+    // (review-log 679).
+    if !app.search_open {
+        app.searching = false;
+        app.search_pending = false;
+        return;
+    }
     if !payload.query.is_empty() {
         app.search_query = payload.query;
     }
@@ -2124,6 +2132,13 @@ fn apply_search(app: &mut App, payload: SearchPayload) {
 /// `{query, total, files}` with no page, so a later page is appended the same way the
 /// messages one is.
 fn apply_file_search(app: &mut App, payload: FilesSearchPayload) {
+    // An answer for a search nobody is looking at any more is dropped, but the indicator is cleared:
+    // a closed pane must not leave `searching` behind (review-log 679).
+    if !app.search_open {
+        app.searching = false;
+        app.search_pending = false;
+        return;
+    }
     if !payload.query.is_empty() {
         app.search_query = payload.query;
     }
@@ -3629,6 +3644,8 @@ mod tests {
     #[test]
     fn a_files_search_fills_the_file_list() {
         let mut app = crate::fixture::app();
+        // The key opens the pane before it asks (review-log 679).
+        app.search_open = true;
         apply_line(
             &mut app,
             &line(
@@ -4167,6 +4184,8 @@ mod tests {
     #[test]
     fn a_search_reply_fills_the_pane() {
         let mut app = App::new("x");
+        // The key opens the pane before it asks (review-log 679).
+        app.search_open = true;
         apply_line(
             &mut app,
             &line(
@@ -4340,6 +4359,40 @@ mod tests {
         );
     }
 
+    // An answer for a search that landed after the pane closed is dropped, and the indicator goes
+    // with it rather than leaving `searching` on a pane that is not there (review-log 679).
+    #[test]
+    fn a_search_answer_for_a_closed_pane_is_dropped_but_clears_the_indicator() {
+        let mut app = App::new("x");
+        app.searching = true;
+        app.search_pending = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"query":"deploy","page":1,"total":1,"results":[{"channel_id":"C1","channel_name":"general","ts":"2.0","text":"one"}]}}"#,
+            ),
+        );
+        assert!(!app.search_open, "the pane stays closed");
+        assert!(app.search_hits.is_empty(), "and no rows were added");
+        assert!(
+            !app.searching && !app.search_pending,
+            "but nothing is left searching"
+        );
+        // The pane that did ask still fills.
+        app.search_open = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"query":"deploy","page":1,"total":1,"results":[{"channel_id":"C1","channel_name":"general","ts":"2.0","text":"one"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.search_hits.len(),
+            1,
+            "an answer for an open pane fills it"
+        );
+    }
+
     // An answer that lands after the pane it belongs to was closed is dropped rather than reopening
     // it: the keys open each pane on the press, so a closed pane means the person moved on
     // (review-log 678).
@@ -4407,6 +4460,8 @@ mod tests {
     #[test]
     fn a_later_page_is_appended() {
         let mut app = App::new("x");
+        // The key opens the pane before it asks (review-log 679).
+        app.search_open = true;
         apply_line(
             &mut app,
             &line(

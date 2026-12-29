@@ -10626,6 +10626,24 @@ answer fills it, closes it, applies a late answer and checks it stays closed. Pl
 What is left of the sweep: `apply_search` fills its rows on any reply and clears `search_pending` - the
 rows are invisible with the pane closed, so it is untidy rather than wrong, and the same "closed means
 moved on" rule could be applied to it if the pane ever grows state that outlives it.
+## 679 - the search pane drops answers too
+
+Last of the sweep. `apply_search` and `apply_file_search` set `search_open = true` on every answer, so
+a result that landed after `esc` reopened the pane. Both now return early when the pane is closed, and
+both still clear `searching` and `search_pending` before returning - a closed pane must not leave the
+indicator on, which is the one part of that state that outlives the pane.
+
+Test: `a_search_answer_for_a_closed_pane_is_dropped_but_clears_the_indicator` applies a result with the
+pane closed (no rows, no reopen, nothing left searching) and then with it open (the row lands).
+Planted out it fails; reverted, tui 493 green.
+
+Four tests had to say what the client does first: `a_search_reply_fills_the_pane`, `a_later_page_is_
+appended`, `a_files_search_fills_the_file_list` and the search act of `a_whole_session_on_one_script`
+now open the pane before applying the answer, as the key does.
+
+The sweep is done: 676 a channel open, 677 a thread page, 678 the three small panes, 679 the search
+pane. Every one was the same shape - a reply that opens the thing it belongs to, with no check that the
+thing was still wanted.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
