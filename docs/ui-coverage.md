@@ -125,13 +125,13 @@ over `docs/ui-spec.md`, and the findings are below with what would settle each.
   needs a tolerant pattern - the log numbers entries three ways (`## 463:`, `158.`, `### 359`) - and
   a stricter one reports 21 false misses.
 
-**Claims with nothing behind them:**
+**Claims with nothing behind them, settled (review-log 681):**
 
-| claim | what is there | what would settle it |
+| claim | what is there | settled |
 | --- | --- | --- |
-| 5.1 names `overlay_soft_rows` among the overlay helpers | no such function; the helpers are `overlay`, `overlay_box`, `overlay_sized` and `box_draw` (`ui.rs` 611, 622, 707, 623) | either the spec names the wrong helper and gets corrected, or a soft-rows overlay was meant and was never written - one frame of the overlay in question says which |
-| the protocol names `upload_begin`, `upload_finish`, `subscribe_thread`, `start_args` and `gateway_server` appear in the spec | none of the five appears in `crates/` or `sidecar/` | `docs/ui-parity-gaps.md` is the place a never-sent command belongs; if these are commands the client should send, they are missing from it and from the client |
-| `notify_settings_get`, `notify_settings_set`, `prefs_get`, `prefs_set` | sidecar exposes the shapes; the client sends none of them | already on the left-over list as a live-session question |
+| 5.1 named `overlay_soft_rows` among the overlay helpers | no such function now; `overlay`, `overlay_box`, `overlay_sized` and `box_draw` exist (`ui.rs` 611, 622, 707, 623) | a stale name: `git log -S` shows it added in `02c3ff1` and removed in `d282ad4`, and `overlay_box` is the helper that does the same job. The spec names `overlay_box` now |
+| `upload_begin`, `upload_finish`, `subscribe_thread`, `start_args`, `gateway_server` named in the spec | none appears in `crates/` or `sidecar/` | not gaps: the first three are rows in `ui-parity-gaps.md` (35, 65) with their reasons, and the last two are open questions in 12.2, not claims. The sweep could not tell a claim from a question, which is why the file settles these and the sweep only points |
+| `notify_settings_get`, `notify_settings_set`, `prefs_get`, `prefs_set` | sidecar exposes the shapes; the client sends none of them | still open: on the left-over list as a live-session question |
 
 Everything else the sweeps touched is Go-side (`user_typing`), a perf row name (`perf_*`), or one of
 the three pre-existing docname misses `scripts/check-docnames.ps1` already reports (`test_page_cap`,

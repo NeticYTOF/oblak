@@ -10664,6 +10664,22 @@ Findings, both written into `ui-coverage.md` with what would settle them:
 
 What would settle both is small and needs no live session: one frame of the overlay in question, and
 one read of `ui-parity-gaps.md` against those five names.
+## 681 - both audit findings settled, and one of them was mine
+
+`overlay_soft_rows`: settled by `git log -S`, not by reading. It was a real function - added in
+`02c3ff1` ("a box as tall as its rows") and removed in `d282ad4` ("the search answer is a pane, not a
+box") - and the helper that exists today for the same job is `overlay_box`. So it was a stale name in
+5.1, not a missing surface, and the spec now names `overlay_box` with the old name noted.
+
+The five command names: my finding was wrong. `subscribe_thread`, `upload_begin` and `upload_finish`
+are already rows in `ui-parity-gaps.md` (lines 35 and 65, with the reason each is unsent), and
+`start_args` and `gateway_server` appear only in 12.2's open questions - they are questions to whoever
+builds the sidecar, not claims that the client sends them.
+
+The mistake in the sweep: it treated every backticked identifier as a claim, so a command named in a
+question and a command already listed as never-sent both came out as "nothing behind it". A sweep can
+find candidates; it cannot tell a claim from a question. That distinction is the whole audit, and it
+is the reason the frame and the file settle these and the sweep only points.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
