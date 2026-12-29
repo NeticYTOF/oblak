@@ -71,7 +71,8 @@ pub fn draw(f: &mut Frame, app: &App) {
         // This screen and the two below draw no rail and no sidebar, so the whole window is
         // filled and not only the pane the words are in.
         fill_paper(f.buffer_mut(), area, app, palette::ground());
-        draw_first_run(f, main, app);
+        // with no rail and no sidebar beside it, the middle is the window's and not the pane's.
+        draw_first_run(f, body, app);
         draw_status(f, status, app);
         return;
     }
@@ -192,12 +193,7 @@ fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::faint()).bg(palette::ground()),
             )),
         ];
-        f.render_widget(
-            Paragraph::new(lines)
-                .style(Style::default().bg(palette::ground()))
-                .wrap(ratatui::widgets::Wrap { trim: false }),
-            area,
-        );
+        centre_lines(f, area, lines);
         return;
     }
     let lines = vec![
@@ -230,19 +226,36 @@ keeps the session, and this window never sees a password.",
             " ctrl+q quits",
             Style::default().fg(palette::faint()).bg(palette::ground()),
         )),
-        Line::from(""),
-        Line::from(Span::styled(
-            format!(" {}", app.status),
-            Style::default().fg(palette::faint()).bg(palette::ground()),
-        )),
+        // `app.status` is not said here: the status line under this screen says it already.
     ];
+    centre_lines(f, area, lines);
+}
+
+/// the first run's words as one block in the middle of `area`, their left edges kept together.
+fn centre_lines(f: &mut Frame, area: Rect, lines: Vec<Line>) {
+    // sixty columns at most, so the long sentence wraps into the block instead of setting its width.
+    let widest = lines.iter().map(|l| l.width()).max().unwrap_or(0);
+    let w = widest.min(60).min(area.width as usize);
+    // the rows are counted here because the block has to be placed before it is drawn. one column
+    // short, for the leading space: a row too many is blank, a row too few would cut the way out.
+    let rows: usize = lines
+        .iter()
+        .map(|l| wrap(&l.to_string(), w.saturating_sub(1)).len().max(1))
+        .sum();
+    let h = rows.min(area.height as usize);
+    let block = Rect::new(
+        area.x + (area.width - w as u16) / 2,
+        area.y + (area.height - h as u16) / 2,
+        w as u16,
+        h as u16,
+    );
     // Wrapped, not clipped: the sentence explaining the login is longer than the pane on a
     // narrow window, and a line cut at the edge reads as a sentence that stops mid-word.
     f.render_widget(
         Paragraph::new(lines)
             .style(Style::default().bg(palette::ground()))
             .wrap(ratatui::widgets::Wrap { trim: false }),
-        area,
+        block,
     );
 }
 
@@ -334,6 +347,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     ]));
 
     let mut flat = 0usize;
+    // the line that has to stay on screen: the cursor's while the sidebar has the keys, and the open
+    // channel's when it has not.
+    let mut keep = None;
     for section in &app.sections {
         // 469: a section closed here is closed until it is opened here, whatever the wire says.
         let collapsed = section.collapsed || app.is_section_collapsed(&section.name);
@@ -355,6 +371,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             };
             let selected = app.focus == Focus::Sidebar && flat == app.cursor;
             let is_open = app.open_channel == Some(*row_index);
+            if selected || (is_open && app.focus != Focus::Sidebar) {
+                keep = Some(lines.len());
+            }
             let bg = if selected || is_open {
                 palette::raised()
             } else {
@@ -392,6 +411,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                     .fg(palette::text())
                     .bg(bg)
                     .add_modifier(Modifier::BOLD)
+            } else if is_open {
+                // 4.2: the open channel is `text`. not bold, because bold is what says unread.
+                Style::default().fg(palette::text()).bg(bg)
             } else {
                 Style::default().fg(palette::dim()).bg(bg)
             };
@@ -432,6 +454,10 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
         }
     }
 
+    // leading lines go until that one is the last on screen. the heading stays, because it says whose
+    // account this is.
+    let over = keep.map_or(0, |at| (at + 1).saturating_sub(area.height as usize));
+    lines.drain(1..1 + over);
     let p = Paragraph::new(lines).style(Style::default().bg(palette::panel()));
     f.render_widget(p, area);
 }
@@ -2691,18 +2717,25 @@ fn person_label(label: &str, w: usize) -> &'static str {
 }
 
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
-    // Same as the browser: the header carries the name and the id, so the border does not repeat it.
+    // Same as the browser: the header carries the name, so the border does not repeat it.
     // The rows come first and the box is drawn to them: a card with three facts is a small box
     // (review-log 343).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
     let person = app.person.clone().unwrap_or_default();
-    // A separator promises a value. Before the answer lands there is no id, so the header says
+    let name = if person.display_name.is_empty() {
+        person.real_name.clone()
+    } else {
+        person.display_name.clone()
+    };
+    // a card is about a person, so the name heads it, and the id only when the answer had no name.
+    let who = if name.is_empty() { &person.id } else { &name };
+    // A separator promises a value. Before the answer lands there is no name, so the header says
     // `person` on its own rather than `person ·` with nothing behind it.
-    let head_text = if person.id.is_empty() {
+    let head_text = if who.is_empty() {
         " person".to_string()
     } else {
-        format!(" person · {}", person.id)
+        fit(&format!(" person · {}", who), area.width as usize)
     };
     let mut lines: Vec<Line> = Vec::new();
     if !app.person_asked {
@@ -2735,11 +2768,6 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
                 Style::default().fg(palette::text()).bg(palette::panel()),
             ),
         ]));
-    };
-    let name = if person.display_name.is_empty() {
-        person.real_name.clone()
-    } else {
-        person.display_name.clone()
     };
     fact("name", &name);
     fact("real name", &person.real_name);
@@ -3572,6 +3600,16 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// the sigil a row's name is written with, the same in the header and in the composer.
+fn kind_mark(kind: RowKind) -> &'static str {
+    match kind {
+        RowKind::Channel => glyph::CHANNEL,
+        RowKind::Private => glyph::PRIVATE,
+        RowKind::Dm => glyph::PERSON,
+        RowKind::GroupDm => glyph::GROUP_DM,
+    }
+}
+
 fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
         let right = search_head_right(
@@ -3601,29 +3639,28 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         return;
     }
     let row = app.open_channel.and_then(|i| app.rows.get(i));
-    let (left, right) = match row {
+    let (left, mention, right) = match row {
         Some(r) => {
-            let mark = match r.kind {
-                RowKind::Channel => glyph::CHANNEL,
-                RowKind::Private => glyph::PRIVATE,
-                RowKind::Dm => glyph::PERSON,
-                RowKind::GroupDm => glyph::GROUP_DM,
-            };
-            let left = format!(" {}{} ", mark, r.name);
+            let left = format!(" {}{} ", kind_mark(r.kind), r.name);
             // The header's right side: a mention count, then the counts the sidecar
             // sent with the open reply. A count of -1 means it did not arrive, and
-            // showing "0 pins" for an unknown number would be a lie.
+            // showing "0 members" for an unknown number would be a lie.
+            // the mention count is a span of its own: in one colour with the rest it did not
+            // stand out.
+            let mention = if r.mention > 0 {
+                format!(" {} {}", glyph::UNREAD, r.mention)
+            } else {
+                String::new()
+            };
             let mut parts: Vec<String> = Vec::new();
-            if r.mention > 0 {
-                parts.push(format!("{} {}", glyph::UNREAD, r.mention));
-            }
             if app.head_members >= 0 {
                 parts.push(format!("{} members", app.head_members));
             }
-            if app.head_pins >= 0 {
+            // no pins and no bookmarks is nothing to act on, so a nought is left out too.
+            if app.head_pins > 0 {
                 parts.push(format!("{} pins", app.head_pins));
             }
-            if app.head_bookmarks >= 0 {
+            if app.head_bookmarks > 0 {
                 parts.push(format!("{} bookmarks", app.head_bookmarks));
             }
             // 467: how much is below the cursor. The list only ever drew the window around the
@@ -3646,12 +3683,14 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             }
             let right = if parts.is_empty() {
                 " ".to_string()
-            } else {
+            } else if mention.is_empty() {
                 format!(" {} ", parts.join(" · "))
+            } else {
+                format!(" · {} ", parts.join(" · "))
             };
-            (left, right)
+            (left, mention, right)
         }
-        None => (" pick a channel ".to_string(), " ".to_string()),
+        None => (" pick a channel ".to_string(), String::new(), " ".to_string()),
     };
     // The topic sits between the name and the counts, in dim, cut to half the pane so a long
     // topic cannot push the counts off the line: 10.3 asks for exactly this row.
@@ -3665,7 +3704,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     };
     // The name comes first and keeps the room it needs; the topic gets what is left, cut. A topic
     // that squeezed the channel name to three letters would be the wrong trade.
-    let room = (area.width as usize).saturating_sub(crate::text::width(&right));
+    let room = (area.width as usize)
+        .saturating_sub(crate::text::width(&mention) + crate::text::width(&right));
     let left_w = crate::text::width(&left).min(room);
     let topic = fit(&topic, room.saturating_sub(left_w).saturating_sub(1));
     let line = Line::from(vec![
@@ -3674,7 +3714,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             Style::default().fg(palette::text()),
         ),
         Span::styled(topic, Style::default().fg(palette::dim())),
-        Span::styled(right, Style::default().fg(palette::mention())),
+        Span::styled(mention, Style::default().fg(palette::mention())),
+        Span::styled(right, Style::default().fg(palette::dim())),
     ]);
     f.render_widget(
         Paragraph::new(line).style(Style::default().bg(palette::ground())),
@@ -5585,12 +5626,16 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     let target = app
         .open_channel
         .and_then(|i| app.rows.get(i))
-        .map(|r| r.name.clone())
-        .unwrap_or_else(|| "nowhere".to_string());
+        .map(|r| format!("{}{}", kind_mark(r.kind), r.name))
+        .unwrap_or_else(|| "#nowhere".to_string());
+    // in the order enter decides: an edit is saved first, then `thread_root` takes the words. the
+    // root is asked and not the pane, because the root is what the send reads.
     let label = if app.editing.is_some() {
-        format!("{} Edit #{}  ", glyph::FOCUS, target)
+        format!("{} Edit {}  ", glyph::FOCUS, target)
+    } else if app.thread_root.is_some() {
+        format!("{} Reply…  ", glyph::FOCUS)
     } else {
-        format!("{} Message #{}  ", glyph::FOCUS, target)
+        format!("{} Message {}  ", glyph::FOCUS, target)
     };
     // 5.2 rule 5: below 40 columns the `\u21b5` is the only thing that says what enter does, so the
     // label gives way to it rather than pushing it off the line - at 20 columns the placeholder
@@ -7508,6 +7553,24 @@ mod tests {
         );
     }
 
+    // a mention is the one count in the header that asks for anything, so it is the only one in the
+    // mention colour, and a nought is not counted.
+    #[test]
+    fn only_the_mention_count_is_in_the_mention_colour() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.head_members = 48;
+        app.head_pins = 0;
+        app.head_bookmarks = 0;
+        let buf = frame_buffer_at(&app, 80, 20);
+        let mention = cells_of(&buf, "⊙ 1 · 48 members")[0];
+        let members = cells_of(&buf, "48 members")[0];
+        assert_eq!(buf[mention].fg, palette::mention());
+        assert_eq!(buf[members].fg, palette::dim());
+        assert!(cells_of(&buf, "0 pins").is_empty());
+        assert!(cells_of(&buf, "0 bookmarks").is_empty());
+    }
+
     // The header carries the channel's topic, in dim, between the name and the counts - 10.3's
     // own row. A long topic is cut so the counts stay on the line.
     #[test]
@@ -7833,6 +7896,41 @@ mod tests {
         );
     }
 
+    // the composer names where enter sends: the thread while there is one, and a person by `@`.
+    #[test]
+    fn the_composer_names_where_the_words_go() {
+        let mut app = crate::fixture::app();
+        app.open_channel = Some(4);
+        let frame = frame_text(&app);
+        assert!(frame.contains("Message @alice"), "{}", frame);
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        let frame = frame_text(&app);
+        assert!(frame.contains("▌ Reply…"), "{}", frame);
+        assert!(!frame.contains("Message @"), "{}", frame);
+        // an edit is saved to its own message, whatever is open beside it.
+        app.editing = Some("100.0".to_string());
+        let frame = frame_text(&app);
+        assert!(frame.contains("Edit @alice"), "{}", frame);
+    }
+
+    // a sidebar taller than its pane keeps the row that matters, and the heading above it.
+    #[test]
+    fn the_sidebar_keeps_the_cursor_on_screen() {
+        let mut app = crate::fixture::app();
+        app.focus = Focus::Sidebar;
+        app.cursor = app.order.len() - 1;
+        let frame = frame_text_at(&app, 100, 8);
+        assert!(frame.contains("design team"), "{}", frame);
+        let top = frame.lines().next().unwrap_or_default();
+        assert!(top.contains("hackclub"), "{}", frame);
+        // with the keys elsewhere it is the open row, which is near the top here.
+        app.focus = Focus::Main;
+        let frame = frame_text_at(&app, 100, 8);
+        assert!(frame.contains("# general"), "{}", frame);
+        assert!(!frame.contains("design team"), "{}", frame);
+    }
+
     // The composer's own help row names how to get a new line: since 400 and 401 the key inserts one
     // instead of sending, and 10.5's layout line has said `⇧⏎ newline` all along. A key that works
     // and is named nowhere reads the same as a key that does nothing.
@@ -8084,7 +8182,7 @@ mod tests {
             "no separator without a value: {:?}",
             head
         );
-        // Answered, it carries the id behind the separator.
+        // Answered, it carries the name behind the separator, and not the id.
         app.person_asked = true;
         app.person = Some(crate::app::Person {
             id: "U1".into(),
@@ -8098,8 +8196,8 @@ mod tests {
             .unwrap_or_default()
             .to_string();
         assert!(
-            head.contains("person \u{00b7} U1"),
-            "the id is on the header: {:?}",
+            head.contains("person \u{00b7} ada"),
+            "the name is on the header: {:?}",
             head
         );
     }
@@ -10390,6 +10488,19 @@ mod tests {
             "and the way out:\n{}",
             frame
         );
+    }
+
+    // the words are in the middle of the window, and what just happened is said once.
+    #[test]
+    fn the_first_run_screen_is_centred_and_says_the_status_once() {
+        let mut app = crate::fixture::app();
+        app.team_id = String::new();
+        app.rows.clear();
+        app.status = "asked again".into();
+        let buf = frame_buffer_at(&app, 80, 20);
+        assert_eq!(cells_of(&buf, "asked again").len(), 1);
+        let (x, y) = cells_of(&buf, "run: oblak-sidecar.exe login")[0];
+        assert!(x >= 10 && y >= 5, "at {x},{y}");
     }
 
     // A picture in the cache is drawn under the message being read, as blocks, and not

@@ -796,6 +796,11 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
             .to_string()
     };
     let flag = |key: &str| data.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    // a status can be an emoji and no words, and the card drew nothing for one. a workspace's own
+    // emoji has no glyph and keeps its `:name:`.
+    let emoji = field("status_emoji");
+    let mark = crate::app::emoji_by_name(emoji.trim_matches(':')).unwrap_or(&emoji);
+    let status = format!("{} {}", mark, field("status_text"));
     app.person = Some(crate::app::Person {
         id: field("id"),
         display_name: field("display_name"),
@@ -803,7 +808,7 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         title: field("title"),
         email: field("email"),
         timezone: field("timezone"),
-        status: field("status_text"),
+        status: status.trim().to_string(),
         is_bot: flag("is_bot"),
         deleted: flag("deleted"),
     });

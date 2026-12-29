@@ -6865,7 +6865,7 @@ mod tests {
         let person = app.person.clone().unwrap();
         assert_eq!(person.display_name, "alice");
         assert_eq!(person.title, "designer");
-        assert_eq!(person.status, "out friday");
+        assert_eq!(person.status, "\u{1f334} out friday");
         assert!(!person.is_bot);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.person_open);

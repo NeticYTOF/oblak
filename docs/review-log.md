@@ -10994,6 +10994,41 @@ Tests, written and not run: `the_emoji_picker_is_on_the_looks_paper` and
 hold the boxes where they are and do not show a fault being mended. The search pane, the help line and the
 thread have no test for this. Nothing in this entry has been compiled or seen in a terminal.
 
+## 692 - six of the fifteen on the main screen
+
+A review of the screens ranked fifteen faults. The list was never written into this log, so there is
+nothing in 691 to strike. This entry covers #1, #6, #9, #10, #14 and #15 of it. The other nine are open.
+
+- #9, the header. The mention count is a span of its own in `mention`, and the members, pins, bookmarks,
+  below and filter counts are `dim`. No pins and no bookmarks are left out rather than counted as 0.
+- #10, the open channel. Its name is `text`, as 4.2 asks, and not bold, because bold says unread.
+- #6, the composer. It reads `Reply…` while `thread_root` is set, which is the field `send_args` reads, so
+  the label and the send cannot disagree. Otherwise the sigil is the row's own: `Message @alice`. `Edit`
+  takes the same sigil, and comes before `Reply…` because enter saves an edit first.
+- #14, the first run. Both faces are one block of at most sixty columns in the middle of the window, less
+  the status line's row. The status message is on the status line only.
+- #15, the person card. The head is `person · <name>`, with the id only when there is no name. The status
+  has its emoji in front, as a glyph, or as `:name:` when it is the workspace's own.
+- #1, the sidebar. Lines under the heading are dropped until the cursor's row is on screen, or the open
+  row when the keys are elsewhere. The heading stays. How the rows are built was not touched.
+
+Limits:
+- The sidebar keeps no scroll position. Past the first screenful the kept row is always the bottom one, so
+  what is under it is not seen until the cursor gets there. An open channel in a closed section, or in
+  none, scrolls nothing.
+- The person card no longer shows the id when there is a name, and the name is also still its first row.
+- A long status message on the first run used to wrap in the pane. On the status line it is cut.
+
+Found and not fixed: only `t` and a change of workspace clear `thread_root`. From reading, opening another
+channel with a thread open leaves it set, and `send_args` would then send the new channel's id with the old
+thread's ts. The composer says `Reply…` there, which is true to what is sent and not to what is wanted.
+
+Tests, written and not run: `only_the_mention_count_is_in_the_mention_colour`,
+`the_composer_names_where_the_words_go`, `the_sidebar_keeps_the_cursor_on_screen` and
+`the_first_run_screen_is_centred_and_says_the_status_once`. Two that were there now ask for what is new:
+the person header's name, and the emoji in the person reply. #10 has no test. Nothing in this entry has
+been compiled or seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
