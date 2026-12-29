@@ -459,6 +459,9 @@ pub struct App {
     pub head_topic: String,
     /// The quick switcher: what has been typed into it and which hit the cursor is on.
     pub switching: bool,
+    /// The thread root a page is outstanding for, if any. A page naming another root is one nobody
+    /// is waiting for (review-log 677).
+    pub thread_asked: Option<String>,
     /// The channel an open request is outstanding for, if any. A reply that names a different
     /// channel is a reply nobody is waiting for any more (review-log 676).
     pub opening: Option<String>,
@@ -1704,6 +1707,7 @@ impl App {
             head_topic: String::new(),
             switching: false,
             opening: None,
+            thread_asked: None,
             switch_query: String::new(),
             switch_cursor: 0,
             pins: Vec::new(),
