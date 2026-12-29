@@ -112,6 +112,31 @@ list is the status, derived from the tree and a frame rather than from the plan,
 
 Everything else on the three coverage pages is built and has a frame or a test behind it.
 
+## audit of the spec against the tree, 29 dec
+
+The dangerous direction is a spec that claims something the client does not do. Two sweeps were run
+over `docs/ui-spec.md`, and the findings are below with what would settle each.
+
+**Clean:**
+
+- every `Ctrl+<key>` the spec names is bound in `keymap.rs` except `Ctrl+Tab`, and the spec says so
+  itself at 8.2 ("`1..9` and `Ctrl+Tab` are not bound yet").
+- all 36 `review-log N` citations in the spec resolve to an entry in `docs/review-log.md`. That sweep
+  needs a tolerant pattern - the log numbers entries three ways (`## 463:`, `158.`, `### 359`) - and
+  a stricter one reports 21 false misses.
+
+**Claims with nothing behind them:**
+
+| claim | what is there | what would settle it |
+| --- | --- | --- |
+| 5.1 names `overlay_soft_rows` among the overlay helpers | no such function; the helpers are `overlay`, `overlay_box`, `overlay_sized` and `box_draw` (`ui.rs` 611, 622, 707, 623) | either the spec names the wrong helper and gets corrected, or a soft-rows overlay was meant and was never written - one frame of the overlay in question says which |
+| the protocol names `upload_begin`, `upload_finish`, `subscribe_thread`, `start_args` and `gateway_server` appear in the spec | none of the five appears in `crates/` or `sidecar/` | `docs/ui-parity-gaps.md` is the place a never-sent command belongs; if these are commands the client should send, they are missing from it and from the client |
+| `notify_settings_get`, `notify_settings_set`, `prefs_get`, `prefs_set` | sidecar exposes the shapes; the client sends none of them | already on the left-over list as a live-session question |
+
+Everything else the sweeps touched is Go-side (`user_typing`), a perf row name (`perf_*`), or one of
+the three pre-existing docname misses `scripts/check-docnames.ps1` already reports (`test_page_cap`,
+`test_queue_overflow`, `test_sidecar_cache_cap`).
+
 ## How to keep this true
 
 The three greps that produced it, and that will catch drift: the state fields are

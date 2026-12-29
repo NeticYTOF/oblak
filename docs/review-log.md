@@ -10644,6 +10644,26 @@ now open the pane before applying the answer, as the key does.
 The sweep is done: 676 a channel open, 677 a thread page, 678 the three small panes, 679 the search
 pane. Every one was the same shape - a reply that opens the thing it belongs to, with no check that the
 thing was still wanted.
+## 680 - the audit's first pass: two claims with nothing behind them
+
+Audited the spec against the tree in the dangerous direction - what it claims that the client does not
+do. Two clean results and two findings.
+
+Clean: every `Ctrl+<key>` the spec names is bound except `Ctrl+Tab`, which 8.2 itself says is unbound;
+and all 36 `review-log N` citations resolve. The citation sweep needs a tolerant pattern, because the
+log numbers entries three ways (`## 463:`, `158.`, `### 359`); a stricter one reported 21 false misses,
+which is worth knowing before someone "fixes" 21 non-problems.
+
+Findings, both written into `ui-coverage.md` with what would settle them:
+- 5.1 names `overlay_soft_rows` among the overlay helpers and no such function exists - the helpers are
+  `overlay`, `overlay_box`, `overlay_sized`, `box_draw`. Either the spec names the wrong one or a
+  soft-rows overlay was never written.
+- `upload_begin`, `upload_finish`, `subscribe_thread`, `start_args` and `gateway_server` appear in the
+  spec and nowhere in `crates/` or `sidecar/`. A command the client never sends belongs in
+  `ui-parity-gaps.md`; these five are not there.
+
+What would settle both is small and needs no live session: one frame of the overlay in question, and
+one read of `ui-parity-gaps.md` against those five names.
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
