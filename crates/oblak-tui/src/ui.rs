@@ -4681,6 +4681,12 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         // the time the row above drew, so the same one again under it can be quieter.
         let mut last_stamp = String::new();
         for &i in shown.iter().skip(first) {
+            // a row that cannot reach the screen is not built: the list is as tall as the pane, and a
+            // page of 2,000 messages cost 2 KiB a message whether it was drawn or not, which is about
+            // 4 MiB a frame at the cap (review-log 736).
+            if lines.len() >= height {
+                break;
+            }
             let m = &app.messages()[i];
             starts.push(lines.len());
             // The unread divider sits above the first message past the read marker, and only when that
@@ -6962,6 +6968,33 @@ mod tests {
              112,311 and 92,587 on 31 dec, and the budget is 128 KiB because that is the measured \
              floor plus room",
             bytes
+        );
+
+        // A long page on a short pane: 200 messages, 20 rows. The rows that cannot reach the screen
+        // are not built any more, so the cost is the floor plus the pane rather than the whole page.
+        // Before the row loop worked out the visible window first this cost 492,575 bytes, which is
+        // 2,026 bytes a message whether it was drawn or not and about 4 MiB at the 2,000 cap
+        // (review-log 736).
+        let mut long = crate::fixture::app();
+        let base = long.messages()[0].clone();
+        let mut many: Vec<_> = Vec::new();
+        for k in 0..200 {
+            let mut m = base.clone();
+            m.text = format!("message {} of a long page", k);
+            many.push(m);
+        }
+        long.set_messages(many);
+        let mut t3 = Terminal::new(TestBackend::new(200, 20)).expect("backend");
+        t3.draw(|f| draw(f, &long)).expect("warm");
+        let (_, b3) = crate::alloc_probe::measure(|| {
+            t3.draw(|f| draw(f, &long)).expect("draw");
+        });
+        println!("frame allocation 200x20 with 200 messages: {} bytes", b3);
+        assert!(
+            b3 < 128 * 1024,
+            "a 200-message page on a 20-row pane allocated {} bytes; it was 492,575 before the \
+             row loop worked out the visible window first",
+            b3
         );
     }
 
