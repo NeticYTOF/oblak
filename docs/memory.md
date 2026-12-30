@@ -102,6 +102,10 @@ one lives, and how a test catches it.
   the buffer. This is a measurement, not a target: the budget is the measured floor plus room, and the
   test fails above it. The rise from 96 to 128 KiB is a real cost of the visual pass and he can
   overrule it.
+  Measured again on 31 dec, rounds 736 and 737: **112,279 with messages at 200x60**, and at 200x20
+  **103,175 with 200 messages and 103,178 with 2,000**, because the pane now builds only the rows that
+  fit. The frame no longer grows with the page: what is left is the floor plus the rows on screen, and
+  the test holds a 2,000-message page within a kibibyte of a 200-message one.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
