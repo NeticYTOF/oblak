@@ -109,6 +109,20 @@ same change that took the frame's allocation from 81,251 to 112,311 bytes (`docs
 frame is 1.91 ms against a 16 ms budget, so it is eight times inside it and the visual pass is affordable;
 the row loop is the thing to watch from here, as it was after 292.
 
+Where the bytes are, measured on 31 dec (round 734) with a throwaway probe that drew the frame and
+printed the allocation, the message list holding 40 one-word messages:
+
+| window | empty | 40 one-word | 40 x 200 chars | 40 one-word, thread open |
+| --- | --- | --- | --- | --- |
+| 200x60 | 92,555 | 186,009 | 219,009 | 269,542 |
+| 100x60 | 58,803 | 140,065 | 161,705 | 230,302 |
+
+So a row costs about 2,336 bytes at 200 columns and 2,032 at 100, and a message 200 characters long adds
+only about 800 more than a one-character one. **The cost is per row and almost independent of the words in
+it**: it is not the text handling, and it is not the width either, since halving the window takes only 13%
+off a row. Something in building and drawing a styled line costs about 2 KiB a row, and it is the next
+thing to find, with a counter around the row loop rather than by guessing at strings.
+
 What was tried at it, and did not move the referee (31 dec, round 733): cutting the second copy of a
 message's text in `body_text` when it has no mention and no emoji. The allocation test read byte for byte
 the same 112,311 with messages and 92,587 without, and two runs of `--frame-time` came back 0.686 and

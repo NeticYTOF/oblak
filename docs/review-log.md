@@ -12701,6 +12701,24 @@ a row, and no string a row builds is anywhere near that size. So the row's cost 
 handling, and the next attempt has to find where those bytes are with a counter around the row loop rather
 than by guessing at the strings. `docs/performance.md` records that.
 
+## 734. a row costs about 2 KiB and it is not the words
+
+A throwaway probe (added, measured, removed before the commit) drew the whole frame at two sizes with the
+message list holding 40 one-word messages, 40 long ones, and none:
+
+| window | empty | 40 one-word | 40 x 200 chars | 40 one-word, thread open |
+| --- | --- | --- | --- | --- |
+| 200x60 | 92,555 | 186,009 | 219,009 | 269,542 |
+| 100x60 | 58,803 | 140,065 | 161,705 | 230,302 |
+
+A row is 2,336 bytes at 200 columns and 2,032 at 100, and 200 characters of message add only 800 on top of
+one character. So the frame's bytes are per row, not per character and not per column: halving the window
+takes 13% off a row. `body_text`'s second copy (733) was never going to show against that, which is why it
+did not. The next attempt has to count inside the row loop - the styled line, the spans, and whatever
+`Paragraph` does with them - rather than guess at the strings, and the allocation test is the referee.
+
+`docs/performance.md` carries the table and the conclusion.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
