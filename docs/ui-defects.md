@@ -128,15 +128,23 @@ All three were closed in review-log 704, checked by reading only.
 - An edit put away stays out of reach when its message is deleted while the socket is down or its workspace is not
   connected: nothing tells the client.
 - Anyone's added reaction is marked as yours, and your own is counted twice when Slack's echo arrives
-  (`reactions_changed`, `apply.rs`).
+  (`reactions_changed`, `apply.rs`). closed in 713, by reading only
 
-## Found by round 707. open
+## Found by round 707. closed
 - For a moment after a switch the client took messages by the old workspace's user id (`self_id`, first noted in
   697). closed in 707, by reading only
 - A sidecar restart after a sign-out asked for the workspace signed out of (first noted in 697). closed in 707, by
   reading only
 - After a sign-out only `r` and `ctrl+q` work, and `r` asks for the workspace that is gone (`keymap.rs`, `main.rs`).
+  closed in 713, by reading only: `r` asks what is stored, and the other keys say what works
 - A message on its way when the sidecar dies is forgotten, and nothing says so (`connection_lost`, `app.rs`).
+  closed in 713, by reading only: still forgotten, by his ruling, and the status line says so
+
+## Found by round 713. open
+- `⏎` on the first-run screen asks which workspaces are stored and does not connect to one it finds: after a
+  login in a terminal, oblak has to be started again (`apply_workspaces`, `apply.rs`).
+- Taking back your own reaction leaves the count one too high when the page's list of who reacted did not name
+  you, which can happen on a message with very many (`reactions_changed`, `apply.rs`).
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).
@@ -151,7 +159,7 @@ All by reading only.
 - The attach picker lit another row than enter took once its list was narrowed. closed in 712
 
 ## Suspect, not sure
-Settled by the visual pass, by reading only, except the last.
+Settled by the visual pass, by reading only, and the last by 713.
 - Scene against words: in a look, unselected reaction and card rows are not filled to the edge
   (`:4362`, `:4372`). May be deliberate. settled in 708: a row with words is paper to the edge
 - The composer rule changes from `line` to the brighter `faint` in filter, search, attach and upload
@@ -162,4 +170,5 @@ Settled by the visual pass, by reading only, except the last.
   square, and it predates the looks. settled in 712: the look's line, and square in the built-in palettes
 - The help text for `r` says `enter adds, backspace removes` and never mentions reacting
   (`app.rs:86`). settled in 712
-- Nothing appears to clear `app.status` after a while, but not every path was traced.
+- Nothing appears to clear `app.status` after a while, but not every path was traced. settled in 713, by
+  reading only: nothing did by time, and a sentence goes after eight seconds now

@@ -436,6 +436,16 @@ pub struct App {
     /// names the same message after a reload (review-log 441).
     pub read_pos: std::collections::HashMap<String, String>,
     pub status: String,
+    /// The status as the loop's clock last found it, and when it started to count from. `status` is
+    /// written in a couple of hundred places, so its age is taken from outside (review-log 713).
+    status_seen: Option<(String, std::time::Instant)>,
+    /// Where the sends went that nobody answered for, by name, because the connection died under them.
+    /// Apart from `status`, because the lines about the restart would take its place within a second
+    /// (review-log 713).
+    lost: Vec<String>,
+    /// Since when `lost` has been readable on a live connection, and whether a key has come since.
+    lost_at: Option<std::time::Instant>,
+    pub(crate) lost_read: bool,
     pub thread_open: bool,
     /// The thread on screen: its root ts, its replies as the sidecar sent them, and
     /// who is in it. A thread is a page of its own, not a filter over the list.
@@ -1739,6 +1749,10 @@ impl App {
             frame_ms: 0.0,
             read_pos: std::collections::HashMap::new(),
             status: String::new(),
+            status_seen: None,
+            lost: Vec::new(),
+            lost_at: None,
+            lost_read: false,
             thread_open: false,
             thread_root: None,
             thread_channel: None,
@@ -3408,8 +3422,106 @@ impl App {
     /// forgotten, because request ids restart at zero on the next one: a stale `send_wait` would
     /// put an old message back over a newer draft the first time a new reply happened to carry
     /// the same id.
+    ///
+    /// The words are not given back: a send may have gone before the connection did, and the same
+    /// message twice in a public channel is the worse mistake. It is not forgotten in silence, so the
+    /// places are kept for the status line (review-log 713).
     pub fn connection_lost(&mut self) {
-        self.send_wait.clear();
+        for (_, _, place) in std::mem::take(&mut self.send_wait) {
+            let name = place.map(|key| self.place_name(&key)).unwrap_or_default();
+            self.lost.push(name);
+        }
+        self.lost_at = None;
+        self.lost_read = false;
+    }
+
+    /// What is said about the sends that died with the connection, or nothing.
+    fn lost_line(&self) -> String {
+        let mut places: Vec<&str> = Vec::new();
+        for name in &self.lost {
+            if !name.is_empty() && !places.contains(&name.as_str()) {
+                places.push(name);
+            }
+        }
+        match (self.lost.len(), places.first()) {
+            (0, _) => String::new(),
+            (1, None) => "a send may not have gone".to_string(),
+            // `place_name` calls it an edit already, and an edit is not sent to anywhere.
+            (1, Some(edit)) if edit.starts_with("an edit in ") => {
+                format!("{} may not have gone", edit)
+            }
+            (1, Some(place)) => format!("a send to {} may not have gone", place),
+            (n, None) => format!("{} sends may not have gone", n),
+            (n, Some(_)) => format!("{} sends may not have gone: {}", n, places.join(", ")),
+        }
+    }
+
+    /// The status line's words: a lost send first, because a narrow window cuts the end.
+    pub fn status_line(&self) -> String {
+        let lost = self.lost_line();
+        if lost.is_empty() {
+            self.status.clone()
+        } else if self.status.is_empty() {
+            lost
+        } else {
+            format!("{} · {}", lost, self.status)
+        }
+    }
+
+    /// How long a sentence stays on the status line: longer than a toast, because it can be a refusal
+    /// with a reason in it.
+    pub const STATUS_STAYS: std::time::Duration = std::time::Duration::from_secs(8);
+
+    /// Whether the status is still about now. A confirm that waits for its second press must not lose
+    /// the line that says what the press does, and without a connection the line is the reason why.
+    fn status_holds(&self) -> bool {
+        matches!(
+            self.state,
+            SessionState::Connecting | SessionState::Dead | SessionState::Expired
+        ) || self.mark_armed
+            || self.sign_out_armed
+            || self.leave_armed.is_some()
+            || self.archive_armed.is_some()
+            || self.deleting.is_some()
+    }
+
+    /// Take the status line down when it has been up long enough. The loop asks once a turn, before it
+    /// draws (review-log 713).
+    pub fn tend_status(&mut self, now: std::time::Instant) {
+        let since = match &self.status_seen {
+            Some((was, at)) if *was == self.status => Some(*at),
+            _ => None,
+        };
+        match since {
+            Some(at) if !self.status_holds() => {
+                if now.saturating_duration_since(at) >= Self::STATUS_STAYS {
+                    self.status.clear();
+                    // the same sentence said again right after this one is a new one.
+                    self.status_seen = None;
+                }
+            }
+            _ => self.status_seen = Some((self.status.clone(), now)),
+        }
+        if self.lost.is_empty() {
+            return;
+        }
+        // it can happen while he is away from the keys, and nothing else will ever say it, so it waits
+        // for a key as well as for the time.
+        if self.state != SessionState::Live {
+            self.lost_at = None;
+            self.lost_read = false;
+            return;
+        }
+        let at = *self.lost_at.get_or_insert(now);
+        if self.lost_read && now.saturating_duration_since(at) >= Self::STATUS_STAYS {
+            self.lost.clear();
+            self.lost_at = None;
+        }
+    }
+
+    /// Whether the client is still in the workspace it has just signed out of.
+    pub fn is_signed_out(&self) -> bool {
+        self.signed_out.as_deref() == Some(self.team_id.as_str())
     }
 
     /// A send that never left the client puts the words back. 473: the composer was emptied

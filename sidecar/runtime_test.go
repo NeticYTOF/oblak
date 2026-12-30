@@ -540,10 +540,15 @@ func TestThreadMapsRootAndReplies(t *testing.T) {
 func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 	f := newFakeSlack(t)
 	buf := newSafeBuf()
-	m := managerWith(f, buf)
+	m := managerWithUser(f, buf, "U1")
+	pages := m.get("T1").pages
+	pages.put("C1", cachedPage{})
 
 	if err := m.react("T1", "C1", "1.0", "tada", false); err != nil {
 		t.Fatalf("react: %v", err)
+	}
+	if pages.count() != 0 {
+		t.Error("the cached page survived a reaction")
 	}
 	if f.posted["reaction.tada"] != "1.0" {
 		t.Errorf("posted = %+v", f.posted)
@@ -562,6 +567,12 @@ func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 	}
 	if evs[1]["data"].(map[string]interface{})["action"] != "removed" {
 		t.Errorf("last action = %+v", evs[1]["data"])
+	}
+	// The client tells its own reaction from anybody else's by this (review-log 713).
+	for i, ev := range evs {
+		if who := ev["data"].(map[string]interface{})["user_id"]; who != "U1" {
+			t.Errorf("event %d is by %v, want U1", i, who)
+		}
 	}
 }
 

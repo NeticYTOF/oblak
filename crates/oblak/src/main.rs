@@ -621,6 +621,9 @@ where
             app.thread_typing.clear();
             app.typing_at = None;
         }
+        // the same for the status line: a sentence nobody replaced used to stay for hours
+        // (review-log 713).
+        app.tend_status(std::time::Instant::now());
         // the look's paper, asked for when it changes and only then. the two slack palettes ask for
         // nothing, which gives back what a look before them asked for: `app.theme` is the default
         // look under them, and its paper is not theirs (review-log 688).
@@ -1270,10 +1273,14 @@ where
                     // the boot does, which is what starts a fresh socket (review-log 611).
                     Action::Retry => match side.ipc() {
                         Some(c) => {
-                            let _ =
-                                c.send("connect", serde_json::json!({ "team_id": app.team_id }));
+                            let (cmd, args) = retry_request(app, &mut done);
+                            let _ = c.send(cmd, args);
                         }
-                        None => app.status = "no sidecar".into(),
+                        // nothing was asked, so nothing is connecting: the pane that offers `r` stays.
+                        None => {
+                            app.state = oblak_protocol::SessionState::Dead;
+                            app.status = "no sidecar".into();
+                        }
                     },
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
@@ -2010,6 +2017,20 @@ struct Connected {
     reopen: bool,
 }
 
+/// What `r` asks for in a dead session: the same workspace again, or after a sign-out the stored list,
+/// because that workspace is gone. The list's answer picks the next one, and every boot question is
+/// asked again for it, as after a restart (review-log 713).
+fn retry_request(app: &oblak_tui::App, done: &mut Connected) -> (&'static str, serde_json::Value) {
+    if app.is_signed_out() {
+        *done = Connected {
+            reopen: true,
+            ..Connected::default()
+        };
+        return ("session", serde_json::json!({}));
+    }
+    ("connect", serde_json::json!({ "team_id": app.team_id }))
+}
+
 fn connect_requests(
     app: &oblak_tui::App,
     done: &mut Connected,
@@ -2018,8 +2039,7 @@ fn connect_requests(
     let live = app.state == oblak_protocol::SessionState::Live;
     // a workspace he signed out of cannot be connected to. the stored list, asked for when the sidecar
     // starts, names the one that comes instead (review-log 707).
-    let signed_out = app.signed_out.as_deref() == Some(app.team_id.as_str());
-    if !done.connect && !app.team_id.is_empty() && !signed_out {
+    if !done.connect && !app.team_id.is_empty() && !app.is_signed_out() {
         out.push(("connect", serde_json::json!({ "team_id": app.team_id })));
         done.connect = true;
     }
@@ -3641,6 +3661,60 @@ mod tests {
                 );
             }
         }
+    }
+
+    // `r` after a sign-out asks what is stored and goes to the first of it, and never for the workspace
+    // that is gone. with none stored it is where a first run starts. a session that is only dead is asked
+    // for again (review-log 713).
+    #[test]
+    fn r_after_a_sign_out_asks_for_what_is_still_stored() {
+        // the loop has been connected all along, so its boot questions count as asked.
+        let asked = || Connected {
+            connect: true,
+            sidebar: true,
+            workspaces: true,
+            reopen: false,
+        };
+        for (sessions, team_id, connect) in [
+            (
+                serde_json::json!([{ "team_id": "T2", "team_name": "other" }]),
+                "T2",
+                vec![("connect", serde_json::json!({ "team_id": "T2" }))],
+            ),
+            (serde_json::json!([]), "", vec![]),
+        ] {
+            let mut app = fixture::app();
+            app.team_id = "T1".to_string();
+            let mut done = asked();
+            answer(&mut app, serde_json::json!({ "forgotten": "T1" }));
+            assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+            assert_eq!(
+                retry_request(&app, &mut done),
+                ("session", serde_json::json!({}))
+            );
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))],
+                "nothing is connected to before the list is back"
+            );
+            answer(
+                &mut app,
+                serde_json::json!({ "sessions": sessions, "unreadable": 0 }),
+            );
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(connect_requests(&app, &mut done), connect);
+        }
+
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        let mut done = asked();
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        assert_eq!(
+            retry_request(&app, &mut done),
+            ("connect", serde_json::json!({ "team_id": "T1" }))
+        );
+        assert!(done.connect && done.sidebar && done.workspaces);
     }
 
     // The reader drops a line when the queue is full, and the loop has to hear about it: a

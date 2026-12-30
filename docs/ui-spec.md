@@ -323,6 +323,9 @@ Rules:
 
 - A state is announced once per transition, not per frame. A status that persists
   is not re-printed.
+- A sentence on the status line goes after 8 seconds. It stays while a confirm waits for
+  its second press, and while there is no session, because then it is the reason
+  (review-log 713).
 - Anything that can be fixed by an action shows the action's key.
 - Nothing is announced in a toast if it belongs in the status line, and nothing
   is announced twice in two places.
@@ -681,7 +684,10 @@ After login, a workspace picker, because a person can be in several:
   pane, not a toast, because nothing else works. There is no key hint: the client
   has no login of its own, and login stays the sidecar's command. **Decided 28 dec**
   by him, in those words, after the row was found promising a key that cannot work.
-- `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`.
+- `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`. Any other
+  key says that only `r` and `ctrl+q` work.
+- `signed out`: `signed out. r looks for another workspace.` `r` asks for the stored
+  list and connects to one that is in it (review-log 713).
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
   again.`
 
@@ -940,6 +946,9 @@ the store, and schedules a directory page when the filter has no match.
 - `sending`: the input clears at once, the message appears as pending in the list.
 - `send failed`: the message row shows `✕ failed`, the text is put back in the
   composer if the composer is empty, and the status line says why.
+- `send lost`: the sidecar died before it answered. The words are not put back, because
+  they may have gone; the status line says `a send to #general may not have gone`
+  (review-log 713).
 - `rate limited`: the message stays pending with `queued, slack is rate limiting
   us`; it sends when the window clears.
 - `too long`: the count turns `danger` and Enter refuses with a status line line.

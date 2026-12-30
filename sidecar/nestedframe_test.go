@@ -10,6 +10,9 @@ func TestAReactionFrameUsesTheNestedItem(t *testing.T) {
 	buf := newSafeBuf()
 	m := managerWithUser(f, buf, "U1")
 
+	pages := m.get("T1").pages
+	pages.put("C1", cachedPage{})
+
 	raw := []byte(`{"type":"reaction_added","user":"U2","reaction":"thumbsup",` +
 		`"item_user":"U1","item":{"type":"message","channel":"C1","ts":"1360782400.498405"},` +
 		`"event_ts":"1360782804.083113"}`)
@@ -36,6 +39,12 @@ func TestAReactionFrameUsesTheNestedItem(t *testing.T) {
 	}
 	if got["emoji"] != "thumbsup" {
 		t.Errorf("emoji = %v, want the reaction name the frame carried", got["emoji"])
+	}
+	if got["user_id"] != "U2" {
+		t.Errorf("user_id = %v, want U2, who reacted", got["user_id"])
+	}
+	if pages.count() != 0 {
+		t.Error("the cached page kept the counts from before the reaction")
 	}
 }
 

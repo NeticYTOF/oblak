@@ -1067,11 +1067,16 @@ func (m *manager) dispatch(teamID string, f frame) {
 		}
 		// emoji, the same key the react command emits: without it the UI knows a
 		// reaction changed but not which one, so somebody else's thumbsup could
-		// only be drawn as a reload.
+		// only be drawn as a reload. user_id, because the client marks its own and has
+		// to know the echo of one it already drew (review-log 713).
 		m.emit("reactions_changed", map[string]interface{}{
 			"team_id": teamID, "channel_id": ch, "ts": ts, "emoji": nested.Reaction,
-			"action": strings.TrimPrefix(base.Type, "reaction_"),
+			"action": strings.TrimPrefix(base.Type, "reaction_"), "user_id": base.User,
 		})
+		// The cached page has the counts from before.
+		if l := m.get(teamID); l != nil && l.pages != nil && ch != "" {
+			l.pages.drop(ch)
+		}
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
 		// These carry their subject one level down, so the flat parse above
 		// cannot read it. The cache is what goes stale: a renamed channel keeps
@@ -1270,8 +1275,14 @@ func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
 	if remove {
 		action = "removed"
 	}
+	// Same as send: a channel opened again within the page's time would come back without
+	// the reaction (review-log 713).
+	if l.pages != nil {
+		l.pages.drop(channelID)
+	}
 	m.emit("reactions_changed", map[string]interface{}{
-		"team_id": teamID, "channel_id": channelID, "ts": ts, "action": action, "emoji": name,
+		"team_id": teamID, "channel_id": channelID, "ts": ts,
+		"action": action, "emoji": name, "user_id": l.rec.UserID,
 	})
 	return nil
 }

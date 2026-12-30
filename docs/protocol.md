@@ -166,7 +166,8 @@ Event (pushed to the UI)
   MessageChanged{team_id, channel_id, ts, subtype, text?}   subtype message_deleted is
   a delete that came over the socket
   MessageDeleted{team_id, channel_id, ts}
-  ReactionsChanged{team_id, channel_id, ts, emoji, action}
+  ReactionsChanged{team_id, channel_id, ts, emoji, action, user_id}   user_id is who reacted. one
+  made here is sent twice, by the command and by Slack's echo, and is one reaction
   ReadStateChanged{team_id, channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
   the other: one channel marked read, or a whole mark-all-read with what it skipped
   TypingStart{team_id, channel_id, thread_ts?, user_id, expires_at}

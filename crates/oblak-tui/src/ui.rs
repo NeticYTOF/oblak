@@ -6275,6 +6275,21 @@ fn dead_sentence(width: usize) -> String {
     fit(rows[2], width)
 }
 
+/// The same pane after a sign-out: slack was not unreachable, and `r` does not go back to it.
+fn signed_out_sentence(width: usize) -> String {
+    let rows = [
+        " signed out. r looks for another workspace.",
+        " signed out. r: another workspace",
+        " signed out. r",
+    ];
+    for row in rows {
+        if crate::text::width(row) <= width {
+            return row.to_string();
+        }
+    }
+    fit(rows[2], width)
+}
+
 fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
@@ -6287,7 +6302,11 @@ fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
     let bg = palette::ground();
     let mut lines = vec![
         Line::from(Span::styled(
-            dead_sentence(mid.width as usize),
+            if app.is_signed_out() {
+                signed_out_sentence(mid.width as usize)
+            } else {
+                dead_sentence(mid.width as usize)
+            },
             Style::default().fg(palette::danger()).bg(bg),
         )),
         Line::from(Span::styled(
@@ -6297,13 +6316,14 @@ fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
     ];
     // The last thing that went wrong, in dim, because it is what tells a person whether retrying
     // is worth it (10.1).
-    if !app.status.is_empty() {
+    let said = app.status_line();
+    if !said.is_empty() {
         lines.insert(
             1,
             Line::from(Span::styled(
                 format!(
                     " {}",
-                    fit(&app.status, (mid.width as usize).saturating_sub(1))
+                    fit(&said, (mid.width as usize).saturating_sub(1))
                 ),
                 Style::default().fg(palette::dim()).bg(bg),
             )),
@@ -6400,10 +6420,11 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let right = format!(" {} unread ", app.unread_total());
     // The status line says what just happened; without a separator it ran into the
     // team name and read as one word.
-    let centre = if app.status.is_empty() {
+    let said = app.status_line();
+    let centre = if said.is_empty() {
         String::new()
     } else {
-        format!("· {} ", app.status)
+        format!("· {} ", said)
     };
     let left_w = crate::text::width(&left);
     // At a narrow window the count gives way whole: `0 un` is not a count, and the unread
@@ -6441,7 +6462,7 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
             left = short;
         } else {
             left = String::new();
-            centre = format!(" {} ", app.status);
+            centre = format!(" {} ", said);
         }
     }
     let left_w = crate::text::width(&left);
@@ -13982,6 +14003,41 @@ mod tests {
         assert!(frame.contains("r to retry"), "{}", frame);
         assert!(frame.contains("ctrl+q quits"), "{}", frame);
         assert!(frame.contains("connection refused"), "{}", frame);
+    }
+
+    // signed out, the pane does not blame slack or offer the workspace that is gone, and a send that was
+    // lost is on the line of whatever screen is up (review-log 713).
+    #[test]
+    fn the_signed_out_pane_offers_another_workspace() {
+        assert_eq!(
+            signed_out_sentence(80),
+            " signed out. r looks for another workspace."
+        );
+        assert_eq!(signed_out_sentence(40), " signed out. r: another workspace");
+        assert_eq!(signed_out_sentence(20), " signed out. r");
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        app.signed_out = Some("T1".to_string());
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("signed out. r looks for another workspace."),
+            "{}",
+            frame
+        );
+        assert!(!frame.contains("couldn't reach slack"), "{}", frame);
+        assert!(frame.contains("ctrl+q quits"), "{}", frame);
+
+        let mut app = crate::fixture::app();
+        app.status.clear();
+        app.send_wait = vec![(3, "hello".to_string(), Some("C2".to_string()))];
+        app.connection_lost();
+        let frame = frame_text(&app);
+        assert!(
+            frame.contains("a send to #general may not have gone"),
+            "{}",
+            frame
+        );
     }
 
     // 10.1: an empty answer after a login says `no workspaces found` with the key that asks again,

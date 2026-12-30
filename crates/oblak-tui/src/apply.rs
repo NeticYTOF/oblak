@@ -1985,7 +1985,9 @@ fn apply_one(app: &mut App, line: &Line) {
             }
             // A reaction on a row already on screen: added bumps its count, removed
             // takes one off and drops the name at zero, so the row never shows a
-            // reaction nobody has.
+            // reaction nobody has. it is ours only when it names us, and ours is told twice,
+            // by the command and by slack's echo, so the second changes nothing
+            // (review-log 713).
             "reactions_changed" => {
                 let channel = data
                     .get("channel_id")
@@ -1997,17 +1999,23 @@ fn apply_one(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
+                let who = data.get("user_id").and_then(|v| v.as_str());
+                let ours = !app.self_id.is_empty() && who == Some(app.self_id.as_str());
                 // One rule, two places: the channel's window in the store, and the thread's own
                 // rows, which are a page the sidecar sent rather than a window (review-log 352).
-                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool) {
+                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool, ours: bool) {
                     match m.reactions.iter_mut().find(|r| r.name == emoji) {
+                        // the row has this one already.
+                        Some(r) if ours && r.mine == added => {}
                         Some(r) => {
+                            // somebody else's says nothing about whether we have reacted.
+                            if ours {
+                                r.mine = added;
+                            }
                             if added {
                                 r.count += 1;
-                                r.mine = true;
                             } else if r.count > 1 {
                                 r.count -= 1;
-                                r.mine = false;
                             } else {
                                 m.reactions.retain(|r| r.name != emoji);
                             }
@@ -2017,7 +2025,7 @@ fn apply_one(app: &mut App, line: &Line) {
                                 m.reactions.push(oblak_store::Reaction {
                                     name: emoji.to_string(),
                                     count: 1,
-                                    mine: true,
+                                    mine: ours,
                                 });
                             }
                         }
@@ -2026,12 +2034,12 @@ fn apply_one(app: &mut App, line: &Line) {
                 if !emoji.is_empty() {
                     app.store.channel_mut(channel).edit(ts, |m| {
                         if m.channel_id == channel {
-                            react(m, emoji, added);
+                            react(m, emoji, added, ours);
                         }
                     });
                     for m in app.thread_messages.iter_mut() {
                         if m.channel_id == channel && m.ts == ts {
-                            react(m, emoji, added);
+                            react(m, emoji, added, ours);
                         }
                     }
                 }
@@ -5481,27 +5489,49 @@ mod tests {
             ),
         );
         assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
-        apply_line(
-            &mut app,
-            &line(
-                r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
+        app.self_id = "U9".into();
+        // each step is one event: whose it is, what it does, and what the row says after it. ours comes
+        // twice, from the command and from slack's echo, and counts once (review-log 713).
+        for (user, emoji, action, want) in [
+            ("U3", "tada", "added", vec![rea("tada", 3, false)]),
+            ("U9", "tada", "added", vec![rea("tada", 4, true)]),
+            ("U9", "tada", "added", vec![rea("tada", 4, true)]),
+            ("U3", "tada", "removed", vec![rea("tada", 3, true)]),
+            ("U9", "tada", "removed", vec![rea("tada", 2, false)]),
+            ("U9", "tada", "removed", vec![rea("tada", 2, false)]),
+            (
+                "U3",
+                "heart",
+                "added",
+                vec![rea("tada", 2, false), rea("heart", 1, false)],
             ),
-        );
-        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 3, true)]);
-        apply_line(
-            &mut app,
-            &line(
-                r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#,
+            ("U3", "heart", "removed", vec![rea("tada", 2, false)]),
+            (
+                "U9",
+                "heart",
+                "added",
+                vec![rea("tada", 2, false), rea("heart", 1, true)],
             ),
-        );
-        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
-        apply_line(
-            &mut app,
-            &line(
-                r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#,
-            ),
-        );
-        assert_eq!(app.messages_mut()[0].reactions.len(), 2);
+            ("U9", "heart", "removed", vec![rea("tada", 2, false)]),
+            ("U9", "heart", "removed", vec![rea("tada", 2, false)]),
+        ] {
+            let data = format!(
+                r#"{{"channel_id":"C1","ts":"5.0","user_id":"{}","emoji":"{}","action":"{}"}}"#,
+                user, emoji, action
+            );
+            apply_line(&mut app, &event("reactions_changed", &data));
+            assert_eq!(app.messages_mut()[0].reactions, want, "{}", data);
+        }
+        // before the connect has said who we are nobody's is ours, and neither is one that names nobody.
+        app.self_id.clear();
+        for user in [r#""user_id":"","#, ""] {
+            let data = format!(
+                r#"{{{}"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
+                user
+            );
+            apply_line(&mut app, &event("reactions_changed", &data));
+        }
+        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 4, false)]);
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The

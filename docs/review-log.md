@@ -12015,6 +12015,64 @@ Remains:
 - Somebody has to look at koi. Every choice of ink here was made from the palette's numbers and not from a screen.
 - A message row under an expanded activity row still has its `▌` in the ink of the words.
 
+## 713. a lost send is said, a reaction is yours only when it is, `r` after a sign-out finds a workspace, and the status line lets go
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 712 are not through the gate either, and this builds on them.
+
+Changed:
+
+- a send on its way when the sidecar dies (479, 707). Before: forgotten, and nothing said so. After: still
+  forgotten, as he ruled, and the status line says `a send to #general may not have gone`, or `to a thread in
+  #general`, `an edit in #general`, or `3 sends may not have gone: #general, #pxl`. The place is the one kept with
+  the send; one that had none says only that it may not have gone. It is held apart from `app.status` (`lost`,
+  drawn by `status_line`), because `waiting for the sidecar` would replace it a second later. It goes when the
+  session is live again, eight seconds have passed and he has pressed a key. Verified by reading only.
+- reactions (706). Before: every added reaction was marked as yours, and yours counted twice. After:
+  `reactions_changed` carries `user_id`, from the socket frame and from the command. The row marks one as yours
+  only when it names you, and the second telling of your own changes nothing, whichever of the two comes first.
+  Somebody else's leaves your mark alone; before, their removal took it off. Verified by reading only.
+- the sidecar's cached page, found on the way and part of the same count. A reaction did not drop it, so a channel
+  opened again within 45 seconds could come back with the counts from before. Both paths drop it now. Verified by
+  reading only.
+- `r` after a sign-out (707). Before: it asked to connect to the workspace that was gone. After: it asks for the
+  stored list (`session`), and the answer takes the path a restart takes: the last workspace he switched to if it is
+  stored, else the first, and the first-run screen when there is none. The pane says `signed out. r looks for
+  another workspace.` and no longer `couldn't reach slack`. Verified by reading only.
+- the other keys in a dead session. Before: nothing. After a sign-out they say `signed out of hackclub: r looks for
+  another workspace, ctrl+q quits`. With the connection gone they say `not connected: only r and ctrl+q work`, with
+  the reason that was there behind it. Verified by reading only.
+- `r` with no sidecar running. Before: the state went to connecting with nothing to connect, and the pane that
+  offers `r` was gone. After: it stays dead and says `no sidecar`. Verified by reading only.
+- the status line's age, the sixth suspect. It was so: a few keys clear `app.status`, and nothing did by time.
+  After: the loop takes a sentence down after eight seconds (`tend_status`). It stays while a confirm waits for its
+  second press, because the line is what says what that press does, and while the session is connecting, dead or
+  expired, because there it is the reason. Verified by reading only.
+
+For the owner:
+
+- Eight seconds is a choice (`STATUS_STAYS`). It holds for refusals too, so one that comes while he looks away is
+  gone when he looks back. Refused words are still kept where 707 puts them.
+- The sidecar has to be rebuilt with the client. With an old one, no reaction made while the client runs is marked
+  as yours.
+
+Tests written, not run, with literals for what they expect: `a_send_lost_with_the_connection_is_said`,
+`a_lost_send_is_said_until_he_is_back_at_the_keys`, `a_status_goes_after_eight_seconds`,
+`a_status_that_is_still_true_stays`, `after_a_sign_out_the_keys_say_what_works`,
+`the_signed_out_pane_offers_another_workspace`, `r_after_a_sign_out_asks_for_what_is_still_stored`.
+`reactions_land_and_follow_their_event` expected anybody's to be yours and is rewritten.
+`a_lost_connection_forgets_the_waiting_send` and `a_dead_session_retries_on_r` look at more.
+`TestReactEmitsAndToleratesAlreadyReacted` and `TestAReactionFrameUsesTheNestedItem` look at `user_id` and the page.
+No test reaches two places in the loop: the call to `tend_status`, and `r` with no sidecar.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 713.
+- The same sentence said again while it is still up does not start its eight seconds again: the clock sees only that
+  the words are the same.
+- The two under `Found by round 713` in `docs/ui-defects.md`.
+- An edit put away whose message is deleted while nothing is listening, as in 706.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

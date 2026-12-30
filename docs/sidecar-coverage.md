@@ -118,7 +118,7 @@ connected workspaces write to one pipe and the UI shows one of them. `hello` has
 | `message` with subtype `message_changed` | `message_changed` | `team_id`, `channel_id`, `ts` of the changed message, `subtype`, `text` |
 | `message` with subtype `message_deleted` | `message_changed` | `team_id`, `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
-| `reaction_added`, `reaction_removed` | `reactions_changed` | `team_id`, `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
+| `reaction_added`, `reaction_removed` | `reactions_changed` | `team_id`, `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, `action` of `added` or `removed`, and `user_id`, who reacted; the cached page is dropped |
 | `presence_change` | `presence_changed` | `team_id`, `user_id`, `presence`; the presence cache is updated first |
 | `user_typing` | `typing_start` | `team_id`, `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
 | `read_state_changed`, `channel_marked` | `read_state_changed` | `team_id`, `channel_id` and `latest`; the badge and the channel's hints are cleared first |

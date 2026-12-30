@@ -143,6 +143,8 @@ fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
 
 /// One key, and then the words that waited for the composer to be empty (review-log 707).
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    // he is at the keys, so what the line says about a lost send has been in front of him.
+    app.lost_read = true;
     let action = dispatch(app, key);
     if app.give_back() && key.code == KeyCode::Backspace {
         // the key that cleared the line may still be held down, and at the end of these words it would
@@ -182,16 +184,22 @@ fn dispatch(app: &mut App, key: KeyEvent) -> Action {
         return Action::Workspaces;
     }
     // 10.1: a dead session takes the keys, because nothing in the panes behind it can do anything.
-    // `r` retries and `ctrl+q` quits; every other key is nothing (review-log 611).
+    // `r` retries and `ctrl+q` quits; every other key says so (review-log 611, 713).
     if app.state == oblak_protocol::SessionState::Dead {
         if key.code == KeyCode::Char('r') && !ctrl && !shift {
             app.state = oblak_protocol::SessionState::Connecting;
-            app.status = "connecting".into();
+            // the workspace signed out of cannot be connected to: the loop asks which are stored.
+            app.status = if app.is_signed_out() {
+                "looking for another workspace".into()
+            } else {
+                "connecting".into()
+            };
             return Action::Retry;
         }
         if key.code == KeyCode::Char('q') && ctrl {
             return Action::Quit;
         }
+        no_key_here(app);
         return Action::None;
     }
     // 5.4's resize keys come first: they are about the frame rather than about whichever pane has
@@ -500,6 +508,29 @@ fn dispatch(app: &mut App, key: KeyEvent) -> Action {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
         Focus::Thread => thread_keys(app, key),
+    }
+}
+
+/// A key pressed in a dead session: say why it did nothing. When the connection is what is gone the
+/// reason already on the line stays behind it, because it says when the next try is (review-log 713).
+fn no_key_here(app: &mut App) {
+    if app.is_signed_out() {
+        let team = if app.team.is_empty() {
+            &app.team_id
+        } else {
+            &app.team
+        };
+        app.status = format!(
+            "signed out of {}: r looks for another workspace, ctrl+q quits",
+            team
+        );
+        return;
+    }
+    let why = "not connected: only r and ctrl+q work";
+    if app.status.is_empty() {
+        app.status = why.to_string();
+    } else if !app.status.starts_with(why) {
+        app.status = format!("{} · {}", why, app.status);
     }
 }
 
@@ -3896,6 +3927,147 @@ mod tests {
             app.send_wait.is_empty(),
             "the waiting send goes with the connection"
         );
+        assert_eq!(app.draft, "", "and is not given back");
+        assert_eq!(app.drafts, Vec::<(String, String)>::new());
+    }
+
+    // a send that was on its way when the connection died is not sent again and not given back, and the
+    // line says that it may not have gone and where it was for (review-log 713).
+    #[test]
+    fn a_send_lost_with_the_connection_is_said() {
+        let edit = "C2/edit/1766000300.000400";
+        for (places, said) in [
+            (vec![Some("C2")], "a send to #general may not have gone"),
+            (
+                vec![Some("C2/1766000000.000100")],
+                "a send to a thread in #general may not have gone",
+            ),
+            (vec![Some(edit)], "an edit in #general may not have gone"),
+            (vec![Some("D1")], "a send to alice may not have gone"),
+            (vec![None], "a send may not have gone"),
+            (
+                vec![Some("C2"), Some("C1"), Some("C2")],
+                "3 sends may not have gone: #general, #pxl",
+            ),
+            (vec![], ""),
+        ] {
+            let mut app = crate::fixture::app();
+            app.send_wait = places
+                .iter()
+                .map(|p| (3, "hello".to_string(), p.map(str::to_string)))
+                .collect();
+            app.status.clear();
+            app.connection_lost();
+            assert_eq!(app.status_line(), said);
+            assert_eq!(app.draft, "");
+        }
+    }
+
+    // the lines about the restart do not take its place, and it stays until he has been at the keys on a
+    // connection that works (review-log 713).
+    #[test]
+    fn a_lost_send_is_said_until_he_is_back_at_the_keys() {
+        use oblak_protocol::SessionState::{Connecting, Dead, Live};
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let mut app = crate::fixture::app();
+        app.send_wait = vec![(3, "hello".to_string(), Some("C2".to_string()))];
+        app.state = Dead;
+        app.status = "sidecar stopped, retrying in 1s".to_string();
+        app.connection_lost();
+        app.tend_status(at(0));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone · sidecar stopped, retrying in 1s"
+        );
+        handle(&mut app, key(KeyCode::Char('j')));
+        app.state = Connecting;
+        app.status = "waiting for the sidecar".to_string();
+        app.tend_status(at(20));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone · waiting for the sidecar"
+        );
+        app.state = Live;
+        app.tend_status(at(21));
+        app.tend_status(at(3600));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone",
+            "no key has come since the connection did"
+        );
+        handle(&mut app, key(KeyCode::Char('j')));
+        app.tend_status(at(3601));
+        assert_eq!(app.status_line(), "");
+    }
+
+    // a sentence is on the status line for eight seconds, and a new one has eight of its own
+    // (review-log 713).
+    #[test]
+    fn a_status_goes_after_eight_seconds() {
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let mut app = crate::fixture::app();
+        app.status = "marked read".to_string();
+        app.tend_status(at(0));
+        app.tend_status(at(7));
+        assert_eq!(app.status, "marked read");
+        app.status = "nothing unread".to_string();
+        app.tend_status(at(8));
+        app.tend_status(at(15));
+        assert_eq!(app.status, "nothing unread");
+        app.tend_status(at(16));
+        assert_eq!(app.status, "");
+        // the same words again are a new sentence.
+        app.status = "nothing unread".to_string();
+        app.tend_status(at(17));
+        app.tend_status(at(24));
+        assert_eq!(app.status, "nothing unread");
+        app.tend_status(at(25));
+        assert_eq!(app.status, "");
+    }
+
+    // a line that says what a second press does stays while the press is waited for, and so does the
+    // reason there is no connection. once it is settled the eight seconds start (review-log 713).
+    #[test]
+    fn a_status_that_is_still_true_stays() {
+        use oblak_protocol::SessionState::{Connecting, Dead, Expired, Live, Offline};
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let arms: [fn(&mut App, bool); 5] = [
+            |app, on| app.mark_armed = on,
+            |app, on| app.sign_out_armed = on,
+            |app, on| app.leave_armed = on.then(|| "C2".to_string()),
+            |app, on| app.archive_armed = on.then(|| "C2".to_string()),
+            |app, on| app.deleting = on.then(|| "1766000300.000400".to_string()),
+        ];
+        for (i, arm) in arms.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            app.status = "press it again".to_string();
+            arm(&mut app, true);
+            app.tend_status(at(0));
+            app.tend_status(at(3600));
+            assert_eq!(app.status, "press it again", "{}", i);
+            arm(&mut app, false);
+            app.tend_status(at(3607));
+            assert_eq!(app.status, "press it again", "{}", i);
+            app.tend_status(at(3608));
+            assert_eq!(app.status, "", "{}", i);
+        }
+        for (state, left) in [
+            (Connecting, "why"),
+            (Dead, "why"),
+            (Expired, "why"),
+            (Offline, ""),
+            (Live, ""),
+        ] {
+            let mut app = crate::fixture::app();
+            app.state = state;
+            app.status = "why".to_string();
+            app.tend_status(at(0));
+            app.tend_status(at(3600));
+            assert_eq!(app.status, left, "{:?}", state);
+        }
     }
 
     // 477: opening a channel remembers it, so the next launch can start there.
@@ -6904,6 +7076,19 @@ mod tests {
             handle(&mut app, key(KeyCode::Char('j'))),
             Action::None
         ));
+        assert_eq!(
+            app.status,
+            "not connected: only r and ctrl+q work · 3 unread · 1 mention"
+        );
+        // a second one does not say it twice.
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(
+            app.status,
+            "not connected: only r and ctrl+q work · 3 unread · 1 mention"
+        );
+        app.status.clear();
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.status, "not connected: only r and ctrl+q work");
         // A live session's `r` is the react picker, not a retry.
         let mut app = fixture::app();
         app.state = oblak_protocol::SessionState::Live;
@@ -6913,6 +7098,27 @@ mod tests {
             handle(&mut app, key(KeyCode::Char('r'))),
             Action::Retry
         ));
+    }
+
+    // signed out, a key that does nothing says why, and `r` does not say it is connecting to the
+    // workspace that is gone (review-log 713).
+    #[test]
+    fn after_a_sign_out_the_keys_say_what_works() {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        app.signed_out = Some("T1".to_string());
+        for code in [KeyCode::Char('j'), KeyCode::Enter, KeyCode::Esc] {
+            app.status = "signed out of T1; the history stays".to_string();
+            assert_eq!(handle(&mut app, key(code)), Action::None);
+            assert_eq!(
+                app.status,
+                "signed out of hackclub: r looks for another workspace, ctrl+q quits"
+            );
+        }
+        assert_eq!(handle(&mut app, key(KeyCode::Char('r'))), Action::Retry);
+        assert_eq!(app.status, "looking for another workspace");
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
     }
 
     #[test]
