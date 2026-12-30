@@ -2147,6 +2147,7 @@ fn apply_one(app: &mut App, line: &Line) {
                                     count: 1,
                                     mine: ours,
                                     maybe_mine: false,
+                                    cut: false,
                                 });
                             }
                         }
@@ -2318,9 +2319,11 @@ fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction>
         .filter(|r| !r.name.is_empty())
         .map(|r| {
             let mine = !me.is_empty() && r.users.iter().any(|u| u == me);
+            let cut = (r.users.len() as u32) < r.count;
             oblak_store::Reaction {
                 mine,
-                maybe_mine: !mine && (r.users.len() as u32) < r.count,
+                maybe_mine: !mine && cut,
+                cut,
                 name: r.name,
                 count: r.count,
             }
@@ -6174,6 +6177,7 @@ mod tests {
             count,
             mine,
             maybe_mine: false,
+            cut: false,
         };
         apply_line(
             &mut app,
@@ -6344,6 +6348,111 @@ mod tests {
             assert_eq!(seen(app.messages()), (count, false, true));
             told(&mut app, undo);
             assert_eq!(seen(app.messages()), (undone, !mine, false), "{}", undo);
+        }
+    }
+
+    // a page made before our own reaction can land after it, and after its echo. a whole list says
+    // whether we are in its count, so the count is put right by one, the same page again does not do it
+    // again, and with no word from us the page is believed (review-log 725).
+    #[test]
+    fn a_whole_list_from_before_our_reaction_is_put_right_by_one() {
+        for (count, users, action, want) in [
+            (2, r#""U1","U2""#, "added", vec![(3, true)]),
+            (3, r#""U1","U2","U9""#, "removed", vec![(2, false)]),
+            // the last one taken off leaves nothing to draw.
+            (1, r#""U9""#, "removed", vec![]),
+            // the page agrees with what we were told.
+            (3, r#""U1","U2","U9""#, "added", vec![(3, true)]),
+            (2, r#""U1","U2""#, "removed", vec![(2, false)]),
+            // no word from us.
+            (2, r#""U1","U2""#, "", vec![(2, false)]),
+            (3, r#""U1","U2","U9""#, "", vec![(3, true)]),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let row = format!(
+                r#"{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":[{}]}}]}}"#,
+                count, users
+            );
+            let page = |app: &mut App| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row
+                    )),
+                );
+            };
+            let told = |app: &mut App| {
+                if !action.is_empty() {
+                    let data = format!(
+                        r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                        action
+                    );
+                    apply_line(app, &event("reactions_changed", &data));
+                }
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            told(&mut app);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            let mut rows = app.messages().to_vec();
+            app.settle_reactions(&mut rows);
+            assert_eq!(seen(&rows), want, "{} {}", count, action);
+            // the echo adds nothing to it, and a page that lands after the echo is put right as well.
+            told(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                    row
+                )),
+            );
+            assert_eq!(seen(&app.thread_messages), want, "{} {}", count, action);
+        }
+    }
+
+    // a cut list keeps the count slack gave it, whichever way we were told and whether or not it names
+    // us: only the mark is settled, and only until the echo (review-log 716, 725).
+    #[test]
+    fn a_cut_list_is_not_put_right_by_one() {
+        let (open, ours) = (r#""U1","U2""#, r#""U1","U9""#);
+        for (users, action, once, twice) in [
+            (open, "added", (900, true, false), (900, false, true)),
+            (open, "removed", (900, false, false), (900, false, true)),
+            (ours, "added", (900, true, false), (900, true, false)),
+            (ours, "removed", (900, true, false), (900, true, false)),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            for want in [once, twice] {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                apply_line(
+                    &mut app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":900,"users":[{}]}}]}}]}}}}"#,
+                        users
+                    )),
+                );
+                let r = &app.messages()[0].reactions[0];
+                assert_eq!((r.count, r.mine, r.maybe_mine), want, "{} {}", users, action);
+            }
         }
     }
 

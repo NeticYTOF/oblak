@@ -372,14 +372,18 @@ pub struct Joining {
     pub text: String,
 }
 
-/// A reaction of our own that was told once. The second telling, by the command or by slack's echo,
-/// follows within seconds (review-log 716).
+/// A reaction of our own that was told a moment ago. The second telling, by the command or by slack's
+/// echo, follows within seconds (review-log 716). a page from before both can land after both, so the
+/// second marks it and does not end it (review-log 725).
 #[derive(Debug, Clone)]
 struct OwnReaction {
     channel: String,
     ts: String,
     emoji: String,
     added: bool,
+    /// told the second time too.
+    echoed: bool,
+    /// when it was told first.
     at: std::time::Instant,
 }
 
@@ -719,7 +723,7 @@ pub struct App {
     /// The words that wait for a join, and the ones whose join has worked, for the loop to send.
     pub joining: Vec<Joining>,
     pub join_sends: Vec<Joining>,
-    /// Our own reactions that were told once and not yet twice.
+    /// Our own reactions that were told within `ECHO_WAIT`.
     reacted: Vec<OwnReaction>,
     /// The workspaces this connection has sent an event of, which every one of them does when it is
     /// connected. What an answer that names none can be about depends on them (review-log 719).
@@ -2580,8 +2584,9 @@ impl App {
         self.join_sends.push(j);
     }
 
-    /// How long a reaction of ours waits to be told again. The echo takes a second or two; one made on
-    /// another device is told only once, and must not be believed for the rest of the session.
+    /// How long a reaction of ours waits to be told again, and how long a page is doubted for it. The
+    /// echo takes a second or two; one made on another device is told only once, and must not be
+    /// believed for the rest of the session.
     const ECHO_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
     /// One of our own reactions was told, for the first time or the second.
@@ -2591,34 +2596,58 @@ impl App {
             .reacted
             .iter()
             .position(|r| r.channel == channel && r.ts == ts && r.emoji == emoji);
-        let told = at.map(|at| self.reacted.remove(at).added);
-        if told != Some(added) {
-            self.reacted.push(OwnReaction {
-                channel: channel.to_string(),
-                ts: ts.to_string(),
-                emoji: emoji.to_string(),
-                added,
-                at: std::time::Instant::now(),
-            });
-        }
+        let first = at
+            .map(|at| self.reacted.remove(at))
+            .filter(|r| r.added == added && !r.echoed);
+        self.reacted.push(OwnReaction {
+            channel: channel.to_string(),
+            ts: ts.to_string(),
+            emoji: emoji.to_string(),
+            added,
+            echoed: first.is_some(),
+            at: first.map_or_else(std::time::Instant::now, |r| r.at),
+        });
     }
 
     /// Slack cuts the list of who reacted, so a page can leave open whether one of them is us. When we
     /// have just been told, the page does not take that away: its count has ours in it already, and the
     /// echo still to come must not add it again (review-log 716).
+    ///
+    /// A list Slack did not cut says whether we are in its count. Where that is not what we were just
+    /// told, the page is from before our reaction, and its count is put right by one (review-log 725).
+    /// This cannot be done for a cut list: one that leaves us out may still have us in its count.
     pub(crate) fn settle_reactions(&self, page: &mut [Message]) {
         for m in page.iter_mut() {
-            for r in m.reactions.iter_mut().filter(|r| r.maybe_mine) {
+            let mut emptied = false;
+            for r in m.reactions.iter_mut().filter(|r| r.maybe_mine || !r.cut) {
                 let told = self.reacted.iter().find(|t| {
                     t.channel == m.channel_id
                         && t.ts == m.ts
                         && t.emoji == r.name
                         && t.at.elapsed() < Self::ECHO_WAIT
                 });
-                if let Some(told) = told {
+                let Some(told) = told else { continue };
+                if r.maybe_mine {
+                    // once the echo has come nothing is left that could count twice, so whether it is
+                    // ours stays open, as the page has it.
+                    if !told.echoed {
+                        r.mine = told.added;
+                        r.maybe_mine = false;
+                    }
+                } else if r.mine != told.added {
+                    // the mark goes with the count, so a second look at the same rows changes nothing.
                     r.mine = told.added;
-                    r.maybe_mine = false;
+                    r.count = if told.added {
+                        r.count.saturating_add(1)
+                    } else {
+                        r.count.saturating_sub(1)
+                    };
+                    emptied |= r.count == 0;
                 }
+            }
+            // the row never shows a reaction nobody has, as when the event takes the last one off.
+            if emptied {
+                m.reactions.retain(|r| r.count > 0);
             }
         }
     }

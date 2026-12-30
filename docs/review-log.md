@@ -12486,6 +12486,39 @@ event as a case.
 
 Remains: the gate and the frames, at 4am, and the whole-list half above.
 
+## 725. a whole list from before our own reaction is put right by the client
+
+30 dec. By reading only: nothing compiled, no test run, no formatter run. 705 to 724 are not through the gate
+either, and this builds on them.
+
+- **The rule** (`settle_reactions`, `app.rs`). A whole list that does not name us, after we were told we added that
+  emoji within `ECHO_WAIT`, is one more and ours. One that names us, after we were told we took it off, is one less
+  and not ours. Where the page and what we were told agree, or nothing was told, the page is left as it is. The
+  mark changes with the count, so the same rows looked at twice are changed once.
+- **A count that comes to zero** takes the emoji off the row, as `reactions_changed` does. Left there it would be
+  drawn as a `0`.
+- **What we were told is kept after the echo** (`own_reaction`, `app.rs`). It was forgotten at the second telling,
+  a second or two after the first, and a late page can land after that. It now stays for the rest of the minute,
+  counted from the first telling, and is marked as echoed. The rule for a cut list passes over a marked one, so it
+  does what it did.
+- **`Reaction.cut`** (`message.rs`), new. A cut list that names us looked the same as a whole one, and would have
+  been changed by this rule. Every place that builds a `Reaction` has the field.
+
+A cut list is not touched, because one that leaves us out may still have us in its count. One that names us does
+have us, so a reaction just taken off could be put right there too. The brief keeps the cut rule as it is, and 724
+asks Slack about that message.
+
+For a minute the client believes what it was told over a whole list. If the reaction is changed on another device
+in that minute and the event is lost, the count is one off until a page after it.
+
+Left, under `Found by round 725` in `docs/ui-defects.md`: a page from before our reaction that does not have the
+emoji at all, because ours was the first of it.
+
+Tests written, not run, with literals: `a_whole_list_from_before_our_reaction_is_put_right_by_one`,
+`a_cut_list_is_not_put_right_by_one`.
+
+Remains: the gate and the frames, at 4am.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

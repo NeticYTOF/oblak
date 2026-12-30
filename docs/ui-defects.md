@@ -206,7 +206,10 @@ All three were closed in review-log 704, checked by reading only.
   in 724, by reading only: where the list is cut, the message is asked about by itself after the page
   (`settlePage`, `reactionsettle.go`). still open where the list is whole: 724 asks nothing for a whole list, and
   such a page made before the reaction is one too low until the next page. It needs no request, only the page's
-  own list and what we were just told
+  own list and what we were just told. closed in 725 where the list is whole, by reading only: the client puts the
+  count right by one, for a minute after the reaction (`settle_reactions`, `app.rs`). What is left: where the list
+  is cut it still rests on `reactions.get` giving everybody (724), and a page without the emoji at all is under
+  `Found by round 725`
 
 ## Found by round 719. open
 - A page, a thread or a list asked for before a switch of workspace landed in the one after it: only events named
@@ -234,6 +237,11 @@ All three were closed in review-log 704, checked by reading only.
 - On a message with very many reactions, somebody else's reaction can be in the answer `reactions.get` gives and
   come over the socket after it, and is counted twice until the next page (`apply_settled`, `apply.rs`;
   `settle`, `reactionsettle.go`). A page has the same gap. The answer does not say when it was made
+
+## Found by round 725. open
+- When yours is the first of an emoji on a message, a page made before it has no such emoji and no list to put
+  right, so it lands without your reaction until the next page (`settle_reactions`, `app.rs`). The client could add
+  the emoji with a count of one, from what it was just told. 725 was for the lists that are there
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

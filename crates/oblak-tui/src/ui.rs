@@ -9470,6 +9470,7 @@ mod tests {
             count: 2,
             mine: true,
             maybe_mine: false,
+            cut: false,
         }];
         app.set_messages(vec![m]);
         let frame = frame_text(&app);
@@ -9524,6 +9525,7 @@ mod tests {
             count: 1,
             mine: false,
             maybe_mine: false,
+            cut: false,
         }];
         app.thread_open = true;
         app.thread_root = Some(m.ts.clone());
@@ -9546,12 +9548,14 @@ mod tests {
             count: 2,
             mine: true,
             maybe_mine: false,
+            cut: false,
         };
         let theirs = oblak_store::Reaction {
             name: "tada".to_string(),
             count: 1,
             mine: false,
             maybe_mine: false,
+            cut: false,
         };
         let list = vec![mine, theirs];
         let spans = reaction_line(&list, palette::ground());
@@ -10515,6 +10519,7 @@ mod tests {
             count: 2,
             mine: false,
             maybe_mine: false,
+            cut: false,
         }];
         app.set_messages(vec![m]);
         let frame = frame_text(&app);
@@ -11886,6 +11891,7 @@ mod tests {
             count: 2,
             mine: true,
             maybe_mine: false,
+            cut: false,
         }]
     }
 
