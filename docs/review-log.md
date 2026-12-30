@@ -12719,6 +12719,26 @@ did not. The next attempt has to count inside the row loop - the styled line, th
 
 `docs/performance.md` carries the table and the conclusion.
 
+## 735. the list is not virtual, and a frame builds every row in the page
+
+The second throwaway probe (added, measured, removed before the commit) counted the frame's allocation
+against the number of messages instead of the number of rows on screen:
+
+| window | 0 messages | 40 messages | 200 messages |
+| --- | --- | --- | --- |
+| 200x60 | 92,587 | 186,041 | 497,855 |
+| 200x20 | - | 181,423 | 492,575 |
+
+A 20-row window with 200 messages allocates 492,575 bytes, almost exactly what a 60-row window with the same
+page does, and a message costs 2,026 bytes whether it is on screen or not. So `draw_conversation` builds a
+styled line for every message in the page and lets the paragraph clip it. At the 2,000-message cap that is
+about 4 MiB a frame, and `docs/performance.md`'s claim that "the list is virtual, so the draw walks the
+visible rows and not the page" is wrong.
+
+This is a bigger defect than the 2.7 times the visual pass cost, and it is the one to fix next: find the
+window before building rows, build only what fits, and give the allocation test a long page so the rule is
+held. Both probes' numbers are in `docs/performance.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

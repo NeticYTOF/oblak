@@ -120,8 +120,21 @@ printed the allocation, the message list holding 40 one-word messages:
 So a row costs about 2,336 bytes at 200 columns and 2,032 at 100, and a message 200 characters long adds
 only about 800 more than a one-character one. **The cost is per row and almost independent of the words in
 it**: it is not the text handling, and it is not the width either, since halving the window takes only 13%
-off a row. Something in building and drawing a styled line costs about 2 KiB a row, and it is the next
-thing to find, with a counter around the row loop rather than by guessing at strings.
+off a row.
+
+The second probe found something worse than the per-row cost. Counting messages instead of window rows:
+
+| window | 0 messages | 40 messages | 200 messages |
+| --- | --- | --- | --- |
+| 200x60 | 92,587 | 186,041 | 497,855 |
+| 200x20 | - | 181,423 | 492,575 |
+
+**A frame builds a styled line for every message in the page, not for the rows on screen.** A 20-row window
+with 200 messages allocates 492,575 bytes, almost exactly what a 60-row window with the same page does, and
+each message costs 2,026 bytes whether it is drawn or not. At the 2,000-message cap that is about 4 MiB a
+frame, which is why the allocation test - which draws the five-message fixture - never saw it. `docs/
+performance.md` said the list was virtual and this says it is not; the row loop has to find its window
+first and build only what fits, and the allocation test needs a case with a long page to hold it.
 
 What was tried at it, and did not move the referee (31 dec, round 733): cutting the second copy of a
 message's text in `body_text` when it has no mention and no emoji. The allocation test read byte for byte
