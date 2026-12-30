@@ -2463,7 +2463,12 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             None => app.change_channel(None),
         }
     }
-    app.composer_focus = true;
+    // a page of the channel on screen that he did not ask for, which is what a respawn brings, leaves
+    // the keys where they are: a letter meant as a command would be typed instead (review-log 700).
+    if asked || !was_open {
+        app.composer_focus = true;
+        app.focus = crate::app::Focus::Main;
+    }
     app.drafts_wanted = true;
     // A first page shorter than a page's worth is the whole channel, so there is nothing
     // older to ask for. Anything else leaves the beginning unproven until a page says so.
@@ -2505,7 +2510,6 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     };
     app.set_messages(messages);
     app.msg_cursor = cursor;
-    app.focus = crate::app::Focus::Main;
 }
 
 fn apply_history(app: &mut App, payload: HistoryPayload) {
@@ -3051,6 +3055,31 @@ mod tests {
             "opening another channel lands at its newest row"
         );
         assert_eq!(app.draft, "", "and the composer is empty, as it was for C2");
+    }
+
+    // the page a respawn brings is not an open he made, so the keys stay in the pane they were in. one
+    // he did ask for still takes them to the composer (review-log 700).
+    #[test]
+    fn a_respawn_reopen_leaves_the_keys_where_they_were() {
+        use crate::app::Focus;
+        let page = line(
+            r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"}]}}"#,
+        );
+        for focus in [Focus::Sidebar, Focus::Main, Focus::Thread] {
+            let mut app = crate::fixture::app();
+            assert_eq!(app.open_channel_id(), "C2", "the fixture opens C2");
+            app.focus = focus;
+            app.composer_focus = false;
+            apply_line(&mut app, &page);
+            assert_eq!(app.messages().len(), 2, "the page landed");
+            assert_eq!(app.focus, focus, "the pane keeps the keys");
+            assert!(!app.composer_focus, "and the composer does not take them");
+
+            app.opening = Some("C2".into());
+            apply_line(&mut app, &page);
+            assert_eq!(app.focus, Focus::Main, "an open he made moves them");
+            assert!(app.composer_focus);
+        }
     }
 
     // An older page goes above the list and the message being read keeps the cursor; the

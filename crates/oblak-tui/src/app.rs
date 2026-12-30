@@ -3034,28 +3034,34 @@ impl App {
     /// Move the cursor to the next row with something unread, wrapping at the end.
     /// A mention counts as unread: that is the row most likely to need a person.
     pub fn move_unread(&mut self, forward: bool) {
-        let n = self.rows.len();
-        if n == 0 {
+        if self.rows.is_empty() {
             return;
         }
-        for step in 1..=n {
-            let i = if forward {
-                (self.cursor + step) % n
-            } else {
-                (self.cursor + n - step) % n
-            };
-            // 464: a muted channel is not where `n` takes you. 453 gave the client a mute of
-            // its own and this walk was written before it, so `n` kept landing on the one
-            // channel a person had said not to interrupt them about.
-            if self.is_muted(&self.rows[i].id) || self.rows[i].muted {
-                continue;
-            }
-            if self.rows[i].unread > 0 || self.rows[i].mention > 0 {
-                self.cursor = i;
-                return;
-            }
+        // 464: a muted channel is not where `n` takes you. 453 gave the client a mute of
+        // its own and this walk was written before it, so `n` kept landing on the one
+        // channel a person had said not to interrupt them about.
+        let calls =
+            |r: &Row| (r.unread > 0 || r.mention > 0) && !r.muted && !self.is_muted(&r.id);
+        // the cursor is a place in `order`, so the walk is over `order` too: a place in `rows` is
+        // another channel as soon as a section lists them differently or is closed (review-log 700).
+        let n = self.order.len();
+        let next = (1..=n)
+            .map(|step| {
+                if forward {
+                    (self.cursor + step) % n
+                } else {
+                    (self.cursor + n - step) % n
+                }
+            })
+            .find(|at| self.rows.get(self.order[*at]).is_some_and(calls));
+        // a closed section has no row for the cursor to land on, and saying nothing is unread while
+        // one of its channels is would be untrue (review-log 700).
+        let hidden = next.is_none() && self.rows.iter().any(calls);
+        match next {
+            Some(at) => self.cursor = at,
+            None if hidden => self.status = "nothing unread in the open sections".into(),
+            None => self.status = "nothing unread".into(),
         }
-        self.status = "nothing unread".into();
     }
 
     /// The quiet hours as minutes since midnight, `(from, to)`. A malformed line is no quiet

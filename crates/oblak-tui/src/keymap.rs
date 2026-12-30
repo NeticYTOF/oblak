@@ -3874,18 +3874,24 @@ mod tests {
         app.rows[2].unread = 3;
         app.cursor = 0;
         app.move_unread(true);
-        assert_eq!(app.cursor, 1, "the next unread row is where n goes");
+        // the cursor is a place in the sidebar's order and not in `rows` (review-log 700).
+        let on = |app: &App| app.current_row().unwrap().id.clone();
+        assert_eq!(
+            on(&app),
+            app.rows[1].id,
+            "the next unread row is where n goes"
+        );
         app.cursor = 0;
         let middle = app.rows[1].id.clone();
         app.toggle_mute(&middle);
         app.move_unread(true);
-        assert_eq!(app.cursor, 2, "a muted row in between is skipped");
+        assert_eq!(on(&app), app.rows[2].id, "a muted row in between is skipped");
         // The same with Slack's own mute, which arrives on the row rather than in the local list.
         app.muted_local.clear();
         app.rows[1].muted = true;
         app.cursor = 0;
         app.move_unread(true);
-        assert_eq!(app.cursor, 2, "a row Slack muted is skipped too");
+        assert_eq!(on(&app), app.rows[2].id, "a row Slack muted is skipped too");
     }
 
     // 463: alt+u marks the open channel unread from the selected message.
@@ -6455,7 +6461,7 @@ mod tests {
         app.composer_focus = false;
         app.cursor = 0;
         handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::ALT));
-        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
+        assert!(app.current_row().unwrap().unread > 0);
         let first = app.cursor;
         handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
         assert_ne!(app.cursor, first, "alt+up goes back to another unread row");
@@ -7344,7 +7350,7 @@ mod tests {
         app.cursor = 0;
         app.focus = Focus::Sidebar;
         handle(&mut app, key(KeyCode::Char('n')));
-        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
+        assert!(app.current_row().unwrap().unread > 0);
         let first = app.cursor;
         handle(&mut app, key(KeyCode::Char('n')));
         assert_ne!(app.cursor, first);
@@ -7357,6 +7363,38 @@ mod tests {
         app.status.clear();
         handle(&mut app, key(KeyCode::Char('n')));
         assert_eq!(app.status, "nothing unread");
+    }
+
+    // the fixture's sections list the channels in another order than `rows` does, and a closed section
+    // takes its rows out of the cursor's order: `n` and `N` follow what is on screen (review-log 700).
+    #[test]
+    fn n_follows_the_order_on_screen() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        let on = |app: &App| app.current_row().unwrap().id.clone();
+        let put = |app: &mut App, id: &str| {
+            let at = app.order.iter().position(|i| app.rows[*i].id == id);
+            app.cursor = at.expect("the row is on screen");
+        };
+        put(&mut app, "D1");
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C3", "the next unread row below alice");
+        handle(&mut app, key(KeyCode::Char('N')));
+        assert_eq!(on(&app), "D1", "and back");
+
+        put(&mut app, "C3");
+        handle(&mut app, key(KeyCode::Left));
+        put(&mut app, "D1");
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C2", "a closed section is passed over");
+
+        for r in app.rows.iter_mut().filter(|r| r.id != "C3") {
+            r.unread = 0;
+            r.mention = 0;
+        }
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C2", "the cursor stays");
+        assert_eq!(app.status, "nothing unread in the open sections");
     }
 
     // A message written by someone else is not ours to edit or delete: with the

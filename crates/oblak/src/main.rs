@@ -446,6 +446,9 @@ where
             if let Some(id) = app.last_channel() {
                 if let Some(at) = app.rows.iter().position(|r| r.id == id) {
                     app.open(at);
+                    // the page this asks for no longer moves the keys, and after a workspace switch
+                    // they can still be in the message list (review-log 700).
+                    app.composer_focus = true;
                     done.reopen = true;
                 }
             }

@@ -1,0 +1,108 @@
+---
+id: ui-defects
+type: doc
+---
+
+# Visible-quality gaps, ranked
+
+The list a screen-by-screen review produced on 30 dec, from reading the code only. It was never
+written into the review log, so entry 692 named the six it closed and left the rest as numbers with no
+text. This file is that list, recovered on 30 dec from the round's own report, so it cannot be lost
+again. Line numbers are in `crates/oblak-tui/src/ui.rs` unless another file is named, and they were
+right when the review was made, not now.
+
+Closed: 1, 6, 9, 10, 14, 15. Open: 2, 3, 4, 5, 7, 8, 11, 12, 13.
+
+## 1. The sidebar never scrolls. closed
+Rows past the bottom of the window were never drawn, so dms at the end of a long list could not be
+seen, and the cursor walked off the bottom with them. `:429-436`.
+
+## 2. Opening most overlays erases the conversation. open
+Help, switcher, person card, settings, attach and ten others never draw the messages behind them.
+With a look on, the scene's shapes stay but are recoloured to `dim`, a text-strength ink, so the box
+sits in loud blotches. The react picker does draw the messages but flattens the selected row's
+background. The workspace name and the last three sidebar rows stay fully lit. Branches at `:460-576`,
+fills at `:697-700` and `:793-796`; spec 7.1 says the outside is dimmed. Fix: call `draw_messages`
+before the overlay branches and replace both fills with `paint::veil` toward `ground`.
+
+## 3. The composer has no caret, and a long line hides what you type. open
+With the caret at the end, which is the normal case, none is drawn. A one-line draft is cut at its
+end, so past the pane's width the new words do not appear. `:5308`; the comment at `:5266` says it is
+tail-fitted but only multi-line drafts are. Fix: `fit_tail(draft, room - 1)` plus a caret while the
+composer has focus, and the empty draft at `:5610` needs it too.
+
+## 4. The thread pane shows raw slack ids as names. open
+Authors read `U07ABCDEF` instead of `alice`. `:3514` uses `user_id` directly; the main list uses
+`name_of` at `:4229`. Fix: use `app.name_of(id)`, and include thread authors in `App::unnamed`
+(`app.rs:2140`) or people who only replied in the thread stay as ids.
+
+## 5. Thread replies are cut to one line. open
+In a 40-column pane that leaves about 25 columns of words and no pane key opens the rest. There is no
+time on any row. The window counts messages, not lines, so reaction lines push the newest replies off
+the bottom. `:3500`, `:3523-3539`. Fix: wrap the body with the existing `wrap`, then trim lines from
+just under the root until the pane fits.
+
+## 6. The composer names the wrong destination. closed
+With a thread open it said `Message #general` while enter posted to the thread; a dm read
+`Message #alice`. `:5590-5594`, spec 10.4 draws `Reply...`.
+
+## 7. Messages from before today have no time. open
+Every row under a `-- Dec 23 --` rule repeats `Dec 23`, and the hour appears nowhere. `:5211-5216`;
+spec 4.5 asks for `Tue 14:32` this week. Fix: a branch for the last seven days that prints weekday and
+clock.
+
+## 8. Message text starts in a different column for each sender. open
+The name is cut to 12 columns but never padded, so the left edge of the text is ragged. The thread
+pane does the same. `:4232`, `:3515`. Fix: `pad(&fit(&who, 12), 12)`, and the same with 10 in the
+thread.
+
+## 9. All the header counts are in the mention colour. closed
+`48 members - 0 pins - 12 below` was drawn in the alert red, or the accent in a look, so a real
+mention did not stand out. `:3677`.
+
+## 10. The open channel's name is dim. closed
+Once read, the channel you are in had the same grey name as the others. `:390-397`, spec 4.2 asks for
+`text`.
+
+## 11. Every overlay is 80% of the window wide, in three tones. open
+At 200 columns a five-line person card is 160 wide, and the 20-column emoji grid sits at the left of a
+box that size. Inside, the frame is `raised`, the head `ground` and the body `panel`, so in a look it
+reads as a tinted ring around a hole. Width at `:715-722`, tone at `:771`, each pane's head row. Fix:
+cap the width at about 72 (40 for emoji, per 10.6) and use one background for frame, head and body.
+
+## 12. The cursor leaves the visible list in three pickers. open
+Switcher: past the last visible row the selected row is always one below the box. Emoji grids do not
+scroll, so workspace emoji past the box are unreachable by eye. `@` and `#` completion draw six rows
+but the cursor goes further. `:2796`, `:3115`, `:3214`, `:5660`. Fix: `height - 3` in the switcher and
+the existing `window_top` in the other two.
+
+## 13. Selection is ragged or barely visible. open
+The highlight stops where the words stop in the switcher, the files, people and channels results and
+completion. The emoji cursor is only a tone change, about 1.1:1 in slack dark. `:2830`, `:3907`,
+`:3959`, `:5662`, `:3104`, `:3203`. Fix: `fill_band` on selected rows, and start the picked emoji cell
+with a block glyph.
+
+## 14. The first-run screen is stuck in a corner. closed
+The text started on the top row at column 31, beside an empty space where the sidebar would be, and
+the status message appeared twice. `:74`, `:203-246`.
+
+## 15. The person card is headed by an id. closed
+The title was `person - U07ABCDEF` with the name as one row among the facts, and the status emoji was
+dropped. `:2705`, `apply.rs:806`.
+
+## Just below the cut
+- The composer still invites typing in a channel you have not joined (`:5593`).
+- Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`).
+
+## Suspect, not sure
+- Scene against words: in a look, unselected reaction and card rows are not filled to the edge
+  (`:4362`, `:4372`). May be deliberate.
+- The composer rule changes from `line` to the brighter `faint` in filter, search, attach and upload
+  (`:5352`, `:5398`, `:5416`, `:5450`, `:5531`).
+- `faint` is a readable text ink in every look, so the full-height sidebar and thread edges may be too
+  strong. Spec 5.3 asks for that colour.
+- Each look has its own line style, but overlays use plain square borders (`:769`). Spec 4.3 asks for
+  square, and it predates the looks.
+- The help text for `r` says `enter adds, backspace removes` and never mentions reacting
+  (`app.rs:86`).
+- Nothing appears to clear `app.status` after a while, but not every path was traced.
