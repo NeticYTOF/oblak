@@ -718,6 +718,9 @@ pub struct App {
     pub join_sends: Vec<Joining>,
     /// Our own reactions that were told once and not yet twice.
     reacted: Vec<OwnReaction>,
+    /// The workspaces this connection has sent an event of, which every one of them does when it is
+    /// connected. What an answer that names none can be about depends on them (review-log 719).
+    pub(crate) teams: Vec<String>,
     /// The workspace signed out of while it was the open one. A sidecar that starts again must not be
     /// asked to connect to it before the stored list has said which are left (review-log 707).
     pub signed_out: Option<String>,
@@ -1947,6 +1950,7 @@ impl App {
             joining: Vec::new(),
             join_sends: Vec::new(),
             reacted: Vec::new(),
+            teams: Vec::new(),
             signed_out: None,
             deleting: None,
             me: None,
@@ -3718,8 +3722,22 @@ impl App {
         // an older page that was on its way is not coming, and the pane asks for one at a time.
         self.thread_paging = false;
         self.thread_older = None;
+        // a new sidecar carries no workspace until it is asked to connect one.
+        self.teams.clear();
         self.lost_at = None;
         self.lost_read = false;
+    }
+
+    /// The connection carries this workspace: it has just sent an event of it.
+    pub(crate) fn heard_from(&mut self, team: &str) {
+        if !team.is_empty() && !self.teams.iter().any(|t| t == team) {
+            self.teams.push(team.to_string());
+        }
+    }
+
+    /// Whether the connection carries a workspace besides the one the client is in.
+    pub(crate) fn carries_others(&self) -> bool {
+        !self.team_id.is_empty() && self.teams.iter().any(|t| *t != self.team_id)
     }
 
     /// What is said about the sends that died with the connection, or nothing.

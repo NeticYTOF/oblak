@@ -132,7 +132,8 @@ func TestAPageThatWaitedForItsHeaderHasOurReaction(t *testing.T) {
 }
 
 // Slack's echo counts when it is ours, because it can be the first or the only word of it.
-// Somebody else's does not cost a request: the UI counts theirs from the event.
+// Somebody else's does not count, so it does not cost an older page or a thread a request. The
+// page kept here has no such message on it, so it is dropped for either (review-log 719).
 func TestOnlyOurOwnEchoCounts(t *testing.T) {
 	f := newFakeSlack(t)
 	m := managerWithUser(f, newSafeBuf(), "U1")

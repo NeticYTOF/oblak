@@ -32,6 +32,9 @@ type reply struct {
 	OK    bool        `json:"ok"`
 	Data  interface{} `json:"data,omitempty"`
 	Error *wireError  `json:"error,omitempty"`
+	// TeamID is the workspace the command named. The UI can have switched to another since
+	// it asked, and nothing else on the line says whose page this is (review-log 719).
+	TeamID string `json:"team_id,omitempty"`
 }
 
 type wireError struct {
@@ -57,16 +60,33 @@ type conn struct {
 	// It is atomic on purpose: the drop happens on the socket's read goroutine,
 	// and waiting for mu there is the very block this avoids.
 	dropped atomic.Uint64
+	// teams is the workspace each unanswered command named, by the command's id. Kept here
+	// and not passed along, so no command can answer without it.
+	teams map[uint64]string
 }
 
 func newConn(w io.Writer) *conn {
-	return &conn{w: bufio.NewWriterSize(w, 64*1024)}
+	return &conn{w: bufio.NewWriterSize(w, 64*1024), teams: make(map[uint64]string)}
 }
 
-func (c *conn) write(v interface{}) error {
+// asked notes which workspace a command is for, until it is answered.
+func (c *conn) asked(id uint64, teamID string) {
+	if teamID == "" {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.writeLocked(v)
+	c.teams[id] = teamID
+}
+
+// answer writes a reply with its command's workspace on it. A command is answered once, so
+// the note goes with it.
+func (c *conn) answer(r reply) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r.TeamID = c.teams[r.ID]
+	delete(c.teams, r.ID)
+	return c.writeLocked(r)
 }
 
 // writeLocked writes one frame with the lock already held. Everything that must
@@ -90,11 +110,11 @@ func (c *conn) writeLocked(v interface{}) error {
 }
 
 func (c *conn) reply(id uint64, data interface{}) error {
-	return c.write(reply{Kind: "reply", ID: id, OK: true, Data: data})
+	return c.answer(reply{Kind: "reply", ID: id, OK: true, Data: data})
 }
 
 func (c *conn) fail(id uint64, code, msg string) error {
-	return c.write(reply{Kind: "reply", ID: id, OK: false, Error: &wireError{Code: code, Message: msg}})
+	return c.answer(reply{Kind: "reply", ID: id, OK: false, Error: &wireError{Code: code, Message: msg}})
 }
 
 // emit numbers and writes one event under a single lock. Numbering it in one
@@ -186,6 +206,7 @@ func (s *server) handle(cmd command) {
 		}
 		return def
 	}
+	s.c.asked(cmd.ID, str("team_id"))
 
 	switch cmd.Cmd {
 	case "hello":

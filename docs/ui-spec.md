@@ -1362,7 +1362,8 @@ message list and the sidebar.
 
 ### 10.19 File picker
 
-`Ctrl+O` in the composer. A path line, the directory it is in, folders first with a trailing
+`Ctrl+O` in the composer. The directory in the border, a line to type on as in 7.1, there from
+the start (review-log 719), then what is in the directory, folders first with a trailing
 separator then files, both sorted, and the row under the cursor lit. Typing a path narrows
 the list; `backspace` walks up a directory; `⏎` attaches the file and closes; `esc` closes
 without attaching. Drag-and-drop paths arrive here as if they had been typed, on a terminal

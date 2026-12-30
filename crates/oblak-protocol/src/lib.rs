@@ -41,6 +41,10 @@ pub struct Reply {
     pub data: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<WireError>,
+    /// The workspace the command named. Empty on an answer about the process, and on every answer of
+    /// a sidecar from before review-log 719.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub team_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +72,7 @@ impl Reply {
             ok: true,
             data: Some(data),
             error: None,
+            team_id: String::new(),
         }
     }
 
@@ -82,6 +87,7 @@ impl Reply {
                 retry_after: None,
                 fatal: false,
             }),
+            team_id: String::new(),
         }
     }
 }

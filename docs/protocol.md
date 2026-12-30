@@ -11,11 +11,18 @@ Three kinds of line:
 
 ```
 {"kind":"cmd","id":12,"cmd":"history","args":{...}}      UI -> sidecar
-{"kind":"reply","id":12,"ok":true,"data":{...}}          sidecar -> UI
+{"kind":"reply","id":12,"ok":true,"data":{...},"team_id":"T1"}          sidecar -> UI
 {"kind":"event","seq":4411,"event":"message_new","data":{...}}   sidecar -> UI
-{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30}}
+{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30},"team_id":"T1"}
 ```
 
+- `team_id` on a reply is the workspace its command named, on a refusal too. A command that
+  named none has none on its reply. The UI can have switched since it asked, and its rule is
+  (review-log 719): a reply that names another workspace fills nothing. One that names none,
+  which is every reply of a sidecar from before 719 but `sidebar` and `diagnostics`, is taken
+  as the open workspace's while this connection has sent events of no other, and is dropped,
+  with a line that says why, when it has. What is about the process or the stored sessions, a
+  saved file, a permalink and a plain `accepted` are good in any workspace.
 - `id` is a UI-side integer, monotonically increasing, never reused.
 - `seq` is a sidecar-side integer, monotonically increasing per process. A gap
   means events were dropped: the UI stopped reading its pipe long enough that the

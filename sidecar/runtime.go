@@ -598,15 +598,16 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 	return names
 }
 
-// settledPage asks Slack for a page, and once more when a reaction of our own was told while
-// the first was on its way. That one may be from before the reaction, and the UI has drawn
-// the reaction already: it would take the count back by one, and Slack's echo would not put
-// it right, because the UI knows it as told (review-log 718). It answers the count the page
-// goes with, for putSince. If the second is refused the first is still a page to read.
-func (l *live) settledPage(ask func() (historyPage, error)) (historyPage, int, error) {
-	seen := l.pages.reactions()
+// settledPage asks Slack for a page, and once more when `told` moved while the first was on
+// its way. That one may be from before what was told, and the UI has been sent it already: a
+// message would be missing from the page, and a reaction of our own would take the count back
+// by one, and Slack's echo would not put it right, because the UI knows it as told (review-log
+// 718, 719). It answers the count the page goes with, for putSince. If the second is refused
+// the first is still a page to read, and the count says that it is not one to keep.
+func (l *live) settledPage(told func() int, ask func() (historyPage, error)) (historyPage, int, error) {
+	seen := told()
 	page, err := ask()
-	now := l.pages.reactions()
+	now := told()
 	if err != nil || now == seen {
 		return page, seen, err
 	}
@@ -638,7 +639,17 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 		}
 	}
 
-	page, seen, err := l.settledPage(func() (historyPage, error) {
+	// The last page of a channel has to have everything that was told about the channel. An
+	// older one is not where a new message goes, so it is asked for again only for a reaction
+	// of our own.
+	var asked *pageAsk
+	told := l.pages.reactions
+	if plain {
+		asked = l.pages.asking(channelID)
+		defer l.pages.answered(asked)
+		told = func() int { return l.pages.told(asked) }
+	}
+	page, seen, err := l.settledPage(told, func() (historyPage, error) {
 		return l.api.history(ctx, channelID, cursor, limit, oldest, latest)
 	})
 	if err != nil {
@@ -654,8 +665,8 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
 	// Only the unbounded last page is cached: a range page answers a different
 	// question and must not be handed back as if it were the channel.
-	if plain && l.pages != nil {
-		l.pages.putSince(seen, channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now(), reachedStart: out.ReachedStart})
+	if plain {
+		l.pages.putSince(asked, seen, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now(), reachedStart: out.ReachedStart})
 	}
 	return out, nil
 }
@@ -1050,11 +1061,13 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l := m.get(teamID); l != nil {
 			link = permalinkBase(l.rec.TeamDomain, channel)
 		}
-		m.emit("message_new", liveMessageData(teamID, channel, toWireMessage(base.slackMessage, link)))
-		// The cached page for this channel is now stale by exactly one message.
+		// The cached page for this channel is now stale by exactly one message. Before the
+		// event, as everywhere: after it, a page could be served from memory without a message
+		// the UI had already drawn (review-log 719).
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
+		m.emit("message_new", liveMessageData(teamID, channel, toWireMessage(base.slackMessage, link)))
 		m.note(teamID, channel, base.TS, user, base.Text, base.ThreadTS)
 	case "message_changed":
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
@@ -1089,15 +1102,13 @@ func (m *manager) dispatch(teamID string, f frame) {
 		// reaction changed but not which one, so somebody else's thumbsup could
 		// only be drawn as a reload. user_id, because the client marks its own and has
 		// to know the echo of one it already drew (review-log 713).
-		// The cached page has the counts from before. One of our own is counted as well, and
-		// before the event as in react: the echo can be the first the UI hears of it, and
-		// for one made on another device it is the only one (review-log 718).
+		// The cached page can have the counts from before, so it is given this one. One of our
+		// own is counted as well, and before the event as in react: the echo can be the first
+		// the UI hears of it, and for one made on another device it is the only one
+		// (review-log 718, 719).
 		if l := m.get(teamID); l != nil && l.pages != nil && ch != "" {
-			if base.User != "" && base.User == l.rec.UserID {
-				l.pages.reacted(ch)
-			} else {
-				l.pages.drop(ch)
-			}
+			ours := base.User != "" && base.User == l.rec.UserID
+			l.pages.echoed(ch, ts, nested.Reaction, base.User, base.Type == "reaction_added", ours)
 		}
 		m.emit("reactions_changed", map[string]interface{}{
 			"team_id": teamID, "channel_id": ch, "ts": ts, "emoji": nested.Reaction,
@@ -1232,7 +1243,7 @@ func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (t
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	page, _, err := l.settledPage(func() (historyPage, error) {
+	page, _, err := l.settledPage(l.pages.reactions, func() (historyPage, error) {
 		return l.api.replies(ctx, channelID, rootTS, cursor, limit)
 	})
 	if err != nil {
@@ -1500,7 +1511,8 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 	if l := m.get(teamID); l != nil {
 		pages = l.pages
 	}
-	seen := pages.reactions()
+	asked := pages.asking(channelID)
+	defer pages.answered(asked)
 	page, err := m.history(teamID, channelID, cursor, limit, "", "")
 	if err != nil {
 		// The goroutine sends into a buffered channel, so it finishes and is
@@ -1514,9 +1526,10 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 	} else {
 		headerErr = h.err.Error()
 	}
-	// The page can have waited here for the header while a reaction of our own was told. The
-	// first page of a channel comes from memory when history has asked for it again already.
-	if pages.reactions() != seen {
+	// The page can have waited here for the header while something was told about the channel.
+	// It comes from memory when history has asked for it again already, or when what was told
+	// is a reaction that could be put on the kept page.
+	if pages.told(asked) != 0 {
 		if again, err := m.history(teamID, channelID, cursor, limit, "", ""); err == nil {
 			page = again
 		}

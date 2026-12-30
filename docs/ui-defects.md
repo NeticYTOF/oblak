@@ -191,12 +191,29 @@ All three were closed in review-log 704, checked by reading only.
 - The emoji boxes take letters from the start and did not show the line they go to until the first one
   (`draw_emoji`, `draw_react`, `ui.rs`). closed in 718, by reading only
 - The file picker shows what is typed in its border, as `pick a file [lo]`, and has no line and no caret
-  (`pick_head`, `ui.rs`). It is the one box left that does not mark where typing lands.
+  (`pick_head`, `ui.rs`). It is the one box left that does not mark where typing lands. closed in 719, by reading
+  only
 - A message that arrives or is sent while its channel's page is on its way drops the kept page, and the page then
   lands and is kept without it for up to `pageTTL` (`history`, `runtime.go`). 718 closed this for your own
-  reactions only.
+  reactions only. closed in 719, by reading only: a page that crossed anything told about its channel is asked for
+  once more, and kept only if nothing crossed that ask
 - When Slack refuses the second ask for a page, the first is shown, and the reaction count on it can still be one
-  too low until the next page (`settledPage`, `runtime.go`).
+  too low until the next page (`settledPage`, `runtime.go`). still open after 719, on purpose: the page cannot say
+  which side of the reaction it is from. It is not kept, so the next open asks again
+
+## Found by round 719. open
+- A page, a thread or a list asked for before a switch of workspace landed in the one after it: only events named
+  their workspace, and replies did not (`reply`, `ipc.go`; `apply_one`, `apply.rs`). closed in 719, by reading only
+- The answer to an upload is `{files: 1, file_ids}`, and the client takes any answer with `files` in it for the
+  channel's file list, so an upload that worked opens an empty files pane (`apply_one`, `apply.rs`; `upload`,
+  `runtime.go`)
+- A reply that arrives while its thread's page is on its way can be missing from the pane until the thread is opened
+  again: a thread's page is asked for again only for your own reactions (`thread`, `runtime.go`)
+- An event sent in the moment between the last look at a page and the page's line being written is before it on the
+  wire and not on it, so the pane can miss it. The kept copy is dropped, so the next open has it (`history`,
+  `conversationOpen`, `runtime.go`)
+- On a message with so many reactions that Slack cuts the list, a page Slack made without your reaction, though it
+  was asked for after it, still shows one too few until the next page (`settle_reactions`, `app.rs`)
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

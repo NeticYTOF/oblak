@@ -171,6 +171,17 @@ type pageCache struct {
 	// ours counts the reactions of our own that were told in this workspace. A page asked
 	// for before one of them may not have it (review-log 718).
 	ours int
+	// asks are the pages on their way, so what is told about their channel can be counted
+	// against them. One leaves when its answer is dealt with, so this holds no more than is
+	// being waited for.
+	asks map[*pageAsk]bool
+}
+
+// pageAsk is a page on its way. told counts what was told about its channel meanwhile: a
+// message, an edit, a delete, a reaction. Slack may have made the page before any of it.
+type pageAsk struct {
+	channel string
+	told    int
 }
 
 type cachedPage struct {
@@ -184,7 +195,7 @@ type cachedPage struct {
 }
 
 func newPageCache() *pageCache {
-	return &pageCache{pages: make(map[string]cachedPage)}
+	return &pageCache{pages: make(map[string]cachedPage), asks: make(map[*pageAsk]bool)}
 }
 
 func (p *pageCache) get(channel string, ttl time.Duration) (cachedPage, bool) {
@@ -218,10 +229,54 @@ func (p *pageCache) touchLocked(channel string) {
 // drop forgets one channel's page. A message that just arrived makes the cached
 // page wrong, and a page that is wrong for 45 seconds is a message the user does
 // not see until they switch away and back.
+//
+// A page that is on its way is as wrong and is not here to be dropped, so it is counted
+// against it instead (review-log 719). Whoever drops does it before the event is sent: a page
+// asked for after the drop has what the event says, and one from before it is known to be old.
 func (p *pageCache) drop(channel string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.toldLocked(channel)
 	delete(p.pages, channel)
+}
+
+func (p *pageCache) toldLocked(channel string) {
+	for a := range p.asks {
+		if a.channel == channel {
+			a.told++
+		}
+	}
+}
+
+// asking notes that a channel's page is about to be asked for. answered ends it.
+func (p *pageCache) asking(channel string) *pageAsk {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := &pageAsk{channel: channel}
+	p.asks[a] = true
+	return a
+}
+
+func (p *pageCache) answered(a *pageAsk) {
+	if a == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.asks, a)
+}
+
+// told is how much was told about the channel since asking.
+func (p *pageCache) told(a *pageAsk) int {
+	if a == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return a.told
 }
 
 // reacted drops a channel's page because of a reaction of our own, and counts it. Both under
@@ -229,8 +284,81 @@ func (p *pageCache) drop(channel string) {
 func (p *pageCache) reacted(channel string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.toldLocked(channel)
 	delete(p.pages, channel)
 	p.ours++
+}
+
+// echoed puts a reaction Slack told us of on the channel's kept page, which used to be dropped
+// for it. The page can have the reaction already, when it was asked for between our own and
+// its echo, and then nothing changes. A page that cannot say whether it has it is dropped, as
+// before (review-log 719).
+func (p *pageCache) echoed(channel, ts, name, user string, added, ours bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.toldLocked(channel)
+	if ours {
+		p.ours++
+	}
+	cp, ok := p.pages[channel]
+	if !ok {
+		return
+	}
+	rows, ok := withReaction(cp.messages, ts, name, user, added)
+	if !ok {
+		delete(p.pages, channel)
+		return
+	}
+	cp.messages = rows
+	p.pages[channel] = cp
+}
+
+// withReaction answers the rows with one person's reaction added or taken off, and false when
+// they cannot tell: the message is not among them, or Slack cut the list of who reacted and
+// this person is not on what is left of it. The rows are copied, because the ones handed in
+// can be on their way to the UI in another goroutine.
+func withReaction(rows []wireMessage, ts, name, user string, added bool) ([]wireMessage, bool) {
+	at := -1
+	for i := range rows {
+		if rows[i].TS == ts {
+			at = i
+		}
+	}
+	if at < 0 || name == "" || user == "" {
+		return nil, false
+	}
+	found := false
+	next := make([]wireReaction, 0, len(rows[at].Reactions)+1)
+	for _, r := range rows[at].Reactions {
+		if r.Name != name {
+			next = append(next, r)
+			continue
+		}
+		found = true
+		others := make([]string, 0, len(r.Users)+1)
+		for _, u := range r.Users {
+			if u != user {
+				others = append(others, u)
+			}
+		}
+		named := len(others) < len(r.Users)
+		switch {
+		case !named && len(r.Users) < r.Count:
+			return nil, false
+		case named == added:
+			next = append(next, r)
+		case added:
+			next = append(next, wireReaction{Name: name, Count: r.Count + 1, Users: append(others, user)})
+		case r.Count > 1:
+			next = append(next, wireReaction{Name: name, Count: r.Count - 1, Users: others})
+		}
+	}
+	if added && !found {
+		next = append(next, wireReaction{Name: name, Count: 1, Users: []string{user}})
+	}
+	out := append([]wireMessage(nil), rows...)
+	out[at].Reactions = next
+	return out, true
 }
 
 // reactions is that count. Without a cache nothing is counted, and it stays at nought.
@@ -243,14 +371,18 @@ func (p *pageCache) reactions() int {
 	return p.ours
 }
 
-// putSince keeps a page unless one of our own reactions was told after `seen` was read, which
-// is before the page was asked for: kept, it would be served without the reaction until its
-// time is up.
-func (p *pageCache) putSince(seen int, channel string, cp cachedPage) {
+// putSince keeps a page unless something was told about its channel after `seen` was read,
+// which is before the page was asked for: kept, it would be served without that until its time
+// is up. The look and the keeping are under one lock, and so is every drop, so nothing can be
+// told between them: a kept page is never older than an event the UI was sent (review-log 719).
+func (p *pageCache) putSince(a *pageAsk, seen int, cp cachedPage) {
+	if p == nil || a == nil {
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.ours == seen {
-		p.putLocked(channel, cp)
+	if a.told == seen {
+		p.putLocked(a.channel, cp)
 	}
 }
 
@@ -319,6 +451,10 @@ func (p *pageCache) clear() {
 	defer p.mu.Unlock()
 	p.pages = make(map[string]cachedPage)
 	p.order = nil
+	// a page asked for before the outage was over may miss what the outage hid.
+	for a := range p.asks {
+		a.told++
+	}
 }
 
 func (p *pageCache) len() int {

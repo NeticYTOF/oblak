@@ -653,6 +653,47 @@ fn team_of(data: &serde_json::Value) -> &str {
         .unwrap_or_default()
 }
 
+/// The workspace an answer is about: the one on its line, or for a sidecar from before that was sent,
+/// the one a diagnostics or a sidebar answer has always had inside.
+fn team_answered<'a>(on_line: &'a str, data: &'a serde_json::Value) -> &'a str {
+    let me = data.get("me").map(team_of).unwrap_or_default();
+    [on_line, team_of(data), me]
+        .into_iter()
+        .find(|team| !team.is_empty())
+        .unwrap_or_default()
+}
+
+/// Whether an answer is good in any workspace: what the process says of itself and of what it has
+/// stored, a file or a link he asked to take with him, and a plain yes. None of them fills a pane with
+/// what is in a workspace.
+fn good_anywhere(data: &serde_json::Value) -> bool {
+    let has = |key: &str| data.get(key).is_some();
+    [
+        "accepted",
+        "path",
+        "permalink",
+        "sessions",
+        "workspaces",
+        "forgotten",
+    ]
+    .into_iter()
+    .any(has)
+        || (has("protocol") && team_of(data).is_empty())
+        || data.get("connected").is_some_and(|v| v.is_array())
+}
+
+/// Whether an answer may fill the pane. One that names a workspace may when it is this one. One that
+/// names none can only be this one's while the connection carries no other; when it carries another
+/// there is nothing to tell them apart by, and a wrong page is worse than none, so it may not
+/// (review-log 719).
+fn answers_here(app: &App, team: &str) -> bool {
+    if team.is_empty() {
+        !app.carries_others()
+    } else {
+        !elsewhere(app, team)
+    }
+}
+
 /// Whether an event deletes a message. slack's own delete frame reaches here as a change with this
 /// subtype (review-log 705).
 fn is_delete(event: &str, data: &serde_json::Value) -> bool {
@@ -664,6 +705,8 @@ fn is_delete(event: &str, data: &serde_json::Value) -> bool {
 /// rather than showing a blank pane (10.15).
 fn apply_forgotten(app: &mut App, team: &str) {
     app.sign_out_armed = false;
+    // the sidecar closed it before it answered, so the connection does not carry it now.
+    app.teams.retain(|t| t != team);
     // the person may have switched before the answer came, and the workspace they are in now is not
     // the one signed out of (review-log 697).
     if !elsewhere(app, team) {
@@ -1245,11 +1288,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
 }
 
 fn apply_one(app: &mut App, line: &Line) {
+    if let Line::Event(Event { data, .. }) = line {
+        app.heard_from(team_of(data));
+    }
     match line {
         Line::Reply(Reply {
             id,
             ok: false,
             error,
+            team_id,
             ..
         }) => {
             // A failure is the one thing a person must never have to guess at. The sidecar
@@ -1296,10 +1343,14 @@ fn apply_one(app: &mut App, line: &Line) {
                     app.composer_focus = true;
                 }
             }
+            // a refusal that is another workspace's says nothing about the session of this one. one that
+            // may be either loses nothing: an expired session has an event too, and that names its own
+            // (review-log 719).
             if matches!(
                 code.as_str(),
                 "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
-            ) {
+            ) && answers_here(app, team_id)
+            {
                 app.state = oblak_protocol::SessionState::Expired;
             }
             // 474: a message Slack refused is not a sent message. If this refusal is the answer
@@ -1353,6 +1404,7 @@ fn apply_one(app: &mut App, line: &Line) {
             id,
             ok: true,
             data: Some(data),
+            team_id,
             ..
         }) => {
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
@@ -1375,6 +1427,18 @@ fn apply_one(app: &mut App, line: &Line) {
                     .unwrap_or_default()
                     .to_string();
                 app.note_thumb(&file_id, &path);
+                return;
+            }
+            // after what is known by its id, which is his own ask whatever workspace he is in now. from
+            // here on an answer is known by its shape, and the shape is the same in every workspace: a
+            // page asked for before a switch landed in the one after it (review-log 719).
+            let team = team_answered(team_id, data);
+            if !good_anywhere(data) && !answers_here(app, team) {
+                // nothing would load and nothing would say why.
+                if team.is_empty() {
+                    app.status =
+                        "the sidecar is too old to say whose answer this is; rebuild it".into();
+                }
                 return;
             }
             if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
@@ -3519,6 +3583,84 @@ mod tests {
             &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"forgotten":"T1"}}"#),
         );
         assert_eq!(app.state, oblak_protocol::SessionState::Live);
+    }
+
+    // a page is this workspace's when its line says so. one that names none is this one's only while
+    // the connection carries no other, and is dropped with the reason when it does (review-log 719).
+    #[test]
+    fn a_page_that_may_be_another_workspaces_is_not_drawn() {
+        let too_old = "the sidecar is too old to say whose answer this is; rebuild it";
+        let cases: [(&[&str], &str, usize, &str); 5] = [
+            (&["T1", "T2"], r#""team_id":"T1","#, 4, "as it was"),
+            (&["T1", "T2"], "", 4, too_old),
+            (&["T1", "T2"], r#""team_id":"T2","#, 5, "as it was"),
+            (&["T2"], "", 5, "as it was"),
+            (&[], "", 5, "as it was"),
+        ];
+        for (i, (heard, named, rows, status)) in cases.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            app.team_id = "T2".to_string();
+            for team in heard {
+                let data = format!(r#"{{"team_id":"{team}","state":"live"}}"#);
+                apply_line(&mut app, &event("session", &data));
+            }
+            app.status = "as it was".to_string();
+            let page = format!(
+                r#"{{"kind":"reply","id":1,"ok":true,{named}"data":{{"channel_id":"C2","messages":[{{"ts":"1765999000.000100","text":"older"}}],"reached_start":false}}}}"#
+            );
+            apply_line(&mut app, &line(&page));
+            assert_eq!(app.messages().len(), rows, "case {i}");
+            assert_eq!(app.status, status, "case {i}");
+        }
+    }
+
+    // what is about the process, or is his to take with him, is good in any workspace. a new sidecar
+    // carries none yet, and one that was signed out of is not carried any more (review-log 719).
+    #[test]
+    fn an_answer_that_fills_no_pane_needs_no_workspace() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.status = "as it was".to_string();
+        apply_line(&mut app, &event("session", r#"{"team_id":"T1","state":"live"}"#));
+        assert!(app.carries_others());
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"accepted":true}}"#),
+        );
+        assert_eq!(app.status, "as it was");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"team_id":"T1","data":{"path":"C:/a.txt"}}"#),
+        );
+        assert_eq!(app.last_saved.as_deref(), Some("C:/a.txt"));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"team_id":"T1","data":{"forgotten":"T1"}}"#),
+        );
+        assert_eq!(app.status, "signed out of T1; the history stays");
+        assert!(!app.carries_others());
+        apply_line(&mut app, &event("session", r#"{"team_id":"T3","state":"live"}"#));
+        assert!(app.carries_others());
+        app.connection_lost();
+        assert!(!app.carries_others());
+    }
+
+    // a refusal from the workspace he left does not sign him out of this one.
+    #[test]
+    fn a_refusal_expires_only_its_own_workspace() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        for (team, state) in [
+            ("T1", oblak_protocol::SessionState::Live),
+            ("T2", oblak_protocol::SessionState::Expired),
+        ] {
+            let refusal = format!(
+                r#"{{"kind":"reply","id":1,"ok":false,"team_id":"{team}","error":{{"code":"session_expired","message":"signed out"}}}}"#
+            );
+            apply_line(&mut app, &line(&refusal));
+            assert_eq!(app.state, state, "{team}");
+        }
     }
 
     // 6's state table: the status line says a rate limit is being waited out, and says nothing when

@@ -12306,6 +12306,64 @@ Remains:
 - A run of the tests and both formatters, for 705 to 718.
 - The three still open under `Found by round 718` in `docs/ui-defects.md`.
 
+## 719. a kept page is never older than an event, a reply says whose it is, and the file picker has its line
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 718 are not through the gate either, and this builds on them.
+
+Changed on screen:
+
+- the file picker. Before: what is typed in the border, `pick a file · [lo] C:/tmp`, with no caret. After: the
+  other boxes' line over the rows, ` / lo▏`, there from the start, and the border keeps the directory. The box is
+  one row taller, up to its ceiling. The rows allow it because the picker's keys are on the composer's row and not
+  in the box. Empty, the line gives way in a box of one row. Verified by reading only.
+- a channel opened while a message arrives in it has the message. Before: the message was on neither the page that
+  was drawn nor the kept one. Verified by reading only.
+- one status line, seen only with a sidecar from before this round and two workspaces: `the sidecar is too old to
+  say whose answer this is; rebuild it`. Verified by reading only.
+
+Changed and not on screen as such:
+
+- the page that crosses an event (718's list). The cache now knows which pages are on their way. Whatever drops a
+  channel's kept page also marks the ones on their way for that channel, before the event is sent: a message, an
+  edit, a delete, a reaction, a send, an upload, and a reconnect for all of them. A marked page is asked for once
+  more. It is kept only if nothing marked it since that ask, and the look and the keeping are under the lock that
+  marks. So a kept page is never older than an event the UI was sent. `message_new` was sent before the page was
+  dropped and is sent after it now. It costs one request, and only when they cross; an event in another channel
+  costs nothing. An older page and a thread are as 718 left them. Verified by reading only.
+- whose answer it is. The round's note said every answer names its workspace. Events did, since 706; replies did
+  not, except `sidebar` and `diagnostics`, so a page asked for before a switch could land in the workspace after it
+  with a new sidecar too. The rule alone would have dropped nearly every page once two workspaces were connected.
+  So the reply line has `team_id` now, put on in one place for every command and for refusals. The rule: one that
+  names another workspace fills nothing; one that names none is the open workspace's while the connection has sent
+  events of no other, and is dropped when it has. It is written in `docs/protocol.md`, with what is good in any
+  workspace. A refusal from another workspace no longer marks the open one expired. Verified by reading only.
+- the echo of a reaction. It is put on the kept page instead of dropping it, for anybody's reaction. A page that
+  names the person already is left as it is, so a page from between his reaction and its echo counts it once. When
+  Slack cut the list and the person is not on it, the page cannot say, and it is dropped as before. The rows are
+  copied, because the old ones can be on their way to the UI. Verified by reading only.
+- the refused second ask is as it was: shown, and one too low at worst. It is not kept.
+
+For the owner:
+
+- The sidecar has to be rebuilt with the client. With an old one and two workspaces connected no page loads, which
+  is what the rule asks for, and the status line says why.
+- An upload that worked opens an empty files pane, by reading: its answer has `files` in it. It was not in this
+  round's list and is not touched.
+
+Tests written, not run, with literals for what they expect: `TestAPageThatCrossesAnEventHasIt`,
+`TestAPageThatCrossedAndWasRefusedIsNotKept`, `TestAPageThatWaitedForItsHeaderHasTheMessage`,
+`TestAnEchoIsPutOnTheKeptPage`, `TestARepliesLineNamesItsWorkspace`,
+`a_page_that_may_be_another_workspaces_is_not_drawn`, `an_answer_that_fills_no_pane_needs_no_workspace`,
+`a_refusal_expires_only_its_own_workspace`. Changed: `typing_narrows_the_file_picker` and
+`the_attach_head_keeps_its_words` had the typed words in the border, `a_line_being_typed_on_is_marked_one_way` has
+the picker as its seventh line, and the test that measures the picker's box expects one row more.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 719.
+- The one still open under `Found by round 718` and the four under `Found by round 719` in `docs/ui-defects.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

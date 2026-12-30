@@ -3396,13 +3396,17 @@ fn emoji_box(app: &App, pane: Rect, rows: Option<u16>) -> Rect {
     }
 }
 
-/// the line over both grids that is typed on. a letter lands there from the start, so it is there from the
+/// the line over a list that is typed on. a letter lands there from the start, so it is there from the
 /// start: it came with the first letter, and until then nothing said that typing does anything. empty, it
-/// gives way in a box with no row left beside one of the grid and the keys (review-log 718).
-fn emoji_line(app: &App, area: Rect, footer: usize) -> Option<Line<'static>> {
+/// gives way in a box with no row left beside one of the list and the keys (review-log 718).
+fn narrow_line(query: &str, area: Rect, footer: usize) -> Option<Line<'static>> {
     let spare = area.height as usize > footer + 1;
-    (spare || !app.emoji_query.is_empty())
-        .then(|| typed_line(" / ", &app.emoji_query, true, area.width as usize))
+    (spare || !query.is_empty()).then(|| typed_line(" / ", query, true, area.width as usize))
+}
+
+/// that line over both emoji grids.
+fn emoji_line(app: &App, area: Rect, footer: usize) -> Option<Line<'static>> {
+    narrow_line(&app.emoji_query, area, footer)
 }
 
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
@@ -3531,6 +3535,9 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     let area = box_inner(box_rect(pane, None));
     let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
+    // what is typed was in the border, which has no caret and gave up the path for it. the keys are on
+    // the composer's row and not in the box, so there is no footer to leave room for (review-log 719).
+    lines.extend(narrow_line(&app.pick_query, area, 0));
     if app.pick_entries.is_empty() {
         lines.push(Line::from(Span::styled(
             "  nothing here. backspace goes up.",
@@ -3543,7 +3550,9 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     let visible = app.pick_visible();
-    let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
+    // the rows get what the line over them leaves, or the cursor would go one row under the box.
+    let room = height.saturating_sub(lines.len());
+    let first = app.pick_cursor.saturating_sub(room.saturating_sub(1));
     // the cursor counts the rows that are shown, as the keys do. it was held against the row's place in
     // the whole directory, so a list narrowed by typing lit another row than enter took, or none.
     for (n, name) in visible
@@ -3558,10 +3567,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
-    // The line being typed comes before the path, because it is what changed: a keystroke that
-    // narrowed the list has to be visible as a keystroke rather than as entries quietly vanishing,
-    // and the path is what gets cut to make room (review-log 415).
-    let title = pick_head(&app.pick_query, &app.pick_dir, area.width as usize);
+    let title = pick_head(&app.pick_dir, area.width as usize);
     let body = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     fill_picked(&mut lines, body.width as usize);
     f.render_widget(
@@ -4222,30 +4228,15 @@ fn detail_rows(lines: &[String], width: usize) -> Vec<String> {
         .collect()
 }
 
-/// The attach picker's head: the query being typed, then the directory. At 24x14 the box gives 16
-/// columns, the path had no room, and the row read ` pick a file · …` - a separator with nothing
-/// after it (review-log 632).
-fn pick_head(query: &str, path: &str, width: usize) -> String {
-    let typed = if query.is_empty() {
-        String::new()
-    } else {
-        format!("[{}] ", query)
-    };
-    let room = width.saturating_sub(16 + crate::text::width(&typed));
+/// The attach picker's head: its name, then the directory. At 24x14 the box gives 16 columns, the
+/// path had no room, and the row read ` pick a file · …` - a separator with nothing after it
+/// (review-log 632). What is typed has a line of its own in the box (review-log 719).
+fn pick_head(path: &str, width: usize) -> String {
+    let room = width.saturating_sub(16);
     if room >= 4 {
-        return format!(" pick a file · {}{}", typed, fit_tail(path, room));
+        return format!(" pick a file · {}", fit_tail(path, room));
     }
     // Below that the path is gone, so the separator goes with it.
-    let short = format!(" pick a file {}", typed);
-    let short = short.trim_end().to_string();
-    if crate::text::width(&short) <= width {
-        return short;
-    }
-    // A query is what changed, so it survives the phrase when the two cannot both fit.
-    let query_only = typed.trim_end().to_string();
-    if !query_only.is_empty() && crate::text::width(&query_only) + 1 <= width {
-        return format!(" {}", query_only);
-    }
     fit(" pick a file", width)
 }
 
@@ -7678,8 +7669,9 @@ mod tests {
         assert!(!frame.contains("U7:"), "and not the id:\n{}", frame);
     }
 
-    // 10.19: typing narrows the picker's list, and the line being typed is on the head so the
-    // entries vanishing are explained (review-log 415).
+    // 10.19: typing narrows the picker's list, and the line being typed is over the rows so the
+    // entries vanishing are explained (review-log 415). it is there before a letter, it leaves the
+    // border to the path, and the last row is still in the box under it (review-log 719).
     #[test]
     fn typing_narrows_the_file_picker() {
         let mut app = crate::fixture::app();
@@ -7690,16 +7682,21 @@ mod tests {
             "a.txt".to_string(),
             "b.log".to_string(),
         ];
+        let frame = frame_text(&app);
+        assert!(frame.contains("\u{2502}  / \u{258f}"), "{frame}");
         app.pick_query = "lo".to_string();
         let frame = frame_text(&app);
-        let head = frame
-            .lines()
-            .find(|l| l.contains("pick a file"))
-            .unwrap_or_default()
-            .to_string();
-        assert!(head.contains("[lo]"), "the line being typed: {:?}", head);
+        assert!(frame.contains("\u{2502}  / lo\u{258f}"), "{frame}");
+        assert!(frame.contains(" pick a file · C:/tmp "), "{frame}");
         assert!(frame.contains("b.log"), "the match is drawn:\n{}", frame);
         assert!(!frame.contains("a.txt"), "and the rest is not:\n{}", frame);
+
+        app.pick_query.clear();
+        app.pick_entries = (0..40).map(|n| format!("row-{n:02}")).collect();
+        app.pick_cursor = 39;
+        let frame = frame_text_at(&app, 80, 20);
+        assert!(frame.contains("\u{258c} row-39"), "{frame}");
+        assert!(frame.contains("\u{2502}  / \u{258f}"), "{frame}");
     }
 
     // The quick switcher marks unread rows with the sidebar's own glyph, which 10.18 asks for
@@ -9952,8 +9949,8 @@ mod tests {
         ];
         assert_eq!(
             box_rows(&frame_text(&app)),
-            4,
-            "three entries are one row more than the empty browser"
+            5,
+            "three entries and the line over them are two rows more than the empty browser"
         );
     }
 
@@ -10042,14 +10039,13 @@ mod tests {
     #[test]
     fn the_attach_head_keeps_its_words() {
         assert_eq!(
-            pick_head("", "/Users/a/crates", 40),
+            pick_head("/Users/a/crates", 40),
             " pick a file · /Users/a/crates"
         );
-        assert_eq!(pick_head("", "/Users/a/crates", 16), " pick a file");
-        assert_eq!(pick_head("ab", "/Users/a", 16), " [ab]");
-        assert!(pick_head("", "/Users/a", 8).contains('…'));
+        assert_eq!(pick_head("/Users/a/crates", 16), " pick a file");
+        assert!(pick_head("/Users/a", 8).contains('…'));
         for width in [40usize, 20, 16, 12, 8] {
-            let line = pick_head("", "/Users/a/crates", width);
+            let line = pick_head("/Users/a/crates", width);
             assert!(
                 crate::text::width(&line) <= width,
                 "{:?} fits {}",
@@ -12486,7 +12482,7 @@ mod tests {
     #[test]
     fn a_line_being_typed_on_is_marked_one_way() {
         let _turn = crate::palette::test_lock::take();
-        let lines: [(&str, fn(&mut App)); 6] = [
+        let lines: [(&str, fn(&mut App)); 7] = [
             ("\u{258c} Message #general  ", |a| {
                 a.composer_focus = true;
                 a.draft_set("wo");
@@ -12510,6 +12506,10 @@ mod tests {
             (" / ", |a| {
                 a.reacting = true;
                 a.emoji_query = "wo".to_string();
+            }),
+            (" / ", |a| {
+                a.picking = true;
+                a.pick_query = "wo".to_string();
             }),
         ];
         for (i, (mark, open)) in lines.into_iter().enumerate() {
@@ -13897,7 +13897,7 @@ mod tests {
             ("help head", help_head(1, 3, None, 16)),
             ("help head filtered", help_head(2, 4, Some(12), 16)),
             ("emoji title", emoji_title(&app, 16)),
-            ("attach head", pick_head("", "/Users/a/crates", 16)),
+            ("attach head", pick_head("/Users/a/crates", 16)),
             ("composer hint", composer_hint(true, 16)),
             ("drafts keys", drafts_keys(16)),
             ("search footer", search_hint(16)),
