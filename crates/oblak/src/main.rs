@@ -813,7 +813,7 @@ where
                             // Which root the next page is for: a page naming another is one nobody
                             // is waiting for (review-log 677).
                             app.thread_asked = Some(root_ts.clone());
-                            let _ = c.send(
+                            let sent = c.send(
                                 "thread",
                                 serde_json::json!({
                                     "team_id": app.team_id,
@@ -821,6 +821,7 @@ where
                                     "root_ts": root_ts,
                                 }),
                             );
+                            app.thread_request = sent.ok().map(|id| (id, channel_id, root_ts));
                         }
                         None => app.status = "no sidecar".into(),
                     },

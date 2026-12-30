@@ -170,9 +170,16 @@ All three were closed in review-log 704, checked by reading only.
   `runtime.go`). closed in 716, by reading only
 - An edit put away of a reply stays out of reach when its whole thread is gone, root and all: there is no page of
   such a thread, only a refusal, and a refusal does not say which thread it is about (`apply_thread`,
-  `apply.rs`).
+  `apply.rs`). closed in 717, by reading only: the request is remembered with its thread, and the words go to the
+  channel's composer
 - A page Slack made before your own reaction and that lands after it, on a message with very many, leaves the
   count one too low until the next page (`settle_reactions`, `app.rs`). The page does not say when it was made.
+
+## Found by round 717. open
+- The switcher and activity drew their counts, and activity its times and its message cursor, on the old rules.
+  closed in 717, by reading only
+- When an older page of a thread is refused, `thread_paging` stays set, so the pane does not ask for older replies
+  again until it is closed (`apply_one`, `apply.rs`; `keymap.rs`). Older than 705.
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

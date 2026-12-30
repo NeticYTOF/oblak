@@ -12195,6 +12195,56 @@ Remains:
 - The two still open under `Found by round 716` in `docs/ui-defects.md`. The first needs the request id of a thread
   kept, as an older page's is now. The second needs the page to say when Slack made it.
 
+## 717. a read of 705 to 716 before the gate: the guards and the tests hold, and two boxes were on the old ink
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 716 are not through the gate either, and this builds on them.
+
+What was read:
+
+- **the guards.** `every_surface_has_a_coverage_row`, `every_numbered_screen_has_a_coverage_row`,
+  `every_bound_key_has_an_audit_row`, `the_help_pane_names_every_key_in_the_audit`,
+  `every_narrow_line_fits_sixteen_columns`, `every_footer_rung_names_the_way_out`, and `scripts/`. 705 to 716 added
+  no `draw_` function, no key and no numbered screen, and changed none of the footers the last two ask about. No
+  failure was found. One gap: the two sentences of the dead pane were not in the narrow guard. They fit, and they
+  are in it now.
+- **the tests written since 705**, in Rust and Go, each for its names, its types, its helpers and its literals. Nothing
+  was found that would not compile or pass, and none was changed.
+- **the visual pass, 708 to 712.** Two boxes did not follow it. They are below.
+
+Changed:
+
+- the switcher's counts. Before: `accent`, for a mention and an unread alike. After: `mention` and `dim`, as in the
+  sidebar. Verified by reading only.
+- activity. Before: a mention count in `text`, a thread's time in `faint`, and the cursor on a message inside an open
+  row in the fourth column and in `text`, with every other message of the row on `raised` as well and the row's own
+  block still `accent`. After: the count in `mention`, the time in `dim`, the block in the first column in `accent`,
+  the other messages on the box's paper and the row's own block in `faint`. `muted` beside a name is `faint`, as the
+  sidebar's mark is. Verified by reading only.
+- an edit put away of a reply whose whole thread is gone (716's list). Before: its words stayed out of reach. After:
+  the request for a thread is remembered with its thread, and when Slack answers it with `thread_not_found` the
+  words go to the channel's composer, because the thread's cannot be opened again. Verified by reading only.
+- `docs/ui-coverage.md` named `draw_pick`, which is `draw_picker`.
+
+For the owner, matters of taste that were left as they are:
+
+- The line being typed on is marked four ways: `accent` in the composer, `dim` for `invite:`, `text` for `jump to:`
+  and for the ` / ` of the help page and the emoji grid.
+- `accent` is also on things that are not the cursor: the group heads in help and settings, `members · n`, the dot of
+  the current workspace, and the mark on the rail.
+- Rows of the workspace list and of settings are `dim` where other lists are `text`.
+- The switcher is the only box without a name in its border.
+
+Tests written, not run: `a_count_in_a_box_has_the_sidebars_ink`, `activity_lights_the_row_that_has_the_keys`,
+`a_refused_thread_says_its_edited_reply_is_gone`. The line in the loop that remembers the thread's request is under
+no test.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 717.
+- The other one under `Found by round 716` in `docs/ui-defects.md`, which needs the page to say when Slack made it,
+  and the one under `Found by round 717`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -1333,6 +1333,14 @@ fn apply_one(app: &mut App, line: &Line) {
                 let why = app.status.clone();
                 app.join_refused(&j, &why);
             }
+            // only the answer to the request that named the thread is about it (review-log 717).
+            if app.thread_request.as_ref().is_some_and(|r| r.0 == *id) {
+                if let Some((_, channel, root)) = app.thread_request.take() {
+                    if code == "thread_not_found" {
+                        app.thread_gone(&channel, &root);
+                    }
+                }
+            }
             return;
         }
         Line::Reply(Reply {
@@ -5411,6 +5419,42 @@ mod tests {
         page(&mut app, r#",{"ts":"1766000250.000100","text":"two"}"#, "");
         assert_eq!(app.draft, "on it now");
         assert_eq!(app.status, said);
+    }
+
+    // a thread that is gone whole has no page, only a refusal. the words go to the channel, because the
+    // thread's composer cannot be opened again. another reason, or the answer to another request, says
+    // nothing about the thread (review-log 717).
+    #[test]
+    fn a_refused_thread_says_its_edited_reply_is_gone() {
+        let root = "1766000000.000100";
+        for (id, code, asked, gone) in [
+            (5, "thread_not_found", root, true),
+            (6, "thread_not_found", root, false),
+            (5, "ratelimited", root, false),
+            (5, "thread_not_found", "1766000180.000200", false),
+        ] {
+            let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+            app.thread_request = Some((5, "C2".to_string(), asked.to_string()));
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"{}","message":"{}"}}}}"#,
+                    id, code, code
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", code)
+            };
+            assert_eq!(app.words_key().as_deref(), Some("C2"), "{id} {code} {asked}");
+            assert_eq!(app.draft, words, "{id} {code} {asked}");
+            assert_eq!(app.status, said, "{id} {code} {asked}");
+            assert_eq!(app.thread_request.is_some(), id == 6, "{id} {code} {asked}");
+        }
     }
 
     // a refused edit waits with its message only while `e` can open that message. once it is deleted

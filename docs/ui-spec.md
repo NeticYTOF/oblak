@@ -353,6 +353,9 @@ Rules:
   is typed in the switcher, the counts in activity, the page in help (review-log 712).
 - The cursor is the same in every list in a box: the row on `raised` to the edge, with `▌` in
   `accent` in its first column. In an emoji grid the cell is lit that way and not the row.
+  While the cursor is on a message inside an open activity row, that row keeps a `faint` `▌`
+  (review-log 717).
+- A count in a list has the sidebar's inks: `mention` for mentions, `dim` for unreads.
 - In a pane too short for a box - under three rows, which is 20x6 - there is no interior
   to draw in, and every overlay draws one line instead: ` widen the window`. A frame that
   is two borders and nothing between says nothing, and eight panes drew exactly that

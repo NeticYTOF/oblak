@@ -2662,8 +2662,20 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
         } else {
             palette::panel()
         };
+        // the block is `accent` only where the keys are: while they are on a message inside this row the
+        // row keeps its place in `faint`, as the sidebar's open channel does (review-log 717).
+        // until its messages have come there is none to be on, and the block stays as it was.
+        let inside = app.activity_expanded.as_deref() == Some(row.channel_id.as_str())
+            && app
+                .activity_msg
+                .is_some_and(|i| i < app.activity_messages.len());
+        let block = if inside {
+            palette::faint()
+        } else {
+            palette::accent()
+        };
         let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
+            Span::styled(glyph::FOCUS, Style::default().fg(block).bg(bg))
         } else {
             Span::raw(" ")
         };
@@ -2690,7 +2702,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                     format!(" thread in #{} ", where_),
                     Style::default().fg(palette::text()).bg(bg),
                 ),
-                Span::styled(when, Style::default().fg(palette::faint()).bg(bg)),
+                Span::styled(when, Style::default().fg(palette::dim()).bg(bg)),
             ]));
             if lines.len() + 2 >= height {
                 break;
@@ -2705,12 +2717,21 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             .find(|r| r.id == row.channel_id)
             .map(|r| r.name.clone())
             .unwrap_or_else(|| row.channel_id.clone());
-        let mark = activity_mark(app, row);
+        // a span of its own, as in the sidebar and the header: only a mention is in the mention's colour.
+        let mark_ink = if row.mentions > 0 {
+            palette::mention()
+        } else {
+            palette::faint()
+        };
         lines.push(Line::from(vec![
             edge,
             Span::styled(
-                format!(" {}{} ", name, mark),
+                format!(" {}", name),
                 Style::default().fg(palette::text()).bg(bg),
+            ),
+            Span::styled(
+                format!("{} ", activity_mark(app, row)),
+                Style::default().fg(mark_ink).bg(bg),
             ),
         ]));
         // An expanded row shows the messages since its read cursor, indented under it, so the
@@ -2719,7 +2740,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             if app.activity_messages.is_empty() {
                 lines.push(Line::from(Span::styled(
                     "     loading",
-                    Style::default().fg(palette::faint()).bg(bg),
+                    Style::default().fg(palette::faint()),
                 )));
             }
             for (i, m) in app.activity_messages.iter().enumerate() {
@@ -2730,21 +2751,24 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 // The message the cursor is on is lit, which is what makes it a cursor rather than a
                 // decoration (review-log 449).
                 let picked = app.activity_msg == Some(i);
-                lines.push(Line::from(Span::styled(
-                    activity_message_row(
-                        &who,
-                        &body_text(app, &m.text),
-                        picked,
-                        area.width as usize,
-                    ),
-                    Style::default()
-                        .fg(if picked {
-                            palette::text()
-                        } else {
-                            palette::dim()
-                        })
-                        .bg(if picked { palette::raised() } else { bg }),
-                )));
+                let row = activity_message_row(
+                    &who,
+                    &body_text(app, &m.text),
+                    picked,
+                    area.width as usize,
+                );
+                // the others are on the box's paper: on the row's own `raised` the lit one did not
+                // stand out among them (review-log 717).
+                let (edge, ink, bg) = if picked {
+                    (glyph::FOCUS, palette::text(), palette::raised())
+                } else {
+                    (" ", palette::dim(), palette::panel())
+                };
+                let words = row.strip_prefix(edge).unwrap_or_default().to_string();
+                lines.push(Line::from(vec![
+                    Span::styled(edge, Style::default().fg(palette::accent()).bg(bg)),
+                    Span::styled(words, Style::default().fg(ink).bg(bg)),
+                ]));
             }
         }
         if lines.len() + 2 >= height {
@@ -2825,12 +2849,12 @@ fn help_head(page: usize, pages: usize, matching: Option<usize>, width: usize) -
 /// they are drawn in. The row was built for a 55-column pane whatever the box was, so at 24x14 the
 /// box cut it mid-word with no mark (review-log 633).
 fn activity_message_row(who: &str, body: &str, picked: bool, width: usize) -> String {
-    // Six columns are the indent, the cursor and the two separators.
+    // Six columns are the cursor, in the first one as in every list, the indent and the separator.
     let rest = width.saturating_sub(6);
     let who_w = 12.min(rest.saturating_sub(10)).max(4);
     let body_w = rest.saturating_sub(who_w + 1);
     format!(
-        "   {} {} {}",
+        "{}    {} {}",
         if picked { glyph::FOCUS } else { " " },
         fit(who, who_w),
         fit(body, body_w)
@@ -3061,6 +3085,12 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         } else {
             String::new()
         };
+        // the sidebar's inks for the same two counts: both were `accent` here (review-log 717).
+        let unread_ink = if row.mention > 0 {
+            palette::mention()
+        } else {
+            palette::dim()
+        };
         let name_room = (area.width as usize).saturating_sub(5 + crate::text::width(&unread));
         lines.push(Line::from(vec![
             edge,
@@ -3070,7 +3100,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
                 format!(" {}{} ", kind, fit(&row.name, name_room)),
                 Style::default().fg(palette::text()).bg(bg),
             ),
-            Span::styled(unread, Style::default().fg(palette::accent()).bg(bg)),
+            Span::styled(unread, Style::default().fg(unread_ink).bg(bg)),
         ]));
     }
     for row in footer {
@@ -12463,6 +12493,71 @@ mod tests {
         }
     }
 
+    // the switcher and activity count a mention in its own colour and nothing else in it, as the sidebar
+    // does (review-log 717).
+    #[test]
+    fn a_count_in_a_box_has_the_sidebars_ink() {
+        let _turn = crate::palette::test_lock::take();
+        let ink = |app: &App, words: &str, along: u16| {
+            let buf = frame_buffer_at(app, 80, 20);
+            let (x, y) = cell_of(&buf, words);
+            assert_eq!(buf[(x + along, y)].symbol(), glyph::UNREAD, "{words}");
+            buf[(x + along, y)].fg
+        };
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        app.switch_query = "general".to_string();
+        assert_eq!(ink(&app, "#general ⊙ 1 ", 9), palette::mention());
+        app.switch_query = "announcements".to_string();
+        assert_eq!(ink(&app, "#announcements ⊙ 12 ", 15), palette::dim());
+        app.switching = false;
+        app.activity_open = true;
+        app.activity_loaded = true;
+        app.activity = vec![crate::app::ActivityRow {
+            channel_id: "C404".to_string(),
+            mentions: 2,
+            ..Default::default()
+        }];
+        assert_eq!(ink(&app, "C404 ⊙ 2 ", 5), palette::mention());
+    }
+
+    // one row in activity has the keys: the message inside an open row, or the row itself. the block is
+    // in the first column for both, and `accent` only on the one that has them (review-log 717).
+    #[test]
+    fn activity_lights_the_row_that_has_the_keys() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.activity_open = true;
+        app.activity_loaded = true;
+        app.activity = vec![crate::app::ActivityRow {
+            channel_id: "C404".to_string(),
+            ..Default::default()
+        }];
+        app.activity_expanded = Some("C404".to_string());
+        app.activity_messages = vec![said(1, "first words"), said(2, "second words")];
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cell_of(&buf, "\u{258c} C404");
+        assert_eq!(buf[(x, y)].fg, palette::accent());
+        assert_eq!(buf[(x, y + 1)].bg, palette::panel());
+
+        app.activity_msg = Some(1);
+        let buf = frame_buffer_at(&app, 80, 20);
+        assert_eq!(buf[(x, y)].symbol(), glyph::FOCUS);
+        assert_eq!(buf[(x, y)].fg, palette::faint());
+        assert_eq!(buf[(x, y + 1)].symbol(), " ");
+        assert_eq!(buf[(x, y + 1)].bg, palette::panel());
+        assert_eq!(row_of(&buf, "second words"), y + 2);
+        assert_eq!(buf[(x, y + 2)].symbol(), glyph::FOCUS);
+        assert_eq!(buf[(x, y + 2)].fg, palette::accent());
+        assert_eq!(buf[(x, y + 2)].bg, palette::raised());
+
+        // still loading: the row is the only one there is to be on.
+        app.activity_msg = Some(0);
+        app.activity_messages.clear();
+        let buf = frame_buffer_at(&app, 80, 20);
+        assert_eq!(buf[(x, y)].fg, palette::accent());
+    }
+
     // the lit row of a narrowed file list is the one enter takes.
     #[test]
     fn a_narrowed_file_picker_lights_the_row_enter_takes() {
@@ -13662,6 +13757,8 @@ mod tests {
             ),
             ("person keys", person_keys(false, 16)),
             ("settings keys", settings_keys(16)),
+            ("dead sentence", dead_sentence(16)),
+            ("signed out sentence", signed_out_sentence(16)),
         ];
         for (name, line) in heads {
             assert!(

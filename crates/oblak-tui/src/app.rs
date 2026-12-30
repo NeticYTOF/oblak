@@ -419,6 +419,9 @@ pub struct App {
     /// The request the older page is the answer to, and the ts it was asked to end before. Between its
     /// first row and that ts nothing is missing from it (review-log 716).
     pub history_before: Option<(u64, String)>,
+    /// The request a thread was asked for with, its channel and its root. A refusal names none of them,
+    /// and one that says there is no such thread is all that will be heard of it (review-log 717).
+    pub thread_request: Option<(u64, String, String)>,
     pub draft: String,
     /// Where the caret sits in the draft, in bytes, or `None` for the end of it. `None` is what a
     /// draft has before an arrow key touches it and what every whole-draft write leaves behind, so
@@ -1235,6 +1238,7 @@ impl App {
         // two workspaces can share a channel id, so what is known about a page or a reaction in this one
         // must not be read in the next (review-log 716).
         self.history_before = None;
+        self.thread_request = None;
         self.reacted.clear();
         // the user's own id is the old workspace's until the new one's connect answers. with none,
         // nothing counts as ours, which is the safe way to be wrong, and no row is left on screen to
@@ -1775,6 +1779,7 @@ impl App {
             history_cursor: None,
             history_asked: false,
             history_before: None,
+            thread_request: None,
             draft: String::new(),
             caret: None,
             anchor: None,
@@ -2382,6 +2387,22 @@ impl App {
             })
             .map(|e| e.key.clone())
             .collect();
+        for edit in lost {
+            self.edit_lost(&edit);
+        }
+    }
+
+    /// Slack has no such thread, so every edit of a message in it has lost its message. The words go to
+    /// the channel: the thread's own composer went with it, and nothing opens it again (review-log 717).
+    pub(crate) fn thread_gone(&mut self, channel: &str, root: &str) {
+        let place = self.edit_key(channel, "");
+        let mut lost = Vec::new();
+        for e in self.edits.iter_mut() {
+            if !e.gone && !root.is_empty() && e.root == root && e.key.starts_with(&place) {
+                e.root.clear();
+                lost.push(e.key.clone());
+            }
+        }
         for edit in lost {
             self.edit_lost(&edit);
         }
@@ -3688,6 +3709,7 @@ impl App {
         // again, so nothing may go on waiting for one (review-log 716).
         self.joining.clear();
         self.history_before = None;
+        self.thread_request = None;
         self.lost_at = None;
         self.lost_read = false;
     }
