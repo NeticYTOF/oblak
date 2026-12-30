@@ -109,6 +109,14 @@ same change that took the frame's allocation from 81,251 to 112,311 bytes (`docs
 frame is 1.91 ms against a 16 ms budget, so it is eight times inside it and the visual pass is affordable;
 the row loop is the thing to watch from here, as it was after 292.
 
+What was tried at it, and did not move the referee (31 dec, round 733): cutting the second copy of a
+message's text in `body_text` when it has no mention and no emoji. The allocation test read byte for byte
+the same 112,311 with messages and 92,587 without, and two runs of `--frame-time` came back 0.686 and
+0.593 p50 on the same binary, so the timing is noise at this size. It was reverted. What that says is
+worth keeping: the fixture's five messages cost 19,724 bytes of the 112,311, which is about 3.9 KiB a row,
+and no single string in a row is that size. The bytes are not in the row's own text handling, so the next
+attempt should measure where they are (a counter around the row loop) before changing anything.
+
 The budget is 16 ms at 200x60. The worst frame measured is 0.74 ms, which is twenty-two
 times inside it, and a 2,000-message page draws no slower than an empty one - the list is
 virtual, so the draw walks the visible rows and not the page.

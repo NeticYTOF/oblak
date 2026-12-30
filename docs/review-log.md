@@ -12686,6 +12686,21 @@ part of what a keypress costs, and the store read and the loop around it are unc
 1.34 ms against 16 ms. `docs/performance.md` has both tables and `docs/ui-spec.md`'s budget row names the
 new reading beside the old one.
 
+## 733. what the row loop's cost is not
+
+One attempt, reverted, and the reason written down so it is not tried again.
+
+`body_text` copies a message twice: `mrkdwn::flat` makes one string and `rendered` makes another before it
+looks for anything to draw. Skipping the second copy when the text has no mention and no emoji is a saving
+of one small allocation per visible row, so it was tried. The referee says no: `a_frame_allocation_is_
+measured_and_does_not_grow` read byte for byte the same 112,311 with messages and 92,587 without, and two
+`--frame-time` runs on the same binary read 0.686 and 0.593 p50, which is noise. Reverted.
+
+What the numbers say instead: the fixture's five messages account for 19,724 of those bytes, about 3.9 KiB
+a row, and no string a row builds is anywhere near that size. So the row's cost is not its own text
+handling, and the next attempt has to find where those bytes are with a counter around the row loop rather
+than by guessing at the strings. `docs/performance.md` records that.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
