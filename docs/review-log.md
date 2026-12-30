@@ -11300,6 +11300,15 @@ changed to the new shapes; the two for `f` now also set and check the thread's c
 fail without its fix. Everything here was checked by reading only: nothing in this entry has been compiled or
 seen in a terminal.
 
+review, 30 dec. two things changed on top of the entry above. an open whose channel has no
+row and whose reply carries no channel opened the last row, which is a send to a channel nobody
+asked for; it now opens nothing until a row exists. the keymap test that closed a thread by setting
+the field was closing it the way a key no longer does: it closes with `t` now, which is what puts the
+channel's words back. and the refused-send test named above did not exist; it is written, and it
+fails when the comparison in `send_refused` is taken out. `a_channel_the_sidebar_does_not_list_takes_the_sends`
+and `a_start_is_in_the_workspace_last_switched_to` were also seen failing with their fixes taken out.
+the other four new tests pass and have not been seen failing.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
