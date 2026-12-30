@@ -249,8 +249,9 @@ binary's 11.9 ms is why the release numbers are the ones that count.
   note's items, not here.
 - **Not a peak.** The process lives about 60 ms and the sampler asks every 1 ms, so the true
   peak may be a little above the highest sample. Treat the memory column as a floor.
-- **Not the debug binary.** Debug builds are several times the size and were not measured;
-  nobody runs them.
+- **Not the debug binary.** Debug builds are several times the size and were not measured for memory;
+  nobody runs them. The switch and key-to-paint sections carried debug readings until 738, which is why
+  every table on this page now names the profile it came from.
 - **Not a frame budget.** The frame loop is now timed from inside and reported above, but it
   times the draw alone. "Key to paint" also includes the event that caused it and the store
   read behind it, and neither is in these numbers.

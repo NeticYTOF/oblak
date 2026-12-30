@@ -12788,6 +12788,12 @@ bytes were the defect and they are gone; the milliseconds at 200x60 were never m
 Not done: `shown` still builds a `Vec<usize>` of every kept index (8 bytes a message, 16 KiB at the cap)
 before the window is worked out, and a filter still tests every message.
 
+The list was shot again from the debug binary after this round, because a test cannot see a pane that stops
+one row short: 200 messages at 120x36 fill the pane to the bottom edge with message 199 on the last row and
+no gap, `esc,g,g` puts message 0 at the top with its cursor mark and `199 below` in the corner, and the
+`start of channel` row and the day divider are where they were. The cursor's raised cells are on the row
+under it in every frame (checked in the cells, not by eye).
+
 
 ## 737. the page is not read at all
 
