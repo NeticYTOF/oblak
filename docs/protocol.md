@@ -175,6 +175,8 @@ Event (pushed to the UI)
   MessageDeleted{team_id, channel_id, ts}
   ReactionsChanged{team_id, channel_id, ts, emoji, action, user_id}   user_id is who reacted. one
   made here is sent twice, by the command and by Slack's echo, and is one reaction
+  ReactionsSettled{team_id, channel_id, ts, reactions[]}   the message's WireReactions, users as
+  ids, in place of what its row has. sent only after our own reaction on a list Slack cut
   ReadStateChanged{team_id, channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
   the other: one channel marked read, or a whole mark-all-read with what it skipped
   TypingStart{team_id, channel_id, thread_ts?, user_id, expires_at}

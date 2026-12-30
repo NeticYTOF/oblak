@@ -361,6 +361,25 @@ func withReaction(rows []wireMessage, ts, name, user string, added bool) ([]wire
 	return out, true
 }
 
+// settled puts a message's reactions on the channel's kept page, if both are there. The rows are
+// copied for the reason withReaction copies them (review-log 724).
+func (p *pageCache) settled(channel, ts string, groups []wireReaction) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cp, ok := p.pages[channel]
+	if !ok {
+		return
+	}
+	rows := append([]wireMessage(nil), cp.messages...)
+	for i := range rows {
+		if rows[i].TS == ts {
+			rows[i].Reactions = groups
+		}
+	}
+	cp.messages = rows
+	p.pages[channel] = cp
+}
+
 // reactions is that count. Without a cache nothing is counted, and it stays at nought.
 func (p *pageCache) reactions() int {
 	if p == nil {

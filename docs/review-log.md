@@ -12446,6 +12446,46 @@ same number means the list is whole and both cases can be closed; a smaller one 
 Remains: the gate and the frames, at 4am. rustfmt would probably join one chain in
 `a_reply_told_while_the_page_is_on_its_way_is_still_in_the_pane` (`apply.rs`); the gate does not run it.
 
+## 724. a reaction count Slack cut the list for is asked about by itself, and one half of one case is left
+
+30 dec. By reading only: nothing compiled, no test run, no formatter run. 705 to 723 are not through the gate
+either, and this builds on them.
+
+- **The ask** (`reactionsettle.go`, new). After a reaction of ours on an emoji whose list Slack cut, the sidecar
+  asks `reactions.get` with `full=true` about that message and sends `reactions_settled`. The command and the echo
+  are one reaction and one ask. It runs on its own goroutine, so neither the command nor the socket waits for it.
+- **When.** At the reaction, and also when a page lands within a minute after it that is cut and does not show it.
+  Both open cases are pages that land late, so an ask at the reaction alone would have been drawn over by the page
+  and closed neither. This one goes out after the page's line is written. Each such page costs one request.
+- **What is not believed.** An answer that does not show our reaction is dropped, because its count can be the one
+  too low that is being put right. One that crossed another reaction is asked for once more and then dropped. A
+  refusal is silent: no event, no line in diagnostics.
+- **The kept page** gets the same reactions, or the next open would have taken the count back from memory.
+- **The client** (`apply_settled`, `apply.rs`) replaces the reactions on that row in the list and in the thread, and
+  nowhere else. Ours is read from who reacted, then from `own_reaction`, and where neither says, from what the row
+  had. A channel the store does not hold is not made for it, since that would drop one it does.
+
+The two cases in `docs/ui-defects.md`:
+
+- the page asked for after the reaction and made without it (719's): closed, if `full=true` gives a whole list.
+- the refused second ask (718's): closed the same way where the list is cut. **Not closed where it is whole.** The
+  brief asks nothing for a whole list, because it says what the count is, but one from before the reaction says it
+  without ours. It can be put right with no request, in the client, and was outside this round.
+
+`full=true` giving everybody is a guess, written with three others in `docs/sidecar-coverage.md`. Slack's page
+about it was not read. `R` on a message with very many reactions, as 723 says, is still the way to know. A new gap
+is under `Found by round 724`: somebody else's reaction in the answer and on the socket after it counts twice.
+
+Tests written, not run, with literals for what they expect: `TestACutListIsAskedAboutOnceAfterOurReaction`,
+`TestAnEchoAloneAsksAboutACutList`, `TestOnlyOurReactionOnACutListIsAskedAbout`,
+`TestAPageThatLandsAfterOurReactionIsSettledAfterItsLine`, `TestTheKeptPageIsSettled`,
+`TestAnAskThatSettlesNothingSaysNothing`, `TestAnAnswerThatCrossedAReactionIsAskedForAgain`,
+`TestAReactionTakenBackIsSettled`, `a_settled_reaction_replaces_the_counts_on_its_own_row_only`,
+`a_settled_reaction_keeps_our_mark_and_its_echo_adds_nothing`. `TestTheEventPayloadsMatchTheirEmits` has the new
+event as a case.
+
+Remains: the gate and the frames, at 4am, and the whole-list half above.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

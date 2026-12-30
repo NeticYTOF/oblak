@@ -114,6 +114,7 @@ func TestTheEventPayloadsMatchTheirEmits(t *testing.T) {
 		{"MessageChanged", "message_changed"},
 		{"MessageDeleted", "message_deleted"},
 		{"ReactionsChanged", "reactions_changed"},
+		{"ReactionsSettled", "reactions_settled"},
 		{"ReadStateChanged", "read_state_changed"},
 		{"TypingStart", "typing_start"},
 		{"PresenceChanged", "presence_changed"},

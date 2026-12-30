@@ -21,6 +21,9 @@ type live struct {
 	cache *cache
 	pages *pageCache
 
+	// reacts knows which reaction lists Slack cut and what we reacted with a moment ago.
+	reacts reactionBook
+
 	// stMu guards state, sock and cancel: the reconnect goroutine writes them
 	// while commands read them, and before this the two raced - a session could
 	// be marked expired by a failed command and then flipped back to live by the

@@ -253,6 +253,7 @@ func (s *server) handle(cmd command) {
 			return
 		}
 		_ = s.c.reply(cmd.ID, payload)
+		s.m.settlePage(str("team_id"), str("channel_id"), payload.Messages)
 
 	case "send":
 		// A composer that has attached files sends one message with them, which is
@@ -292,6 +293,8 @@ func (s *server) handle(cmd command) {
 			return
 		}
 		_ = s.c.reply(cmd.ID, data)
+		rows, _ := data["messages"].([]wireMessage)
+		s.m.settlePage(str("team_id"), str("channel_id"), rows)
 
 	case "thread":
 		payload, err := s.m.thread(str("team_id"), str("channel_id"), str("root_ts"), str("cursor"), num("limit", historyDefault))
@@ -300,6 +303,7 @@ func (s *server) handle(cmd command) {
 			return
 		}
 		_ = s.c.reply(cmd.ID, payload)
+		s.m.settlePage(str("team_id"), str("channel_id"), payload.Replies)
 
 	case "react", "unreact":
 		remove := cmd.Cmd == "unreact"

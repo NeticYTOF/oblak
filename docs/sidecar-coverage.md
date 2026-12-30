@@ -119,6 +119,7 @@ connected workspaces write to one pipe and the UI shows one of them. `hello` has
 | `message` with subtype `message_deleted` | `message_changed` | `team_id`, `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
 | `reaction_added`, `reaction_removed` | `reactions_changed` | `team_id`, `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, `action` of `added` or `removed`, and `user_id`, who reacted; the reaction is put on the cached page, which is dropped when it cannot say whether it has it already (review-log 719) |
+| `-` (not a frame: `reactions.get`, after our own reaction on a list Slack cut) | `reactions_settled` | `team_id`, `channel_id`, `ts` and `reactions`, each with `name`, `count` and `users` as ids; see "Settling a reaction count" (review-log 724) |
 | `presence_change` | `presence_changed` | `team_id`, `user_id`, `presence`; the presence cache is updated first |
 | `user_typing` | `typing_start` | `team_id`, `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
 | `read_state_changed`, `channel_marked` | `read_state_changed` | `team_id`, `channel_id` and `latest`; the badge and the channel's hints are cleared first |
@@ -130,6 +131,35 @@ connected workspaces write to one pipe and the UI shows one of them. `hello` has
 The last three rows fix a cache and emit nothing: the UI learns the new name or
 profile on its next `sidebar` or `person` call, which it makes anyway. Emitting a
 partial row instead would mean inventing a payload shape the commands do not use.
+
+## Settling a reaction count
+
+On a message with very many reactions Slack cuts the list of who reacted (`count` is more
+than the `users` it sends), and then a page cannot say whether our own reaction is in its
+count. The sidecar asks `reactions.get` with `full=true` about that one message:
+
+- when a reaction of ours is told and the last page the UI was sent had that emoji's list
+  cut. The command and Slack's echo are one reaction and one ask;
+- when a page lands within a minute after a reaction of ours, its list for that emoji is
+  cut, and it does not show the reaction. This ask goes out after the page's line, so the
+  event cannot come before the page it puts right.
+
+A whole list never asks. An answer that crossed another reaction to the message is asked for
+once more, and dropped if that one crossed too. An answer that does not show our reaction
+is dropped. A refusal, a rate limit included, is dropped and reported nowhere.
+
+Guesses about Slack, none of them seen against a real workspace:
+
+- **`full=true` answers with everybody.** The argument's name says so, and nobody has
+  compared it with a count here. If it is cut too and does not name us, nothing is sent and
+  the count stays as it was: the guess being wrong costs a request, not a wrong number.
+- **`users` shorter than `count` means the list was cut.** It is the only sign a page gives.
+- **`reactions.get` knows of a reaction as soon as we are told of it.** A page can be made
+  without one that was told before it was asked for, so this can be as well. Such an answer
+  is dropped and not asked for again.
+- **An answer has nothing the socket has yet to tell.** If somebody else's reaction is in the
+  answer and its frame comes after, the UI counts it twice until the next page. Nothing in
+  the answer would show it.
 
 ## Notifications
 

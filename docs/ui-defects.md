@@ -202,7 +202,11 @@ All three were closed in review-log 704, checked by reading only.
   which side of the reaction it is from. It is not kept, so the next open asks again. read again in 723 and left
   open: that is true only where Slack cut the list of who reacted. A whole list says whether you are on it, so
   there the count could be put right from the page, as `withReaction` (`cache.go`) does for a kept one. That is
-  half of the case, so it was not done alone. The other half is the one under `Found by round 719`
+  half of the case, so it was not done alone. The other half is the one under `Found by round 719`. half closed
+  in 724, by reading only: where the list is cut, the message is asked about by itself after the page
+  (`settlePage`, `reactionsettle.go`). still open where the list is whole: 724 asks nothing for a whole list, and
+  such a page made before the reaction is one too low until the next page. It needs no request, only the page's
+  own list and what we were just told
 
 ## Found by round 719. open
 - A page, a thread or a list asked for before a switch of workspace landed in the one after it: only events named
@@ -223,7 +227,13 @@ All three were closed in review-log 704, checked by reading only.
   this and the refused second ask above. Whether Slack sends a whole one is not known here. To find out, press `R`
   on a message with very many reactions: the box counts the people Slack named, the row has Slack's own count, and
   if the two are the same the list is whole. It would cost one more request for such a message, after your own
-  reaction only
+  reaction only. closed in 724, by reading only, and only if that list is whole, which is still a guess: the
+  message is asked about after such a page, and an answer that does not name you changes nothing
+
+## Found by round 724. open
+- On a message with very many reactions, somebody else's reaction can be in the answer `reactions.get` gives and
+  come over the socket after it, and is counted twice until the next page (`apply_settled`, `apply.rs`;
+  `settle`, `reactionsettle.go`). A page has the same gap. The answer does not say when it was made
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

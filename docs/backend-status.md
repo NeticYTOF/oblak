@@ -37,7 +37,8 @@ functions:
   upload, save file, save draft, presence, status, snooze/unsnooze, set pref.
 - **Events.** Socket frames become events: `message_new`, `message_changed`,
   `message_deleted`, `reactions_changed`, `presence_changed`, `typing_start`,
-  `notify`. Unknown frames are dropped.
+  `notify`. Unknown frames are dropped. `reactions_settled` is not a frame: it is
+  Slack's answer about one message, asked for after our own reaction on a cut list.
 - **Notifications.** Reasons (mention, dm, thread_reply), own messages ignored,
   one notification per message, dedupe across re-delivered frames, hints reset
   by the sidebar and by mark read, bounded dedupe set.

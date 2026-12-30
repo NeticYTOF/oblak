@@ -2168,6 +2168,18 @@ fn apply_one(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // slack was asked about one message by itself, after a reaction of ours on a list it cut:
+            // what it says replaces what the row has (review-log 724). a list that cannot be read
+            // changes nothing.
+            "reactions_settled" => {
+                let text = |key: &str| data.get(key).and_then(|v| v.as_str()).unwrap_or_default();
+                let list = data
+                    .get("reactions")
+                    .and_then(|v| serde_json::from_value::<Vec<WireReaction>>(v.clone()).ok());
+                if let Some(list) = list {
+                    apply_settled(app, text("channel_id"), text("ts"), list);
+                }
+            }
             _ => {}
         },
         _ => {}
@@ -2314,6 +2326,35 @@ fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction>
             }
         })
         .collect()
+}
+
+/// One message's reactions, whole, put on its row in the list and in the thread pane. Which are ours is
+/// read from who reacted, then from what we were just told, and where neither says, from the row itself.
+fn apply_settled(app: &mut App, channel: &str, ts: &str, list: Vec<WireReaction>) {
+    let mut told = oblak_store::Message::text(channel, ts, "", "");
+    told.reactions = reactions_of(list, &app.self_id);
+    app.settle_reactions(std::slice::from_mut(&mut told));
+    let put = |m: &mut oblak_store::Message| {
+        let mut next = told.reactions.clone();
+        for r in next.iter_mut().filter(|r| r.maybe_mine) {
+            let had = m.reactions.iter().find(|h| h.name == r.name);
+            if let Some(had) = had.filter(|h| !h.maybe_mine) {
+                r.mine = had.mine;
+                r.maybe_mine = false;
+            }
+        }
+        m.reactions = next;
+    };
+    // asked for first, because taking a channel the store does not hold makes room for it by dropping
+    // one that it does.
+    if app.store.channel(channel).is_some() {
+        app.store.channel_mut(channel).edit(ts, put);
+    }
+    for m in app.thread_messages.iter_mut() {
+        if m.channel_id == channel && m.ts == ts {
+            put(m);
+        }
+    }
 }
 
 fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value) {
@@ -6304,6 +6345,123 @@ mod tests {
             told(&mut app, undo);
             assert_eq!(seen(app.messages()), (undone, !mine, false), "{}", undo);
         }
+    }
+
+    // what slack says of one message by itself replaces the counts on that row, in the list and in the
+    // thread, and on no other. ours is known from who reacted, or from what we were just told when the
+    // list is still cut (review-log 724).
+    #[test]
+    fn a_settled_reaction_replaces_the_counts_on_its_own_row_only() {
+        let page = r#"[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":900,"users":["U1","U2"]}]},{"ts":"6.0","text":"blue","reactions":[{"name":"tada","count":900,"users":["U1","U2"]}]}]"#;
+        let seen = |rows: &[oblak_store::Message]| {
+            rows.iter()
+                .map(|m| {
+                    m.reactions
+                        .iter()
+                        .map(|r| (r.name.clone(), r.count, r.mine, r.maybe_mine))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let one = |name: &str, count: u32, mine: bool, maybe: bool| {
+            (name.to_string(), count, mine, maybe)
+        };
+        let before = vec![
+            vec![one("tada", 900, false, true)],
+            vec![one("tada", 900, false, true)],
+        ];
+        let settled = vec![
+            vec![one("tada", 3, true, false), one("heart", 1, false, false)],
+            vec![one("tada", 900, false, true)],
+        ];
+        let groups = r#"[{"name":"tada","count":3,"users":["U1","U2","U9"]},{"name":"heart","count":1,"users":["U1"]}]"#;
+        for (team, channel, ts, want) in [
+            // another workspace can have the same channel id.
+            ("T2", "C2", "5.0", &before),
+            ("T1", "C2", "7.0", &before),
+            ("T1", "C404", "5.0", &before),
+            ("T1", "C2", "5.0", &settled),
+        ] {
+            let mut app = crate::fixture::app();
+            app.team_id = "T1".to_string();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"team_id":"T1","data":{{"channel":{{"id":"C2"}},"messages":{}}}}}"#,
+                    page
+                )),
+            );
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"team_id":"T1","data":{{"channel_id":"C2","root_ts":"5.0","replies":{},"participants":[]}}}}"#,
+                    page
+                )),
+            );
+            assert_eq!(seen(app.messages()), before);
+            assert_eq!(seen(&app.thread_messages), before);
+            let status = app.status.clone();
+            apply_line(
+                &mut app,
+                &event(
+                    "reactions_settled",
+                    &format!(
+                        r#"{{"team_id":"{}","channel_id":"{}","ts":"{}","reactions":{}}}"#,
+                        team, channel, ts, groups
+                    ),
+                ),
+            );
+            assert_eq!(&seen(app.messages()), want, "{} {} {}", team, channel, ts);
+            assert_eq!(&seen(&app.thread_messages), want, "{} {} {}", team, channel, ts);
+            assert!(app.store.channel("C404").is_none());
+            assert_eq!(app.status, status);
+        }
+    }
+
+    // the count and the mark agree when slack's answer names us and the echo is still to come, and the
+    // echo adds nothing to it. another emoji whose list is still cut keeps the mark its row had
+    // (review-log 724).
+    #[test]
+    fn a_settled_reaction_keeps_our_mark_and_its_echo_adds_nothing() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":900,"users":["U1","U2"]},{"name":"heart","count":800,"users":["U1","U9"]}]}]}}"#,
+            ),
+        );
+        let ours = r#"{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"added"}"#;
+        let seen = |app: &App| {
+            app.messages()[0]
+                .reactions
+                .iter()
+                .map(|r| (r.count, r.mine, r.maybe_mine))
+                .collect::<Vec<_>>()
+        };
+        apply_line(&mut app, &event("reactions_changed", ours));
+        assert_eq!(seen(&app), [(901, true, false), (800, true, false)]);
+        apply_line(
+            &mut app,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":[{"name":"tada","count":905,"users":["U1","U2"]},{"name":"heart","count":802,"users":["U1","U2"]}]}"#,
+            ),
+        );
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
+        apply_line(&mut app, &event("reactions_changed", ours));
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
+        // a list that is not one is not an empty one.
+        apply_line(
+            &mut app,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":null}"#,
+            ),
+        );
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The

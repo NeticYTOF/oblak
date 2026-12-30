@@ -1106,14 +1106,23 @@ func (m *manager) dispatch(teamID string, f frame) {
 		// own is counted as well, and before the event as in react: the echo can be the first
 		// the UI hears of it, and for one made on another device it is the only one
 		// (review-log 718, 719).
-		if l := m.get(teamID); l != nil && l.pages != nil && ch != "" {
+		added := base.Type == "reaction_added"
+		k := reactionKey{channel: ch, ts: ts, name: nested.Reaction}
+		l, settle := m.get(teamID), false
+		if l != nil && ch != "" {
 			ours := base.User != "" && base.User == l.rec.UserID
-			l.pages.echoed(ch, ts, nested.Reaction, base.User, base.Type == "reaction_added", ours)
+			if l.pages != nil {
+				l.pages.echoed(ch, ts, nested.Reaction, base.User, added, ours)
+			}
+			settle = l.reacts.told(k, added, ours)
 		}
 		m.emit("reactions_changed", map[string]interface{}{
 			"team_id": teamID, "channel_id": ch, "ts": ts, "emoji": nested.Reaction,
 			"action": strings.TrimPrefix(base.Type, "reaction_"), "user_id": base.User,
 		})
+		if settle {
+			go m.settleReactions(teamID, l, k)
+		}
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
 		// These carry their subject one level down, so the flat parse above
 		// cannot read it. The cache is what goes stale: a renamed channel keeps
@@ -1320,10 +1329,15 @@ func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
 	if l.pages != nil {
 		l.pages.reacted(channelID)
 	}
+	k := reactionKey{channel: channelID, ts: ts, name: name}
+	settle := l.reacts.told(k, !remove, true)
 	m.emit("reactions_changed", map[string]interface{}{
 		"team_id": teamID, "channel_id": channelID, "ts": ts,
 		"action": action, "emoji": name, "user_id": l.rec.UserID,
 	})
+	if settle {
+		go m.settleReactions(teamID, l, k)
+	}
 	return nil
 }
 
