@@ -12671,6 +12671,21 @@ buffer. That is the same change that raised the frame allocation from 81,251 to 
 frame is 1.91 ms against a 16 ms budget, so it is eight times inside it and the pass is affordable; the
 row loop is what to watch next. Both tables and the reason are in `docs/performance.md`.
 
+## 732. key to paint measured again, and it did not move
+
+Same commands `docs/performance.md` records, release binary at `d004c25`, after the visual pass:
+
+| script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `tab,j,enter,j,enter,j,enter` | 7 | 0.619 ms | 1.342 ms | 1.342 ms |
+| `ctrl+b,k,enter,ctrl+b,j,enter` | 6 | 0.374 ms | 0.563 ms | 0.563 ms |
+| the same, three times | 18 | 0.524 ms | 1.088 ms | 1.088 ms |
+
+The draw itself is 2.7 times the 26 dec figure (731) and the key to paint is not: the draw is a small
+part of what a keypress costs, and the store read and the loop around it are unchanged. The worst key is
+1.34 ms against 16 ms. `docs/performance.md` has both tables and `docs/ui-spec.md`'s budget row names the
+new reading beside the old one.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

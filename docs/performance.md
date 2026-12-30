@@ -175,6 +175,18 @@ or `j` moves, `enter` opens:
 | release | `ctrl+b,k,enter,ctrl+b,j,enter` (two switches) | 6 | 0.595 ms | 0.808 ms | 0.808 ms |
 | release | the same, three times (six switches) | 18 | 0.576 ms | 1.060 ms | 1.060 ms |
 
+Measured again on 31 dec at `d004c25`, after the visual pass, release binary, same commands:
+
+| script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `tab,j,enter,j,enter,j,enter` | 7 | 0.619 ms | 1.342 ms | 1.342 ms |
+| `ctrl+b,k,enter,ctrl+b,j,enter` | 6 | 0.374 ms | 0.563 ms | 0.563 ms |
+| the same, three times | 18 | 0.524 ms | 1.088 ms | 1.088 ms |
+
+So the draw got slower (the row loop is 2.7 times the 26 dec figure) and the key to paint did not: the
+draw is a small part of it, and the store read and the loop around it are unchanged. The worst key is
+1.34 ms against a 16 ms budget.
+
 The switch budgets are 100 ms cached and 400 ms cold, and this is neither: the fixture answers the open
 immediately, so there is no sidecar round trip and no cold read in it. It is a floor under
 `perf_switch_cached` - the client's own cost for the keys that switch - and the page says so rather than
