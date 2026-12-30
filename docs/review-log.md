@@ -12389,6 +12389,22 @@ Remains:
 - A run of the tests and both formatters, for 705 to 720.
 - The three still open under `Found by round 718` and `Found by round 719` in `docs/ui-defects.md`.
 
+## 721. the frame sheet, and a directory for the file picker to open on
+
+Data and docs only, written by hand while Opus was out. Nothing compiled, nothing run.
+
+- `docs/frames-4am.md` is the sheet for the 4am shoot: twelve frames, each with the exact command, its size,
+  and what it has to show. Every surface 718 and 719 changed has a frame: the rail mark and the sidebar inks in
+  the list at two sizes, the run grouping at two sizes, the thread with replies, the help overlay, the switcher's
+  new border, channel info's `members` head and invite line, settings' three inks, the file picker empty and with
+  two letters typed, and the react grid's line. It also names the png each one is saved as, and the two things a
+  frame cannot settle: a multi-codepoint emoji, and anything about timing.
+- `fixtures/picker-demo/` is a directory with five text files and one subdirectory, so the picker has something
+  to list without touching his Downloads: the picker opens on the sidecar's directory, so the frame is shot from
+  inside it. Text formats only, so no frame shows a name that claims to be a picture it is not.
+
+Remains: the same as 720, and the frames themselves, which wait for the gate.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
