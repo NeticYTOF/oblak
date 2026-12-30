@@ -11189,6 +11189,51 @@ Test, written and not run: `a_session_event_from_another_workspace_does_not_swit
 of a reconnect and the long line of a connect for a second workspace, then an offline line for the open one.
 Nothing in this entry has been compiled or seen in a terminal.
 
+## 697 - a restart and a background workspace leave the open one alone
+
+The owner's rule: the client's current workspace changes only on a switch he made. This takes the three faults
+696 listed about it, and two more handlers of the same shape.
+
+- A sidecar restart. The stored list names the workspace only while the client has none. A list that comes
+  back after a restart no longer moves `team_id` or the team's name.
+- `state` and `user_id`. A `session` event from another workspace is now dropped whole, so it cannot change
+  the status, clear the upload line, start the boot requests early or set `self_id`. This answers the question
+  696 left for the owner: ignored, not kept per workspace.
+- The sidebar's answer. One asked for before a switch and answered after it put the old workspace's channels
+  under the new `team_id`. The answer names its workspace in `me.team_id`, so it is now dropped.
+- The sign-out answer. It marked the client dead whichever workspace was signed out of. It now does so only
+  for the current one; the sentence is still shown.
+
+One older test had to change: `the_pipe_carries_a_sessions_worth_of_traffic` used three stored lists in a row
+to show order and expected each to rename the team. It now clears `team_id` before each.
+
+What remains, all from reading:
+- Answers that do not name their workspace, so this check cannot cover them. A late `conversation_open` from
+  before a switch can fill the pane, and can set the open channel if the new workspace has the same channel id.
+  `opening` also outlives a switch, so such an answer still counts as the one waited for. Late thread, history,
+  drafts, people and other pane answers have the same gap. So does a refusal: `session_expired` for the old
+  workspace marks the new one expired.
+- Events that do not name theirs: messages, edits, deletes, reactions, read marks, typing, presence, channel,
+  member, thread, upload and send events. None changes the workspace or the user id, and none changes the open
+  channel by itself. They match by channel or user id, so a channel shared by two workspaces takes both. A
+  mention in a background workspace raises a toast here, and its jump asks for that channel in this workspace.
+  A send result or a failed upload in the background clears this workspace's upload line.
+- `self_id` is not cleared by a switch, so it is the old workspace's until the new one's connect answers.
+- After a sign-out `team_id` stays on the workspace signed out of. A sidecar restart used to move the client to
+  the first one left; now it asks to connect to the one that is gone, until he picks another.
+- A switch writes the `workspace` setting and nothing reads it, so closing and reopening the client starts in
+  the first stored workspace, not the last one he chose.
+- In the sidecar, `connect` for a workspace that is already connected replaces its session without stopping
+  the old socket loop, so both may go on sending events for it.
+- From 696: `apply_sessions` sets `team_id` without moving 655's bare keys.
+- The older faults 696 lists last, from 693, 694 and 695.
+
+Tests, written and not run: `a_sidecar_restart_keeps_the_workspace`,
+`a_background_workspace_does_not_show_on_the_open_one` and
+`a_late_answer_from_the_workspace_left_behind_is_not_applied`. The first applies the stored list twice; it does
+not restart a sidecar. None has been seen to fail without its fix. Nothing in this entry has been compiled or
+seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

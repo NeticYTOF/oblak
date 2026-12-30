@@ -52,6 +52,8 @@ struct SidebarMe {
     #[serde(default)]
     user_name: String,
     #[serde(default)]
+    team_id: String,
+    #[serde(default)]
     team_name: String,
 }
 
@@ -577,11 +579,22 @@ fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
     app.sidebar_wanted = true;
 }
 
+/// Whether a line names a workspace other than the one the client is in. Only a switch the person
+/// made changes that one, so such a line may not. A line that names none, or a client that has none
+/// yet, is not elsewhere (review-log 697).
+fn elsewhere(app: &App, team: &str) -> bool {
+    !team.is_empty() && !app.team_id.is_empty() && app.team_id != team
+}
+
 /// A workspace forgotten: the stored session is gone, the store is not, and the client says both
 /// rather than showing a blank pane (10.15).
 fn apply_forgotten(app: &mut App, team: &str) {
     app.sign_out_armed = false;
-    app.state = oblak_protocol::SessionState::Dead;
+    // the person may have switched before the answer came, and the workspace they are in now is not
+    // the one signed out of (review-log 697).
+    if !elsewhere(app, team) {
+        app.state = oblak_protocol::SessionState::Dead;
+    }
     app.status = format!("signed out of {}; the history stays", team);
 }
 
@@ -1512,16 +1525,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
             "session" | "hello" => {
                 // the workspace is the one the client asked for: a switch writes `team_id` before it
                 // asks to connect. every connected workspace sends this event, so an event may name
-                // the workspace only while none is set (review-log 696).
+                // the workspace only while none is set (review-log 696). one from another workspace
+                // is dropped whole: its state and its user id are not this one's (review-log 697).
                 let named = data.get("team_id").and_then(|v| v.as_str());
-                let ours = named.map_or(true, |id| app.team_id.is_empty() || app.team_id == id);
-                let team_name = data.get("team_name").and_then(|v| v.as_str());
-                if let Some(team) = team_name.filter(|_| ours) {
+                if elsewhere(app, named.unwrap_or_default()) {
+                    return;
+                }
+                if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
                 }
                 // The name is what the header shows; the id is what every command
                 // takes, and boot used to send `sidebar` with no team at all.
-                if let Some(id) = named.filter(|_| ours) {
+                if let Some(id) = named {
                     let changed = app.team_id != id;
                     app.team_id = id.to_string();
                     // The workspace is named for the first time here, which is the first moment the
@@ -1916,6 +1931,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
 
 fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     if let Some(me) = payload.me.as_ref() {
+        // asked for before a switch and answered after it: these rows are the other workspace's, and
+        // a send from one of them would go to this one (review-log 697).
+        if elsewhere(app, &me.team_id) {
+            return;
+        }
         if !me.user_name.is_empty() {
             app.me = Some(me.user_name.clone());
         }
@@ -2190,9 +2210,13 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     app.workspaces_answered = true;
     match payload.sessions.first() {
         Some(s) if !s.team_id.is_empty() => {
-            app.team_id = s.team_id.clone();
-            if !s.team_name.is_empty() {
-                app.team = s.team_name.clone();
+            // the first stored one is only where a client with no workspace starts. a sidecar restart
+            // asks for this list again, and the client stays where it was (review-log 697).
+            if app.team_id.is_empty() {
+                app.team_id = s.team_id.clone();
+                if !s.team_name.is_empty() {
+                    app.team = s.team_name.clone();
+                }
             }
         }
         // Nothing stored: say what to run, rather than sitting on "connecting". The state is
@@ -3015,6 +3039,74 @@ mod tests {
         );
         assert_eq!(session(r#"{"team_id":"T1","state":"offline"}"#), open);
         assert_eq!(app.state, oblak_protocol::SessionState::Offline);
+    }
+
+    // a restarted sidecar is asked for the stored sessions again, and the first of them is not always
+    // the one the client is in (review-log 697).
+    #[test]
+    fn a_sidecar_restart_keeps_the_workspace() {
+        let mut app = crate::fixture::app();
+        let stored = line(
+            r#"{"kind":"reply","id":2,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub"},{"team_id":"T2","team_name":"other"}]}}"#,
+        );
+        app.team_id.clear();
+        apply_line(&mut app, &stored);
+        assert_eq!(app.team_id, "T1", "a client with none starts in the first");
+        app.team_id = "T2".to_string();
+        app.team = "other".to_string();
+        apply_line(&mut app, &stored);
+        assert_eq!(app.team_id, "T2");
+        assert_eq!(app.team, "other");
+        assert_eq!(app.open_channel_id(), "C2");
+    }
+
+    // the status bar, the upload line and the user's own id are the open workspace's, whatever the
+    // others say (review-log 697).
+    #[test]
+    fn a_background_workspace_does_not_show_on_the_open_one() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        app.upload_name = Some("big.png".to_string());
+        for data in [
+            r#"{"team_id":"T2","state":"offline"}"#,
+            r#"{"team_id":"T2","state":"expired"}"#,
+            r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#,
+            r#"{"team_id":"T2","state":"live"}"#,
+        ] {
+            let event = format!(
+                r#"{{"kind":"event","seq":1,"event":"session","data":{}}}"#,
+                data
+            );
+            apply_line(&mut app, &line(&event));
+            assert_eq!(app.state, oblak_protocol::SessionState::Live, "{}", data);
+            assert_eq!(app.self_id, "U1", "{}", data);
+            assert_eq!(app.upload_name.as_deref(), Some("big.png"), "{}", data);
+        }
+    }
+
+    // two answers that name their workspace and can land after a switch away from it
+    // (review-log 697).
+    #[test]
+    fn a_late_answer_from_the_workspace_left_behind_is_not_applied() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        let rows = app.rows.len();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"me":{"user_name":"a","team_id":"T1"},"sections":[{"name":"Channels","channel_ids":["C9"]}],"channels":[{"id":"C9","name":"theirs","kind":"channel"}]}}"#,
+            ),
+        );
+        assert_eq!(app.rows.len(), rows);
+        assert!(app.rows.iter().all(|r| r.id != "C9"));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"forgotten":"T1"}}"#),
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Live);
     }
 
     // 6's state table: the status line says a rate limit is being waited out, and says nothing when

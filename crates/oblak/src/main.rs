@@ -2235,6 +2235,8 @@ mod tests {
         }
         let mut app = oblak_tui::App::new("oblak");
         for want in ["hackclub", "pxl", "general"] {
+            // a stored list names the workspace only while there is none (review-log 697).
+            app.team_id.clear();
             match c.next() {
                 ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
                 other => panic!("a line, not {:?}", other),
