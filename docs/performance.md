@@ -324,3 +324,36 @@ So a page costs about 21 ms per 200 rows and is paid again on the way back: ther
 that is the number a cache would save.
 
 
+
+
+## 31 dec, round 736: the list builds only what fits
+
+The row loop walked every message in the window and pushed a `Line` for each, so a page of 200 cost
+2,026 bytes a message whether the row reached the screen or not. It now stops once the pane is full.
+
+`cargo test -p oblak-tui --lib -- --nocapture a_frame_allocation_is_measured_and_does_not_grow`,
+dev profile, allocation counter around one `draw`:
+
+| frame | before | after |
+| --- | --- | --- |
+| 200x20, 200 messages | 492,575 | 103,207 |
+| 200x60, the fixture's five messages | 112,311 | 112,311 |
+
+Both cases are asserted in that test against the same 128 KiB budget, so the long page on a short pane
+is held by a test rather than by this paragraph.
+
+The timing did not move, and it is written down rather than rounded up. Release binary rebuilt 31 dec,
+`target\release\oblak.exe --fake fixtures\perf_2000.jsonl --frame-time 1000 <size>`, two runs each:
+
+| size | before (731) p50 / p99 | after p50 / p99, two runs |
+| --- | --- | --- |
+| 200x60 | 0.636 / 1.230 | 0.636 / 1.346 and 0.652 / 1.304 |
+| 200x20 | not measured before | 0.223 / 0.466 and 0.220 / 0.505 |
+
+So the bytes are real and the milliseconds are not visible at either size on this machine: 400 KiB a
+frame that the allocator was already serving warm does not show against the layout work. No before
+reading was taken at 200x20, because a release rebuild costs two minutes each way.
+
+What is still per-message: `shown` collects every kept index into a `Vec<usize>` before the window is
+worked out, 8 bytes a message and 16 KiB at the 2,000 cap, and the filter path still tests every
+message. Both are small beside the 2,026 bytes a row, and neither is done yet.

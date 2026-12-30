@@ -12761,3 +12761,29 @@ clean, so its tree is never left dirty for someone else to sweep up.
   while the next test writes. That is fixed, but it is the shape of thing to
   avoid adding.
 
+
+
+## 736. the list builds only what fits
+
+`draw_messages` walked every message in the window and pushed a `Line` for each, so a page cost 2,026
+bytes a message whether the row reached the screen or not: 492,575 bytes a frame at 200x20 with 200
+messages, about 4 MiB at the 2,000 cap. The loop now stops once the pane is full, and a row that starts
+above the fold still draws its wrapped remainder because the break sits at the top of the loop.
+
+| frame | before | after |
+| --- | --- | --- |
+| 200x20, 200 messages | 492,575 | 103,207 |
+| 200x60, the fixture's five | 112,311 | 112,311 |
+
+`a_frame_allocation_is_measured_and_does_not_grow` now asserts both: the 200x60 case it already had and
+a 200-message page on a 20-row pane, under the same 128 KiB. The gate is green with it (oblak-tui 676,
+oblak 83, 2, 15, 3, go vet and go test clean), and the cursor, divider, day-rule, thread and page-step
+tests still pass, which is what says the window is the same window it was.
+
+The timing is flat and that is the honest reading: two `--frame-time 1000 200x60` runs on
+`perf_2000.jsonl` read p50 0.636 and 0.652 against 0.636 before, p99 1.346 and 1.304 against 1.230. The
+bytes were the defect and they are gone; the milliseconds at 200x60 were never mostly the row loop.
+`docs/performance.md` carries both tables.
+
+Not done: `shown` still builds a `Vec<usize>` of every kept index (8 bytes a message, 16 KiB at the cap)
+before the window is worked out, and a filter still tests every message.
