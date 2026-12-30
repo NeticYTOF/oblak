@@ -707,7 +707,7 @@ func channelKind(isIM, isMpim, isPrivate, isChannel bool) string {
 // page would have shown no pin count.
 func channelRowOf(c channelRow) map[string]interface{} {
 	return map[string]interface{}{
-		"id": c.ID, "name": c.Name,
+		"id": c.ID, "name": c.Name, "user": c.User,
 		"kind":    channelKind(c.IsIm, c.IsMpim, c.IsPrivate, c.IsChannel),
 		"private": c.IsPrivate, "member": c.IsMember, "archived": c.IsArchived,
 		"members": c.NumMembers, "topic": c.Topic.Value, "purpose": c.Purpose.Value,
@@ -1069,7 +1069,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		// reaction changed but not which one, so somebody else's thumbsup could
 		// only be drawn as a reload.
 		m.emit("reactions_changed", map[string]interface{}{
-			"channel_id": ch, "ts": ts, "emoji": nested.Reaction,
+			"team_id": teamID, "channel_id": ch, "ts": ts, "emoji": nested.Reaction,
 			"action": strings.TrimPrefix(base.Type, "reaction_"),
 		})
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
@@ -1133,14 +1133,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 		}
 		l.cache.clearUnread(channel)
 		m.notifier(l).clearHints(channel)
-		m.emit("read_state_changed", map[string]interface{}{"channel_id": channel, "latest": latest})
+		m.emit("read_state_changed", map[string]interface{}{"team_id": teamID, "channel_id": channel, "latest": latest})
 	case "presence_change":
 		if l := m.get(teamID); l != nil {
 			l.setPresence(base.User, base.Presence)
 		}
-		m.emit("presence_changed", map[string]interface{}{"user_id": base.User, "presence": base.Presence})
+		m.emit("presence_changed", map[string]interface{}{"team_id": teamID, "user_id": base.User, "presence": base.Presence})
 	case "user_typing":
 		m.emit("typing_start", map[string]interface{}{
+			"team_id":    teamID,
 			"channel_id": channel,
 			"thread_ts":  base.ThreadTS,
 			"user_id":    base.User,
@@ -1154,7 +1155,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 // every frame that arrives, so one odd frame is the whole client. The event says
 // which frame and what happened, because a silent gap in the events is the worst
 // thing this sidecar can hand a UI that draws from them.
-func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
+func (m *manager) recoverFrame(teamID string, f frame, run func()) (ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			ok = false
@@ -1163,6 +1164,7 @@ func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
 			func() {
 				defer func() { _ = recover() }()
 				m.emit("error", map[string]string{
+					"team_id": teamID,
 					"code":    "failed",
 					"message": fmt.Sprintf("internal error on a %s frame: %v", f.Type, r),
 				})
@@ -1175,7 +1177,7 @@ func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
 
 // dispatchSafe is dispatch behind recoverFrame.
 func (m *manager) dispatchSafe(teamID string, f frame) bool {
-	return m.recoverFrame(f, func() { m.dispatch(teamID, f) })
+	return m.recoverFrame(teamID, f, func() { m.dispatch(teamID, f) })
 }
 
 // maxParticipants bounds the participant list in a thread reply.
@@ -1269,7 +1271,7 @@ func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
 		action = "removed"
 	}
 	m.emit("reactions_changed", map[string]interface{}{
-		"channel_id": channelID, "ts": ts, "action": action, "emoji": name,
+		"team_id": teamID, "channel_id": channelID, "ts": ts, "action": action, "emoji": name,
 	})
 	return nil
 }
@@ -1338,7 +1340,7 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	// and this did not, so reading one channel left its badge on the sidebar
 	// until the next client.counts, which the UI has no reason to ask for.
 	l.cache.clearUnread(channelID)
-	m.emit("read_state_changed", map[string]interface{}{"channel_id": channelID, "latest": ts})
+	m.emit("read_state_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "latest": ts})
 	return nil
 }
 
@@ -1598,7 +1600,7 @@ func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 	// read now, so a hint for one of them is wrong whatever its age.
 	m.notifier(l).clearHints("")
 	m.emit("read_state_changed", map[string]interface{}{
-		"all": true, "channels": marked, "skipped": skipped,
+		"team_id": teamID, "all": true, "channels": marked, "skipped": skipped,
 	})
 	return map[string]interface{}{
 		"marked": marked, "skipped": skipped, "failed": failed,
@@ -2193,7 +2195,7 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 		}
 		last = pct
 		m.emit("save_progress", map[string]interface{}{
-			"file_id": fileID, "name": info.Name,
+			"team_id": teamID, "file_id": fileID, "name": info.Name,
 			"sent": sent, "total": total, "percent": pct,
 		})
 	})
@@ -2281,7 +2283,7 @@ func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error 
 	}
 	m.notifier(l).follow(threadKey(channelID, rootTS), on)
 	m.emit("thread_upsert", map[string]interface{}{
-		"channel_id": channelID, "root_ts": rootTS, "subscribed": on,
+		"team_id": teamID, "channel_id": channelID, "root_ts": rootTS, "subscribed": on,
 	})
 	return nil
 }
@@ -2372,7 +2374,7 @@ func (m *manager) joinChannel(teamID, channelID string) error {
 	if err := l.api.joinChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "is_member": true})
 	return nil
 }
 
@@ -2389,7 +2391,7 @@ func (m *manager) leaveChannel(teamID, channelID string) error {
 	if err := l.api.leaveChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": false})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "is_member": false})
 	return nil
 }
 
@@ -2406,7 +2408,7 @@ func (m *manager) setPresence(teamID, state string) error {
 	if err := l.api.setPresence(ctx, state); err != nil {
 		return err
 	}
-	m.emit("presence_changed", map[string]interface{}{"user_id": l.rec.UserID, "presence": state})
+	m.emit("presence_changed", map[string]interface{}{"team_id": teamID, "user_id": l.rec.UserID, "presence": state})
 	return nil
 }
 
@@ -2421,7 +2423,7 @@ func (m *manager) setStatus(teamID, text, emoji string, expiresAt int64) error {
 		return err
 	}
 	m.emit("user_upsert", map[string]interface{}{
-		"id": l.rec.UserID, "status_text": text, "status_emoji": emoji, "status_expires": expiresAt,
+		"team_id": teamID, "id": l.rec.UserID, "status_text": text, "status_emoji": emoji, "status_expires": expiresAt,
 	})
 	return nil
 }
@@ -2526,7 +2528,7 @@ func (m *manager) createChannel(teamID, name string, private bool) (map[string]i
 	if err != nil {
 		return nil, err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": id, "name": name, "is_member": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": id, "name": name, "is_member": true})
 	return map[string]interface{}{"id": id, "name": name}, nil
 }
 
@@ -2547,7 +2549,7 @@ func (m *manager) renameChannel(teamID, channelID, name string) error {
 	if err := l.api.renameChannel(ctx, channelID, name); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "name": name})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "name": name})
 	return nil
 }
 
@@ -2564,7 +2566,7 @@ func (m *manager) setTopic(teamID, channelID, topic string) error {
 	if err := l.api.setTopic(ctx, channelID, topic); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "topic": topic})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "topic": topic})
 	return nil
 }
 
@@ -2738,7 +2740,7 @@ func (m *manager) openDM(teamID string, userIDs []string) (map[string]interface{
 	}
 	l.setChannelKind(ch.ID, kind)
 	m.emit("channel_upsert", map[string]interface{}{
-		"id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
+		"team_id": teamID, "id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
 	})
 	return map[string]interface{}{
 		"channel_id": ch.ID, "name": ch.Name, "kind": kind, "users": clean,
@@ -2764,6 +2766,14 @@ func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{},
 	}
 	pins, bookmarks := l.headerCounts(channelID)
 	row := channelRowOf(c)
+	// Slack names no DM, so the header had none and the client drew the id. The name is the
+	// sidebar's own, already in memory; without one it stays empty and the client asks
+	// (review-log 706).
+	if c.IsIm {
+		if name := l.userName(c.User); name != "" {
+			row["name"] = name
+		}
+	}
 	row["pins"], row["bookmarks"] = pins, bookmarks
 	return row, nil
 }
@@ -2971,7 +2981,7 @@ func (m *manager) archiveChannel(teamID, channelID string) error {
 	if err := l.api.archiveChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "archived": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "archived": true})
 	return nil
 }
 
@@ -3009,7 +3019,7 @@ func (m *manager) invite(teamID, channelID string, users []string) (map[string]i
 	if err := l.api.inviteToChannel(ctx, channelID, users); err != nil {
 		return nil, err
 	}
-	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "added": users})
+	m.emit("members_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "added": users})
 	return map[string]interface{}{"invited": len(users)}, nil
 }
 
@@ -3028,6 +3038,6 @@ func (m *manager) kick(teamID, channelID, userID string) error {
 	if err := l.api.kickFromChannel(ctx, channelID, userID); err != nil {
 		return err
 	}
-	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "removed": []string{userID}})
+	m.emit("members_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "removed": []string{userID}})
 	return nil
 }

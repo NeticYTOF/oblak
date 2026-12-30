@@ -94,7 +94,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
-| `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
+| `channel_info` | one channel's name (a DM's is its person's when this session knows it, else empty), `user` for who a DM is with, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |
@@ -108,17 +108,21 @@ line out, newline-delimited JSON on stdin/stdout.
 Socket frames mapped to UI events. Unknown frame types are dropped quietly:
 Slack adds them all the time and none of them may stop the socket.
 
+Every event about a workspace carries its `team_id`, the ones a command emits too: all
+connected workspaces write to one pipe and the UI shows one of them. `hello` has none, and
+`error` has one only when it is about one workspace.
+
 | frame | event | what it carries |
 | --- | --- | --- |
 | `message` | `message_new` | `team_id` and `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
 | `message` with subtype `message_changed` | `message_changed` | `team_id`, `channel_id`, `ts` of the changed message, `subtype`, `text` |
 | `message` with subtype `message_deleted` | `message_changed` | `team_id`, `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
-| `reaction_added`, `reaction_removed` | `reactions_changed` | `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
-| `presence_change` | `presence_changed` | `user_id`, `presence`; the presence cache is updated first |
-| `user_typing` | `typing_start` | `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
-| `read_state_changed`, `channel_marked` | `read_state_changed` | `channel_id` and `latest`; the badge and the channel's hints are cleared first |
-| `-` (not a frame: any read Slack rate limits) | `rate_limited` | `wait`, the seconds Slack asked for, clamped to 30; emitted by `callRetrying` before it waits, because that is the only place that sees `retry_after` (review-log 516) |
+| `reaction_added`, `reaction_removed` | `reactions_changed` | `team_id`, `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
+| `presence_change` | `presence_changed` | `team_id`, `user_id`, `presence`; the presence cache is updated first |
+| `user_typing` | `typing_start` | `team_id`, `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
+| `read_state_changed`, `channel_marked` | `read_state_changed` | `team_id`, `channel_id` and `latest`; the badge and the channel's hints are cleared first |
+| `-` (not a frame: any read Slack rate limits) | `rate_limited` | `team_id`, and `wait`, the seconds Slack asked for, clamped to 30; emitted by `callRetrying` before it waits, because that is the only place that sees `retry_after` (review-log 516) |
 | `emoji_changed` | - | the emoji table is emptied, so the next picker asks again |
 | `user_change`, `team_join` | - | the person is dropped from the profile cache |
 | `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page and its cached name are dropped |
@@ -141,7 +145,7 @@ DM is one notification with two reasons, not two.
 - A `G...` channel id is not guessed into a DM. Only ids confirmed by `open_dm`
   or `channel_info` (`is_im` / `is_mpim`) count, because guessing there is how a
   private channel turns into a notification for no reason.
-- The payload carries `channel_name` and `user_name` when this session already
+- The payload carries `team_id`, and `channel_name` and `user_name` when this session already
   knows them: the channel as of the last `sidebar` (a DM by the person's name),
   the sender from `person` / `people` or that same `sidebar`. Unknown is an empty
   string, never a request, so show the id or ask `people` for it.

@@ -204,7 +204,7 @@ func (s *server) handle(cmd command) {
 		}
 		_ = s.c.reply(cmd.ID, map[string]interface{}{"accepted": true})
 		if err := s.m.startSocket(teamID); err != nil {
-			_ = s.c.emit("error", map[string]string{"code": errorCode(err), "message": err.Error()})
+			_ = s.c.emit("error", map[string]string{"team_id": teamID, "code": errorCode(err), "message": err.Error()})
 		}
 
 	case "sidebar":

@@ -114,12 +114,21 @@ All three were closed in review-log 704, checked by reading only.
   reach them. closed in 705, by reading only
 
 ## Found by round 705. open
-- Words of an edit that is not open when its message is deleted stay with it, out of reach (`edit_lost`,
-  `app.rs`).
+- Words of an edit that is not open when its message is deleted stayed with it, out of reach (`edit_lost`,
+  `app.rs`). closed in 706, by reading only, for every delete the client is told about
 - A delete made outside this client left the row and its words on screen (`apply.rs`). closed in 705, by
   reading only
 - A mention in a background workspace raised a toast over the open one, and a background send cleared its upload
   line. closed in 705, by reading only
+- A reaction, a read mark, typing or presence in a background workspace landed on the open one. closed in 706, by
+  reading only
+
+## Found by round 706. open
+- A dm the sidebar does not list showed its id as its name (first noted in 698). closed in 706, by reading only
+- An edit put away stays out of reach when its message is deleted while the socket is down or its workspace is not
+  connected: nothing tells the client.
+- Anyone's added reaction is marked as yours, and your own is counted twice when Slack's echo arrives
+  (`reactions_changed`, `apply.rs`).
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).

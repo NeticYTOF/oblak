@@ -342,6 +342,20 @@ pub struct FileHit {
     pub bytes: u64,
 }
 
+/// What an edit was opened on. The row can be out of memory by the time its message is deleted: another
+/// channel is open, or the thread is closed (review-log 706).
+#[derive(Debug, Clone)]
+struct EditOf {
+    /// its place, as `edit_key` writes it.
+    key: String,
+    /// the thread the message is a reply in, or empty.
+    root: String,
+    /// the message's words when the edit was opened.
+    text: String,
+    /// the message was deleted since.
+    gone: bool,
+}
+
 pub struct App {
     /// The look this window is wearing: colours, scenery, icons, and whether anything moves.
     pub theme: crate::theme::Theme,
@@ -644,6 +658,8 @@ pub struct App {
     /// The channel that message is in, set and cleared with `editing`. The open channel is not always
     /// the one: a reply can be edited from the pane of a thread in another (review-log 698).
     pub editing_channel: Option<String>,
+    /// The edits whose words are still somewhere: open, kept in `drafts`, or sent and not answered.
+    edits: Vec<EditOf>,
     /// The ts of the message waiting for a second `d` to delete it.
     pub deleting: Option<String>,
     /// When the last typing notice arrived, so the loop can drop it after silence.
@@ -1166,6 +1182,9 @@ impl App {
         self.upload_name = None;
         self.upload_percent = 0;
         self.upload_id.clear();
+        // the same for a save: its percent would stand still until the file is whole (review-log 706).
+        self.save_name = None;
+        self.save_percent = None;
         self.cloud_drafts.clear();
         self.pins.clear();
         self.bookmarks.clear();
@@ -1845,6 +1864,7 @@ impl App {
             pin_cursor: 0,
             editing: None,
             editing_channel: None,
+            edits: Vec::new(),
             deleting: None,
             me: None,
             typing_at: None,
@@ -2138,6 +2158,20 @@ impl App {
             app.editing = Some(m.ts.clone());
             app.editing_channel = Some(m.channel_id.clone());
         });
+        let key = self.edit_key(&m.channel_id, &m.ts);
+        let (kept, sent) = (&self.drafts, &self.send_wait);
+        // one that was saved or emptied has no words left to find a place for.
+        self.edits.retain(|e| {
+            e.key != key
+                && (kept.iter().any(|(k, _)| *k == e.key)
+                    || sent.iter().any(|(_, _, p)| p.as_ref() == Some(&e.key)))
+        });
+        self.edits.push(EditOf {
+            key,
+            root: m.thread_ts.clone().unwrap_or_default(),
+            text: m.text.clone(),
+            gone: false,
+        });
         if self.draft.is_empty() {
             self.draft_set(m.text.clone());
         }
@@ -2162,36 +2196,77 @@ impl App {
             .find(|m| m.channel_id == channel && m.ts == ts)
     }
 
-    /// The message was deleted: an edit open on it closes, because enter would send an edit of nothing.
-    /// Words he had not changed are the message's own and go with it (review-log 705).
-    pub(crate) fn edit_lost(&mut self, channel: &str, ts: &str) {
-        if self.editing.as_deref() != Some(ts) || self.editing_channel.as_deref() != Some(channel) {
+    /// The message of the edit at this place was deleted. One open on it closes, because enter would send
+    /// an edit of nothing, and one put away gives up the words it had kept. Words he had not changed are
+    /// the message's own and go with it (review-log 705, 706).
+    pub(crate) fn edit_lost(&mut self, edit: &str) {
+        let mut text = None;
+        if let Some(e) = self.edits.iter_mut().find(|e| e.key == edit) {
+            // one that was sent has no words here, and a refusal still on its way asks this.
+            e.gone = true;
+            text = Some(e.text.clone());
+        }
+        let open = self.words_key().as_deref() == Some(edit);
+        let mut words = if open {
+            self.draft.clone()
+        } else {
+            self.words_at(edit)
+        };
+        if text.as_ref() == Some(&words) {
+            words.clear();
+        }
+        if open {
+            self.draft_set("");
+            self.end_edit();
+            return self.rehome_edit(edit, &words, "the message was deleted");
+        }
+        self.keep_words(edit.to_string(), String::new());
+        // most deletes are of messages he was not editing, and say nothing.
+        if words.trim().is_empty() {
             return;
         }
-        let words = match self.row_at(channel, ts) {
-            Some(m) if m.text == self.draft => String::new(),
-            _ => self.draft.clone(),
+        let why = if edit.starts_with(&self.ws_key("")) {
+            "a message you were editing was deleted"
+        } else {
+            "a message you were editing in another workspace was deleted"
         };
-        self.draft_set("");
-        self.end_edit();
-        self.rehome_edit(channel, ts, &words, "the message was deleted");
+        self.rehome_edit(edit, &words, why);
+    }
+
+    /// Whether the message of the edit at this place is known to be deleted.
+    fn edit_is_gone(&self, edit: &str) -> bool {
+        if self.edits.iter().any(|e| e.key == edit && e.gone) {
+            return true;
+        }
+        edit.strip_prefix(&self.ws_key(""))
+            .and_then(|key| key.split_once("/edit/"))
+            .and_then(|(channel, ts)| self.row_at(channel, ts))
+            .is_some_and(|m| m.is_deleted)
     }
 
     /// Give the words of an edit a place once its message is gone. `e` does not open a deleted message,
     /// so kept with it they could not be reached: they go to the composer the message came from, its
-    /// thread's or its channel's, and the line says which, or that they are lost (review-log 705).
-    fn rehome_edit(&mut self, channel: &str, ts: &str, words: &str, why: &str) {
+    /// thread's or its channel's, and the line says which, or that they are lost (review-log 705). The
+    /// place is read off the edit's own, because it can be another workspace's (706).
+    fn rehome_edit(&mut self, edit: &str, words: &str, why: &str) {
         self.status = why.to_string();
         if words.trim().is_empty() {
             return;
         }
+        let Some((home, ts)) = edit.split_once("/edit/") else {
+            return;
+        };
+        let channel = home.rsplit('/').next().unwrap_or(home);
         let root = self
-            .row_at(channel, ts)
-            .and_then(|m| m.thread_ts.clone())
+            .edits
+            .iter()
+            .find(|e| e.key == edit)
+            .map(|e| e.root.clone())
+            .or_else(|| self.row_at(channel, ts).and_then(|m| m.thread_ts.clone()))
             .filter(|root| !root.is_empty() && root != ts);
         let (key, whose) = match root {
-            Some(root) => (self.reply_key(channel, &root), "thread"),
-            None => (self.ws_key(channel), "channel"),
+            Some(root) => (format!("{}/{}", home, root), "thread"),
+            None => (home.to_string(), "channel"),
         };
         let here = self.words_key().as_ref() == Some(&key);
         let held = if here {
@@ -2338,6 +2413,21 @@ impl App {
             .unwrap_or_else(|| user_id.to_string())
     }
 
+    /// Give a dm drawn by its id the name of its person, once one is known (review-log 706).
+    pub(crate) fn name_dms(&mut self) {
+        for row in self.rows.iter_mut().filter(|r| r.name == r.id) {
+            let known = self
+                .names
+                .iter()
+                .chain(&self.directory)
+                // somebody the directory cannot name is in it under their id.
+                .find(|(id, name)| *id == row.user && !name.is_empty() && name != id);
+            if let Some((_, name)) = known {
+                row.name = name.clone();
+            }
+        }
+    }
+
     /// The people this client can name, filtered by the search query: the directory the `people`
     /// reply already brought. Slack has no `search.people`, so this is the whole of what a people
     /// answer can be, and the pane says so rather than implying a server search (10.8, review-log
@@ -2387,14 +2477,19 @@ impl App {
 
     /// The author ids in the open page and the open thread that no people reply has named yet, in
     /// page order and without repeats. The thread's are here because somebody who only replied in it
-    /// can be on no row of the page.
+    /// can be on no row of the page, and the person of an open dm that is drawn by its id because they
+    /// may have written nothing (review-log 706).
     pub fn unnamed(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for m in self.messages().iter().chain(&self.thread_messages) {
-            let id = match m.user_id.as_deref() {
-                Some(id) if !id.is_empty() => id,
-                _ => continue,
-            };
+        let rows = self.messages().iter().chain(&self.thread_messages);
+        let dm = self.open_row().filter(|r| r.name == r.id);
+        for id in rows
+            .filter_map(|m| m.user_id.as_deref())
+            .chain(dm.map(|r| r.user.as_str()))
+        {
+            if id.is_empty() {
+                continue;
+            }
             if self.names.iter().any(|(known, _)| known == id) {
                 continue;
             }
@@ -3218,15 +3313,8 @@ impl App {
     /// are kept for the place they were typed for (review-log 698).
     pub fn send_refused(&mut self, place: Option<String>, text: &str, why: &str) {
         // an edit whose message is gone by now cannot wait with it (review-log 705).
-        let ws = self.ws_key("");
-        let edit = place
-            .as_deref()
-            .and_then(|key| key.strip_prefix(&ws))
-            .and_then(|key| key.split_once("/edit/"));
-        if let Some((channel, ts)) = edit {
-            if self.row_at(channel, ts).is_some_and(|m| m.is_deleted) {
-                return self.rehome_edit(channel, ts, text, why);
-            }
+        if let Some(edit) = place.as_deref().filter(|key| self.edit_is_gone(key)) {
+            return self.rehome_edit(edit, text, why);
         }
         let key = match place {
             Some(key) if self.words_key().as_ref() != Some(&key) => key,

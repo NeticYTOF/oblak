@@ -11663,6 +11663,64 @@ Remains:
 - `send_refused`, as in 704.
 - What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
 
+## 706. every event names its workspace, an edit put away gives its words back, and a dm has its person's name
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 is not through the gate either, and this builds on it.
+
+Changed:
+
+- the rest of the events. Before: reactions, read marks, typing, presence, channel, user, member, thread, save,
+  notify and rate limit events named no workspace, so a background one landed on the open one. After: each carries
+  `team_id`, from a socket frame and from a command alike, and 705's one check in `apply_line` drops them, so the
+  client needed no check of its own per event. An `error` carries it when it is about one workspace: a frame that
+  panicked, or a socket that would not start. `hello` and the two errors about a line the sidecar could not read
+  have no workspace to name. `docs/protocol.md` and `docs/sidecar-coverage.md` changed with them; `RateLimited` was
+  missing from the first, and it and `SaveProgress` are now in the test that compares the page with the emits.
+  Verified by reading only.
+- the save line on a switch. A save's percent is dropped after a switch like an upload's, so `leave_workspace`
+  clears the line. The answer still says where the file went. Verified by reading only.
+- an edit that is not open when its message is deleted. Before: its words stayed with the message, where `e` does
+  not reach them. After: they go where an open edit's go, its thread's composer or its channel's, and the line says
+  `a message you were editing was deleted · the words are in its channel's composer`. Words he had not changed go
+  with the message and nothing is said. `begin_edit` now remembers the message's thread and its words (`edits`,
+  `app.rs`), because the row can be gone by then. So a reply's words find their thread with the pane closed, and an
+  edit that was sent and then refused does too, whichever of the refusal and the delete comes first. A delete in a
+  workspace he has left is still dropped, except for this: the words go to that workspace's channel or thread, and
+  the line says it was another workspace. Verified by reading only.
+- a dm the sidebar does not list (698, 699). Before: its id was its name. After: the sidecar's header names the
+  person from the names the sidebar already has, and says who they are in a new `user` field. When the sidecar does
+  not know them, the client looks in its own names, and else asks for that one and renames the row when the answer
+  comes. Having `user`, the row takes presence events too. Verified by reading only.
+
+For the owner:
+
+- As in 705, when the composer they go to already has other words, those stay and the edit's are lost, and the line
+  says so.
+- If that composer is the one on screen and it is empty, the words appear in it when the delete arrives, which can
+  now be long after he put the edit away.
+
+Tests written, not run, with literals for what they expect: `TestTheSmallerEventsNameTheirWorkspace` in
+`sidecar/eventteam_test.go`, `TestADMsHeaderNamesItsPerson`, a rate limit check at the end of
+`TestConnectValidatesAndPublishesIdentity`, `a_smaller_event_from_another_workspace_is_dropped`,
+`an_edit_put_away_gives_its_words_back_when_its_message_is_deleted`,
+`an_edit_of_a_reply_finds_its_thread_after_the_pane_is_closed`,
+`an_edit_put_away_in_another_workspace_gives_its_words_back`, `a_dm_the_sidebar_does_not_list_has_a_name`.
+`a_switch_takes_the_upload_line_with_it` now looks at the save line too. No test reaches the `error` of a socket
+that would not start.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 and this. The sidecar has to be rebuilt with the client.
+- An edit put away whose message is deleted while nothing is listening, with the socket down or that workspace not
+  connected. Slack does not send the delete again, so the client is never told and the words stay with the message,
+  out of reach. A list of kept edits, or a check of them against a fresh page, would be needed.
+- `send_refused`, as in 704.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
+Found on the way and not fixed, from reading: `reactions_changed` does not say who reacted. The client marks every
+added reaction as yours, and one of your own is counted twice when Slack's echo follows the command's event.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

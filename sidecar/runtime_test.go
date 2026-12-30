@@ -815,6 +815,17 @@ func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
 	if data["team_name"] != "hackclub" || data["user_name"] != "aarav" {
 		t.Errorf("session data = %+v", data)
 	}
+
+	// The callback connect leaves on the session names the workspace that is waiting
+	// (review-log 706).
+	l.api.notify(3)
+	evs = events(t, buf)
+	if len(evs) != 2 || evs[1]["event"] != "rate_limited" {
+		t.Fatalf("events = %+v", evs)
+	}
+	if wait := evs[1]["data"].(map[string]interface{}); wait["team_id"] != "T1" || wait["wait"] != 3.0 {
+		t.Errorf("rate_limited data = %+v", wait)
+	}
 }
 
 func TestConnectWithNoStoredWorkspaceFails(t *testing.T) {
@@ -1254,6 +1265,31 @@ func TestChannelInfoAndUsergroups(t *testing.T) {
 	rows := groups["usergroups"].([]map[string]interface{})
 	if len(rows) != 1 || rows[0]["handle"] != "design" || rows[0]["count"] != 4 {
 		t.Fatalf("groups = %+v", rows)
+	}
+}
+
+// A DM has no name at Slack. The header takes it from the names the sidebar already has, and
+// says who the DM is with so the client can ask when nobody has named them (review-log 706).
+func TestADMsHeaderNamesItsPerson(t *testing.T) {
+	f := newFakeSlack(t)
+	f.infoBody = `{"ok":true,"channel":{"id":"D1","is_im":true,"user":"U9"}}`
+	m := managerWith(f, newSafeBuf())
+	info, err := m.channelInfo("T1", "D1")
+	if err != nil {
+		t.Fatalf("channel info: %v", err)
+	}
+	if info["name"] != "" || info["user"] != "U9" || info["kind"] != "dm" {
+		t.Errorf("before a sidebar = %+v", info)
+	}
+	if _, err := m.sidebar("T1"); err != nil {
+		t.Fatalf("sidebar: %v", err)
+	}
+	info, err = m.channelInfo("T1", "D1")
+	if err != nil {
+		t.Fatalf("channel info: %v", err)
+	}
+	if info["name"] != "alice" || info["user"] != "U9" {
+		t.Errorf("after a sidebar = %+v", info)
 	}
 }
 

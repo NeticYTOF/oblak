@@ -299,6 +299,8 @@ struct OpenChannel {
     #[serde(default)]
     name: Option<serde_json::Value>,
     #[serde(default)]
+    user: Option<serde_json::Value>,
+    #[serde(default)]
     kind: Option<serde_json::Value>,
     #[serde(default)]
     member: Option<serde_json::Value>,
@@ -307,8 +309,8 @@ struct OpenChannel {
 }
 
 impl OpenChannel {
-    /// a row for a channel the sidebar does not list. a dm has no name of its own in this reply, so
-    /// the id stands in for one until a sidebar answer brings the row.
+    /// a row for a channel the sidebar does not list. a dm has no name here when the sidecar does not
+    /// know its person yet: the id stands in for one until `name_dms` finds it (review-log 706).
     fn row(&self) -> Row {
         let text = |v: &Option<serde_json::Value>| {
             v.as_ref()
@@ -325,7 +327,7 @@ impl OpenChannel {
             } else {
                 name
             },
-            user: String::new(),
+            user: text(&self.user),
             kind: kind_of(&text(&self.kind)),
             unread: 0,
             mention: 0,
@@ -645,6 +647,13 @@ fn team_of(data: &serde_json::Value) -> &str {
         .unwrap_or_default()
 }
 
+/// Whether an event deletes a message. slack's own delete frame reaches here as a change with this
+/// subtype (review-log 705).
+fn is_delete(event: &str, data: &serde_json::Value) -> bool {
+    let sub = data.get("subtype").and_then(|v| v.as_str());
+    event == "message_deleted" || (event == "message_changed" && sub == Some("message_deleted"))
+}
+
 /// A workspace forgotten: the stored session is gone, the store is not, and the client says both
 /// rather than showing a blank pane (10.15).
 fn apply_forgotten(app: &mut App, team: &str) {
@@ -857,6 +866,7 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
             None => app.names.push((id.to_string(), name.to_string())),
         }
     }
+    app.name_dms();
     // `names_wanted` is the loop's to clear, when it asks: cleared here, a thread page read just before
     // this reply lost its own ask.
 }
@@ -1471,7 +1481,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
         // every connected workspace sends its events here and one is on screen. an event that names
         // another is dropped whole, or its mention, its edit or its upload would show on this one. one
         // that names none is applied as before (review-log 697, 705).
-        Line::Event(Event { data, .. }) if elsewhere(app, team_of(data)) => {}
+        Line::Event(Event { event, data, .. }) if elsewhere(app, team_of(data)) => {
+            // an edit he put away there is his and not that workspace's, and after a switch back no
+            // row would say its message is gone (review-log 706).
+            if is_delete(event, data) {
+                let text = |key: &str| data.get(key).and_then(|v| v.as_str()).unwrap_or_default();
+                let (channel, ts) = (text("channel_id"), text("ts"));
+                app.edit_lost(&format!("{}/{}/edit/{}", team_of(data), channel, ts));
+            }
+        }
         Line::Event(Event { event, data, .. }) => match event.as_str() {
             "thread_upsert" => {
                 // The sidecar says whether the thread is followed after every change, so the
@@ -1776,9 +1794,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An edit changes the words of a row already on screen; a delete leaves
             // the row where it is and marks it, so the shape of the conversation does
             // not jump under the reader.
-            "message_changed"
-                if data.get("subtype").and_then(|v| v.as_str()) != Some("message_deleted") =>
-            {
+            "message_changed" if !is_delete(event, data) => {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
@@ -1824,7 +1840,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         m.is_deleted = true;
                     }
                 }
-                app.edit_lost(channel, ts);
+                app.edit_lost(&app.edit_key(channel, ts));
             }
             // Upload progress is the only sign of life for a big file, and a failure
             // has to be said out loud rather than leaving the composer claiming to be
@@ -2473,6 +2489,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         if at.is_none() {
             app.rows
                 .extend(payload.channel.as_ref().map(OpenChannel::row));
+            app.name_dms();
         }
         // the thread and an unfinished edit belong to the channel being left. a reopen of the same
         // channel, which is what a respawn does, keeps them (review-log 693). a channel that is still
@@ -4810,7 +4827,11 @@ mod tests {
         app.upload_name = Some("big.png".to_string());
         app.upload_percent = 40;
         app.upload_id = "F1".to_string();
+        app.save_name = Some("big.iso".to_string());
+        app.save_percent = Some(42);
         app.leave_workspace();
+        assert_eq!(app.save_name, None, "a save's line too (review-log 706)");
+        assert_eq!(app.save_percent, None);
         assert_eq!(app.upload_name, None);
         assert_eq!(app.upload_percent, 0);
         assert_eq!(app.upload_id, "");
@@ -4956,6 +4977,273 @@ mod tests {
             assert_eq!(app.draft, draft, "{} {}", deleted, channel_open);
             assert_eq!(app.kept_draft("C2"), kept, "{} {}", deleted, channel_open);
             assert_eq!(app.status, status, "{} {}", deleted, channel_open);
+        }
+    }
+
+    // the smaller events of a workspace that is not open leave this one as it was, and the same events
+    // from the open one land (review-log 706).
+    #[test]
+    fn a_smaller_event_from_another_workspace_is_dropped() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.rows[4].user = "U2".to_string();
+        app.thread_open = true;
+        app.thread_root = Some("1766000000.000100".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.head_members = 5;
+        app.status = "as it was".to_string();
+        let seen = |app: &App| {
+            (
+                app.messages()[3].reactions.len(),
+                app.rows[1].unread,
+                app.typing.len(),
+                app.rows[4].presence == Presence::Away,
+                app.own_status.clone(),
+                app.rows[1].name.clone(),
+                app.head_members,
+                app.thread_following,
+                app.save_percent,
+                app.status.clone(),
+            )
+        };
+        let events = [
+            (
+                "reactions_changed",
+                r#""channel_id":"C2","ts":"1766000300.000400","emoji":"tada","action":"added""#,
+            ),
+            (
+                "read_state_changed",
+                r#""channel_id":"C2","latest":"1766000300.000400""#,
+            ),
+            ("typing_start", r#""channel_id":"C2","user_id":"U2""#),
+            ("presence_changed", r#""user_id":"U2","presence":"away""#),
+            ("user_upsert", r#""id":"U1","status_text":"shipping""#),
+            ("channel_upsert", r#""id":"C2","name":"renamed""#),
+            ("members_changed", r#""channel_id":"C2","added":["U3"]"#),
+            (
+                "thread_upsert",
+                r#""channel_id":"C2","root_ts":"1766000000.000100","subscribed":true"#,
+            ),
+            ("save_progress", r#""name":"big.iso","percent":42"#),
+            ("rate_limited", r#""wait":12"#),
+        ];
+        for (name, data) in events {
+            let data = format!(r#"{{"team_id":"T2",{}}}"#, data);
+            apply_line(&mut app, &event(name, &data));
+            assert_eq!(
+                seen(&app),
+                (
+                    0,
+                    3,
+                    0,
+                    false,
+                    "".to_string(),
+                    "general".to_string(),
+                    5,
+                    false,
+                    None,
+                    "as it was".to_string()
+                ),
+                "{}",
+                name
+            );
+        }
+        for (name, data) in events {
+            let data = format!(r#"{{"team_id":"T1",{}}}"#, data);
+            apply_line(&mut app, &event(name, &data));
+        }
+        assert_eq!(
+            seen(&app),
+            (
+                1,
+                0,
+                1,
+                true,
+                "shipping".to_string(),
+                "renamed".to_string(),
+                6,
+                true,
+                Some(42),
+                "slack is rate limiting us, retrying in 12s".to_string()
+            )
+        );
+    }
+
+    // an edit put away by a change of channel gives up its words when its message is deleted: they go
+    // where an open edit's do, and words he had not changed go with the message (review-log 706).
+    #[test]
+    fn an_edit_put_away_gives_its_words_back_when_its_message_is_deleted() {
+        for (name, data) in [
+            (
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            let m = app.messages()[3].clone();
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            app.open(0);
+            assert_eq!(app.open_channel_id(), "C1");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.draft, "", "C1 does not get them");
+            assert_eq!(
+                app.drafts,
+                vec![("C2".to_string(), "on it now".to_string())],
+                "{}",
+                name
+            );
+            assert_eq!(
+                app.status,
+                "a message you were editing was deleted · the words are in its channel's composer"
+            );
+            app.open(1);
+            assert_eq!(app.draft, "on it now", "{}", name);
+
+            // nothing of his in it, so nothing is kept and nothing is said.
+            let mut app = crate::fixture::app();
+            app.begin_edit(&m);
+            app.open(0);
+            app.status = "as it was".to_string();
+            apply_line(&mut app, &event(name, data));
+            assert!(app.drafts.is_empty(), "{}: {:?}", name, app.drafts);
+            assert_eq!(app.status, "as it was", "{}", name);
+        }
+    }
+
+    // with the thread closed no row says the message was a reply, and it still goes to the thread: when
+    // the edit was put away, and when it was sent and refused on either side of the delete
+    // (review-log 706).
+    #[test]
+    fn an_edit_of_a_reply_finds_its_thread_after_the_pane_is_closed() {
+        let deleted = event(
+            "message_deleted",
+            r#"{"channel_id":"C2","ts":"1766000400.000500"}"#,
+        );
+        let refusal = line(
+            r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"message_not_found","message":"message_not_found"}}"#,
+        );
+        for (sent, lines, status) in [
+            (
+                false,
+                vec![&deleted],
+                "a message you were editing was deleted · the words are in its thread's composer",
+            ),
+            (
+                true,
+                vec![&deleted, &refusal],
+                "message_not_found · the words are in its thread's composer",
+            ),
+            (
+                true,
+                vec![&refusal, &deleted],
+                "a message you were editing was deleted · the words are in its thread's composer",
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            let mut reply = app.messages()[3].clone();
+            reply.ts = "1766000400.000500".to_string();
+            reply.thread_ts = Some("1766000000.000100".to_string());
+            app.thread_open = true;
+            app.thread_root = Some("1766000000.000100".to_string());
+            app.thread_channel = Some("C2".to_string());
+            app.thread_messages = vec![reply.clone()];
+            app.begin_edit(&reply);
+            if sent {
+                let place = app.edit_key("C2", "1766000400.000500");
+                app.send_wait = vec![(7, "on it now".to_string(), Some(place))];
+                app.draft_set("");
+                app.end_edit();
+            } else {
+                app.draft_set("on it now");
+            }
+            app.open(0);
+            assert!(app.thread_messages.is_empty(), "the row is gone");
+            for l in lines {
+                apply_line(&mut app, l);
+            }
+            assert_eq!(
+                app.drafts,
+                vec![(
+                    "C2/1766000000.000100".to_string(),
+                    "on it now".to_string()
+                )]
+            );
+            assert_eq!(app.status, status);
+        }
+    }
+
+    // the delete of a message in a workspace he has left is dropped here, except for the words of his
+    // own edit: they wait in that workspace's channel (review-log 706).
+    #[test]
+    fn an_edit_put_away_in_another_workspace_gives_its_words_back() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        let m = app.messages()[3].clone();
+        app.begin_edit(&m);
+        app.draft_set("on it now");
+        app.leave_workspace();
+        app.team_id = "T2".to_string();
+        apply_line(
+            &mut app,
+            &event(
+                "message_changed",
+                r#"{"team_id":"T1","channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        );
+        assert_eq!(app.draft, "");
+        assert_eq!(
+            app.drafts,
+            vec![("T1/C2".to_string(), "on it now".to_string())]
+        );
+        assert_eq!(
+            app.status,
+            "a message you were editing in another workspace was deleted · the words are in its channel's composer"
+        );
+    }
+
+    // a dm the sidebar does not list is drawn by its person's name: the reply's, or one the client
+    // knows, or the one it asks for. the id is only what stands there until then (review-log 706).
+    #[test]
+    fn a_dm_the_sidebar_does_not_list_has_a_name() {
+        let open = |name: &str| {
+            line(&format!(
+                r#"{{"kind":"reply","id":0,"ok":true,"data":{{"channel":{{"id":"D9","name":"{}","kind":"dm","user":"U9"}},"messages":[]}}}}"#,
+                name
+            ))
+        };
+        for (sent, known, drawn) in [
+            ("alice", "", "alice"),
+            ("", "alice", "alice"),
+            ("", "", "D9"),
+        ] {
+            let mut app = crate::fixture::app();
+            if !known.is_empty() {
+                app.names.push(("U9".to_string(), known.to_string()));
+            }
+            app.opening = Some("D9".to_string());
+            apply_line(&mut app, &open(sent));
+            let row = app.open_row().expect("the dm is open");
+            assert_eq!(row.id, "D9");
+            assert_eq!(row.user, "U9");
+            assert_eq!(row.name, drawn);
+            if drawn == "D9" {
+                assert!(app.names_wanted);
+                assert_eq!(app.unnamed(), vec!["U9".to_string()]);
+                apply_line(
+                    &mut app,
+                    &line(
+                        r#"{"kind":"reply","id":0,"ok":true,"data":{"people":[{"id":"U9","display_name":"alice"}]}}"#,
+                    ),
+                );
+                assert_eq!(app.open_row().expect("still open").name, "alice");
+                assert!(app.unnamed().is_empty());
+            }
         }
     }
 
