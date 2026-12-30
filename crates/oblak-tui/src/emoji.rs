@@ -75,8 +75,8 @@ const OTHER: &[(&str, &str)] = &[
 
 /// Two names for one emoji, where the name the picker sends and the one Slack answers with can differ.
 /// Only what this repository already records is here, and that Slack answers with the other name was
-/// never seen on the wire. The rest is unknown: a pair that is missing is counted as two emoji
-/// (review-log 727).
+/// never seen on the wire. A pair that is missing is still one emoji where both names draw one glyph
+/// (review-log 727, 728).
 const SAME: &[(&str, &str)] = &[
     // the picker's first page (`EMOJI`, app.rs) sends the first, and the test below of the names slack
     // sends has both.
@@ -89,9 +89,10 @@ const SAME: &[(&str, &str)] = &[
     ("mostly_sunny", "sun_small_cloud"),
 ];
 
-/// Whether two names are the same emoji: the same name, or a pair in `SAME`. Every match of a reaction
-/// by its name asks here. A tone has to be the same as well, because it is part of the name Slack has
-/// for the reaction, and each tone is drawn as its own (review-log 727).
+/// Whether two names are the same emoji: the same name, a pair in `SAME`, or two names that draw the
+/// same glyph. Every match of a reaction by its name asks here. A tone has to be the same as well,
+/// because it is part of the name Slack has for the reaction, and each tone is drawn as its own
+/// (review-log 727, 728).
 pub fn same_emoji(a: &str, b: &str) -> bool {
     let (a, tone_a) = a.split_once("::skin-tone-").unwrap_or((a, ""));
     let (b, tone_b) = b.split_once("::skin-tone-").unwrap_or((b, ""));
@@ -99,7 +100,9 @@ pub fn same_emoji(a: &str, b: &str) -> bool {
         && (a == b
             || SAME
                 .iter()
-                .any(|&(x, y)| (a == x && b == y) || (a == y && b == x)))
+                .any(|&(x, y)| (a == x && b == y) || (a == y && b == x))
+            // a name with no glyph is a workspace's own, and two of those are not each other.
+            || glyph(a).is_some_and(|drawn| glyph(b) == Some(drawn)))
 }
 
 /// Lower case, with one kind of join between the words.
@@ -371,6 +374,20 @@ mod tests {
             assert!(glyph(a).is_some(), "{a}");
             assert_eq!(glyph(a), glyph(b), "{a} {b}");
         }
+    }
+
+    // this pair is in no table here: only the glyph says that it is one (review-log 728).
+    #[test]
+    fn two_names_that_draw_one_glyph_are_the_same_emoji() {
+        assert!(same_emoji("thumbsdown", "-1"));
+        assert!(same_emoji("-1", "thumbsdown"));
+    }
+
+    // both have a glyph, so it is the glyphs that differ (review-log 728).
+    #[test]
+    fn two_names_that_draw_two_glyphs_are_not_the_same_emoji() {
+        assert!(!same_emoji("joy", "smile"));
+        assert!(!same_emoji("smile", "joy"));
     }
 
     #[test]

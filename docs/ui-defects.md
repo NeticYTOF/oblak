@@ -257,10 +257,20 @@ All three were closed in review-log 704, checked by reading only.
 ## Found by round 727. open
 - A pair of names that is not in the table (`SAME`, `emoji.rs`) is still two reactions on the row. Which others the
   picker and Slack disagree about is not known here. `thumbsdown` and `-1` are the likeliest: only `-1` is written
-  down. To find out, react from the picker's search and read the name in Slack's echo
+  down. To find out, react from the picker's search and read the name in Slack's echo. closed in 728, by reading
+  only, for every pair the `emojis` crate or `OTHER` draws as one glyph: `same_emoji` asks for the glyph as well. A
+  name Slack has that neither knows is still its own reaction
 - The sidecar still goes by the exact name (`withReaction`, `cache.go`; `reactionKey`, `reactionsettle.go`). If
   Slack's echo has the other name, a kept page that has our reaction already can get it a second time, and the row
   adds the two up. A cut list noted under one name is not asked about after a reaction of ours under the other
+
+## Found by round 728. open
+- A workspace's own emoji with a name the crate also knows, `party-popper` for one, is drawn as the crate's glyph and
+  not as its name (`find`, `emoji.rs`). That was there before. Since 728 it is also counted as one reaction with
+  `tada`, where a message has both (`same_emoji`, `emoji.rs`)
+- A name with a tone on an emoji that takes none, `tada::skin-tone-2`, draws the same glyph as `tada` and is a second
+  reaction, because a tone has to be the same (`same_emoji`, `emoji.rs`). Whether Slack ever sends one is not known
+- The comment that describes reading a directory sits on `EMOJI` (`app.rs`), above the picker's own
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

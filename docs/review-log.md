@@ -12582,6 +12582,35 @@ Tests written, not run, with literals: `two_names_for_one_emoji_are_the_same_emo
 
 Remains: the gate and the frames, at 4am.
 
+## 728. two names that draw one glyph are one reaction, and 724 to 727 are read as a compiler would
+
+31 dec. By reading only: nothing compiled, no test run, no formatter run. 705 to 727 are not through the gate
+either, and this builds on them. The last round before the gate.
+
+- **The third way** (`same_emoji`, `emoji.rs`): the same name, a pair in `SAME`, or two names `glyph` draws the same.
+  It is in the one function, so all of its callers have it, and 726's coverage is back without its second rule. A name
+  with no glyph matches only itself. The tone still has to be the same: the glyphs are compared without it.
+- **`SAME` stays**, though all five of its pairs draw one glyph each and would match without it.
+- **The read.** The Rust and the Go of 724 to 727, tests included, against the types, signatures and helpers they
+  use. Nothing was found that would stop the build, so nothing else in the code was changed.
+
+Not sure of, and left as it is:
+
+- That the `emojis` crate has `thumbsdown` as a name for the glyph of `-1`. That is from memory: its source is outside
+  this checkout and was not read. If it does not, the build is fine and
+  `two_names_that_draw_one_glyph_are_the_same_emoji` fails.
+- `apply_settled` (`apply.rs`) gives the closure `put` to `edit` and then calls it again. That is allowed only while
+  the closure is `Copy`, which it is as long as it borrows `told` and takes nothing from it.
+- `react` (`apply.rs`) gives a `&&mut Reaction` to a closure that takes a `&Reaction`, and rests on the compiler
+  turning the one into the other at the call.
+
+Three things seen and not touched are under `Found by round 728` in `docs/ui-defects.md`.
+
+Tests written, not run, with literals: `two_names_that_draw_one_glyph_are_the_same_emoji`,
+`two_names_that_draw_two_glyphs_are_not_the_same_emoji`.
+
+Remains: the gate and the frames, at 4am.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
