@@ -244,11 +244,23 @@ All three were closed in review-log 704, checked by reading only.
   the emoji with a count of one, from what it was just told. 725 was for the lists that are there. closed in 726,
   by reading only: it does that, for a minute after the reaction
 
-## Found by round 726. open
+## Found by round 726. closed
 - The picker sends `thumbsup`, and Slack can call the same emoji `+1`. If its echo does, your one reaction is on the
   row under both names until the next page (`reactions_changed`, `apply.rs`), and `own_reaction` (`app.rs`) keeps two
   notes of it. 726 compares the emoji and not the name, but only where it puts one on a page: the rest of
-  `settle_reactions` still goes by name. That Slack answers with `+1` was not checked here
+  `settle_reactions` still goes by name. That Slack answers with `+1` was not checked here. closed in 727, by
+  reading only, for the pairs this repository records: `same_emoji` (`emoji.rs`) says whether two names are one
+  emoji, and every match of a reaction by name in the client asks it. Grounded: `thumbsup` and `+1`, and the four
+  glyphs with two names in `OTHER`, are each one emoji. A guess: that Slack answers with the other name at all, and
+  that it never sends both on one message, where the row adds the two counts
+
+## Found by round 727. open
+- A pair of names that is not in the table (`SAME`, `emoji.rs`) is still two reactions on the row. Which others the
+  picker and Slack disagree about is not known here. `thumbsdown` and `-1` are the likeliest: only `-1` is written
+  down. To find out, react from the picker's search and read the name in Slack's echo
+- The sidecar still goes by the exact name (`withReaction`, `cache.go`; `reactionKey`, `reactionsettle.go`). If
+  Slack's echo has the other name, a kept page that has our reaction already can get it a second time, and the row
+  adds the two up. A cut list noted under one name is not asked about after a reaction of ours under the other
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

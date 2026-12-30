@@ -2589,13 +2589,13 @@ impl App {
     /// believed for the rest of the session.
     const ECHO_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
-    /// One of our own reactions was told, for the first time or the second.
+    /// One of our own reactions was told, for the first time or the second. The second can use the
+    /// emoji's other name, so an emoji has one note, under the name it was told by last (review-log 727).
     pub(crate) fn own_reaction(&mut self, channel: &str, ts: &str, emoji: &str, added: bool) {
         self.reacted.retain(|r| r.at.elapsed() < Self::ECHO_WAIT);
-        let at = self
-            .reacted
-            .iter()
-            .position(|r| r.channel == channel && r.ts == ts && r.emoji == emoji);
+        let at = self.reacted.iter().position(|r| {
+            r.channel == channel && r.ts == ts && crate::emoji::same_emoji(&r.emoji, emoji)
+        });
         let first = at
             .map(|at| self.reacted.remove(at))
             .filter(|r| r.added == added && !r.echoed);
@@ -2628,7 +2628,7 @@ impl App {
                 let told = self.reacted.iter().find(|t| {
                     t.channel == m.channel_id
                         && t.ts == m.ts
-                        && t.emoji == r.name
+                        && crate::emoji::same_emoji(&t.emoji, &r.name)
                         && t.at.elapsed() < Self::ECHO_WAIT
                 });
                 let Some(told) = told else { continue };
@@ -2654,7 +2654,7 @@ impl App {
             if emptied {
                 m.reactions.retain(|r| r.count > 0);
             }
-            for (i, told) in self.reacted.iter().enumerate() {
+            for told in &self.reacted {
                 if !told.added
                     || told.channel != m.channel_id
                     || told.ts != m.ts
@@ -2662,18 +2662,13 @@ impl App {
                 {
                     continue;
                 }
-                // one emoji can have two names: the picker sends `thumbsup`, and slack can answer with
-                // `+1`. by name alone ours would be put beside itself on a page that has it.
-                let glyph = emoji_by_name(&told.emoji);
-                let same = |name: &str| {
-                    name == told.emoji || (glyph.is_some() && emoji_by_name(name) == glyph)
-                };
-                // what was told last about an emoji is what counts, under either name.
-                let told_later = self.reacted[i + 1..]
+                // once it is there it is found here, so a second look adds nothing. the page can have it
+                // under its other name, and ours would be put beside itself.
+                let there = m
+                    .reactions
                     .iter()
-                    .any(|t| t.channel == told.channel && t.ts == told.ts && same(&t.emoji));
-                // once it is there it is found here, so a second look adds nothing.
-                if told_later || m.reactions.iter().any(|r| same(&r.name)) {
+                    .any(|r| crate::emoji::same_emoji(&r.name, &told.emoji));
+                if there {
                     continue;
                 }
                 m.reactions.push(oblak_store::Reaction {

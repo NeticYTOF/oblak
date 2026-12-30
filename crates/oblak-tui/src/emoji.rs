@@ -73,6 +73,35 @@ const OTHER: &[(&str, &str)] = &[
     ("flag-wales", "\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}"),
 ];
 
+/// Two names for one emoji, where the name the picker sends and the one Slack answers with can differ.
+/// Only what this repository already records is here, and that Slack answers with the other name was
+/// never seen on the wire. The rest is unknown: a pair that is missing is counted as two emoji
+/// (review-log 727).
+const SAME: &[(&str, &str)] = &[
+    // the picker's first page (`EMOJI`, app.rs) sends the first, and the test below of the names slack
+    // sends has both.
+    ("thumbsup", "+1"),
+    // the four glyphs that have two rows in `OTHER`: both names are down as slack's there, and the
+    // picker's search offers both.
+    ("the_horns", "sign_of_the_horns"),
+    ("crossed_fingers", "hand_with_index_and_middle_fingers_crossed"),
+    ("middle_finger", "reversed_hand_with_middle_finger_extended"),
+    ("mostly_sunny", "sun_small_cloud"),
+];
+
+/// Whether two names are the same emoji: the same name, or a pair in `SAME`. Every match of a reaction
+/// by its name asks here. A tone has to be the same as well, because it is part of the name Slack has
+/// for the reaction, and each tone is drawn as its own (review-log 727).
+pub fn same_emoji(a: &str, b: &str) -> bool {
+    let (a, tone_a) = a.split_once("::skin-tone-").unwrap_or((a, ""));
+    let (b, tone_b) = b.split_once("::skin-tone-").unwrap_or((b, ""));
+    tone_a == tone_b
+        && (a == b
+            || SAME
+                .iter()
+                .any(|&(x, y)| (a == x && b == y) || (a == y && b == x)))
+}
+
 /// Lower case, with one kind of join between the words.
 fn plain(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -310,6 +339,38 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{} of them:\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    // every name is written out here, so a pair that is changed or lost in the table is seen
+    // (review-log 727).
+    #[test]
+    fn two_names_for_one_emoji_are_the_same_emoji() {
+        for (a, b, want) in [
+            ("tada", "tada", true),
+            ("thumbsup", "+1", true),
+            ("the_horns", "sign_of_the_horns", true),
+            ("crossed_fingers", "hand_with_index_and_middle_fingers_crossed", true),
+            ("middle_finger", "reversed_hand_with_middle_finger_extended", true),
+            ("mostly_sunny", "sun_small_cloud", true),
+            ("thumbsup::skin-tone-3", "+1::skin-tone-3", true),
+            // a tone is part of which reaction it is.
+            ("thumbsup::skin-tone-3", "+1::skin-tone-4", false),
+            ("thumbsup::skin-tone-3", "+1", false),
+            ("tada", "heart", false),
+            ("+1", "-1", false),
+            ("thumbsup", "-1", false),
+            ("party-parrot", "party-parrot", true),
+            // two of a workspace's own are not each other because neither has a glyph.
+            ("party-parrot", "shipit-parrot", false),
+        ] {
+            assert_eq!(same_emoji(a, b), want, "{a} {b}");
+            assert_eq!(same_emoji(b, a), want, "{b} {a}");
+        }
+        // a pair that is drawn as two different glyphs would be a mistake in the table.
+        for (a, b) in SAME {
+            assert!(glyph(a).is_some(), "{a}");
+            assert_eq!(glyph(a), glyph(b), "{a} {b}");
+        }
     }
 
     #[test]

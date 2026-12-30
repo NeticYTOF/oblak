@@ -12547,6 +12547,41 @@ Test written, not run, with literals: `the_first_of_an_emoji_is_put_on_a_page_fr
 
 Remains: the gate and the frames, at 4am.
 
+## 727. two names for one emoji are one reaction
+
+31 dec. By reading only: nothing compiled, no test run, no formatter run. 705 to 726 are not through the gate
+either, and this builds on them. The last code round before the gate.
+
+- **One rule** (`same_emoji`, `emoji.rs`): two names are the same emoji when they are the same name, or a pair in
+  the table `SAME`. A tone has to be the same as well, so `thumbsup::skin-tone-3` is `+1::skin-tone-3` and not `+1`.
+- **The table** has five pairs, each already in this repository. `thumbsup` and `+1`: the first is the picker's
+  (`EMOJI`, `app.rs`), and both are in the test `the_names_slack_sends_become_what_they_are`. The other four are the
+  glyphs with two rows in `OTHER`: `the_horns`, `crossed_fingers`, `middle_finger` and `mostly_sunny`, each with its
+  other name.
+- **Who asks it**: `own_reaction` and `settle_reactions` (`app.rs`), and `reactions_changed`, `reactions_of` and
+  `apply_settled` (`apply.rs`). The brief does not name `apply_settled`. It looks up the mark a row had by the
+  emoji's name, so it is the same match.
+- **One note for an emoji** in `own_reaction`, under the name it was told by last. 726 looked for a later note under
+  another name in `settle_reactions`. There can be none now for a pair in the table, so that look is gone.
+- **One entry for an emoji** (`reactions_of`): a page with both names gives one, under the first name, with the
+  counts added, ours if either is, and cut if either is.
+
+Narrower than 726 in one place. Before it put ours on a page, 726 asked whether two names draw the same glyph, which
+took in every name the `emojis` crate has. That was a second rule, so it is gone, and that place knows the five pairs
+only. `thumbsdown` and `-1` are the likeliest pair to be missing: only `-1` is written down here.
+
+Guesses: that Slack answers with the other name of a pair at all, and that it never sends both on one message. If
+it sent both with one person on each, that person would be counted twice.
+
+Left, under `Found by round 727` in `docs/ui-defects.md`: the pairs nobody has written down, and the sidecar, which
+still goes by the exact name.
+
+Tests written, not run, with literals: `two_names_for_one_emoji_are_the_same_emoji`,
+`our_reaction_under_slacks_other_name_is_not_a_second_one`, `a_page_with_both_names_shows_one_entry`,
+`a_settled_reaction_finds_our_mark_under_the_other_name`.
+
+Remains: the gate and the frames, at 4am.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

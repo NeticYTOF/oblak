@@ -2123,7 +2123,9 @@ fn apply_one(app: &mut App, line: &Line) {
                 // One rule, two places: the channel's window in the store, and the thread's own
                 // rows, which are a page the sidecar sent rather than a window (review-log 352).
                 fn react(m: &mut oblak_store::Message, emoji: &str, added: bool, ours: bool) {
-                    match m.reactions.iter_mut().find(|r| r.name == emoji) {
+                    // under either name, or slack's echo would put ours beside itself (review-log 727).
+                    let same = |r: &oblak_store::Reaction| crate::emoji::same_emoji(&r.name, emoji);
+                    match m.reactions.iter_mut().find(|r| same(r)) {
                         // the row has this one already.
                         Some(r) if ours && !r.maybe_mine && r.mine == added => {}
                         Some(r) => {
@@ -2137,7 +2139,7 @@ fn apply_one(app: &mut App, line: &Line) {
                             } else if r.count > 1 {
                                 r.count -= 1;
                             } else {
-                                m.reactions.retain(|r| r.name != emoji);
+                                m.reactions.retain(|r| !same(r));
                             }
                         }
                         None => {
@@ -2314,21 +2316,35 @@ fn cards_of(list: Vec<WireCard>) -> Vec<oblak_store::Card> {
 
 /// A reaction as the row stores it: the name, how many people used it, and whether we are one of them,
 /// as far as the list of who reacted can say.
+///
+/// One emoji is one entry, also when the page has it under two names: the counts are added, and it is
+/// ours if either is. This rests on a guess, that Slack never sends both on one message. If it did, and
+/// somebody was on both, they would be counted twice here (review-log 727).
 fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction> {
-    list.into_iter()
-        .filter(|r| !r.name.is_empty())
-        .map(|r| {
-            let mine = !me.is_empty() && r.users.iter().any(|u| u == me);
-            let cut = (r.users.len() as u32) < r.count;
-            oblak_store::Reaction {
-                mine,
-                maybe_mine: !mine && cut,
-                cut,
-                name: r.name,
-                count: r.count,
-            }
-        })
-        .collect()
+    let mut row: Vec<oblak_store::Reaction> = Vec::with_capacity(list.len());
+    for r in list.into_iter().filter(|r| !r.name.is_empty()) {
+        let mine = !me.is_empty() && r.users.iter().any(|u| u == me);
+        let cut = (r.users.len() as u32) < r.count;
+        let had = row
+            .iter_mut()
+            .find(|had| crate::emoji::same_emoji(&had.name, &r.name));
+        if let Some(had) = had {
+            had.count = had.count.saturating_add(r.count);
+            had.mine |= mine;
+            // one cut list is enough for the sum to have people in it that nobody named.
+            had.cut |= cut;
+            had.maybe_mine = !had.mine && had.cut;
+            continue;
+        }
+        row.push(oblak_store::Reaction {
+            mine,
+            maybe_mine: !mine && cut,
+            cut,
+            name: r.name,
+            count: r.count,
+        });
+    }
+    row
 }
 
 /// One message's reactions, whole, put on its row in the list and in the thread pane. Which are ours is
@@ -2340,7 +2356,10 @@ fn apply_settled(app: &mut App, channel: &str, ts: &str, list: Vec<WireReaction>
     let put = |m: &mut oblak_store::Message| {
         let mut next = told.reactions.clone();
         for r in next.iter_mut().filter(|r| r.maybe_mine) {
-            let had = m.reactions.iter().find(|h| h.name == r.name);
+            let had = m
+                .reactions
+                .iter()
+                .find(|h| crate::emoji::same_emoji(&h.name, &r.name));
             if let Some(had) = had.filter(|h| !h.maybe_mine) {
                 r.mine = had.mine;
                 r.maybe_mine = false;
@@ -6541,6 +6560,157 @@ mod tests {
                 assert_eq!(seen(&again), want, "{} {}", list, data);
             }
         }
+    }
+
+    // the picker says `thumbsup` and slack can say `+1`: one reaction of ours is one on the row, whichever
+    // name the row, the page and each telling use, in the list and in the thread (review-log 727).
+    #[test]
+    fn our_reaction_under_slacks_other_name_is_not_a_second_one() {
+        let two = r#"{"name":"+1","count":2,"users":["U1","U2"]}"#;
+        let ours = r#"{"name":"+1","count":3,"users":["U1","U2","U9"]}"#;
+        let cut = r#"{"name":"+1","count":900,"users":["U1","U2"]}"#;
+        // the page that is there first, whether we add or remove, what the row says after each of the
+        // two tellings, and what it says when the same page, from before them, lands again.
+        for (list, action, told, late) in [
+            ("", "added", ("thumbsup", 1, true), ("+1", 1, true)),
+            (two, "added", ("+1", 3, true), ("+1", 3, true)),
+            (ours, "removed", ("+1", 2, false), ("+1", 2, false)),
+            // a cut list keeps its own count, and after the echo its mark is open again (716).
+            (cut, "added", ("+1", 901, true), ("+1", 900, false)),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let row = format!(r#"{{"ts":"5.0","text":"green","reactions":[{}]}}"#, list);
+            let pages = |app: &mut App| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row
+                    )),
+                );
+                app.thread_asked = Some("5.0".to_string());
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                        row
+                    )),
+                );
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.name.clone(), r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            let told = vec![(told.0.to_string(), told.1, told.2)];
+            let late = vec![(late.0.to_string(), late.1, late.2)];
+            pages(&mut app);
+            // the command under the picker's name, then slack's echo under its own.
+            for emoji in ["thumbsup", "+1"] {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"{}","action":"{}"}}"#,
+                    emoji, action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                assert_eq!(seen(app.messages()), told, "{} {}", list, data);
+                assert_eq!(seen(&app.thread_messages), told, "{} {}", list, data);
+            }
+            for _ in 0..2 {
+                pages(&mut app);
+                assert_eq!(seen(app.messages()), late, "{} {}", list, action);
+                assert_eq!(seen(&app.thread_messages), late, "{} {}", list, action);
+            }
+        }
+    }
+
+    // a page with both names for one emoji is one entry on the row, under the first name, with the counts
+    // added, and ours if either is. two emoji that are not the same stay two (review-log 727).
+    #[test]
+    fn a_page_with_both_names_shows_one_entry() {
+        // the page's list, and each entry's name, count, `mine`, `maybe_mine` and `cut`.
+        for (list, want) in [
+            (
+                r#"{"name":"thumbsup","count":2,"users":["U1","U2"]},{"name":"heart","count":1,"users":["U1"]},{"name":"+1","count":1,"users":["U9"]}"#,
+                vec![
+                    ("thumbsup", 3, true, false, false),
+                    ("heart", 1, false, false, false),
+                ],
+            ),
+            (
+                r#"{"name":"+1","count":1,"users":["U9"]},{"name":"thumbsup","count":2,"users":["U1","U2"]}"#,
+                vec![("+1", 3, true, false, false)],
+            ),
+            // one of the two is cut, so the entry is. the other names us, so the mark is not open.
+            (
+                r#"{"name":"+1","count":900,"users":["U1"]},{"name":"thumbsup","count":1,"users":["U9"]}"#,
+                vec![("+1", 901, true, false, true)],
+            ),
+            (
+                r#"{"name":"thumbsup","count":1,"users":["U2"]},{"name":"+1","count":900,"users":["U1"]}"#,
+                vec![("thumbsup", 901, false, true, true)],
+            ),
+            // different ones.
+            (
+                r#"{"name":"+1","count":2,"users":["U1","U9"]},{"name":"-1","count":1,"users":["U2"]}"#,
+                vec![
+                    ("+1", 2, true, false, false),
+                    ("-1", 1, false, false, false),
+                ],
+            ),
+            (
+                r#"{"name":"tada","count":1,"users":["U9"]},{"name":"heart","count":2,"users":["U1","U2"]}"#,
+                vec![
+                    ("tada", 1, true, false, false),
+                    ("heart", 2, false, false, false),
+                ],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{}]}}]}}}}"#,
+                    list
+                )),
+            );
+            let seen: Vec<(&str, u32, bool, bool, bool)> = app.messages()[0]
+                .reactions
+                .iter()
+                .map(|r| (r.name.as_str(), r.count, r.mine, r.maybe_mine, r.cut))
+                .collect();
+            assert_eq!(seen, want, "{}", list);
+        }
+    }
+
+    // slack's answer about one message can use the other name too. where its list is cut and does not
+    // name us, the mark the row had is still found (review-log 727).
+    #[test]
+    fn a_settled_reaction_finds_our_mark_under_the_other_name() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"thumbsup","count":900,"users":["U1","U9"]}]}]}}"#,
+            ),
+        );
+        apply_line(
+            &mut app,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":[{"name":"+1","count":905,"users":["U1","U2"]}]}"#,
+            ),
+        );
+        let seen: Vec<(&str, u32, bool, bool)> = app.messages()[0]
+            .reactions
+            .iter()
+            .map(|r| (r.name.as_str(), r.count, r.mine, r.maybe_mine))
+            .collect();
+        assert_eq!(seen, [("+1", 905, true, false)]);
     }
 
     // a cut list keeps the count slack gave it, whichever way we were told and whether or not it names
