@@ -11609,6 +11609,60 @@ Found on the way and not fixed, from reading: `y` on a deleted message copies th
 already open when its message is deleted stays open. And an edit refused because its message is gone says its words
 are kept with the message, where `e` no longer reaches them.
 
+## 705. live events name their workspace, y keeps a deleted message's words, and an edit closes with its message
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at.
+
+Changed:
+
+- live events. Before: a message, an edit, a delete, a send result or an upload named no workspace, so 697's check
+  could not see them, and a mention in a background workspace raised a toast over the open one. After: the sidecar
+  puts `team_id` on `message_new`, `message_changed`, `message_deleted`, `send_result`, `upload_progress` and
+  `upload_failed`, and the client drops any event that names another workspace, in one place before the match. The
+  `session` event's own check went, because that one covers it. An event that names none is applied as before.
+  Verified by reading only.
+- the upload line on a switch. An upload's last event is now dropped after a switch away from it, so
+  `leave_workspace` clears the line and the id `esc` cancels with. Coming back while it still runs shows it again
+  at the next percent. Verified by reading only.
+- a delete made anywhere but in this client. Found on the way, and the edit fix does not work without it: the
+  sidecar sends Slack's delete frame as `message_changed` with subtype `message_deleted`, and the client read that
+  as an edit with no words and did nothing. It now takes it as a delete. Verified by reading only.
+- `y` on a deleted message. Before: its words went to the clipboard. After: nothing is copied and the status line
+  says `this message was deleted`. Verified by reading only.
+- an edit whose message is deleted. Before: it stayed open, and enter sent an edit of nothing. After: it closes.
+  Words he had changed go to the composer the message came from, its thread's or its channel's, and the line says
+  `the message was deleted · the words are in its channel's composer`. Words he had not changed are the deleted
+  message's own and are dropped. Verified by reading only.
+- a refused edit whose message is known to be deleted. Before: `the words are kept with their message`. After: the
+  words go to the same composer, and Slack's reason is followed by the same sentence. Verified by reading only.
+
+For the owner:
+
+- If that composer already has other words, they stay and the edit's words are lost, and the line says so. This is
+  the `send_refused` gap 704 describes, and the list it proposes would close both.
+- The words land where the keys are, as they do for an edit that is too old (698). An enter pressed just as the
+  delete arrives sends them as a new message.
+
+Tests written, not run, with literals for what they expect: `TestLiveEventsNameTheirWorkspace` in
+`sidecar/eventteam_test.go`, `a_live_event_from_another_workspace_is_dropped`,
+`a_switch_takes_the_upload_line_with_it`, `y_does_not_copy_a_deleted_message`,
+`an_open_edit_closes_when_its_message_is_deleted`, `an_edit_of_a_deleted_reply_goes_to_its_thread`,
+`a_refused_edit_of_a_deleted_message_goes_to_its_channel`. `TestTheEventPayloadsMatchTheirEmits` compares
+`docs/protocol.md` with the emits, so the page changed with them.
+
+Remains:
+
+- A run of the tests and both formatters. The sidecar has to be rebuilt with the client: an old one names no
+  workspace, and the client then behaves as before.
+- Events that still name no workspace: reactions, read marks, typing, presence, channel, user, member, thread,
+  save and notify. A background one can still touch a row here that has the same id.
+- Words of an edit that is not open when its message is deleted are still kept with it, out of reach: one put away
+  by a change of channel, or one refused before the delete arrives. The same for a reply whose thread is closed
+  when the refusal comes, because the client has no row that says it was deleted.
+- `send_refused`, as in 704.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

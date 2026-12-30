@@ -717,12 +717,15 @@ func channelRowOf(c channelRow) map[string]interface{} {
 // liveMessageData is the payload of a message that arrived over the socket: the row
 // toWireMessage built, with the channel it belongs to added. Marshalling the struct
 // rather than copying its fields by hand is the point - a field added to the row
-// appears on the live event the same day, instead of being remembered.
-func liveMessageData(channel string, w wireMessage) map[string]interface{} {
+// appears on the live event the same day, instead of being remembered. The workspace
+// is on it because every connected one sends to the same client, which shows only one
+// of them (review-log 705).
+func liveMessageData(teamID, channel string, w wireMessage) map[string]interface{} {
 	data := map[string]interface{}{}
 	if raw, err := json.Marshal(w); err == nil {
 		_ = json.Unmarshal(raw, &data)
 	}
+	data["team_id"] = teamID
 	data["channel_id"] = channel
 	return data
 }
@@ -855,6 +858,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 	rep, err := l.api.postMessage(ctx, channelID, text, threadTS, clientID, broadcast)
 	if err != nil {
 		m.emit("send_result", map[string]interface{}{
+			"team_id":    teamID,
 			"client_id":  clientID,
 			"channel_id": channelID,
 			"error":      err.Error(),
@@ -875,6 +879,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 		l.pages.drop(rep.Channel)
 	}
 	m.emit("send_result", map[string]interface{}{
+		"team_id":    teamID,
 		"client_id":  clientID,
 		"channel_id": rep.Channel,
 		"ts":         rep.TS,
@@ -994,7 +999,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 				l.pages.drop(channel)
 			}
 			data := map[string]interface{}{
-				"channel_id": channel, "ts": ts, "subtype": base.Subtype,
+				"team_id": teamID, "channel_id": channel, "ts": ts, "subtype": base.Subtype,
 			}
 			// An edit carries the new text, the same field the edit command emits,
 			// so the row can be redrawn without fetching the page again. A delete
@@ -1025,7 +1030,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l := m.get(teamID); l != nil {
 			link = permalinkBase(l.rec.TeamDomain, channel)
 		}
-		m.emit("message_new", liveMessageData(channel, toWireMessage(base.slackMessage, link)))
+		m.emit("message_new", liveMessageData(teamID, channel, toWireMessage(base.slackMessage, link)))
 		// The cached page for this channel is now stale by exactly one message.
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
@@ -1035,12 +1040,12 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
-		m.emit("message_changed", map[string]interface{}{"channel_id": channel, "ts": base.TS})
+		m.emit("message_changed", map[string]interface{}{"team_id": teamID, "channel_id": channel, "ts": base.TS})
 	case "message_deleted":
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
-		m.emit("message_deleted", map[string]interface{}{"channel_id": channel, "ts": base.TS})
+		m.emit("message_deleted", map[string]interface{}{"team_id": teamID, "channel_id": channel, "ts": base.TS})
 	case "reaction_added", "reaction_removed":
 		// A reaction frame carries the message it is about one level down, in
 		// item: {type, channel, ts}. Reading the flat fields gave every reaction an
@@ -1288,7 +1293,7 @@ func (m *manager) editMessage(teamID, channelID, ts, text string) error {
 		l.pages.drop(channelID)
 	}
 	m.emit("message_changed", map[string]interface{}{
-		"channel_id": channelID, "ts": ts, "text": text,
+		"team_id": teamID, "channel_id": channelID, "ts": ts, "text": text,
 	})
 	return nil
 }
@@ -1309,7 +1314,7 @@ func (m *manager) deleteMessage(teamID, channelID, ts string) error {
 	if l.pages != nil {
 		l.pages.drop(channelID)
 	}
-	m.emit("message_deleted", map[string]interface{}{"channel_id": channelID, "ts": ts})
+	m.emit("message_deleted", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "ts": ts})
 	return nil
 }
 
@@ -1848,7 +1853,7 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 		l.pages.drop(channelID)
 	}
 	m.emit("send_result", map[string]interface{}{
-		"channel_id": channelID, "files": len(ids), "client_id": "",
+		"team_id": teamID, "channel_id": channelID, "files": len(ids), "client_id": "",
 	})
 	return map[string]interface{}{"files": len(ids), "file_ids": ids}, nil
 }
@@ -1905,13 +1910,13 @@ func (m *manager) putUploadBytes(l *live, up *pendingUpload, quiet bool) error {
 		}
 		last = pct
 		m.emit("upload_progress", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name,
+			"team_id": l.rec.TeamID, "upload_id": up.fileID, "name": up.name,
 			"sent": sent, "total": total, "percent": pct,
 		})
 	})
 	if err != nil {
 		m.emit("upload_failed", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name, "error": err.Error(),
+			"team_id": l.rec.TeamID, "upload_id": up.fileID, "name": up.name, "error": err.Error(),
 		})
 		return fmt.Errorf("%s: %w", up.path, err)
 	}
@@ -2042,7 +2047,7 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 		l.pages.drop(channelID)
 	}
 	m.emit("send_result", map[string]interface{}{
-		"channel_id": channelID, "files": 1, "client_id": "",
+		"team_id": teamID, "channel_id": channelID, "files": 1, "client_id": "",
 	})
 	return map[string]interface{}{
 		"file_id": up.fileID, "name": up.name, "bytes": up.size,

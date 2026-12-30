@@ -159,9 +159,10 @@ Event (pushed to the UI)
   ChannelUpsert{id, name?, topic?, kind?, is_member?, archived?, users?}   one field
   or several: opening a DM sends id, name, kind, is_member and users, a rename sends
   id and name, an archive sends id and archived
-  MessageNew{channel_id, then every field of Message}
-  MessageChanged{channel_id, ts, subtype, text?}
-  MessageDeleted{channel_id, ts}
+  MessageNew{team_id, channel_id, then every field of Message}
+  MessageChanged{team_id, channel_id, ts, subtype, text?}   subtype message_deleted is
+  a delete that came over the socket
+  MessageDeleted{team_id, channel_id, ts}
   ReactionsChanged{channel_id, ts, emoji, action}
   ReadStateChanged{channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
   the other: one channel marked read, or a whole mark-all-read with what it skipped
@@ -171,10 +172,10 @@ Event (pushed to the UI)
   ThreadUpsert{channel_id, root_ts, subscribed}
   MembersChanged{channel_id, added[]?, removed[]?}
   Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name, user_id, text, thread_ts?, at}
-  SendResult{channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
+  SendResult{team_id, channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
   error is why it did not
-  UploadProgress{upload_id, name, sent, total, percent}
-  UploadFailed{upload_id, name, error}
+  UploadProgress{team_id, upload_id, name, sent, total, percent}
+  UploadFailed{team_id, upload_id, name, error}
   SaveProgress{file_id, name, sent, total, percent}
   UploadProgress is emitted by `upload` and by `upload_commit`, and its percent counts the bytes
   POSTed to the URL `files.getUploadURLExternal` handed back. Neither Slack method carries a

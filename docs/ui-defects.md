@@ -108,7 +108,18 @@ All three were closed in review-log 704, checked by reading only.
 ## Found by round 704. open
 - A refused send loses its words when newer ones are kept at the same place (`send_refused`, `app.rs`).
   Review-log 704 says what a fix would look like.
-- `y` on a deleted message copies the words its row withholds (`keymap.rs`).
+- `y` on a deleted message copied the words its row withholds (`keymap.rs`). closed in 705, by reading only
+- An edit stayed open when its message was deleted. closed in 705, by reading only
+- An edit refused because its message was gone said its words were kept with the message, where `e` does not
+  reach them. closed in 705, by reading only
+
+## Found by round 705. open
+- Words of an edit that is not open when its message is deleted stay with it, out of reach (`edit_lost`,
+  `app.rs`).
+- A delete made outside this client left the row and its words on screen (`apply.rs`). closed in 705, by
+  reading only
+- A mention in a background workspace raised a toast over the open one, and a background send cleared its upload
+  line. closed in 705, by reading only
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).

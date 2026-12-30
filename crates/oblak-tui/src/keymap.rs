@@ -3283,6 +3283,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // still be able to do for a message it cannot render.
         KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app.messages().get(app.msg_cursor) {
+                // its row withholds the words, so the clipboard must not have them (review-log 705).
+                Some(m) if m.is_deleted => {
+                    app.status = "this message was deleted".into();
+                    Action::None
+                }
                 Some(m) if !m.text.trim().is_empty() => Action::Copy(m.text.clone()),
                 Some(_) => {
                     app.status = "nothing to copy on this message".into();
@@ -6481,6 +6486,21 @@ mod tests {
             Action::None
         ));
         assert_eq!(app.status, "no message selected");
+    }
+
+    // the row of a deleted message withholds its words, so the clipboard does not get them either
+    // (review-log 705).
+    #[test]
+    fn y_does_not_copy_a_deleted_message() {
+        let mut app = fixture::app();
+        app.msg_cursor = 3;
+        app.messages_mut()[3].is_deleted = true;
+        assert_eq!(app.messages()[3].text, "on it", "the words are still held");
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('y'))),
+            Action::None
+        ));
+        assert_eq!(app.status, "this message was deleted");
     }
 
     // `D` asks for every cloud draft and the reply opens the list; enter opens that

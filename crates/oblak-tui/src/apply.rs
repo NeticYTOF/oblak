@@ -638,6 +638,13 @@ fn elsewhere(app: &App, team: &str) -> bool {
     !team.is_empty() && !app.team_id.is_empty() && app.team_id != team
 }
 
+/// The workspace an event names, or nothing.
+fn team_of(data: &serde_json::Value) -> &str {
+    data.get("team_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+}
+
 /// A workspace forgotten: the stored session is gone, the store is not, and the client says both
 /// rather than showing a blank pane (10.15).
 fn apply_forgotten(app: &mut App, team: &str) {
@@ -1461,6 +1468,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 apply_history(app, payload);
             }
         }
+        // every connected workspace sends its events here and one is on screen. an event that names
+        // another is dropped whole, or its mention, its edit or its upload would show on this one. one
+        // that names none is applied as before (review-log 697, 705).
+        Line::Event(Event { data, .. }) if elsewhere(app, team_of(data)) => {}
         Line::Event(Event { event, data, .. }) => match event.as_str() {
             "thread_upsert" => {
                 // The sidecar says whether the thread is followed after every change, so the
@@ -1596,11 +1607,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // the workspace is the one the client asked for: a switch writes `team_id` before it
                 // asks to connect. every connected workspace sends this event, so an event may name
                 // the workspace only while none is set (review-log 696). one from another workspace
-                // is dropped whole: its state and its user id are not this one's (review-log 697).
+                // was dropped above: its state and its user id are not this one's (review-log 697).
                 let named = data.get("team_id").and_then(|v| v.as_str());
-                if elsewhere(app, named.unwrap_or_default()) {
-                    return;
-                }
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
                 }
@@ -1768,7 +1776,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An edit changes the words of a row already on screen; a delete leaves
             // the row where it is and marks it, so the shape of the conversation does
             // not jump under the reader.
-            "message_changed" => {
+            "message_changed"
+                if data.get("subtype").and_then(|v| v.as_str()) != Some("message_deleted") =>
+            {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
@@ -1796,7 +1806,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
-            "message_deleted" => {
+            // slack's own delete frame reaches here as a change with the subtype the guard above lets
+            // through. without it a delete made anywhere but here left the row as it was (705).
+            "message_deleted" | "message_changed" => {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
@@ -1812,6 +1824,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         m.is_deleted = true;
                     }
                 }
+                app.edit_lost(channel, ts);
             }
             // Upload progress is the only sign of life for a big file, and a failure
             // has to be said out loud rather than leaving the composer claiming to be
@@ -4707,6 +4720,243 @@ mod tests {
         );
         assert!(app.messages_mut()[0].is_deleted);
         assert_eq!(app.messages().len(), 1);
+    }
+
+    fn event(name: &str, data: &str) -> Line {
+        line(&format!(
+            r#"{{"kind":"event","seq":1,"event":"{}","data":{}}}"#,
+            name, data
+        ))
+    }
+
+    // a live event from a workspace that is not open touches nothing on screen: no toast, no row, and
+    // not the upload line. the same events from the open one do (review-log 705).
+    #[test]
+    fn a_live_event_from_another_workspace_is_dropped() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.status = "as it was".to_string();
+        app.upload_name = Some("big.png".to_string());
+        app.upload_percent = 40;
+        app.upload_id = "F1".to_string();
+        for (name, data) in [
+            (
+                "message_new",
+                r#"{"team_id":"T2","channel_id":"C1","ts":"1766000400.000500","user_id":"U2","text":"<@U1> look"}"#,
+            ),
+            (
+                "message_new",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000400.000500","user_id":"U2","text":"theirs"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400","text":"theirs"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+            (
+                "message_deleted",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "upload_progress",
+                r#"{"team_id":"T2","upload_id":"F2","name":"theirs.png","percent":90}"#,
+            ),
+            (
+                "upload_failed",
+                r#"{"team_id":"T2","upload_id":"F2","name":"theirs.png","error":"too large"}"#,
+            ),
+            (
+                "send_result",
+                r#"{"team_id":"T2","channel_id":"C2","files":1}"#,
+            ),
+        ] {
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.toast, None, "{} {}", name, data);
+            assert_eq!(app.status, "as it was", "{} {}", name, data);
+            assert_eq!(app.messages().len(), 4, "{} {}", name, data);
+            assert_eq!(app.messages()[3].text, "on it", "{} {}", name, data);
+            assert!(!app.messages()[3].is_deleted, "{} {}", name, data);
+            assert_eq!(app.upload_name.as_deref(), Some("big.png"), "{}", name);
+            assert_eq!(app.upload_percent, 40, "{}", name);
+            assert_eq!(app.upload_id, "F1", "{}", name);
+        }
+        apply_line(
+            &mut app,
+            &event(
+                "message_new",
+                r#"{"team_id":"T1","channel_id":"C1","ts":"1766000400.000500","user_id":"U2","text":"<@U1> look"}"#,
+            ),
+        );
+        assert_eq!(app.status, "mentioned in #pxl");
+        apply_line(
+            &mut app,
+            &event(
+                "send_result",
+                r#"{"team_id":"T1","channel_id":"C2","files":1}"#,
+            ),
+        );
+        assert_eq!(app.upload_name, None);
+    }
+
+    // the end of an upload is an event from the workspace it was started in, which is dropped after a
+    // switch, so the switch takes its line and the id esc would cancel (review-log 705).
+    #[test]
+    fn a_switch_takes_the_upload_line_with_it() {
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("big.png".to_string());
+        app.upload_percent = 40;
+        app.upload_id = "F1".to_string();
+        app.leave_workspace();
+        assert_eq!(app.upload_name, None);
+        assert_eq!(app.upload_percent, 0);
+        assert_eq!(app.upload_id, "");
+    }
+
+    // an edit open on a message closes when the message is deleted, in both shapes a delete comes in.
+    // what he typed is put where he can see it, and the line says where (review-log 705).
+    #[test]
+    fn an_open_edit_closes_when_its_message_is_deleted() {
+        for (name, data) in [
+            (
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        ] {
+            // changed words, over an empty composer.
+            let mut app = crate::fixture::app();
+            let m = app.messages()[3].clone();
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            apply_line(
+                &mut app,
+                &event(
+                    "message_deleted",
+                    r#"{"channel_id":"C2","ts":"1766000000.000100"}"#,
+                ),
+            );
+            assert_eq!(
+                app.editing.as_deref(),
+                Some("1766000300.000400"),
+                "another message's delete leaves it open"
+            );
+            apply_line(&mut app, &event(name, data));
+            assert!(app.messages()[3].is_deleted, "{}", name);
+            assert_eq!(app.editing, None, "{}", name);
+            assert_eq!(app.editing_channel, None, "{}", name);
+            assert_eq!(app.draft, "on it now", "{}", name);
+            assert_eq!(app.words_key().as_deref(), Some("C2"), "{}", name);
+            assert_eq!(
+                app.status, "the message was deleted · the words are in its channel's composer",
+                "{}", name
+            );
+
+            // words he had not touched are the deleted message's own.
+            let mut app = crate::fixture::app();
+            app.begin_edit(&m);
+            assert_eq!(app.draft, "on it");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.editing, None, "{}", name);
+            assert_eq!(app.draft, "", "{}", name);
+            assert_eq!(app.status, "the message was deleted", "{}", name);
+
+            // a message half written under the edit comes back, and is not replaced.
+            let mut app = crate::fixture::app();
+            app.draft_set("for the channel");
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.draft, "for the channel", "{}", name);
+            assert_eq!(
+                app.status,
+                "the message was deleted · its channel has other words, the edit's are lost",
+                "{}",
+                name
+            );
+            assert!(app.drafts.iter().all(|(key, _)| !key.contains("/edit/")));
+        }
+    }
+
+    // the words of an edited reply go back to its thread, not to the whole channel (review-log 705).
+    #[test]
+    fn an_edit_of_a_deleted_reply_goes_to_its_thread() {
+        let mut app = crate::fixture::app();
+        let mut reply = app.messages()[3].clone();
+        reply.ts = "1766000400.000500".to_string();
+        reply.thread_ts = Some("1766000000.000100".to_string());
+        app.thread_open = true;
+        app.thread_root = Some("1766000000.000100".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.thread_messages = vec![reply.clone()];
+        app.begin_edit(&reply);
+        app.draft_set("on it now");
+        apply_line(
+            &mut app,
+            &event(
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000400.000500"}"#,
+            ),
+        );
+        assert_eq!(app.editing, None);
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(
+            app.status,
+            "the message was deleted · the words are in its thread's composer"
+        );
+    }
+
+    // a refused edit waits with its message only while `e` can open that message. once it is deleted
+    // the words go to the channel, open or not, and the line says so (review-log 705).
+    #[test]
+    fn a_refused_edit_of_a_deleted_message_goes_to_its_channel() {
+        let refusal = line(
+            r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"message_not_found","message":"message_not_found"}}"#,
+        );
+        for (deleted, channel_open, draft, kept, status) in [
+            (
+                true,
+                true,
+                "on it now",
+                "",
+                "message_not_found · the words are in its channel's composer",
+            ),
+            (
+                true,
+                false,
+                "",
+                "on it now",
+                "message_not_found · the words are in its channel's composer",
+            ),
+            (
+                false,
+                true,
+                "",
+                "",
+                "message_not_found · the words are kept with their message",
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.team_id = "T1".to_string();
+            app.messages_mut()[3].is_deleted = deleted;
+            let place = app.edit_key("C2", "1766000300.000400");
+            app.send_wait = vec![(7, "on it now".to_string(), Some(place))];
+            if !channel_open {
+                app.open(0);
+                assert_eq!(app.open_channel_id(), "C1");
+            }
+            apply_line(&mut app, &refusal);
+            assert_eq!(app.draft, draft, "{} {}", deleted, channel_open);
+            assert_eq!(app.kept_draft("C2"), kept, "{} {}", deleted, channel_open);
+            assert_eq!(app.status, status, "{} {}", deleted, channel_open);
+        }
     }
 
     // search answers `{query, page, total, results[]}`; the pane draws `total` in the

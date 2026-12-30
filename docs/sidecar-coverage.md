@@ -110,9 +110,9 @@ Slack adds them all the time and none of them may stop the socket.
 
 | frame | event | what it carries |
 | --- | --- | --- |
-| `message` | `message_new` | `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
-| `message` with subtype `message_changed` | `message_changed` | `channel_id`, `ts` of the changed message, `subtype`, `text` |
-| `message` with subtype `message_deleted` | `message_changed` | `channel_id`, `deleted_ts` as `ts`, `subtype` |
+| `message` | `message_new` | `team_id` and `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
+| `message` with subtype `message_changed` | `message_changed` | `team_id`, `channel_id`, `ts` of the changed message, `subtype`, `text` |
+| `message` with subtype `message_deleted` | `message_changed` | `team_id`, `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
 | `reaction_added`, `reaction_removed` | `reactions_changed` | `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
 | `presence_change` | `presence_changed` | `user_id`, `presence`; the presence cache is updated first |

@@ -1161,6 +1161,11 @@ impl App {
         // until something is opened here a late one cannot put the other workspace's channel on
         // screen, where a send would carry this one's team (review-log 698).
         self.opening = Some(String::new());
+        // an upload still moving ends with an event from the workspace being left, and those are
+        // dropped from here on: its line would stay, and esc would cancel it (review-log 705).
+        self.upload_name = None;
+        self.upload_percent = 0;
+        self.upload_id.clear();
         self.cloud_drafts.clear();
         self.pins.clear();
         self.bookmarks.clear();
@@ -2146,6 +2151,69 @@ impl App {
             app.editing = None;
             app.editing_channel = None;
         });
+    }
+
+    /// A message by its channel and ts, from that channel's rows or the thread pane's.
+    fn row_at(&self, channel: &str, ts: &str) -> Option<&Message> {
+        let rows = self.store.channel(channel).map(|w| w.rows());
+        rows.unwrap_or(&[])
+            .iter()
+            .chain(self.thread_messages.iter())
+            .find(|m| m.channel_id == channel && m.ts == ts)
+    }
+
+    /// The message was deleted: an edit open on it closes, because enter would send an edit of nothing.
+    /// Words he had not changed are the message's own and go with it (review-log 705).
+    pub(crate) fn edit_lost(&mut self, channel: &str, ts: &str) {
+        if self.editing.as_deref() != Some(ts) || self.editing_channel.as_deref() != Some(channel) {
+            return;
+        }
+        let words = match self.row_at(channel, ts) {
+            Some(m) if m.text == self.draft => String::new(),
+            _ => self.draft.clone(),
+        };
+        self.draft_set("");
+        self.end_edit();
+        self.rehome_edit(channel, ts, &words, "the message was deleted");
+    }
+
+    /// Give the words of an edit a place once its message is gone. `e` does not open a deleted message,
+    /// so kept with it they could not be reached: they go to the composer the message came from, its
+    /// thread's or its channel's, and the line says which, or that they are lost (review-log 705).
+    fn rehome_edit(&mut self, channel: &str, ts: &str, words: &str, why: &str) {
+        self.status = why.to_string();
+        if words.trim().is_empty() {
+            return;
+        }
+        let root = self
+            .row_at(channel, ts)
+            .and_then(|m| m.thread_ts.clone())
+            .filter(|root| !root.is_empty() && root != ts);
+        let (key, whose) = match root {
+            Some(root) => (self.reply_key(channel, &root), "thread"),
+            None => (self.ws_key(channel), "channel"),
+        };
+        let here = self.words_key().as_ref() == Some(&key);
+        let held = if here {
+            self.draft.clone()
+        } else {
+            self.words_at(&key)
+        };
+        // words already there are newer, the same rule as a refused send's.
+        if !held.trim().is_empty() {
+            self.status = format!(
+                "{} · its {} has other words, the edit's are lost",
+                why, whose
+            );
+            return;
+        }
+        if here {
+            self.draft_set(words);
+            self.draft_dirty = false;
+        } else {
+            self.keep_words(key, words.to_string());
+        }
+        self.status = format!("{} · the words are in its {}'s composer", why, whose);
     }
 
     /// Keep the composer's text for a channel, or forget it when the composer is
@@ -3149,6 +3217,17 @@ impl App {
     /// words in whatever composer is open then would be one enter away from the wrong channel, so they
     /// are kept for the place they were typed for (review-log 698).
     pub fn send_refused(&mut self, place: Option<String>, text: &str, why: &str) {
+        // an edit whose message is gone by now cannot wait with it (review-log 705).
+        let ws = self.ws_key("");
+        let edit = place
+            .as_deref()
+            .and_then(|key| key.strip_prefix(&ws))
+            .and_then(|key| key.split_once("/edit/"));
+        if let Some((channel, ts)) = edit {
+            if self.row_at(channel, ts).is_some_and(|m| m.is_deleted) {
+                return self.rehome_edit(channel, ts, text, why);
+            }
+        }
         let key = match place {
             Some(key) if self.words_key().as_ref() != Some(&key) => key,
             _ => return self.send_failed(text, why),
