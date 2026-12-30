@@ -12124,6 +12124,22 @@ Remains:
 - A run of the tests and both formatters, for 705 to 714.
 - The two still open under `Found by round 714` in `docs/ui-defects.md`, and the composer's label.
 
+## 715. the composer says join in a channel he has not joined
+
+opus hit its five-hour limit before it wrote anything for this round, so this is one small item done by
+hand while it is out, and the rest of 715's list waits for it.
+
+- **what changed:** in a channel he has not joined, the composer label says `Join #general` instead of
+  `Message #general`. enter joins there and does not send (714), so the label was claiming something the
+  key does not do. a dm and a joined channel are unchanged, and an edit or a thread still wins over both
+  because that is the order enter decides in.
+- **test:** `the_composer_says_join_in_a_channel_he_has_not_joined` - a row with `member` false, the frame
+  says `Join #` and not `Message #`. the expected text is a literal.
+- **not done, waiting for opus:** enter sending once the join works, an edit out of reach when its deleted
+  message is older than the page, and the reaction miscount when a page lands between his reaction and
+  slack's echo.
+- **nothing was compiled or run.** this is written by reading like everything else today.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

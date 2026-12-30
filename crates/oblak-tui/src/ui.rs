@@ -6107,12 +6107,22 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
         .unwrap_or_else(|| "#nowhere".to_string());
     // in the order enter decides: an edit is saved first, then `thread_root` takes the words. the
     // root is asked and not the pane, because the root is what the send reads.
+    // a channel he has not joined: enter joins it, so the label must not claim to send (review-log 715).
+    let joined = app
+        .open_channel
+        .and_then(|i| app.rows.get(i))
+        .map_or(true, |r| r.member);
     let label = if app.editing.is_some() {
         format!("{} Edit {}  ", glyph::FOCUS, target)
     } else if app.thread_root.is_some() {
         format!("{} Reply…  ", glyph::FOCUS)
     } else {
-        format!("{} Message {}  ", glyph::FOCUS, target)
+        format!(
+            "{} {} {}  ",
+            glyph::FOCUS,
+            if joined { "Message" } else { "Join" },
+            target
+        )
     };
     // 5.2 rule 5: below 40 columns the `\u21b5` is the only thing that says what enter does, so the
     // label gives way to it rather than pushing it off the line - at 20 columns the placeholder
@@ -7245,6 +7255,20 @@ mod tests {
         let frame = frame_text(&app);
         assert!(frame.contains("start of channel"), "{frame}");
         assert!(!frame.contains("loading older"), "{frame}");
+    }
+
+    // a channel he has not joined: enter joins it, so the composer must not say it sends
+    // (review-log 715).
+    #[test]
+    fn the_composer_says_join_in_a_channel_he_has_not_joined() {
+        let mut app = crate::fixture::app();
+        if let Some(row) = app.rows.get_mut(0) {
+            row.member = false;
+        }
+        app.open_channel = Some(0);
+        let frame = frame_text(&app);
+        assert!(frame.contains("Join #"), "{}", frame);
+        assert!(!frame.contains("Message #"), "{}", frame);
     }
 
     fn frame_text(app: &App) -> String {
