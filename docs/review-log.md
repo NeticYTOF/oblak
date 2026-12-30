@@ -12634,6 +12634,27 @@ not reached.
 All three were confirmed by running them at `5cdf6c8` first, where all three passed, so they are regressions
 from this branch and not older failures.
 
+## 730. the sidecar matches an emoji by more than its exact name, and a comment goes home
+
+Both of the defects left open by 727 and 728, in one round, with the compiler available again.
+
+- **The sidecar matched reactions by exact name.** `withReaction` (`cache.go`) and `showsOwn`
+  (`reactionsettle.go`) compared names with `!=`, and `reactionKey` was keyed on the name as told, so an echo
+  under Slack's name for an emoji the picker sent under another could add a second reaction to a kept page, and a
+  cut list noted under one name was never asked about after our reaction under the other. `sidecar/emojiname.go`
+  now holds the one rule: `canonEmoji` folds the five pairs the client can ground, a tone stays part of the name,
+  and every key and every match asks it. The page keeps its own name for a reaction the echo lands on, because the
+  page is what Slack said.
+- **The doc comment for reading a directory** was left above `EMOJI` when `pick_entries` moved. It is on
+  `pick_entries` again.
+
+Tests: `TestTwoNamesForOneEmojiAreOneReaction` and `TestAnEchoUnderTheOtherNameFindsTheReaction`, both with
+literals. `go vet` and `go test` clean; the Rust suites are unchanged by this round apart from the comment.
+
+What is still open, and why: a pair neither the client nor the sidecar knows is still two reactions, and a
+workspace's own emoji with a crate-known name still counts as the crate's glyph. Both are guesses about what Slack
+sends, and the way to settle them is to react from the picker and read the name in Slack's echo.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -330,7 +330,9 @@ func withReaction(rows []wireMessage, ts, name, user string, added bool) ([]wire
 	found := false
 	next := make([]wireReaction, 0, len(rows[at].Reactions)+1)
 	for _, r := range rows[at].Reactions {
-		if r.Name != name {
+		// slack's name for it and the picker's are one reaction, whichever way round they come
+		// (review-log 730).
+		if !sameEmoji(r.Name, name) {
 			next = append(next, r)
 			continue
 		}
@@ -348,7 +350,9 @@ func withReaction(rows []wireMessage, ts, name, user string, added bool) ([]wire
 		case named == added:
 			next = append(next, r)
 		case added:
-			next = append(next, wireReaction{Name: name, Count: r.Count + 1, Users: append(others, user)})
+			// the page's own name for it, not the echo's: they are one reaction, and the row keeps
+			// what slack called it (review-log 730).
+			next = append(next, wireReaction{Name: r.Name, Count: r.Count + 1, Users: append(others, user)})
 		case r.Count > 1:
 			next = append(next, wireReaction{Name: name, Count: r.Count - 1, Users: others})
 		}

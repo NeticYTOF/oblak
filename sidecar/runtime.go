@@ -1107,7 +1107,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 		// the UI hears of it, and for one made on another device it is the only one
 		// (review-log 718, 719).
 		added := base.Type == "reaction_added"
-		k := reactionKey{channel: ch, ts: ts, name: nested.Reaction}
+		k := reactionKey{channel: ch, ts: ts, name: canonEmoji(nested.Reaction)}
 		l, settle := m.get(teamID), false
 		if l != nil && ch != "" {
 			ours := base.User != "" && base.User == l.rec.UserID
@@ -1329,7 +1329,7 @@ func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
 	if l.pages != nil {
 		l.pages.reacted(channelID)
 	}
-	k := reactionKey{channel: channelID, ts: ts, name: name}
+	k := reactionKey{channel: channelID, ts: ts, name: canonEmoji(name)}
 	settle := l.reacts.told(k, !remove, true)
 	m.emit("reactions_changed", map[string]interface{}{
 		"team_id": teamID, "channel_id": channelID, "ts": ts,

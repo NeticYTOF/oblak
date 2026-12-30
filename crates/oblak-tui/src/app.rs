@@ -933,8 +933,6 @@ pub struct App {
 }
 
 /// The entries of one directory, folders first with a trailing separator, then files,
-/// each sorted. Reading a directory that will not open gives nothing rather than an
-/// error the picker cannot show.
 /// The reactions the picker offers: the name Slack takes on the wire, and the glyph
 /// drawn for it. Names, not glyphs, because `reactions.add` wants `thumbsup`, and a
 /// glyph sent as the name is a rejection the user would never see. This is the picker's first
@@ -1747,6 +1745,8 @@ impl App {
     }
 }
 
+/// The files a directory holds, directories first and each sorted. Reading a directory that will not
+/// open gives nothing rather than an error the picker cannot show (review-log 730).
 pub fn pick_entries(dir: &str) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();

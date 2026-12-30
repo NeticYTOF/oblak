@@ -152,7 +152,7 @@ func namesUser(users []string, id string) bool {
 // without it at all is not one to believe either.
 func showsOwn(groups []wireReaction, name, me string, added bool) bool {
 	for _, r := range groups {
-		if r.Name != name {
+		if !sameEmoji(r.Name, name) {
 			continue
 		}
 		if named := namesUser(r.Users, me); named || added {
@@ -172,7 +172,7 @@ func (m *manager) settlePage(teamID, channelID string, rows []wireMessage) {
 	}
 	for _, row := range rows {
 		for _, r := range row.Reactions {
-			k := reactionKey{channel: channelID, ts: row.TS, name: r.Name}
+			k := reactionKey{channel: channelID, ts: row.TS, name: canonEmoji(r.Name)}
 			if l.reacts.seen(k, r, l.rec.UserID) {
 				go m.settleReactions(teamID, l, k)
 			}
