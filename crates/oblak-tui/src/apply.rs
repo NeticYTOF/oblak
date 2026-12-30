@@ -662,6 +662,9 @@ fn apply_forgotten(app: &mut App, team: &str) {
     // the one signed out of (review-log 697).
     if !elsewhere(app, team) {
         app.state = oblak_protocol::SessionState::Dead;
+        // its rows stay on screen, so the client is still in it until a sidecar that starts again says
+        // what is stored (review-log 707).
+        app.signed_out = Some(team.to_string());
     }
     app.status = format!("signed out of {}; the history stays", team);
 }
@@ -1230,6 +1233,12 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 }
 
 pub fn apply_line(app: &mut App, line: &Line) {
+    apply_one(app, line);
+    // a line can empty the composer or open another place's, and words may wait there (review-log 707).
+    app.give_back();
+}
+
+fn apply_one(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply {
             id,
@@ -2320,6 +2329,15 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     // back empty is the fact the first-run pane needs, so the flag is set here as well as in
     // `apply_workspaces` (review-log 619).
     app.workspaces_answered = true;
+    // the client was in a workspace he has signed out of: it starts over from this list, unless he has
+    // signed in to the same one again since (review-log 707).
+    if app.signed_out.take().as_deref() == Some(app.team_id.as_str())
+        && !payload.sessions.iter().any(|s| s.team_id == app.team_id)
+    {
+        app.leave_workspace();
+        app.team_id.clear();
+        app.team.clear();
+    }
     // the workspace he last switched to, if it is still stored, and the first one if not
     // (review-log 698).
     let last = app.ui.get("workspace").unwrap_or_default();
@@ -2347,6 +2365,12 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
         _ => {
             app.status = "no workspace stored: run oblak-sidecar.exe login".into();
             app.state = oblak_protocol::SessionState::Connecting;
+            // leaving the last workspace asks for the next one's lists, and there is no next one: the
+            // refusal would take the place of the line above (review-log 707).
+            if app.team_id.is_empty() {
+                app.sidebar_wanted = false;
+                app.drafts_wanted = false;
+            }
         }
     }
     // A record that will not open is the more useful sentence, so it wins over both of the above.
@@ -4653,6 +4677,115 @@ mod tests {
         );
     }
 
+    // words refused after he has typed others in the same place wait for them, in his own channel and in
+    // one he has left, and come back there and nowhere else (review-log 707).
+    #[test]
+    fn refused_words_wait_for_the_newer_ones() {
+        let refuse = |app: &mut App, id: u64| {
+            let reply = format!(
+                r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"msg_too_long","message":"too long"}}}}"#,
+                id
+            );
+            apply_line(app, &line(&reply));
+        };
+        for team in ["", "T1"] {
+            let mut app = crate::fixture::app();
+            app.team_id = team.to_string();
+            let general = app.words_key();
+            let thread = Some(app.reply_key("C2", "1766000000.000100"));
+            app.send_wait = vec![
+                (7, "first".to_string(), general.clone()),
+                (8, "second".to_string(), general),
+                (9, "a reply".to_string(), thread.clone()),
+                (10, "another reply".to_string(), thread),
+            ];
+            app.draft_set("newer");
+            refuse(&mut app, 7);
+            assert_eq!(app.draft, "newer");
+            assert_eq!(app.status, "too long · 1 unsent waiting in #general");
+
+            app.open(0);
+            assert_eq!(app.draft, "", "pxl does not get them");
+            refuse(&mut app, 8);
+            assert_eq!(app.draft, "");
+            assert_eq!(app.status, "too long · 2 unsent waiting in #general");
+            refuse(&mut app, 9);
+            refuse(&mut app, 10);
+            assert_eq!(app.draft, "");
+            assert_eq!(
+                app.status,
+                "too long · 1 unsent waiting in a thread in #general"
+            );
+
+            app.open(1);
+            assert_eq!(app.draft, "newer");
+            for words in ["first", "second"] {
+                app.draft_set("");
+                assert!(app.give_back());
+                assert_eq!(app.draft, words);
+            }
+            app.draft_set("");
+            assert!(!app.give_back(), "the thread's are not the channel's");
+            assert_eq!(app.draft, "");
+        }
+    }
+
+    // a refused edit that waits behind the edit's newer words leaves with them when the message is
+    // deleted, and neither is joined to the other (review-log 707).
+    #[test]
+    fn a_deleted_message_gives_up_every_edit_that_waits_with_it() {
+        let mut app = crate::fixture::app();
+        let m = app.messages()[3].clone();
+        app.begin_edit(&m);
+        app.draft_set("newer edit");
+        let place = app.words_key();
+        app.send_refused(place, "older edit", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · 1 unsent waiting in an edit in #general"
+        );
+        apply_line(
+            &mut app,
+            &event(
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+        );
+        assert_eq!(app.editing, None);
+        assert_eq!(app.draft, "newer edit");
+        assert_eq!(
+            app.status,
+            "the message was deleted · 1 unsent waiting in #general"
+        );
+        app.draft_set("");
+        assert!(app.give_back());
+        assert_eq!(app.draft, "older edit");
+    }
+
+    // between a switch and the new workspace's answer the client does not know who the user is there, so
+    // no message is taken for their own (review-log 707).
+    #[test]
+    fn a_switch_forgets_the_users_own_id() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "aarav".to_string();
+        let m = app.messages()[3].clone();
+        assert!(app.mine(&m));
+        app.leave_workspace();
+        app.team_id = "T2".to_string();
+        assert_eq!(app.self_id, "");
+        assert!(!app.mine(&m));
+        assert!(!app.mentions_me("<@aarav> look"));
+        apply_line(
+            &mut app,
+            &event(
+                "session",
+                r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#,
+            ),
+        );
+        assert_eq!(app.self_id, "U2");
+    }
+
     // 455: a mention in another channel raises the toast, names who and where, and a muted
     // channel stays quiet.
     #[test]
@@ -4896,12 +5029,14 @@ mod tests {
             apply_line(&mut app, &event(name, data));
             assert_eq!(app.draft, "for the channel", "{}", name);
             assert_eq!(
-                app.status,
-                "the message was deleted · its channel has other words, the edit's are lost",
-                "{}",
-                name
+                app.status, "the message was deleted · 1 unsent waiting in #general",
+                "{}", name
             );
             assert!(app.drafts.iter().all(|(key, _)| !key.contains("/edit/")));
+            // once the channel's own words are out of the way the edit's come back (review-log 707).
+            app.draft_set("");
+            assert!(app.give_back());
+            assert_eq!(app.draft, "on it now", "{}", name);
         }
     }
 

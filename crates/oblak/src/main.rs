@@ -2016,7 +2016,10 @@ fn connect_requests(
 ) -> Vec<(&'static str, serde_json::Value)> {
     let mut out = Vec::new();
     let live = app.state == oblak_protocol::SessionState::Live;
-    if !done.connect && !app.team_id.is_empty() {
+    // a workspace he signed out of cannot be connected to. the stored list, asked for when the sidecar
+    // starts, names the one that comes instead (review-log 707).
+    let signed_out = app.signed_out.as_deref() == Some(app.team_id.as_str());
+    if !done.connect && !app.team_id.is_empty() && !signed_out {
         out.push(("connect", serde_json::json!({ "team_id": app.team_id })));
         done.connect = true;
     }
@@ -3573,6 +3576,71 @@ mod tests {
         assert_eq!(next_due(due + ms(8), due, every), due + ms(20));
         // something starts to move after a rest: the far end of `STILL` is not waited for
         assert_eq!(next_due(due + STILL, due, every), due + ms(20));
+    }
+
+    // a sidecar that starts again after a sign-out connects to the first workspace still stored, and the
+    // one signed out of is not asked for. signed in to again, it is; with none stored the client is where
+    // a first run starts (review-log 707).
+    #[test]
+    fn a_restart_after_a_sign_out_connects_to_what_is_still_stored() {
+        for (stored, team_id, team) in [
+            (vec![("T2", "other"), ("T3", "third")], "T2", "other"),
+            (vec![("T2", "other"), ("T1", "first")], "T1", "first"),
+            (vec![], "", ""),
+        ] {
+            let mut app = fixture::app();
+            app.team_id = "T1".to_string();
+            app.team = "first".to_string();
+            app.draft = "half a thought".to_string();
+            answer(&mut app, serde_json::json!({ "forgotten": "T1" }));
+            assert_eq!(app.state, oblak_protocol::SessionState::Dead);
+            assert_eq!(app.team_id, "T1", "its rows are still on screen");
+
+            // the loop's own lines for a process that has started again.
+            let mut done = Connected {
+                reopen: true,
+                ..Connected::default()
+            };
+            app.state = oblak_protocol::SessionState::Connecting;
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))],
+                "nothing is connected to before the list is back"
+            );
+            let sessions: Vec<serde_json::Value> = stored
+                .iter()
+                .map(|(id, name)| serde_json::json!({ "team_id": id, "team_name": name }))
+                .collect();
+            answer(
+                &mut app,
+                serde_json::json!({ "sessions": sessions, "unreadable": 0 }),
+            );
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(app.team, team);
+            let connect = connect_requests(&app, &mut done);
+            if team_id.is_empty() {
+                assert!(connect.is_empty(), "{:?}", connect);
+                assert_eq!(
+                    app.status,
+                    "no workspace stored: run oblak-sidecar.exe login"
+                );
+                assert!(!app.sidebar_wanted);
+            } else {
+                let args = serde_json::json!({ "team_id": team_id });
+                assert_eq!(connect, vec![("connect", args)]);
+            }
+            if team_id == "T1" {
+                assert_eq!(app.open_channel_id(), "C2");
+                assert_eq!(app.draft, "half a thought");
+            } else {
+                assert!(app.rows.is_empty(), "the old workspace's channels are gone");
+                assert_eq!(app.draft, "");
+                assert_eq!(
+                    app.drafts,
+                    vec![("T1/C2".to_string(), "half a thought".to_string())]
+                );
+            }
+        }
     }
 
     // The reader drops a line when the queue is full, and the loop has to hear about it: a

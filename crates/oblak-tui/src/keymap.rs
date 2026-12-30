@@ -141,7 +141,18 @@ fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// One key, and then the words that waited for the composer to be empty (review-log 707).
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    let action = dispatch(app, key);
+    if app.give_back() && key.code == KeyCode::Backspace {
+        // the key that cleared the line may still be held down, and at the end of these words it would
+        // go on and delete them. at the start there is nothing before the caret to delete.
+        app.caret = Some(0);
+    }
+    action
+}
+
+fn dispatch(app: &mut App, key: KeyEvent) -> Action {
     // The detail overlay is read-only, so any key closes it: there is nothing to move in it and a
     // person closing it should not have to find the one key that does (review-log 446).
     if app.detail_open {
@@ -3687,6 +3698,132 @@ mod tests {
             app.draft, "something newer",
             "a newer draft is not overwritten"
         );
+        assert_eq!(
+            app.status, "no sidecar · 1 unsent waiting in #general",
+            "and the older words wait for it"
+        );
+    }
+
+    // words that could not be sent come back one at a time as the composer empties, oldest first, and
+    // each enter sends one message (review-log 707).
+    #[test]
+    fn unsent_words_come_back_when_the_composer_is_empty() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "newer".to_string())];
+        app.draft_set("newer");
+        app.send_failed("first", "no sidecar");
+        app.send_failed("second", "no sidecar");
+        assert_eq!(app.draft, "newer");
+        assert_eq!(app.status, "no sidecar · 2 unsent waiting in #general");
+
+        // a key that leaves words in the composer gives nothing back.
+        handle(&mut app, key(KeyCode::Left));
+        assert_eq!(app.draft, "newer");
+
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("newer".to_string())
+        );
+        assert_eq!(app.draft, "first");
+        assert_eq!(
+            app.status,
+            "words that were not sent are back in the composer · 1 more waiting in #general"
+        );
+        // the cloud draft of the message that went is deleted, and the returned words are not saved.
+        assert_eq!(app.draft_to_save(), None);
+        assert_eq!(app.draft_to_delete(), Some("Dr1".to_string()));
+
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("first".to_string())
+        );
+        assert_eq!(app.draft, "second");
+        assert_eq!(
+            app.status,
+            "words that were not sent are back in the composer"
+        );
+        // words he has changed are his draft like any other.
+        handle(&mut app, key(KeyCode::Char('!')));
+        assert_eq!(
+            app.draft_to_save(),
+            Some(("C2".to_string(), "second!".to_string()))
+        );
+        assert_eq!(app.draft_to_delete(), None);
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("second!".to_string())
+        );
+        assert_eq!(app.draft, "", "none are left");
+    }
+
+    // a send that fails after it made room for waiting words joins the end of the line, and keeps its
+    // cloud draft because it did not go (review-log 707).
+    #[test]
+    fn a_failed_send_waits_behind_the_words_it_made_room_for() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "newer".to_string())];
+        app.draft_set("newer");
+        app.send_failed("first", "no sidecar");
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, "first");
+        // the loop's own answer to the send, with no sidecar to take it.
+        app.send_refused(Some("C2".to_string()), "newer", "no sidecar");
+        assert_eq!(app.draft, "first");
+        assert_eq!(app.status, "no sidecar · 1 unsent waiting in #general");
+        assert_eq!(app.draft_to_delete(), None);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, "newer");
+    }
+
+    // clearing the line with backspace brings waiting words back, and a backspace still held down does
+    // not delete them (review-log 707).
+    #[test]
+    fn a_held_backspace_does_not_delete_the_words_that_came_back() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft_set("ab");
+        app.send_failed("first", "no sidecar");
+        for _ in 0..5 {
+            handle(&mut app, key(KeyCode::Backspace));
+        }
+        assert_eq!(app.draft, "first");
+        assert_eq!(app.caret, Some(0));
+    }
+
+    // two refused edits of one message: the first is the edit's own words, the second waits for it, and
+    // `e` brings them back in turn before the message's own (review-log 707).
+    #[test]
+    fn unsent_edits_come_back_with_their_message() {
+        let mut app = crate::fixture::app();
+        app.self_id = "aarav".to_string();
+        let place = "C2/edit/1766000300.000400".to_string();
+        app.send_refused(Some(place.clone()), "one", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · the words are kept with their message"
+        );
+        app.send_refused(Some(place), "two", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · 1 unsent waiting in an edit in #general"
+        );
+        assert_eq!(app.draft, "", "the channel's composer gets neither");
+        for words in ["one", "two", "on it"] {
+            app.composer_focus = false;
+            handle(&mut app, key(KeyCode::Char('e')));
+            assert_eq!(app.draft, words);
+            assert_eq!(
+                handle(&mut app, key(KeyCode::Enter)),
+                Action::Edit(
+                    "C2".to_string(),
+                    "1766000300.000400".to_string(),
+                    words.to_string()
+                )
+            );
+            assert_eq!(app.draft, "");
+        }
     }
 
     // 472: the same limit on an edit, and the edit stays armed so the words are not stranded in

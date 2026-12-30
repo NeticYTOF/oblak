@@ -105,9 +105,9 @@ All three were closed in review-log 704, checked by reading only.
 - `k` into a long reply from below landed on its first line and not its last. closed
 - `Alt+↑` and `Alt+↓` moved the sidebar's cursor from panes where it is not drawn (found by 700). closed
 
-## Found by round 704. open
-- A refused send loses its words when newer ones are kept at the same place (`send_refused`, `app.rs`).
-  Review-log 704 says what a fix would look like.
+## Found by round 704. closed
+- A refused send lost its words when newer ones were kept at the same place (`send_refused`, `app.rs`). closed in
+  707, by reading only, and the same for a send that never left and for the words of a deleted message's edit
 - `y` on a deleted message copied the words its row withholds (`keymap.rs`). closed in 705, by reading only
 - An edit stayed open when its message was deleted. closed in 705, by reading only
 - An edit refused because its message was gone said its words were kept with the message, where `e` does not
@@ -129,6 +129,14 @@ All three were closed in review-log 704, checked by reading only.
   connected: nothing tells the client.
 - Anyone's added reaction is marked as yours, and your own is counted twice when Slack's echo arrives
   (`reactions_changed`, `apply.rs`).
+
+## Found by round 707. open
+- For a moment after a switch the client took messages by the old workspace's user id (`self_id`, first noted in
+  697). closed in 707, by reading only
+- A sidecar restart after a sign-out asked for the workspace signed out of (first noted in 697). closed in 707, by
+  reading only
+- After a sign-out only `r` and `ctrl+q` work, and `r` asks for the workspace that is gone (`keymap.rs`, `main.rs`).
+- A message on its way when the sidecar dies is forgotten, and nothing says so (`connection_lost`, `app.rs`).
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).

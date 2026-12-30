@@ -636,6 +636,13 @@ pub struct App {
     /// away what was typed. In memory only: nothing writes these to disk yet. The channel is
     /// under its workspace, as `ws_key` writes it, because two workspaces can share a channel id.
     pub drafts: Vec<(String, String)>,
+    /// Words that could not be delivered and whose place has other words now, oldest first, keyed as
+    /// `drafts` is. They come back one at a time, each into an empty composer, and are never joined onto
+    /// other words, because one enter would send both (review-log 707).
+    unsent: Vec<(String, String)>,
+    /// The words `give_back` last put in the composer. Until he changes them they are not a draft for
+    /// Slack to keep.
+    given: Option<String>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
     pub cloud_drafts: Vec<(String, String, String)>,
@@ -660,6 +667,9 @@ pub struct App {
     pub editing_channel: Option<String>,
     /// The edits whose words are still somewhere: open, kept in `drafts`, or sent and not answered.
     edits: Vec<EditOf>,
+    /// The workspace signed out of while it was the open one. A sidecar that starts again must not be
+    /// asked to connect to it before the stored list has said which are left (review-log 707).
+    pub signed_out: Option<String>,
     /// The ts of the message waiting for a second `d` to delete it.
     pub deleting: Option<String>,
     /// When the last typing notice arrived, so the loop can drop it after silence.
@@ -1177,6 +1187,10 @@ impl App {
         // until something is opened here a late one cannot put the other workspace's channel on
         // screen, where a send would carry this one's team (review-log 698).
         self.opening = Some(String::new());
+        // the user's own id is the old workspace's until the new one's connect answers. with none,
+        // nothing counts as ours, which is the safe way to be wrong, and no row is left on screen to
+        // be drawn as somebody else's meanwhile (review-log 707).
+        self.self_id.clear();
         // an upload still moving ends with an event from the workspace being left, and those are
         // dropped from here on: its line would stay, and esc would cancel it (review-log 705).
         self.upload_name = None;
@@ -1856,6 +1870,8 @@ impl App {
             names: Vec::new(),
             names_wanted: false,
             drafts: Vec::new(),
+            unsent: Vec::new(),
+            given: None,
             cloud_drafts: Vec::new(),
             cloud_replies: Vec::new(),
             drafts_wanted: false,
@@ -1865,6 +1881,7 @@ impl App {
             editing: None,
             editing_channel: None,
             edits: Vec::new(),
+            signed_out: None,
             deleting: None,
             me: None,
             typing_at: None,
@@ -2159,11 +2176,14 @@ impl App {
             app.editing_channel = Some(m.channel_id.clone());
         });
         let key = self.edit_key(&m.channel_id, &m.ts);
-        let (kept, sent) = (&self.drafts, &self.send_wait);
+        // words of an earlier edit of it that Slack refused come before the message's own: the composer
+        // is left empty for `give_back` (review-log 707).
+        let waits = self.waiting_at(&key) > 0;
+        let (kept, sent, unsent) = (&self.drafts, &self.send_wait, &self.unsent);
         // one that was saved or emptied has no words left to find a place for.
         self.edits.retain(|e| {
             e.key != key
-                && (kept.iter().any(|(k, _)| *k == e.key)
+                && (kept.iter().chain(unsent).any(|(k, _)| *k == e.key)
                     || sent.iter().any(|(_, _, p)| p.as_ref() == Some(&e.key)))
         });
         self.edits.push(EditOf {
@@ -2172,7 +2192,7 @@ impl App {
             text: m.text.clone(),
             gone: false,
         });
-        if self.draft.is_empty() {
+        if self.draft.is_empty() && !waits {
             self.draft_set(m.text.clone());
         }
         self.composer_focus = true;
@@ -2215,14 +2235,25 @@ impl App {
         if text.as_ref() == Some(&words) {
             words.clear();
         }
+        // refused ones waiting for the same edit are as much out of reach as its kept ones.
+        let mut lost = vec![words];
+        self.unsent.retain(|(key, text)| {
+            if key == edit {
+                lost.push(text.clone());
+            }
+            key != edit
+        });
         if open {
             self.draft_set("");
             self.end_edit();
-            return self.rehome_edit(edit, &words, "the message was deleted");
+            for words in &lost {
+                self.rehome_edit(edit, words, "the message was deleted");
+            }
+            return;
         }
         self.keep_words(edit.to_string(), String::new());
         // most deletes are of messages he was not editing, and say nothing.
-        if words.trim().is_empty() {
+        if lost.iter().all(|words| words.trim().is_empty()) {
             return;
         }
         let why = if edit.starts_with(&self.ws_key("")) {
@@ -2230,7 +2261,9 @@ impl App {
         } else {
             "a message you were editing in another workspace was deleted"
         };
-        self.rehome_edit(edit, &words, why);
+        for words in &lost {
+            self.rehome_edit(edit, words, why);
+        }
     }
 
     /// Whether the message of the edit at this place is known to be deleted.
@@ -2246,8 +2279,9 @@ impl App {
 
     /// Give the words of an edit a place once its message is gone. `e` does not open a deleted message,
     /// so kept with it they could not be reached: they go to the composer the message came from, its
-    /// thread's or its channel's, and the line says which, or that they are lost (review-log 705). The
-    /// place is read off the edit's own, because it can be another workspace's (706).
+    /// thread's or its channel's, and the line says which (review-log 705), or that they wait there
+    /// because it has other words (707). The place is read off the edit's own, because it can be another
+    /// workspace's (706).
     fn rehome_edit(&mut self, edit: &str, words: &str, why: &str) {
         self.status = why.to_string();
         if words.trim().is_empty() {
@@ -2276,11 +2310,7 @@ impl App {
         };
         // words already there are newer, the same rule as a refused send's.
         if !held.trim().is_empty() {
-            self.status = format!(
-                "{} · its {} has other words, the edit's are lost",
-                why, whose
-            );
-            return;
+            return self.wait_words(key, words, why);
         }
         if here {
             self.draft_set(words);
@@ -2337,6 +2367,89 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// Keep words that could not be delivered apart from the ones their place has now, and say where they
+    /// wait and how many do (review-log 707).
+    fn wait_words(&mut self, key: String, text: &str, why: &str) {
+        // the send that failed may be the one that made room for the words in the composer. it is not
+        // sent, so its cloud draft is not deleted.
+        if self.handed_back() && self.words_key().as_ref() == Some(&key) {
+            self.draft_dirty = false;
+        }
+        let place = self.place_name(&key);
+        self.unsent.push((key.clone(), text.to_string()));
+        self.status = format!(
+            "{} · {} unsent waiting in {}",
+            why,
+            self.waiting_at(&key),
+            place
+        );
+    }
+
+    /// How many undelivered messages wait for this place.
+    fn waiting_at(&self, key: &str) -> usize {
+        self.unsent.iter().filter(|(k, _)| k == key).count()
+    }
+
+    /// A place as the status line says it.
+    fn place_name(&self, key: &str) -> String {
+        // words typed with nothing open.
+        if key.is_empty() {
+            return "the composer".to_string();
+        }
+        // the names of another workspace's channels are not in memory.
+        let here = self.ws_key("");
+        let Some(place) = key.strip_prefix(here.as_str()) else {
+            return "another workspace".to_string();
+        };
+        let (channel, part) = place.split_once('/').unwrap_or((place, ""));
+        let name = match self.rows.iter().find(|r| r.id == channel) {
+            Some(r) if matches!(r.kind, RowKind::Channel | RowKind::Private) => {
+                format!("#{}", r.name)
+            }
+            Some(r) => r.name.clone(),
+            None => channel.to_string(),
+        };
+        if part.is_empty() {
+            name
+        } else if part.starts_with("edit/") {
+            format!("an edit in {}", name)
+        } else {
+            format!("a thread in {}", name)
+        }
+    }
+
+    /// Whether the composer holds words `give_back` put there and he has not changed.
+    fn handed_back(&self) -> bool {
+        self.given.as_ref() == Some(&self.draft)
+    }
+
+    /// Put the oldest undelivered words of the place the composer points at back in it, when it is empty,
+    /// and say so. Asked after every key and every line, so no way of emptying it has to remember to
+    /// (review-log 707). `draft_dirty` is left alone: it can be the sent message's, whose cloud draft is
+    /// still to be deleted. True when words came back.
+    pub(crate) fn give_back(&mut self) -> bool {
+        if !self.handed_back() {
+            self.given = None;
+        }
+        if !self.draft.trim().is_empty() {
+            return false;
+        }
+        let key = self.words_key().unwrap_or_default();
+        let Some(at) = self.unsent.iter().position(|(k, _)| *k == key) else {
+            return false;
+        };
+        let (_, text) = self.unsent.remove(at);
+        self.draft_set(text.clone());
+        self.given = Some(text);
+        self.status = "words that were not sent are back in the composer".to_string();
+        let left = self.waiting_at(&key);
+        if left > 0 {
+            let more = format!(" · {} more waiting in {}", left, self.place_name(&key));
+            self.status.push_str(&more);
+        }
+        true
+    }
+
     /// Whether the composer holds a message to the channel, and not a reply or an edit. Only that is
     /// the channel's draft on Slack.
     pub fn words_are_the_channels(&self) -> bool {
@@ -2349,7 +2462,8 @@ impl App {
         if !self.words_are_the_channels() {
             return None;
         }
-        if !self.draft_dirty || self.draft.trim().is_empty() {
+        // words that came back by themselves are not something he typed here (review-log 707).
+        if !self.draft_dirty || self.draft.trim().is_empty() || self.handed_back() {
             return None;
         }
         let channel = self
@@ -2364,7 +2478,9 @@ impl App {
         if !self.words_are_the_channels() {
             return None;
         }
-        if !self.draft_dirty || !self.draft.trim().is_empty() {
+        // the composer was emptied even when unsent words have taken the place since: the draft that
+        // was sent is deleted all the same (review-log 707).
+        if !self.draft_dirty || !(self.draft.trim().is_empty() || self.handed_back()) {
             return None;
         }
         let channel = self
@@ -3299,13 +3415,20 @@ impl App {
     /// A send that never left the client puts the words back. 473: the composer was emptied
     /// before the send, so `no sidecar` or a bad argument took the message with it - the same
     /// loss 471 fixed for the length limit, on the path that fails when the socket is down.
-    /// A draft already in the composer is left alone: it is newer than the words that failed.
+    /// A draft already in the composer is left alone: it is newer than the words that failed, and they
+    /// wait for it to be empty (review-log 707).
     pub fn send_failed(&mut self, text: &str, why: &str) {
-        if self.draft.trim().is_empty() && !text.trim().is_empty() {
-            self.draft = text.to_string();
-            self.draft_dirty = false;
-        }
         self.status = why.to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        if self.draft.trim().is_empty() {
+            self.draft_set(text);
+            self.draft_dirty = false;
+            return;
+        }
+        let key = self.words_key().unwrap_or_default();
+        self.wait_words(key, text, why);
     }
 
     /// A send Slack refused. The answer can come after the person has gone somewhere else, and the
@@ -3321,8 +3444,13 @@ impl App {
             _ => return self.send_failed(text, why),
         };
         self.status = why.to_string();
+        if text.trim().is_empty() {
+            return;
+        }
         // a draft already kept there is newer, the same rule as the composer's.
-        if self.words_at(&key).trim().is_empty() && !text.trim().is_empty() {
+        if !self.words_at(&key).trim().is_empty() {
+            self.wait_words(key, text, why);
+        } else {
             // an `Alt+Enter` reply and an edit are not in any composer he can see, so the line says
             // which of the two has them. a key that ends in a ts is one of them (review-log 699).
             let ts = key.rsplit('/').next().unwrap_or_default();

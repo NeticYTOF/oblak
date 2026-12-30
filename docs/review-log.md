@@ -11721,6 +11721,66 @@ Remains:
 Found on the way and not fixed, from reading: `reactions_changed` does not say who reacted. The client marks every
 added reaction as yours, and one of your own is counted twice when Slack's echo follows the command's event.
 
+## 707. words that could not be sent wait for their composer, a switch forgets the old user id, and a restart after a sign-out goes to what is stored
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 and 706 are not through the gate either, and this builds on both.
+
+Changed:
+
+- words that could not be delivered (704). Before: a refused send, a send that never left and the words of an edit
+  whose message was deleted each went to one place, and were lost when it already had other words. After: they go to
+  a list by place (`unsent`, `app.rs`) and the line says where they wait and how many do:
+  `too long · 2 unsent waiting in #general`, or `in a thread in #general`, `in an edit in #general`, or
+  `in another workspace`. When the composer is empty at that place the oldest comes back and the line says so, with
+  how many more wait. One comes back at a time and none is joined to another, so one enter sends one message.
+  Verified by reading only.
+- where it is asked. `give_back` runs once after every key (`handle`) and once after every line (`apply_line`), not
+  at each place that empties the composer. The old bodies of the two are `dispatch` and `apply_one`, unchanged.
+- a place with nothing in it. The words still go straight there as its own draft, with 698's and 699's sentences.
+  The list is only for a place that is taken.
+- cloud drafts. Words that came back are not saved to Slack as a draft until he changes them, and they do not stop
+  the cloud draft of the message that was just sent from being deleted. When that message fails too, its cloud
+  draft is kept. Verified by reading only.
+- a line cleared with backspace. The words come back with the caret at their start, because the key may still be
+  held down and would delete them from the end. Verified by reading only.
+- an edit's list. `e` on the message gives its waiting words back before the message's own text, and if the message
+  is deleted they all go to its thread or channel. Verified by reading only.
+- `self_id` on a switch (697). Before: it was the old workspace's until the new connect answered. After:
+  `leave_workspace` clears it, so until then no message counts as his. 652 kept it on purpose, so that no frame drew
+  his messages as somebody else's; the same call empties the rows, so there is no such frame. Verified by reading
+  only.
+- a sidecar restart after a sign-out (697). Before: the client asked to connect to the workspace signed out of,
+  before the stored list was back. After: it waits for the list (`signed_out`), then leaves that workspace and
+  connects to the first one stored. If he has signed in to the same one again it stays. If none is stored it is
+  where a first run starts. Verified by reading only.
+
+For the owner:
+
+- An enter held down sends the words that come back too, one message for each repeat of the key. They are separate
+  messages and were meant for that place, but he may not have read them again.
+- Words that come back while he types quickly after an enter are in the composer before his next letter, which then
+  goes on after them. The status line is what tells him.
+
+Tests written, not run, with literals for what they expect: `unsent_words_come_back_when_the_composer_is_empty`,
+`a_failed_send_waits_behind_the_words_it_made_room_for`,
+`a_held_backspace_does_not_delete_the_words_that_came_back`, `unsent_edits_come_back_with_their_message`,
+`refused_words_wait_for_the_newer_ones`, `a_deleted_message_gives_up_every_edit_that_waits_with_it`,
+`a_switch_forgets_the_users_own_id`, `a_restart_after_a_sign_out_connects_to_what_is_still_stored`.
+`an_open_edit_closes_when_its_message_is_deleted` expected 705's `are lost` and now expects the words to wait and
+come back. `a_send_that_failed_keeps_the_words` also looks at the line.
+
+Remains:
+
+- A run of the tests and both formatters, for 705, 706 and this.
+- A message on its way when the sidecar dies is still forgotten (`connection_lost`, 479). It may have been
+  delivered, so giving it back could send it twice. That is a choice for the owner.
+- The list is in memory only, like `drafts`: closing the client loses it.
+- After a sign-out the client is in the dead state, where only `r` and `ctrl+q` work, and `r` asks for the workspace
+  that is gone. Only a restart moves on by itself.
+- An edit put away whose message is deleted while nothing is listening, as in 706.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
