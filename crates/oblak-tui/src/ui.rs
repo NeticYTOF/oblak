@@ -4651,16 +4651,20 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         // and the screen still showed 175 to 199 (review-log 395).
         // 452: a filter narrows the list to the messages that match, and the window follows the
         // cursor through what is left rather than through everything that was loaded.
-        let shown: Vec<usize> = (0..app.messages().len())
-            .filter(|i| app.filter_keeps(*i))
-            .collect();
-        let at = shown
-            .iter()
-            .position(|i| *i == app.msg_cursor)
-            .unwrap_or_else(|| shown.len().saturating_sub(1));
+        let total = app.messages().len();
+        // The kept indices are walked, not collected: a page of 2,000 cost a Vec of 2,000 usizes on
+        // every frame to work out a window of 20 rows, and nothing outside the window is read again
+        // (review-log 737).
+        let kept_n = (0..total).filter(|i| app.filter_keeps(*i)).count();
+        let at = if app.msg_cursor < total && app.filter_keeps(app.msg_cursor) {
+            (0..app.msg_cursor).filter(|i| app.filter_keeps(*i)).count()
+        } else {
+            kept_n.saturating_sub(1)
+        };
         let first = at
             .saturating_sub(height.saturating_sub(1))
-            .min(shown.len().saturating_sub(height));
+            .min(kept_n.saturating_sub(height));
+        let kept_from = |from: usize| (from..total).filter(move |i| app.filter_keeps(*i));
         // the time is a column of its own, as wide as the widest of the rows on screen and set to the
         // right in it, so `Mon 14:02` over `14:05` does not move the edge the words stop at. below 60
         // columns it is a suffix and there is no column (5.2 rule 4).
@@ -4668,11 +4672,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         let time_w = if narrow {
             0
         } else {
-            shown
-                .iter()
-                .skip(first)
+            kept_from(first)
                 .take(height)
-                .map(|i| &app.messages()[*i])
+                .map(|i| &app.messages()[i])
                 .filter(|m| !m.is_system)
                 .map(|m| crate::text::width(&time_of(&m.ts, app.timestamp_mode())))
                 .max()
@@ -4680,7 +4682,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         };
         // the time the row above drew, so the same one again under it can be quieter.
         let mut last_stamp = String::new();
-        for &i in shown.iter().skip(first) {
+        for i in kept_from(first) {
             // a row that cannot reach the screen is not built: the list is as tall as the pane, and a
             // page of 2,000 messages cost 2 KiB a message whether it was drawn or not, which is about
             // 4 MiB a frame at the cap (review-log 736).
@@ -6995,6 +6997,31 @@ mod tests {
             "a 200-message page on a 20-row pane allocated {} bytes; it was 492,575 before the \
              row loop worked out the visible window first",
             b3
+        );
+        // The page is not read at all now: 2,000 messages on the same 20 rows cost what 200 do, so
+        // the frame stops growing with the history (review-log 737).
+        let mut huge = crate::fixture::app();
+        let base = huge.messages()[0].clone();
+        let mut lots: Vec<_> = Vec::new();
+        for k in 0..2000 {
+            let mut m = base.clone();
+            m.text = format!("message {} of a long page", k);
+            lots.push(m);
+        }
+        huge.set_messages(lots);
+        let mut t4 = Terminal::new(TestBackend::new(200, 20)).expect("backend");
+        t4.draw(|f| draw(f, &huge)).expect("warm");
+        let (_, b4) = crate::alloc_probe::measure(|| {
+            t4.draw(|f| draw(f, &huge)).expect("draw");
+        });
+        println!("frame allocation 200x20 with 2000 messages: {} bytes", b4);
+        // within a kibibyte of the 200-message frame, because the page is not walked any more: the
+        // comparison is against a measured frame, not against a number copied from this test.
+        assert!(
+            b4 < b3 + 1024,
+            "a 2,000-message page allocated {} bytes against {} for 200: the frame is growing with \
+             the history again",
+            b4, b3
         );
     }
 

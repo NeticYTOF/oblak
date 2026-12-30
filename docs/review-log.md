@@ -12787,3 +12787,23 @@ bytes were the defect and they are gone; the milliseconds at 200x60 were never m
 
 Not done: `shown` still builds a `Vec<usize>` of every kept index (8 bytes a message, 16 KiB at the cap)
 before the window is worked out, and a filter still tests every message.
+
+
+## 737. the page is not read at all
+
+736 stopped building rows that cannot reach the screen, but the window was still worked out through a
+`Vec<usize>` of every kept index: 8 bytes a message on every frame, 16 KiB at the 2,000 cap. The window
+maths now counts and walks the kept indices in place, and nothing outside the window is touched.
+
+| frame, 200x20 | 736 | 737 |
+| --- | --- | --- |
+| 200 messages | 103,207 | 103,175 |
+| 2,000 messages | not measured | 103,178 |
+
+Three bytes apart at 200 and 2,000, so the frame no longer grows with the history at all. The 200x60
+case moved 112,311 to 112,279, which is the same five-message Vec. `a_frame_allocation_is_measured_and_
+does_not_grow` now holds the 2,000-message page against the 200-message one within a kibibyte, so the
+rule is a test rather than this paragraph.
+
+The cost is two or three cheap passes over the page per frame instead of one that allocates: with no
+filter on, `filter_keeps` returns at once, and with one on it is the same string test the collection did.
