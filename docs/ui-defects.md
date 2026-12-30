@@ -91,6 +91,18 @@ the status message appeared twice. `:74`, `:203-246`.
 The title was `person - U07ABCDEF` with the name as one row among the facts, and the status emoji was
 dropped. `:2705`, `apply.rs:806`.
 
+## Found by round 702. closed
+Not in the review's list. All five were closed in review-log 703, checked by reading only.
+- The thread drew a deleted message's text. closed
+- The groups and files boxes and the member and invite lists in channel info never scrolled. closed
+- A long channel browser list was one row too tall and lost its footer. closed
+- A reply taller than the thread pane showed only its first pane-full. closed
+- A custom emoji's name was cut in a narrow grid instead of falling back to `⌗`. closed
+
+## Found by round 703. open
+- `e` on your own deleted message puts its text in the composer (`keymap.rs`, the list's arm and the
+  thread's).
+
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).
 - Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`).

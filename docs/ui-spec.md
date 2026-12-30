@@ -841,6 +841,8 @@ names the root and a composer at its foot.
 - Replies page upward like the main list; the same grouping rules apply.
 - A reply is wrapped and never cut, with its time on its first line. A root longer than half
   the pane is cut with a count of the lines left out, until the cursor is on it (review-log 702).
+- A message taller than the pane is read by line: `j`/`k` scroll it while the cursor is on it, and
+  move to the next message at its end (review-log 703).
 - Following state: `following` / `not following` in the thread header, toggled
   with `f`. Threads you were mentioned in are followed by default, as in Slack.
 - A narrow thread pane drops the header's facts in one order: the participant count first,
@@ -944,7 +946,8 @@ first, then the ones this workspace uses most, then categories by name search.
   capped at 17 columns with the tail ellipsized, and every cell is that width so the
   columns stay aligned. The overlay grows past its 40 columns, up to 72, only for such names
   (review-log 702). A window too narrow for four of those cells falls back to the
-  glyph grid, `⌗` and all.
+  glyph grid, `⌗` and all, where only a name short enough for the cell is still drawn
+  (review-log 703).
 - Skin tones: `1`-`6` on a highlighted emoji pick a tone; the choice is
   remembered for the session.
 - Reacting to a message that already has that reaction removes it.

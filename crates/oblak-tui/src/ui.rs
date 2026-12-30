@@ -955,6 +955,42 @@ fn info_label_width(width: usize) -> usize {
     12.min(width.saturating_sub(8)).max(4)
 }
 
+/// how many rows a long member or invite list keeps in the info box, the line that counts the rest
+/// among them. the facts above it give way for these and are back when the list closes.
+const INFO_LIST: usize = 5;
+
+/// where a list in the info box starts and how many rows it has, with the facts cut to make room.
+/// `under` is what is drawn below the list. the list's own head is two rows.
+fn info_window(
+    lines: &mut Vec<Line>,
+    height: usize,
+    under: usize,
+    total: usize,
+    cursor: usize,
+) -> (usize, usize) {
+    let fixed = 2 + under;
+    lines.truncate(height.saturating_sub(fixed + total.clamp(1, INFO_LIST)));
+    let left = height.saturating_sub(fixed + lines.len());
+    // a list that does not fit pays a row for the line that says so.
+    let room = left.saturating_sub(usize::from(total > left)).max(1);
+    (window_top(cursor, room), room)
+}
+
+/// how much of a list in the info box is out of sight, or nothing when all of it is drawn.
+fn info_rest(first: usize, room: usize, total: usize) -> Option<Line<'static>> {
+    let below = total.saturating_sub(first + room);
+    let text = match (first, below) {
+        (0, 0) => return None,
+        (0, _) => format!("  {} below", below),
+        (_, 0) => format!("  {} above", first),
+        _ => format!("  {} above \u{00b7} {} below", first, below),
+    };
+    Some(Line::from(Span::styled(
+        text,
+        Style::default().fg(palette::faint()).bg(palette::panel()),
+    )))
+}
+
 fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 346).
     let pane = area;
@@ -990,92 +1026,6 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
     }
-    // The member list is the pane's one pageable thing: ids from `members`, names from the
-    // people reply. A list longer than the space left is cut at the space, not scrolled,
-    // and the count above it says how many there are so the cut is visible.
-    if app.invite_open {
-        // The picker takes the list's place while it is open: two lists in one pane at
-        // twenty rows is one list and a lie about which one the keys go to.
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![
-            Span::styled(
-                " invite: ",
-                Style::default().fg(palette::dim()).bg(palette::panel()),
-            ),
-            Span::styled(
-                format!(
-                    "{}▏",
-                    fit_tail(&app.invite_query, (area.width as usize).saturating_sub(12))
-                ),
-                Style::default().fg(palette::text()).bg(palette::panel()),
-            ),
-        ]));
-        let list = app.invite_list();
-        let room = (area.height as usize).saturating_sub(lines.len() + 1);
-        if list.is_empty() {
-            lines.push(Line::from(Span::styled(
-                "  nobody matches",
-                Style::default().fg(palette::faint()).bg(palette::panel()),
-            )));
-        }
-        for (i, (_, name)) in list.iter().take(room).enumerate() {
-            let here = i == app.invite_cursor;
-            let (fg, bg) = if here {
-                (palette::ground(), palette::accent())
-            } else {
-                (palette::text(), palette::panel())
-            };
-            lines.push(Line::from(Span::styled(
-                format!(
-                    "{}{}",
-                    if here { "▌ " } else { "  " },
-                    fit(name, (area.width as usize).saturating_sub(4))
-                ),
-                Style::default().fg(fg).bg(bg),
-            )));
-        }
-    } else if app.members_open {
-        lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
-            format!(" members · {}", app.members.len()),
-            Style::default().fg(palette::accent()).bg(palette::panel()),
-        )));
-        // The line that says a page is behind this one has to be paid for before the rows take
-        // the room, or it is the first thing cut (review-log 341).
-        let hint = if app.members_next.is_some() { 2 } else { 1 };
-        let room = (area.height as usize).saturating_sub(lines.len() + hint);
-        for (i, id) in app.members.iter().take(room).enumerate() {
-            let here = i == app.members_cursor;
-            let (fg, bg) = if here {
-                (palette::ground(), palette::accent())
-            } else {
-                (palette::text(), palette::panel())
-            };
-            lines.push(Line::from(Span::styled(
-                format!(
-                    "{}{}",
-                    if here { "▌ " } else { "  " },
-                    fit(&app.name_of(id), (area.width as usize).saturating_sub(4))
-                ),
-                Style::default().fg(fg).bg(bg),
-            )));
-        }
-        if app.members.len() > room {
-            lines.push(Line::from(Span::styled(
-                format!("  and {} more", app.members.len() - room),
-                Style::default().fg(palette::faint()).bg(palette::panel()),
-            )));
-        }
-        // A page boundary nobody can see is the same silence as stopping at 200: when the sidecar
-        // gave a cursor, the end of the list says so and says which key fetches the rest
-        // (review-log 341).
-        if app.members_next.is_some() {
-            lines.push(Line::from(Span::styled(
-                "  more members · j loads them",
-                Style::default().fg(palette::accent()).bg(palette::panel()),
-            )));
-        }
-    }
     // Every key each state of this pane answers. The member list moves with `j`/`k`, removes with
     // `x` and invites with `a`, and its footer named `m` and `esc` alone; the picker narrows with
     // typing and moves with `j`/`k` and said only that enter invites (review-log 410).
@@ -1094,6 +1044,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     } else {
         ["", " m members · esc closes"]
     };
+    let mut footer: Vec<String> = Vec::new();
     for line in keys {
         if line.is_empty() {
             continue;
@@ -1101,12 +1052,117 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         // Each key line is laid out as segments rather than cut to width: at 30 columns the members
         // line read `esc c...`, so the way out lost its last word (review-log 560).
         let segments: Vec<&str> = line.split(" \u{00b7} ").map(|s| s.trim()).collect();
-        for row in key_footer_rows(&segments, (area.width as usize).saturating_sub(1)) {
+        footer.extend(key_footer_rows(
+            &segments,
+            (area.width as usize).saturating_sub(1),
+        ));
+    }
+    // built before the lists, which get the rows it leaves. in a box too short for all of it the rows
+    // from the top go: the way out is the last one.
+    let height = area.height as usize;
+    let more = usize::from(app.members_open && !app.invite_open && app.members_next.is_some());
+    if app.invite_open || app.members_open {
+        let spare = height.saturating_sub(4 + more);
+        footer.drain(..footer.len().saturating_sub(spare));
+    }
+    // The member list is the pane's one pageable thing: ids from `members`, names from the
+    // people reply. A list longer than the space left scrolls with its cursor, and a line under it
+    // says how much is out of sight.
+    if app.invite_open {
+        // The picker takes the list's place while it is open: two lists in one pane at
+        // twenty rows is one list and a lie about which one the keys go to.
+        let list = app.invite_list();
+        let (first, room) = info_window(
+            &mut lines,
+            height,
+            footer.len(),
+            list.len(),
+            app.invite_cursor,
+        );
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::styled(
+                " invite: ",
+                Style::default().fg(palette::dim()).bg(palette::panel()),
+            ),
+            Span::styled(
+                format!(
+                    "{}▏",
+                    fit_tail(&app.invite_query, (area.width as usize).saturating_sub(12))
+                ),
+                Style::default().fg(palette::text()).bg(palette::panel()),
+            ),
+        ]));
+        if list.is_empty() {
             lines.push(Line::from(Span::styled(
-                row,
-                Style::default().fg(palette::faint()),
+                "  nobody matches",
+                Style::default().fg(palette::faint()).bg(palette::panel()),
             )));
         }
+        for (i, (_, name)) in list.iter().enumerate().skip(first).take(room) {
+            let here = i == app.invite_cursor;
+            let (fg, bg) = if here {
+                (palette::ground(), palette::accent())
+            } else {
+                (palette::text(), palette::panel())
+            };
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{}{}",
+                    if here { "▌ " } else { "  " },
+                    fit(name, (area.width as usize).saturating_sub(4))
+                ),
+                Style::default().fg(fg).bg(bg),
+            )));
+        }
+        lines.extend(info_rest(first, room, list.len()));
+    } else if app.members_open {
+        // The line that says a page is behind this one has to be paid for before the rows take
+        // the room, or it is the first thing cut (review-log 341).
+        let (first, room) = info_window(
+            &mut lines,
+            height,
+            footer.len() + more,
+            app.members.len(),
+            app.members_cursor,
+        );
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!(" members · {}", app.members.len()),
+            Style::default().fg(palette::accent()).bg(palette::panel()),
+        )));
+        for (i, id) in app.members.iter().enumerate().skip(first).take(room) {
+            let here = i == app.members_cursor;
+            let (fg, bg) = if here {
+                (palette::ground(), palette::accent())
+            } else {
+                (palette::text(), palette::panel())
+            };
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{}{}",
+                    if here { "▌ " } else { "  " },
+                    fit(&app.name_of(id), (area.width as usize).saturating_sub(4))
+                ),
+                Style::default().fg(fg).bg(bg),
+            )));
+        }
+        lines.extend(info_rest(first, room, app.members.len()));
+        // A page boundary nobody can see is the same silence as stopping at 200: when the sidecar
+        // gave a cursor, the end of the list says so and says which key fetches the rest
+        // (review-log 341).
+        if app.members_next.is_some() {
+            lines.push(Line::from(Span::styled(
+                "  more members · j loads them",
+                Style::default().fg(palette::accent()).bg(palette::panel()),
+            )));
+        }
+    }
+    for row in footer {
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(palette::faint()),
+        )));
     }
     // The title says `channel info`, so the head row that said it again is gone and its row went
     // to the facts, the way the diagnostics box lost its own (review-log 529, 533). Only the box's
@@ -1763,6 +1819,16 @@ fn list_footer(keys: &str, start: usize, shown: usize, total: usize, width: usiz
     fit_hint(&full, width)
 }
 
+/// `list_footer` for a box whose way out outlives its counts: that one keeps the numbers when only one
+/// of the two fits.
+fn box_footer(keys: &str, start: usize, shown: usize, total: usize, width: usize) -> String {
+    let line = list_footer(keys, start, shown, total, width);
+    if line.contains("esc") {
+        return line;
+    }
+    list_footer(keys, 0, total, total, width)
+}
+
 /// The workspace picker's key line: what the line does, then the way out, then the extras that only
 /// fit in a wide box (review-log 389).
 fn workspaces_keys(width: usize) -> String {
@@ -2203,7 +2269,11 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
     }
-    for (i, group) in app.groups.iter().enumerate() {
+    // the footer is the one row that is not a group's.
+    let room = (area.height as usize).saturating_sub(1).max(1);
+    let first = window_top(app.groups_cursor, room);
+    let shown = app.groups.len().saturating_sub(first).min(room);
+    for (i, group) in app.groups.iter().enumerate().skip(first).take(room) {
         let here = i == app.groups_cursor;
         let (fg, bg) = if here {
             (palette::ground(), palette::accent())
@@ -2216,12 +2286,12 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     lines.push(Line::from(Span::styled(
-        format!(
-            " {}",
-            fit(
-                "enter mentions \u{00b7} j/k move \u{00b7} esc closes",
-                width.saturating_sub(1)
-            )
+        box_footer(
+            " enter mentions \u{00b7} j/k move \u{00b7} esc closes",
+            first,
+            shown,
+            app.groups.len(),
+            width,
         ),
         Style::default().fg(palette::faint()),
     )));
@@ -2256,7 +2326,20 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     let width = area.width as usize;
-    for (i, file) in app.files.iter().enumerate() {
+    // the rows under the files are paid for first. `end of the list` is said where the end is: with the
+    // whole list in the box, or with the cursor on the last file.
+    let total = app.files.len();
+    let under = 1 + usize::from(app.files_loading) + usize::from(app.files_error.is_some());
+    let room = (area.height as usize).saturating_sub(lines.len() + under);
+    let ended = !app.files_loading
+        && app.files_asked
+        && app.files_next.is_empty()
+        && total > 0
+        && (total < room || app.files_cursor + 1 >= total);
+    let room = room.saturating_sub(usize::from(ended)).max(1);
+    let first = window_top(app.files_cursor, room);
+    let shown = total.saturating_sub(first).min(room);
+    for (i, file) in app.files.iter().enumerate().skip(first).take(room) {
         let here = i == app.files_cursor;
         let (fg, bg) = if here {
             (palette::ground(), palette::accent())
@@ -2273,7 +2356,7 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
             " loading more\u{2026}",
             Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
-    } else if app.files_asked && app.files_next.is_empty() && !app.files.is_empty() {
+    } else if ended {
         lines.push(Line::from(Span::styled(
             " end of the list",
             Style::default().fg(palette::faint()).bg(palette::panel()),
@@ -2286,11 +2369,11 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     lines.push(Line::from(Span::styled(
-        list_footer(
+        box_footer(
             " \u{23ce} opens \u{00b7} j/k move \u{00b7} y copies \u{00b7} esc closes",
-            0,
-            app.files.len(),
-            app.files.len(),
+            first,
+            shown,
+            total,
             width,
         ),
         Style::default().fg(palette::faint()),
@@ -2337,10 +2420,13 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    let first = app.browse_cursor.saturating_sub(height.saturating_sub(2));
+    // the head and the footer are rows of the box too. the head was not counted, so a full list was one
+    // row too tall and the footer was the row that went.
+    let room = height.saturating_sub(2).max(1);
+    let first = window_top(app.browse_cursor, room);
     // How many rows actually reached the screen, so the footer can say how many did not.
     let mut shown = 0usize;
-    for (i, row) in app.browse.iter().enumerate().skip(first) {
+    for (i, row) in app.browse.iter().enumerate().skip(first).take(room) {
         let selected = i == app.browse_cursor;
         let bg = if selected {
             palette::raised()
@@ -2373,9 +2459,6 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
             ),
         ]));
         shown += 1;
-        if lines.len() + 1 >= height {
-            break;
-        }
     }
     lines.push(Line::from(Span::styled(
         browse_footer(
@@ -3111,13 +3194,15 @@ fn emoji_cell(glyph: &str) -> String {
     emoji_cell_at(glyph, 5)
 }
 
+/// the columns of a cell that holds a glyph and no name.
+const GLYPH_CELL: usize = 5;
+
 /// The width of one cell in an emoji grid. Five columns for the glyph grid; when the workspace has
 /// custom emoji the cell carries `:name:` instead, because the name is what a person types to filter
 /// and a row of bare `⌗` marks tells them nothing (10.6, review-log 550). The width is the longest
 /// name in the set, capped at 17 and ellipsized past it, and every cell in a grid is that width so
 /// the columns stay aligned. A window too narrow for four of those cells keeps the glyph grid.
 fn emoji_cell_width(app: &App, area_width: u16) -> usize {
-    const GLYPH_CELL: usize = 5;
     // four of the longest have to fit in the widest box, or every name is cut to the glyph's cell.
     const NAME_CAP: usize = (BOX_W as usize - 4) / crate::app::EMOJI_COLS;
     let longest = app
@@ -3150,8 +3235,11 @@ fn emoji_cell_at(text: &str, width: usize) -> String {
 /// padded to the grid's width (review-log 550).
 fn emoji_cell_for(app: &App, name: &str, glyph: &str, area_width: u16) -> String {
     let width = emoji_cell_width(app, area_width);
+    // in the glyph grid a name that does not fit is the glyph, as 10.6 asks: a cut `:sh…` names nothing.
+    let cut = width == GLYPH_CELL && crate::text::width(name) >= width;
     let text = if glyph == crate::app::CUSTOM_EMOJI_GLYPH {
-        name.to_string()
+        let shown = if cut { glyph } else { name };
+        shown.to_string()
     } else {
         app.emoji_glyph(name, glyph)
     };
@@ -3529,7 +3617,14 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
     // (review-log 497).
     let bg = thread_row_bg(app, idx);
     let ink = Style::default().fg(palette::text()).bg(bg);
-    let text = format!("{}{}", body_text(app, &m.text), files_summary(&m.files));
+    // a deleted message keeps its place and its words are not drawn, as in the list (ui-spec 8.3).
+    let (text, words_ink) = if m.is_deleted {
+        let gone = "this message was deleted".to_string();
+        (gone, ink.fg(palette::faint()))
+    } else {
+        let text = format!("{}{}", body_text(app, &m.text), files_summary(&m.files));
+        (text, ink)
+    };
     let mut words = thread_words(&text, first_w, text_w).into_iter();
     let mut lines = vec![Line::from(vec![
         Span::styled(
@@ -3537,18 +3632,18 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
             Style::default().fg(palette::accent()).bg(bg),
         ),
         Span::styled(author, ink),
-        Span::styled(pad(&words.next().unwrap_or_default(), first_w), ink),
+        Span::styled(pad(&words.next().unwrap_or_default(), first_w), words_ink),
         Span::styled(stamp, Style::default().fg(palette::dim()).bg(bg)),
     ])];
     for piece in words {
         lines.push(Line::from(Span::styled(
             format!("{}{}", " ".repeat(author_w + 1), fit(&piece, text_w)),
-            ink,
+            words_ink,
         )));
     }
     // The reaction line under the message, the same as in the list: ours in accent, the rest
     // in dim, then a `+` (ui-spec 10.3, review-log 403).
-    if !m.reactions.is_empty() {
+    if !m.is_deleted && !m.reactions.is_empty() {
         // on the message's own background, as in the list: on `panel` it cut the root's band.
         lines.push(Line::from(reaction_line(&m.reactions, bg)));
     }
@@ -3592,6 +3687,36 @@ fn thread_words(text: &str, first: usize, rest: usize) -> Vec<String> {
     }
     out.push(line);
     out
+}
+
+/// cut a message taller than `room` to the rows that start at its line `from`, the last of them counting
+/// what is below. answers where it starts, because an edit or a resize can leave `from` past the end,
+/// and how many lines of scrolling are left.
+fn thread_part(
+    lines: &mut Vec<Line<'static>>,
+    from: usize,
+    room: usize,
+    how: &str,
+    width: usize,
+    bg: ratatui::style::Color,
+) -> (usize, usize) {
+    let from = from.min(lines.len().saturating_sub(room));
+    lines.drain(..from);
+    let below = lines.len().saturating_sub(room);
+    if below > 0 {
+        lines.truncate(room);
+        // with one row the words have it.
+        if room > 1 {
+            lines.pop();
+            let count = format!("   \u{2026} {} more lines{}", below + 1, how);
+            lines.push(Line::from(Span::styled(
+                fit(&count, width),
+                Style::default().fg(palette::faint()).bg(bg),
+            )));
+            fill_band(lines, width, bg);
+        }
+    }
+    (from, below)
 }
 
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
@@ -3690,6 +3815,8 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // the line that counts new replies is paid for first: a full pane had no row left for it.
     let height = (body.height as usize).saturating_sub(usize::from(app.new_replies > 0));
     let mut lines: Vec<Line> = Vec::new();
+    // set again below when the cursor's message is taller than its room.
+    app.thread_below.set(0);
     if app.thread_messages.is_empty() {
         // Cut to the pane like every other line here: a sentence clipped mid-word reads as a bug,
         // which is what `no replies y` was (review-log 382).
@@ -3704,28 +3831,24 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         // a long root gives way to the replies until the cursor is on it.
         let picked = thread_row_picked(app, 0);
         let share = if picked { height } else { height / ROOT_SHARE };
-        let most = share.max(2);
-        if lines.len() > most {
-            let cut = lines.len() + 1 - most;
-            lines.truncate(most - 1);
-            let how = if app.focus == Focus::Thread && !picked {
-                ": g g shows them"
-            } else {
-                ""
-            };
-            let bg = thread_row_bg(app, 0);
-            lines.push(Line::from(Span::styled(
-                fit(&format!("   \u{2026} {} more lines{}", cut, how), width),
-                Style::default().fg(palette::faint()).bg(bg),
-            )));
-            fill_band(&mut lines, width, bg);
+        let how = match (picked, app.focus == Focus::Thread) {
+            (true, _) => ": j shows them",
+            (false, true) => ": g g shows them",
+            _ => "",
+        };
+        let from = if picked { app.thread_line.get() } else { 0 };
+        let bg = thread_row_bg(app, 0);
+        let (at, below) = thread_part(&mut lines, from, share.max(2), how, width, bg);
+        if picked {
+            app.thread_line.set(at);
+            app.thread_below.set(below);
         }
     }
     // the window is counted in lines and filled from the newest reply up, so what does not fit goes
     // from just under the root. counted in messages, a reaction line pushed the newest reply off.
     //
     // it moves up only when the cursor has walked above it (5.3, review-log 486), and then it starts
-    // at the cursor's own first line.
+    // at the cursor's own first line, or at the line it is scrolled to.
     let room = height.saturating_sub(lines.len());
     let replies = app.thread_messages.len().saturating_sub(1);
     let cursor = app.thread_cursor.min(replies);
@@ -3735,7 +3858,20 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         if tall >= room && (cursor == 0 || idx < cursor) {
             break;
         }
-        let row = thread_row(app, idx, width);
+        let mut row = thread_row(app, idx, width);
+        // a reply taller than the pane is read by line, with the keys that walk the replies.
+        if idx == cursor && room > 0 {
+            let how = if thread_row_picked(app, idx) {
+                ": j shows them"
+            } else {
+                ""
+            };
+            let bg = thread_row_bg(app, idx);
+            let from = app.thread_line.get();
+            let (at, below) = thread_part(&mut row, from, room, how, width, bg);
+            app.thread_line.set(at);
+            app.thread_below.set(below);
+        }
         tall += row.len();
         rows.push(row);
     }
@@ -11064,6 +11200,171 @@ mod tests {
             }
             assert_eq!(lines.concat().replace(' ', ""), text.replace(' ', ""));
         }
+    }
+
+    // the thread withholds a deleted message's words as the list does, and its reactions with them.
+    #[test]
+    fn a_deleted_reply_says_so_and_not_its_words() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = a_thread(3);
+        app.thread_messages[1].is_deleted = true;
+        app.thread_messages[1].reactions = thumbs();
+        let rows = thread_row(&app, 1, 60);
+        assert_eq!(rows.len(), 1, "no reaction line: {rows:?}");
+        let words = rows[0]
+            .spans
+            .iter()
+            .find(|s| s.content.contains("this message was deleted"));
+        assert_eq!(words.expect("it says so").style.fg, Some(palette::faint()));
+        let text: String = rows[0].spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(!text.contains("R01"), "{text:?}");
+    }
+
+    // `j` reads a message taller than the pane to its end before it moves on, and `k` reads it back:
+    // the root and a reply, with every word on the screen at some point.
+    #[test]
+    fn a_message_taller_than_the_pane_is_read_by_line() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let press = |app: &mut App, c: char| {
+            crate::keymap::handle(app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+            frame_text_at(app, 140, 30)
+        };
+        for at in [0, 2] {
+            let mut app = a_thread(5);
+            app.thread_messages[at].text = numbered(300);
+            app.focus = Focus::Thread;
+            app.composer_focus = false;
+            app.thread_cursor = at;
+            let mut frame = frame_text_at(&app, 140, 30);
+            assert!(frame.contains("w000"), "{frame}");
+            assert!(frame.contains("more lines: j shows them"), "{frame}");
+            let mut seen = frame.clone();
+            let mut presses = 0;
+            while !frame.contains("w299") {
+                frame = press(&mut app, 'j');
+                seen.push_str(&frame);
+                presses += 1;
+                assert!(presses < 100, "{frame}");
+            }
+            for word in numbered(300).split(' ') {
+                assert!(seen.contains(word), "{word} was never drawn");
+            }
+            assert!(!frame.contains("more lines"), "{frame}");
+            assert_eq!(app.thread_cursor, at, "still the same message");
+            for _ in 0..presses {
+                frame = press(&mut app, 'k');
+            }
+            assert!(frame.contains("w000"), "{frame}");
+            assert_eq!(app.thread_cursor, at, "back at its first line");
+            for _ in 0..=presses {
+                press(&mut app, 'j');
+            }
+            assert_eq!(app.thread_cursor, at + 1, "and past its end is the next");
+        }
+    }
+
+    // the cursor's row and the way out are both in the box, wherever the cursor is in forty rows.
+    #[test]
+    fn long_lists_in_boxes_keep_the_cursor_and_the_footer() {
+        let id = |i: usize| format!("row-{:02}", i);
+        let lists: [(&str, fn(&mut App, usize)); 5] = [
+            ("groups", |a, at| {
+                a.groups_open = true;
+                a.groups_cursor = at;
+            }),
+            ("files", |a, at| {
+                a.files_open = true;
+                a.files_cursor = at;
+            }),
+            ("members", |a, at| {
+                a.info_open = true;
+                a.members_open = true;
+                a.members_cursor = at;
+            }),
+            ("invite", |a, at| {
+                a.info_open = true;
+                a.members_open = true;
+                a.members.clear();
+                a.invite_open = true;
+                a.invite_cursor = at;
+            }),
+            ("browser", |a, at| {
+                a.browse_open = true;
+                a.browse_cursor = at;
+            }),
+        ];
+        for (name, open) in lists {
+            for at in 0..40 {
+                let mut app = crate::fixture::app();
+                app.groups_asked = true;
+                app.files_asked = true;
+                app.browse_asked = true;
+                app.groups = (0..40).map(|i| (id(i), id(i), String::new())).collect();
+                app.members = (0..40).map(id).collect();
+                app.directory = (0..40).map(|i| (id(i), id(i))).collect();
+                app.files = (0..40)
+                    .map(|i| crate::app::ChannelFile {
+                        id: id(i),
+                        name: id(i),
+                        ..Default::default()
+                    })
+                    .collect();
+                app.browse = (0..40)
+                    .map(|i| crate::app::BrowseRow {
+                        id: id(i),
+                        name: id(i),
+                        member: true,
+                        archived: false,
+                        members: 3,
+                        topic: String::new(),
+                    })
+                    .collect();
+                // as many facts as the sidecar sends, which is what left the lists no room.
+                app.info = (0..9)
+                    .map(|i| (format!("fact{}", i), "x".to_string()))
+                    .collect();
+                open(&mut app, at);
+                for (width, height) in [(40, 16), (80, 20), (140, 40)] {
+                    let frame = frame_text_at(&app, width, height);
+                    let size = format!("{name} {at} at {width}x{height}:\n{frame}");
+                    assert!(frame.contains(&id(at)), "{size}");
+                    assert!(frame.contains("esc close"), "{size}");
+                }
+            }
+        }
+    }
+
+    // the end of the files is said where the end is, and not under a row with more below it.
+    #[test]
+    fn the_files_box_says_the_end_only_at_the_end() {
+        let mut app = crate::fixture::app();
+        app.files_open = true;
+        app.files_asked = true;
+        app.files = (0..40)
+            .map(|i| crate::app::ChannelFile {
+                name: format!("row-{:02}", i),
+                ..Default::default()
+            })
+            .collect();
+        assert!(!frame_text(&app).contains("end of the list"));
+        app.files_cursor = 39;
+        let frame = frame_text(&app);
+        assert!(frame.contains("end of the list"), "{frame}");
+        assert!(frame.contains("row-39"), "{frame}");
+    }
+
+    // a custom emoji whose name does not fit the narrow grid is its glyph, whole, and one that does
+    // fit keeps its name.
+    #[test]
+    fn a_narrow_emoji_cell_is_a_glyph_and_not_a_cut_name() {
+        let mut app = crate::fixture::app();
+        app.custom_emoji = vec![
+            ("shipit".to_string(), String::new()),
+            ("ok".to_string(), String::new()),
+        ];
+        assert_eq!(emoji_cell_for(&app, ":shipit:", "⌗", 20), " ⌗   ");
+        assert_eq!(emoji_cell_for(&app, ":ok:", "⌗", 20), " :ok:");
+        assert_eq!(emoji_cell_for(&app, ":shipit:", "⌗", 60), " :shipit:");
     }
 
     /// forty channels, `room-00` up, and no sidebar rows to be mistaken for a list's.

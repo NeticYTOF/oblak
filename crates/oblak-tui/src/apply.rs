@@ -1740,12 +1740,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         // exists to prevent (review-log 499).
                         let root = row.thread_ts.clone().unwrap_or_else(|| row.ts.clone());
                         if app.thread_open && app.thread_root.as_deref() == Some(root.as_str()) {
-                            let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len();
+                            // half way down a long last reply is not the end: the new one is counted
+                            // and the words being read stay.
+                            let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len()
+                                && app.thread_below.get() == 0;
                             app.thread_messages.push(row.clone());
                             // it can be the first word from somebody nobody has named yet.
                             app.names_wanted = true;
                             if at_bottom {
-                                app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+                                app.thread_to(app.thread_messages.len().saturating_sub(1));
                             } else {
                                 app.new_replies += 1;
                             }
@@ -2204,9 +2207,8 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
     // An older page is not the newest replies, so the count and the cursor stay where they are.
     if !older {
         app.new_replies = 0;
-        app.thread_cursor = app
-            .thread_cursor
-            .min(app.thread_messages.len().saturating_sub(1));
+        let last = app.thread_messages.len().saturating_sub(1);
+        app.thread_to(app.thread_cursor.min(last));
     }
     // Where the page before this one starts, when the sidecar says there is one. 10.4 wants the
     // replies to page upward like the main list and the cursor was being dropped (review-log 504).
@@ -3683,6 +3685,27 @@ mod tests {
         assert!(app.thread_messages[1].is_deleted, "and the delete");
         // A row that is not in the thread is untouched by both.
         assert_eq!(app.thread_messages[0].text, app.messages()[0].text);
+    }
+
+    // a reply that lands while the last one is being read by line is counted, and moves nothing.
+    #[test]
+    fn a_live_reply_does_not_move_a_half_read_one() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.thread_cursor = 2;
+        app.thread_line.set(4);
+        app.thread_below.set(6);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"4.0","user_id":"U1","text":"while you read","thread_ts":"1.1"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 4);
+        assert_eq!(app.new_replies, 1);
+        assert_eq!((app.thread_cursor, app.thread_line.get()), (2, 4));
     }
 
     // 10.4: a reply to the open thread lands in the pane, and one that arrives while the pane is not

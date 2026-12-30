@@ -2340,7 +2340,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
     });
     app.thread_messages.clear();
     app.thread_participants.clear();
-    app.thread_cursor = 0;
+    app.thread_to(0);
     app.new_replies = 0;
     app.thread_open = true;
     Action::OpenThread(channel, root)
@@ -2431,17 +2431,31 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             app.focus = Focus::Main;
             Action::None
         }
+        // a message taller than the pane is read by line before the cursor leaves it. the counts move
+        // here too, so keys that arrive between two frames each move one line.
+        KeyCode::Up | KeyCode::Char('k') if app.thread_line.get() > 0 => {
+            app.thread_line.set(app.thread_line.get() - 1);
+            app.thread_below.set(app.thread_below.get() + 1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') if app.thread_below.get() > 0 => {
+            app.thread_line.set(app.thread_line.get() + 1);
+            app.thread_below.set(app.thread_below.get() - 1);
+            Action::None
+        }
         // Walking up past the first loaded reply asks for the page before it (review-log 504).
         KeyCode::Up | KeyCode::Char('k') => {
             if app.thread_cursor == 0 {
                 return thread_older(app);
             }
-            app.thread_cursor = app.thread_cursor.saturating_sub(1);
+            app.thread_to(app.thread_cursor.saturating_sub(1));
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
-            let last = app.thread_messages.len().saturating_sub(1);
-            app.thread_cursor = (app.thread_cursor + 1).min(last);
+            // on the last message there is nowhere to go, and a scrolled one stays where it is.
+            if app.thread_cursor + 1 < app.thread_messages.len() {
+                app.thread_to(app.thread_cursor + 1);
+            }
             // Walking to the end is being at the end: the count is of replies you have not reached.
             if app.thread_cursor + 1 >= app.thread_messages.len() {
                 app.new_replies = 0;
@@ -2450,27 +2464,31 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Char('g') => {
             if pending_g {
-                app.thread_cursor = 0;
+                app.thread_to(0);
             } else {
                 app.pending_g = true;
             }
             Action::None
         }
         KeyCode::Char('G') => {
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             app.new_replies = 0;
             Action::None
         }
         KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             let last = app.thread_messages.len().saturating_sub(1);
-            app.thread_cursor = (app.thread_cursor + app.history_page()).min(last);
+            let to = (app.thread_cursor + app.history_page()).min(last);
+            if to != app.thread_cursor {
+                app.thread_to(to);
+            }
             Action::None
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            if app.thread_cursor == 0 {
+            // from the middle of a long root the top of it comes first.
+            if app.thread_cursor == 0 && app.thread_line.get() == 0 {
                 return thread_older(app);
             }
-            app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
+            app.thread_to(app.thread_cursor.saturating_sub(app.history_page()));
             Action::None
         }
         // `d` or `⌫` deletes the reply under the cursor, on a second press, which is 10.4's key and
@@ -2528,7 +2546,7 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         // 10.4: `Enter` jumps to the replies that arrived while the pane was not at its end, which
         // is what the `↓ N new replies` line promises (review-log 499).
         KeyCode::Enter if app.new_replies > 0 => {
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             app.new_replies = 0;
             Action::None
         }
@@ -2926,7 +2944,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // open: with none, `Tab` keeps whatever it did before (review-log 486).
         KeyCode::Tab if app.thread_open => {
             app.focus = Focus::Thread;
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             Action::None
         }
         // Esc from the message list goes back to the composer, which is where the keys

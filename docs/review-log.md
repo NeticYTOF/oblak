@@ -11524,6 +11524,48 @@ itself, 72 and 40, and that fails when `BOX_W` is changed. seen on screen at 120
 box in one tone, the conversation dimmed around it, the switcher's picked row lit to the edge, and
 replies wrapped whole with their time.
 
+## 703. the thread withholds deleted words, long lists in boxes scroll, the browser keeps its footer, and a long reply is read by line
+
+30 dec. The four that 702 found and left, and the narrow emoji names. Everything here was checked by reading
+only: nothing was compiled, no test was run, and no frame was looked at.
+
+Changed:
+
+- a deleted message in the thread pane. Before: its text as it was given, with its reactions. After:
+  `this message was deleted` in `faint`, in its place, with its name and time and no reaction line, as in the list.
+- the groups box, the files box, and the member and invite lists in channel info. Before: the first rows only,
+  with the cursor out of sight below them. After: the rows scroll with the cursor and the footer stays. Groups and
+  files count what is out of sight in the footer, `12 above · 13 below`, and lose the counts before `esc closes` in
+  a narrow box. Channel info has that count on a line under its list, in place of `and 13 more`. `end of the list`
+  in the files box is drawn when the whole list fits or the cursor is on the last file.
+- channel info with a list open. The sidecar sends up to nine facts, and at 80x20 the box has ten rows, so the
+  list had none. After: the facts are cut from the bottom until the list has five rows, and are back when it closes.
+- the channel browser. 702's suspicion was right: the head row was not counted, so a full list was one row too
+  tall and the footer was cut. After: the last row of the box is the footer, whatever the length.
+- a reply, or the root, taller than the thread pane. Before: only its first pane-full. After: `j` moves it up one
+  line at a time, and goes to the next reply once its last line is drawn; `k` is the same upward. The last row says
+  `… 29 more lines: j shows them` until the end. `g g`, `G` and the page keys still move by message. No new key.
+  A live reply that lands while the last one is half read is counted in `↓ 1 new reply` and does not move the pane.
+- the emoji grids in a window too narrow for custom names. Before: `:sh…`. After: `⌗`, and a name short enough for
+  the cell is still a name. The head still spells out the picked one.
+
+Taste calls: `INFO_LIST` 5 in `ui.rs`, the rows a list keeps from the facts; and `j` reading a long reply before
+leaving it, which costs a press per line to somebody who only wants the next reply. `ctrl+d` and `G` skip it.
+
+Tests written, not run, with literals for what they expect: `a_deleted_reply_says_so_and_not_its_words`,
+`long_lists_in_boxes_keep_the_cursor_and_the_footer` (the four lists and the browser, forty cursors, three sizes),
+`the_files_box_says_the_end_only_at_the_end`, `a_message_taller_than_the_pane_is_read_by_line`,
+`a_live_reply_does_not_move_a_half_read_one`, `a_narrow_emoji_cell_is_a_glyph_and_not_a_cut_name`.
+
+Remains:
+
+- A run of the tests, and a look at frames: channel info with its members open at 80x20 first.
+- `k` into a long reply from below lands on its first line and not its last.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
+Found on the way and not fixed, from reading: `e` on your own deleted message, in the list or the thread, puts its
+text in the composer, so the words the row withholds are on the screen again.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

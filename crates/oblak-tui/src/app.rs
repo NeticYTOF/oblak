@@ -438,6 +438,10 @@ pub struct App {
     /// nothing to do with `msg_cursor`: walking a thread must not move the message selection
     /// underneath it (review-log 486).
     pub thread_cursor: usize,
+    /// the first line drawn of the message under that cursor, when it is taller than the pane, and how
+    /// many lines are still below. the draw sets both, because only it knows how the words wrapped.
+    pub thread_line: std::cell::Cell<usize>,
+    pub thread_below: std::cell::Cell<usize>,
     /// Replies that landed in the open thread while the pane was not at its end. 10.4 puts them on
     /// a line above the composer with `Enter` jumping to them, so a reply cannot move the window
     /// under someone reading the top of a long thread (review-log 499).
@@ -1700,6 +1704,8 @@ impl App {
             thread_following: false,
             thread_messages: Vec::new(),
             thread_cursor: 0,
+            thread_line: std::cell::Cell::new(0),
+            thread_below: std::cell::Cell::new(0),
             new_replies: 0,
             thread_next: None,
             thread_paging: false,
@@ -1987,7 +1993,7 @@ impl App {
         self.thread_paging = false;
         self.thread_messages.clear();
         self.thread_participants.clear();
-        self.thread_cursor = 0;
+        self.thread_to(0);
         // The count belonged to that opening of the pane: a new thread starts with nothing waiting
         // (review-log 500).
         self.new_replies = 0;
@@ -1996,6 +2002,13 @@ impl App {
         if self.focus == Focus::Thread {
             self.focus = Focus::Main;
         }
+    }
+
+    /// put the thread's cursor on a message, at its first line.
+    pub fn thread_to(&mut self, idx: usize) {
+        self.thread_cursor = idx;
+        self.thread_line.set(0);
+        self.thread_below.set(0);
     }
 
     pub fn open(&mut self, row_index: usize) {
