@@ -390,3 +390,17 @@ message to save most of a millisecond.
 
 What stands from the earlier reading: the cost scales with the page (2 ms at 200 rows, 6 to 9 at 500) and
 the way back is paid again, because nothing is cached. What does not stand is the size of it.
+
+### the frame timing after 737, taken with the same binary
+
+737 removed the per-frame `Vec<usize>` of kept indices. Two `--frame-time 1000` runs each on
+`perf_2000.jsonl`, release binary rebuilt 31 dec:
+
+| size | after 736 | after 737 |
+| --- | --- | --- |
+| 200x60 | 0.636, 0.652 | 0.661, 0.729 |
+| 200x20 | 0.223, 0.220 | 0.267, 0.229 |
+
+Flat within the spread of two runs, as 736 was. The allocation is the number that moved in both rounds
+(492,575 -> 103,175 bytes a frame at 200x20 with 200 messages, and no growth at 2,000); the draw's
+milliseconds were never mostly the rows.
