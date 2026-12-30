@@ -12245,6 +12245,67 @@ Remains:
 - The other one under `Found by round 716` in `docs/ui-defects.md`, which needs the page to say when Slack made it,
   and the one under `Found by round 717`.
 
+## 718. `accent` says where the keys go, one mark for the line being typed on, and the two left from 716 and 717
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 717 are not through the gate either, and this builds on them.
+
+Changed on screen:
+
+- the line being typed on. Before: `accent` in the composer, `dim` for `invite:`, `text` for `jump to:` and for the
+  ` / ` of the help and the emoji search, and the emoji search had no caret. After: the composer's way in all five,
+  from one function: what is asked in `accent`, the words in `text`, the caret after them. The composer's `▌` is
+  not copied, because in a box that block is the list's cursor, one row below. A help search that is kept and not
+  typed on has its mark in `dim` and no caret. A long help search no longer pushes the caret out of the box.
+  Verified by reading only.
+- the emoji boxes, found on the way. Before: a letter went to the search from the start, and its line came with the
+  first letter. After: the line is there from the start, so both boxes are one row taller. In a box with no row for
+  it, it gives way while it is empty. Verified by reading only.
+- `accent`. The one thing it is for is where the keys go: the cursor's block, the focused pane's edge, the mark of
+  the line being typed on. It was chosen because it is the question a person has all the time, it changes with
+  every key, and a mark that is also on five still things does not answer it. The heads in help and settings and
+  `members · n` are `faint`, which is what the sidebar's heads are. The dot of the current workspace and the mark
+  on the rail are `faint`, which is what the open channel's block is: open, and without the keys. The initial on a
+  one-column rail is `text`, as on the wide one. `more members · j loads them` is `faint`, as the other lines that
+  count the rest of a list. Verified by reading only.
+- workspace and settings rows. Before: `dim`, and `text` under the cursor. After: `text` on every row, as in every
+  other list. No reason was found for them to differ. A setting's value is `dim` on every row, where it was `faint`,
+  and `text` under the cursor: in one ink with the label the two columns run together. Verified by reading only.
+- the switcher's border says `switcher · 7`, its name and how many rows match. Verified by reading only.
+
+Changed and not on screen as such:
+
+- the reaction count that could be one too low (716). It is fixed in the sidecar, and the page does not have to say
+  when it was made. The sidecar counts our own reactions as it tells them, and when one was told while a page was
+  on its way, it asks Slack for that page once more. This holds for a channel's page, an older page, a thread's and
+  a page that waited for its channel's header. The page from before the reaction was also kept in memory after the
+  reaction had cleared it, and served again; it is not kept now. It costs one more request, and only then. Verified
+  by reading only.
+- the refused older page of a thread (717). Before: the pane waited for it until it was closed. After: the request
+  is remembered, and its refusal ends the wait, so the next `k` at the top asks again. The same holds when the
+  sidecar dies on the way and when the request could not be sent. Verified by reading only.
+
+For the owner:
+
+- `accent` is still on your own name, your own reactions, `new`, the new replies line and a transfer's share of the
+  rule, because the spec gives it to each of them by name, and on the sidebar's `✎` and the login command of the
+  first run, which it does not mention. They were not in this round's list.
+- The sidecar has to be rebuilt with the client for the reaction count.
+
+Tests written, not run, with literals for what they expect: `a_line_being_typed_on_is_marked_one_way`,
+`the_emoji_search_shows_its_line_before_a_letter`, `a_typed_line_keeps_its_caret`,
+`accent_is_not_on_a_head_or_on_what_is_open`, `workspace_and_settings_rows_are_text`,
+`a_refused_older_page_can_be_asked_for_again`,
+`an_older_page_of_a_thread_is_waited_for_only_while_it_is_on_its_way`,
+`TestAPageFromBeforeOurReactionIsAskedForAgain`, `TestAPageThatWaitedForItsHeaderHasOurReaction`,
+`TestOnlyOurOwnEchoCounts`. `every_box_is_named_in_its_border` had the switcher as its exception and has none now,
+and the two tests that measure the emoji boxes expect one row more.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 718.
+- The three still open under `Found by round 718` in `docs/ui-defects.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

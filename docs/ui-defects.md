@@ -163,7 +163,7 @@ All three were closed in review-log 704, checked by reading only.
 - On a message with very many reactions, a page that lands between your own reaction and Slack's echo of it
   makes the echo count as well (`reactions_changed`, `apply.rs`). closed in 716, by reading only
 
-## Found by round 716. open
+## Found by round 716. closed
 - A channel joined from its own pane stayed out of the sidebar until the list was asked for again
   (`channel_upsert`, `apply.rs`). closed in 716, by reading only
 - A page from the sidecar's cache said the channel does not start there, whatever was true (`history`,
@@ -174,12 +174,29 @@ All three were closed in review-log 704, checked by reading only.
   channel's composer
 - A page Slack made before your own reaction and that lands after it, on a message with very many, leaves the
   count one too low until the next page (`settle_reactions`, `app.rs`). The page does not say when it was made.
+  closed in 718, by reading only, in the sidecar: a page that was on its way when the reaction was told is asked
+  for once more. What is left of it is under `Found by round 718`
 
-## Found by round 717. open
+## Found by round 717. closed
 - The switcher and activity drew their counts, and activity its times and its message cursor, on the old rules.
   closed in 717, by reading only
 - When an older page of a thread is refused, `thread_paging` stays set, so the pane does not ask for older replies
-  again until it is closed (`apply_one`, `apply.rs`; `keymap.rs`). Older than 705.
+  again until it is closed (`apply_one`, `apply.rs`; `keymap.rs`). Older than 705. closed in 718, by reading only:
+  the request is remembered, and its refusal or a lost sidecar ends the wait
+- The line being typed on was marked four ways, `accent` was on heads and on what is open, workspace and settings
+  rows were `dim`, and the switcher had no name in its border (717's list for the owner). closed in 718, by
+  reading only
+
+## Found by round 718. open
+- The emoji boxes take letters from the start and did not show the line they go to until the first one
+  (`draw_emoji`, `draw_react`, `ui.rs`). closed in 718, by reading only
+- The file picker shows what is typed in its border, as `pick a file [lo]`, and has no line and no caret
+  (`pick_head`, `ui.rs`). It is the one box left that does not mark where typing lands.
+- A message that arrives or is sent while its channel's page is on its way drops the kept page, and the page then
+  lands and is kept without it for up to `pageTTL` (`history`, `runtime.go`). 718 closed this for your own
+  reactions only.
+- When Slack refuses the second ask for a page, the first is shown, and the reaction count on it can still be one
+  too low until the next page (`settledPage`, `runtime.go`).
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

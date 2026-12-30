@@ -168,6 +168,9 @@ type pageCache struct {
 	mu    sync.Mutex
 	pages map[string]cachedPage
 	order []string
+	// ours counts the reactions of our own that were told in this workspace. A page asked
+	// for before one of them may not have it (review-log 718).
+	ours int
 }
 
 type cachedPage struct {
@@ -221,6 +224,36 @@ func (p *pageCache) drop(channel string) {
 	delete(p.pages, channel)
 }
 
+// reacted drops a channel's page because of a reaction of our own, and counts it. Both under
+// one lock: between the two, a page from before it could be kept again.
+func (p *pageCache) reacted(channel string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.pages, channel)
+	p.ours++
+}
+
+// reactions is that count. Without a cache nothing is counted, and it stays at nought.
+func (p *pageCache) reactions() int {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ours
+}
+
+// putSince keeps a page unless one of our own reactions was told after `seen` was read, which
+// is before the page was asked for: kept, it would be served without the reaction until its
+// time is up.
+func (p *pageCache) putSince(seen int, channel string, cp cachedPage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ours == seen {
+		p.putLocked(channel, cp)
+	}
+}
+
 // count is how many channels have a live page cached.
 func (p *pageCache) count() int {
 	p.mu.Lock()
@@ -229,13 +262,17 @@ func (p *pageCache) count() int {
 }
 
 func (p *pageCache) put(channel string, cp cachedPage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.putLocked(channel, cp)
+}
+
+func (p *pageCache) putLocked(channel string, cp cachedPage) {
 	// The caps table advertises messages_per_channel, so this is where that
 	// number is kept. Slack returns newest first, so the excess is the tail.
 	if len(cp.messages) > maxMessagesPerCache {
 		cp.messages = cp.messages[:maxMessagesPerCache]
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.pages[channel] = cp
 	p.touchLocked(channel)
 	for len(p.pages) > maxCachedChannels && len(p.order) > 0 {

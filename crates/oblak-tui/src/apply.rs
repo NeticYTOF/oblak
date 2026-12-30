@@ -1341,6 +1341,12 @@ fn apply_one(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // the older page is not coming, so the pane may ask for it again: it asks for one at a time,
+            // and went on waiting for this one until it was closed (review-log 718).
+            if app.thread_older == Some(*id) {
+                app.thread_older = None;
+                app.thread_paging = false;
+            }
             return;
         }
         Line::Reply(Reply {
@@ -3766,6 +3772,27 @@ mod tests {
             "an empty cursor means there is nothing older"
         );
         assert!(!app.thread_paging, "and the pane is not still waiting");
+    }
+
+    // an older page that slack refuses is not on its way any more, so the pane can ask for it again. the
+    // refusal of something else leaves it waiting (review-log 718).
+    #[test]
+    fn a_refused_older_page_can_be_asked_for_again() {
+        for (id, waiting) in [(7, false), (8, true)] {
+            let mut app = crate::fixture::app();
+            app.thread_paging = true;
+            app.thread_older = Some(7);
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"ratelimited","message":"slow down"}}}}"#,
+                    id
+                )),
+            );
+            assert_eq!(app.thread_paging, waiting, "{id}");
+            assert_eq!(app.thread_older.is_some(), waiting, "{id}");
+            assert_eq!(app.status, "slow down", "{id}");
+        }
     }
 
     // somebody who is only in the thread is asked about by the thread's page and by a live reply, and

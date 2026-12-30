@@ -825,23 +825,9 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::ThreadOlder(channel_id, root_ts, cursor) => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "thread",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                    "root_ts": root_ts,
-                                    "cursor": cursor,
-                                }),
-                            );
-                        }
-                        None => {
-                            app.thread_paging = false;
-                            app.status = "no sidecar".into();
-                        }
-                    },
+                    Action::ThreadOlder(channel_id, root_ts, cursor) => {
+                        ask_thread_older(app, side.ipc(), &channel_id, &root_ts, &cursor)
+                    }
                     Action::Join(channel_id) => ask_join(app, side.ipc(), &channel_id),
                     Action::Logout(team) => match side.ipc() {
                         Some(c) => {
@@ -1905,6 +1891,31 @@ fn send_words(
         Some(Err(why)) => app.send_refused(place, &text, &why.to_string()),
         None => app.send_refused(place, &text, "no sidecar"),
     }
+}
+
+/// Ask for the page of the open thread before the one it has. The id is kept, because a refusal names
+/// nothing else, and an ask that never left is not one to wait for (review-log 718).
+fn ask_thread_older(
+    app: &mut oblak_tui::App,
+    conn: Option<&mut ipc::Ipc>,
+    channel_id: &str,
+    root_ts: &str,
+    cursor: &str,
+) {
+    let args = serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "root_ts": root_ts,
+        "cursor": cursor,
+    });
+    app.thread_older = match conn {
+        Some(c) => c.send("thread", args).ok(),
+        None => {
+            app.status = "no sidecar".into();
+            None
+        }
+    };
+    app.thread_paging = app.thread_older.is_some();
 }
 
 /// Ask to join a channel. The id is kept with the words that wait for the answer, if any do; a join that
@@ -3928,6 +3939,37 @@ mod tests {
             app.history_before,
             Some((1, "1766000000.000100".to_string()))
         );
+    }
+
+    // the ask for an older page of a thread keeps its id. one that never left, or that died with its
+    // sidecar, is not waited for (review-log 718).
+    #[test]
+    fn an_older_page_of_a_thread_is_waited_for_only_while_it_is_on_its_way() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.thread_paging = true;
+        ask_thread_older(&mut app, Some(&mut c), "C2", "1.0", "abc");
+        assert_eq!((app.thread_paging, app.thread_older), (true, Some(1)));
+        assert_eq!(
+            sent(&written),
+            vec![(
+                "thread".to_string(),
+                serde_json::json!({
+                    "team_id": "T1",
+                    "channel_id": "C2",
+                    "root_ts": "1.0",
+                    "cursor": "abc",
+                })
+            )]
+        );
+        app.connection_lost();
+        assert_eq!((app.thread_paging, app.thread_older), (false, None));
+
+        app.thread_paging = true;
+        ask_thread_older(&mut app, None, "C2", "1.0", "abc");
+        assert_eq!((app.thread_paging, app.thread_older), (false, None));
+        assert_eq!(app.status, "no sidecar");
     }
 
     // the commands a connection was given, by name and arguments.

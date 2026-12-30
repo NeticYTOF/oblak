@@ -511,6 +511,9 @@ pub struct App {
     /// reply's `next_cursor` was being dropped on the floor (review-log 504).
     pub thread_next: Option<String>,
     pub thread_paging: bool,
+    /// The request that older page was asked for with. A refusal carries nothing else that says it is
+    /// about this one (review-log 718).
+    pub thread_older: Option<u64>,
     pub thread_participants: Vec<String>,
     /// Who is typing in the open channel, by id and name, in the order they started. The
     /// hint is built from this at draw time: the spec names two people, and a
@@ -1810,6 +1813,7 @@ impl App {
             new_replies: 0,
             thread_next: None,
             thread_paging: false,
+            thread_older: None,
             thread_participants: Vec::new(),
             typing: Vec::new(),
             thread_typing: Vec::new(),
@@ -2099,6 +2103,7 @@ impl App {
         self.thread_asked = None;
         self.thread_next = None;
         self.thread_paging = false;
+        self.thread_older = None;
         self.thread_messages.clear();
         self.thread_participants.clear();
         self.thread_to(0);
@@ -3710,6 +3715,9 @@ impl App {
         self.joining.clear();
         self.history_before = None;
         self.thread_request = None;
+        // an older page that was on its way is not coming, and the pane asks for one at a time.
+        self.thread_paging = false;
+        self.thread_older = None;
         self.lost_at = None;
         self.lost_read = false;
     }

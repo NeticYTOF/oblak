@@ -197,6 +197,27 @@ fn list_row(here: bool, words: String) -> Line<'static> {
     ])
 }
 
+/// a line in a box that is typed on, marked as the composer's is: what it asks for in `accent` while the
+/// keys go there and in `dim` when they do not, the words in `text`, and the caret where the next one
+/// lands. four boxes had three other ways to say it (review-log 718).
+fn typed_line(mark: &str, typed: &str, typing: bool, width: usize) -> Line<'static> {
+    let on = Style::default().bg(palette::panel());
+    let (ink, caret) = if typing {
+        (palette::accent(), "\u{258f}")
+    } else {
+        (palette::dim(), "")
+    };
+    // the caret is paid for first: a long line pushed it off the end of the box.
+    let room = width.saturating_sub(crate::text::width(mark) + 1);
+    Line::from(vec![
+        Span::styled(mark.to_string(), on.fg(ink)),
+        Span::styled(
+            format!("{}{}", fit_tail(typed, room), caret),
+            on.fg(palette::text()),
+        ),
+    ])
+}
+
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
 /// do. The command is the sidecar's, verbatim, because it is the thing that works.
 fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
@@ -331,12 +352,14 @@ fn sidebar_width(total: u16, app: &App) -> u16 {
 fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
     // on the heading's own row, so the initial and the team's name read as one thing. the mark had a row
     // to itself above it and belonged to neither.
+    // `faint`, as the open channel's block is: it says which workspace is open, and no key ever goes to
+    // the rail (review-log 718).
     let lit = Style::default().bg(palette::raised());
     let row = if area.width < RAIL_W {
-        vec![Span::styled(initial(&app.team), lit.fg(palette::accent()))]
+        vec![Span::styled(initial(&app.team), lit.fg(palette::text()))]
     } else {
         vec![
-            Span::styled("▎", lit.fg(palette::accent())),
+            Span::styled("▎", lit.fg(palette::faint())),
             Span::styled(format!("{} ", initial(&app.team)), lit.fg(palette::text())),
         ]
     };
@@ -786,25 +809,22 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         // clipped by the box, so at 40 columns it ended mid-word with no ellipsis (review-log 389).
         let room = area.width as usize;
         let name_w = 24.min(room.saturating_sub(3)).max(8);
-        // the block is the cursor, as in every list, and the dot the workspace on screen.
+        // the block is the cursor, as in every list, and the dot the workspace on screen: `faint`, as the
+        // open channel's block is. both were `accent`, and side by side they were one mark
+        // (review-log 718).
         let mut spans: Vec<Span> = vec![
             Span::styled(
-                format!(
-                    "{}{}",
-                    if here { glyph::FOCUS } else { " " },
-                    if current { "● " } else { "  " }
-                ),
+                if here { glyph::FOCUS } else { " " },
                 Style::default().fg(palette::accent()).bg(bg),
             ),
             Span::styled(
+                if current { "● " } else { "  " },
+                Style::default().fg(palette::faint()).bg(bg),
+            ),
+            // `text` on every row, as in every other list. the cursor is told by its block and its tone.
+            Span::styled(
                 format!("{:<w$}", fit(&name, name_w), w = name_w),
-                Style::default()
-                    .fg(if here {
-                        palette::text()
-                    } else {
-                        palette::dim()
-                    })
-                    .bg(bg),
+                Style::default().fg(palette::text()).bg(bg),
             ),
         ];
         if room >= 32 {
@@ -1214,19 +1234,12 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             app.invite_cursor,
         );
         lines.push(Line::from(""));
-        lines.push(Line::from(vec![
-            Span::styled(
-                " invite: ",
-                Style::default().fg(palette::dim()).bg(palette::panel()),
-            ),
-            Span::styled(
-                format!(
-                    "{}▏",
-                    fit_tail(&app.invite_query, (area.width as usize).saturating_sub(12))
-                ),
-                Style::default().fg(palette::text()).bg(palette::panel()),
-            ),
-        ]));
+        lines.push(typed_line(
+            " invite: ",
+            &app.invite_query,
+            true,
+            area.width as usize,
+        ));
         if list.is_empty() {
             lines.push(Line::from(Span::styled(
                 "  nobody matches",
@@ -1249,9 +1262,10 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             app.members_cursor,
         );
         lines.push(Line::from(""));
+        // a head over rows, so it has the ink of the sidebar's (review-log 718).
         lines.push(Line::from(Span::styled(
             format!(" members · {}", app.members.len()),
-            Style::default().fg(palette::accent()).bg(palette::panel()),
+            Style::default().fg(palette::faint()).bg(palette::panel()),
         )));
         for (i, id) in app.members.iter().enumerate().skip(first).take(room) {
             let name = fit(&app.name_of(id), (area.width as usize).saturating_sub(4));
@@ -1264,7 +1278,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
         if app.members_next.is_some() {
             lines.push(Line::from(Span::styled(
                 "  more members · j loads them",
-                Style::default().fg(palette::accent()).bg(palette::panel()),
+                Style::default().fg(palette::faint()).bg(palette::panel()),
             )));
         }
     }
@@ -1353,9 +1367,11 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     let label_w = settings_label_width(longest, width);
     for (i, row) in rows.iter().enumerate() {
         if i == 0 || rows[i - 1].group != row.group {
+            // the ink of the sidebar's heads: in `accent` four of them outshone the cursor
+            // (review-log 718).
             lines.push(Line::from(Span::styled(
                 format!(" {}", row.group),
-                Style::default().fg(palette::accent()).bg(palette::panel()),
+                Style::default().fg(palette::faint()).bg(palette::panel()),
             )));
         }
         // Taken after the group heading, so the line remembered is the row's own and not
@@ -1364,11 +1380,6 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             cursor_line = lines.len();
         }
         let here = i == app.settings_cursor;
-        let fg = if here {
-            palette::text()
-        } else {
-            palette::dim()
-        };
         let bg = if here {
             palette::raised()
         } else {
@@ -1408,16 +1419,16 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
                 if here { glyph::FOCUS } else { " " },
                 Style::default().fg(palette::accent()).bg(bg),
             ),
-            Span::styled(label.to_string(), Style::default().fg(fg).bg(bg)),
+            // the label is what a row is found by, so it is `text` as the rows of every list are. the
+            // value is one step under it, or the two columns run together. neither changes with the
+            // cursor (review-log 718).
+            Span::styled(
+                label.to_string(),
+                Style::default().fg(palette::text()).bg(bg),
+            ),
             Span::styled(
                 format!("{} ", fit(&row.value, room)),
-                Style::default()
-                    .fg(if here {
-                        palette::text()
-                    } else {
-                        palette::faint()
-                    })
-                    .bg(bg),
+                Style::default().fg(palette::dim()).bg(bg),
             ),
             Span::styled(tail, Style::default().fg(palette::faint()).bg(bg)),
         ]));
@@ -2022,14 +2033,12 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     // The line being typed, before the rows it filters, so a keystroke is visible as a keystroke
     // rather than as rows quietly vanishing (review-log 415, 419).
     if query_line {
-        lines.push(Line::from(Span::styled(
-            format!(
-                " / {}{}",
-                app.help_query,
-                if app.help_searching { "\u{258f}" } else { "" }
-            ),
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )));
+        lines.push(typed_line(
+            " / ",
+            &app.help_query,
+            app.help_searching,
+            body.width as usize,
+        ));
     }
     if listed.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -2039,9 +2048,10 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     }
     for (key, what) in listed.iter().skip(app.help_page * rows).take(rows) {
         if key.is_empty() {
+            // the ink of the sidebar's heads, under the `dim` of what a key does (review-log 718).
             lines.push(Line::from(Span::styled(
                 format!(" {}", what),
-                Style::default().fg(palette::accent()).bg(palette::panel()),
+                Style::default().fg(palette::faint()).bg(palette::panel()),
             )));
             continue;
         }
@@ -3110,16 +3120,18 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     // One row for the query above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
+    // its name and how many rows match, as the other lists have it: this was the one box with neither
+    // (review-log 718).
+    let title = format!("switcher · {}", hits.len());
+    let area = overlay_sized(f, pane, app, Some(&title), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(
-                " jump to: {}\u{258f}",
-                fit_tail(&app.switch_query, (area.width as usize).saturating_sub(12))
-            ),
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
+        Paragraph::new(typed_line(
+            " jump to: ",
+            &app.switch_query,
+            true,
+            area.width as usize,
+        ))
         .style(Style::default().bg(palette::panel())),
         head,
     );
@@ -3384,6 +3396,15 @@ fn emoji_box(app: &App, pane: Rect, rows: Option<u16>) -> Rect {
     }
 }
 
+/// the line over both grids that is typed on. a letter lands there from the start, so it is there from the
+/// start: it came with the first letter, and until then nothing said that typing does anything. empty, it
+/// gives way in a box with no row left beside one of the grid and the keys (review-log 718).
+fn emoji_line(app: &App, area: Rect, footer: usize) -> Option<Line<'static>> {
+    let spare = area.height as usize > footer + 1;
+    (spare || !app.emoji_query.is_empty())
+        .then(|| typed_line(" / ", &app.emoji_query, true, area.width as usize))
+}
+
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // The grid is as tall as the grid, and the head already says what this is: the border said
     // `actions` over a react picker, which was a leftover title (review-log 345).
@@ -3394,18 +3415,13 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // ` react · :thumbs`, a shortcode cut in half naming a different emoji (review-log 628).
     let title = emoji_title(app, area.width as usize);
     let mut lines: Vec<Line> = Vec::new();
-    // The same query line as the composer's picker: 10.6 says the two modes share the overlay,
-    // and a filtered grid with nothing saying why is the worse half of that (review-log 418).
-    if !app.emoji_query.is_empty() {
-        lines.push(Line::from(Span::styled(
-            format!(" / {}", app.emoji_query),
-            Style::default().fg(palette::text()),
-        )));
-    }
     // Every key this overlay binds, in the order the footer may drop them: `unreact` and the tone
     // keys are the two a person cannot guess, so they go last, and arrows and esc - the two keys
     // every overlay has - are the tail that goes first (review-log 551).
     let footer = emoji_footer_rows(false, area.width as usize);
+    // The same query line as the composer's picker: 10.6 says the two modes share the overlay,
+    // and a filtered grid with nothing saying why is the worse half of that (review-log 418).
+    lines.extend(emoji_line(app, area, footer.len()));
     // the grid gets what the query line and the footer leave.
     let room = (area.height as usize).saturating_sub(lines.len() + footer.len());
     lines.extend(emoji_grid(app, area.width, room.max(1)));
@@ -3473,17 +3489,12 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // what the key would do was the one missing (review-log 417).
     let title = emoji_title(app, area.width as usize);
     let mut lines: Vec<Line> = Vec::new();
-    // The query line, first, as 10.6 draws it: what has been typed has to be visible, or a grid
-    // that emptied looks like a grid that broke (review-log 418).
-    if !app.emoji_query.is_empty() {
-        lines.push(Line::from(Span::styled(
-            format!(" / {}", app.emoji_query),
-            Style::default().fg(palette::text()),
-        )));
-    }
     // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
     // overlay, so they share the footer's rule too (review-log 551).
     let footer = emoji_footer_rows(true, area.width as usize);
+    // The query line, first, as 10.6 draws it: what has been typed has to be visible, or a grid
+    // that emptied looks like a grid that broke (review-log 418).
+    lines.extend(emoji_line(app, area, footer.len()));
     // the grid gets what the query line and the footer leave.
     let room = (area.height as usize).saturating_sub(lines.len() + footer.len());
     lines.extend(emoji_grid(app, area.width, room.max(1)));
@@ -9899,8 +9910,8 @@ mod tests {
         let frame = frame_text(&app);
         assert_eq!(
             box_rows(&frame),
-            (grid + 4).min(12) - 1,
-            "the grid is its own height, and its footer is two rows"
+            (grid + 5).min(12) - 1,
+            "the grid is its own height, with the line over it and a footer of two rows"
         );
         assert!(
             !frame.contains("actions"),
@@ -9971,8 +9982,9 @@ mod tests {
         app.person_open = false;
         app.emoji_picking = true;
         let grid = app.emoji_rows().len().div_ceil(crate::app::EMOJI_COLS);
-        // the grid, the two-row footer, two of border, and the ceiling at 80x20 is twelve.
-        let want = (grid + 4).min(12) - 1;
+        // the line over the grid, the grid, the two-row footer, two of border, and the ceiling at 80x20
+        // is twelve.
+        let want = (grid + 5).min(12) - 1;
         assert_eq!(
             box_rows(&frame_text(&app)),
             want,
@@ -12452,15 +12464,163 @@ mod tests {
         }
     }
 
-    // every box says what it is in its border. the switcher is the one whose first row is what is typed.
+    // every box says what it is in its border, and the switcher how many rows match (review-log 718).
     #[test]
     fn every_box_is_named_in_its_border() {
         for (name, open) in BOXES {
             let mut app = crate::fixture::app();
             open(&mut app);
-            let titled = frame_text(&app).contains("\u{250c} ");
-            assert_eq!(titled, name != "switcher", "{name}");
+            assert!(frame_text(&app).contains("\u{250c} "), "{name}");
         }
+        let mut app = crate::fixture::app();
+        app.switching = true;
+        let frame = frame_text(&app);
+        assert!(frame.contains("\u{250c} switcher · 7 \u{2500}"), "{frame}");
+        app.switch_query = "announcements".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("\u{250c} switcher · 1 \u{2500}"), "{frame}");
+    }
+
+    // where typing lands is marked one way: what is asked in `accent`, the words in `text`, the caret
+    // after them. a search that is kept and not typed on has neither (review-log 718).
+    #[test]
+    fn a_line_being_typed_on_is_marked_one_way() {
+        let _turn = crate::palette::test_lock::take();
+        let lines: [(&str, fn(&mut App)); 6] = [
+            ("\u{258c} Message #general  ", |a| {
+                a.composer_focus = true;
+                a.draft_set("wo");
+            }),
+            (" invite: ", |a| {
+                (a.info_open, a.invite_open) = (true, true);
+                a.invite_query = "wo".to_string();
+            }),
+            (" jump to: ", |a| {
+                a.switching = true;
+                a.switch_query = "wo".to_string();
+            }),
+            (" / ", |a| {
+                (a.help_open, a.help_searching) = (true, true);
+                a.help_query = "wo".to_string();
+            }),
+            (" / ", |a| {
+                a.emoji_picking = true;
+                a.emoji_query = "wo".to_string();
+            }),
+            (" / ", |a| {
+                a.reacting = true;
+                a.emoji_query = "wo".to_string();
+            }),
+        ];
+        for (i, (mark, open)) in lines.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            let buf = frame_buffer_at(&app, 80, 20);
+            let (x, y) = cell_of(&buf, &format!("{mark}wo\u{258f}"));
+            let words = x + mark.chars().count() as u16;
+            for at in x..words {
+                assert_eq!(buf[(at, y)].fg, palette::accent(), "line {i}");
+            }
+            for at in words..words + 3 {
+                assert_eq!(buf[(at, y)].fg, palette::text(), "line {i}");
+            }
+        }
+        let mut app = crate::fixture::app();
+        app.help_open = true;
+        app.help_query = "wo".to_string();
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cell_of(&buf, " / wo ");
+        assert_eq!(buf[(x + 1, y)].fg, palette::dim());
+    }
+
+    // a letter goes to the emoji search from the start, so its line is there from the start. it gives
+    // way only while it is empty, and only when the box has no row for it (review-log 718).
+    #[test]
+    fn the_emoji_search_shows_its_line_before_a_letter() {
+        for reacting in [false, true] {
+            let mut app = crate::fixture::app();
+            (app.reacting, app.emoji_picking) = (reacting, !reacting);
+            let frame = frame_text(&app);
+            assert!(frame.contains("\u{2502}  / \u{258f}"), "{frame}");
+            assert!(emoji_line(&app, Rect::new(0, 0, 36, 4), 2).is_some());
+            assert!(emoji_line(&app, Rect::new(0, 0, 36, 3), 2).is_none());
+            app.emoji_query = "he".to_string();
+            assert!(emoji_line(&app, Rect::new(0, 0, 36, 3), 2).is_some());
+        }
+    }
+
+    // the end of a long line and its caret stay in the box.
+    #[test]
+    fn a_typed_line_keeps_its_caret() {
+        for (typing, want) in [(true, " / \u{2026}fgh\u{258f}"), (false, " / \u{2026}fgh")] {
+            assert_eq!(typed_line(" / ", "abcdefgh", typing, 8).to_string(), want);
+        }
+        assert_eq!(typed_line(" / ", "abcd", true, 8).to_string(), " / abcd\u{258f}");
+    }
+
+    // `accent` says where the keys go. a head over rows is `faint` as the sidebar's are, and so is the
+    // mark of what is open (review-log 718).
+    #[test]
+    fn accent_is_not_on_a_head_or_on_what_is_open() {
+        let _turn = crate::palette::test_lock::take();
+        let app = crate::fixture::app();
+        let buf = frame_buffer_at(&app, 80, 20);
+        assert_eq!(buf[(0, 0)].symbol(), "\u{258e}");
+        assert_eq!(buf[(0, 0)].fg, palette::faint());
+        assert_eq!(buf[(1, 0)].fg, palette::text());
+        let buf = frame_buffer_at(&app, 59, 20);
+        assert_eq!(buf[(0, 0)].symbol(), "H");
+        assert_eq!(buf[(0, 0)].fg, palette::text());
+
+        let heads: [(&str, fn(&mut App)); 4] = [
+            ("everywhere", |a| a.help_open = true),
+            ("account", |a| a.settings_open = true),
+            ("members · 2", |a| (a.info_open, a.members_open) = (true, true)),
+            ("more members", |a| (a.info_open, a.members_open) = (true, true)),
+        ];
+        for (words, open) in heads {
+            let mut app = crate::fixture::app();
+            app.members = vec!["U1".to_string(), "U2".to_string()];
+            app.members_next = Some("abc".to_string());
+            open(&mut app);
+            let buf = frame_buffer_at(&app, 80, 20);
+            assert_eq!(buf[cell_of(&buf, words)].fg, palette::faint(), "{words}");
+        }
+    }
+
+    // a workspace and a setting are rows like any other: `text`, on the cursor and off it, and a
+    // setting's value one step under its label (review-log 718).
+    #[test]
+    fn workspace_and_settings_rows_are_text() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.workspaces = [("T1", "first-team"), ("T2", "other-team")]
+            .map(|(id, name)| crate::app::Workspace {
+                team_id: id.to_string(),
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .to_vec();
+        app.ws_cursor = 1;
+        app.ws_open = true;
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cell_of(&buf, "\u{25cf} first-team");
+        assert_eq!(buf[(x, y)].fg, palette::faint());
+        assert_eq!(buf[(x + 2, y)].fg, palette::text());
+        let (x, y) = cell_of(&buf, "\u{258c}  other-team");
+        assert_eq!(buf[(x, y)].fg, palette::accent());
+        assert_eq!(buf[(x + 3, y)].fg, palette::text());
+
+        let mut app = crate::fixture::app();
+        app.settings_open = true;
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cell_of(&buf, "\u{258c}  presence");
+        assert_eq!(buf[(x, y)].fg, palette::accent());
+        assert_eq!(buf[(x + 3, y)].fg, palette::text());
+        assert_eq!(buf[cell_of(&buf, "? unknown")].fg, palette::dim());
+        assert_eq!(buf[cell_of(&buf, "do not disturb")].fg, palette::text());
+        assert_eq!(buf[cell_of(&buf, "not set")].fg, palette::dim());
     }
 
     // the cursor is the same row in every list: `raised`, with the block in `accent`.

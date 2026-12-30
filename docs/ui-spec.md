@@ -119,7 +119,7 @@ theme values so the client feels like Slack, not like a generic TUI.
 | `text` | `#d1d2d3` | 252 | Primary text |
 | `dim` | `#9b9c9e` | 246 | Timestamps, metadata, secondary |
 | `faint` | `#6b6d70` | 241 | Placeholders, disabled |
-| `accent` | `#36c5f0` | 81 | Focus ring, active channel, links |
+| `accent` | `#36c5f0` | 81 | Where the keys go: the cursor's `▌`, the focused pane's edge, the mark of the line being typed on |
 | `mention` | `#e01e5a` | 197 | Mention badges, unread DM badge |
 | `ok` | `#2eb67d` | 78 | Connected, sent, presence active |
 | `warn` | `#ecb22e` | 214 | Reconnecting, rate limited |
@@ -145,6 +145,12 @@ Rules:
   no unreads: name in `dim`. The open channel: name in `text` with a `raised`
   row background. Focused pane: its selected row gets `accent` on the left edge
   (one column, a `▌` glyph).
+- `accent` says where the keys go (review-log 718). A head over rows is `faint`, in the
+  sidebar and in every box, and so is the mark of what is open and has not the keys: the open
+  channel's `▌`, the current workspace's `●`, the rail's `▎`. The places outside that rule are
+  the ones this document names one by one: your own name and your own reactions, `new`, the
+  new replies line and a transfer's share of the rule. Two more are in the code and not
+  decided here: the sidebar's `✎` and the login command on the first run.
 - Sender names are never coloured by identity. Own name `accent`, others `text`.
 - Colour never carries meaning alone. Every state that uses colour also has a
   glyph or a word.
@@ -355,6 +361,12 @@ Rules:
   `accent` in its first column. In an emoji grid the cell is lit that way and not the row.
   While the cursor is on a message inside an open activity row, that row keeps a `faint` `▌`
   (review-log 717).
+- A line that is typed on is marked as the composer's is: what it asks for in `accent`, the words
+  in `text`, and `▏` where the next one lands. A search that is kept and not typed on has its mark
+  in `dim` and no `▏`. Where a letter goes to the line from the start, the line is there from the
+  start (review-log 718).
+- A row in a list is `text`, on the cursor and off it. In settings the label is the row, and its
+  value is `dim` (review-log 718).
 - A count in a list has the sidebar's inks: `mention` for mentions, `dim` for unreads.
 - In a pane too short for a box - under three rows, which is 20x6 - there is no interior
   to draw in, and every overlay draws one line instead: ` widen the window`. A frame that
