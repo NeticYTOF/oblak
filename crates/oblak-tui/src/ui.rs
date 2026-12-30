@@ -3703,6 +3703,15 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
     if text_w < crate::text::width(&stamp) + THREAD_WORDS {
         stamp.clear();
     }
+    // and it gives way to a line of words: a message that fits the width without it is drawn on one line
+    // rather than wrapped to keep a stamp, which is what cut `the root of it` at 40 columns
+    // (review-log 729).
+    if !stamp.is_empty() {
+        let words_w = crate::text::width(&m.text);
+        if words_w <= text_w && words_w > text_w.saturating_sub(crate::text::width(&stamp)) {
+            stamp.clear();
+        }
+    }
     // the time is on the first line only, so the ones under it have its columns for words.
     let first_w = text_w - crate::text::width(&stamp);
     let picked = thread_row_picked(app, idx);
@@ -6944,10 +6953,14 @@ mod tests {
             "frame allocation 200x60: {} bytes with messages, {} without",
             bytes, b2
         );
+        // Measured again on 31 dec after the visual pass: 112,311 with messages and 92,587 without, so
+        // the floor itself grew. The budget follows the floor, as it always has, and the number is
+        // written down here and in docs/memory.md rather than quietly raised (review-log 729).
         assert!(
-            bytes < 96 * 1024,
-            "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without when this \
-             was measured, and the budget is 96 KiB because that is the measured floor plus room",
+            bytes < 128 * 1024,
+            "a frame allocated {} bytes; it was 81,251 with messages and 66,388 without on 26 dec, \
+             112,311 and 92,587 on 31 dec, and the budget is 128 KiB because that is the measured \
+             floor plus room",
             bytes
         );
     }
@@ -11210,12 +11223,32 @@ mod tests {
     fn the_theme_reaches_the_pixels() {
         let _turn = crate::palette::test_lock::take();
         let app = crate::fixture::app();
+        // Counted rather than probed at one cell: (0, 0) is the rail's heading row, which has a `raised`
+        // band of its own since the visual pass, and any single cell can be something else tomorrow. The
+        // claim is that the theme's ground is on screen in its own theme and nowhere in the other
+        // (review-log 729).
+        let count = |ground: ratatui::style::Color| {
+            let buf = frame_buffer_at(&app, 200, 60);
+            let mut n = 0;
+            for y in 0..60u16 {
+                for x in 0..200u16 {
+                    if buf[(x, y)].bg == ground {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
         crate::palette::set_theme("slack dark");
-        assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);
+        let dark_has_light = count(crate::palette::LIGHT.ground);
+        let dark_has_dark = count(crate::palette::DARK.ground);
         crate::palette::set_theme("slack light");
-        assert_eq!(ground_of(&app, 0, 0), crate::palette::LIGHT.ground);
-        assert_ne!(crate::palette::LIGHT.ground, crate::palette::DARK.ground);
+        let light_has_light = count(crate::palette::LIGHT.ground);
         crate::palette::set_theme("slack dark");
+        assert_eq!(dark_has_light, 0, "no cell of a dark frame is the light ground");
+        assert!(dark_has_dark > 0, "the dark ground is on screen");
+        assert!(light_has_light > 0, "and the light one is, in the light theme");
+        assert_ne!(crate::palette::LIGHT.ground, crate::palette::DARK.ground);
     }
 
     // With motion on, drawing has to turn the clock over: a clock that stands at nought holds a

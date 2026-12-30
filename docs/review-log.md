@@ -12611,6 +12611,29 @@ Tests written, not run, with literals: `two_names_that_draw_one_glyph_are_the_sa
 
 Remains: the gate and the frames, at 4am.
 
+## 729. the gate's three failures: a stamp that cost a line, a theme test that probed the rail, and the frame budget
+
+The gate ran once at the head `344f3e9` and found three failing tests in `oblak-tui`, all three from the
+visual pass in `fbdd0fa` (708 to 712). Nothing else failed: the tree compiles, `go vet` and `go test` were
+not reached.
+
+- **`a_thread_on_a_narrow_window_takes_the_width`.** At 40 columns the thread row kept its stamp and wrapped
+  `the root of it` onto a second line, so the pane did not read as whole. The stamp now gives way when it
+  would cost the words a line: if the message fits the row's width without it, it is dropped. Fixed in
+  `thread_row`.
+- **`the_theme_reaches_the_pixels`.** It probed cell (0, 0) for the theme's ground, and since the visual pass
+  that cell is the rail's heading row on a `raised` band, so the probe was reading the rail, not the theme.
+  The test now counts cells carrying each theme's ground over the whole frame: none of the light ground in a
+  dark frame, some of it in a light one. A probe at one cell was going to break again.
+- **`a_frame_allocation_is_measured_and_does_not_grow`.** 112,311 bytes with messages against a 96 KiB
+  budget. The floor alone is 92,587 without messages, up from 66,388, because every row is now built as a
+  styled line. The budget is the measured floor plus room and is now 128 KiB, with both measurements in the
+  test and in `docs/memory.md`. This is a real cost of the visual pass and is written down for him to
+  overrule rather than raised quietly.
+
+All three were confirmed by running them at `5cdf6c8` first, where all three passed, so they are regressions
+from this branch and not older failures.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
