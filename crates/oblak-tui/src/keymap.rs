@@ -880,29 +880,34 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             if let Some(ts) = app.editing.clone() {
                 return save_edit(app, ts);
             }
-            // the pane says that this key joins, and opening a channel puts the keys here and not in the
-            // list. slack takes no words from somebody who is not in the channel, so they wait for the
-            // next press. a reply goes to the thread's own channel, which can be another one
-            // (review-log 714).
-            if app.thread_root.is_none() && !app.open_member() {
-                if let Some(id) = app.open_row().map(|r| r.id.clone()) {
-                    if !app.draft.trim().is_empty() {
-                        app.status = "joining first: enter again sends the words".into();
-                    }
-                    return Action::Join(id);
-                }
-            }
-            let text = std::mem::take(&mut app.draft);
-            if text.trim().is_empty() {
-                return Action::None;
-            }
             // 471: Slack refuses anything over 4000 characters, and the client sent it anyway:
             // the refusal came back as an error and the words were gone with the draft. The
             // send is refused here instead, with the count, and the draft stays where it is.
-            let n = text.chars().count();
-            if n > MAX_MESSAGE_CHARS {
-                app.draft = text;
+            // before the join, because a channel is not joined for words that cannot go to it (716).
+            let n = app.draft.chars().count();
+            if n > MAX_MESSAGE_CHARS && !app.draft.trim().is_empty() {
                 app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+                return Action::None;
+            }
+            // the pane says that this key joins, and opening a channel puts the keys here and not in the
+            // list. slack takes no words from somebody who is not in the channel, so they go once the
+            // join has worked, and stay in the composer until then. a reply goes to the thread's own
+            // channel, which can be another one (review-log 714, 716).
+            if app.thread_root.is_none() && !app.open_member() {
+                if let Some(id) = app.open_row().map(|r| r.id.clone()) {
+                    if app.draft.trim().is_empty() || app.join_then_send(&id) {
+                        return Action::Join(id);
+                    }
+                    return Action::None;
+                }
+            }
+            // the event that says he is in can come before the join's own answer. what is sent by hand
+            // in between must not be sent again by that answer (review-log 716).
+            if let Some(place) = app.words_key() {
+                app.joining.retain(|j| j.place != place);
+            }
+            let text = std::mem::take(&mut app.draft);
+            if text.trim().is_empty() {
                 return Action::None;
             }
             // Sending empties the composer, which is the loop's cue to delete the cloud
@@ -5228,8 +5233,9 @@ mod tests {
     }
 
     // opening a channel puts the keys in the composer, and enter joins from there too, as the pane says.
-    // what was typed is not sent to a channel that would refuse it, and is still there to send once we
-    // are in (review-log 714).
+    // what was typed is not sent to a channel that would refuse it, and waits in the composer for the
+    // join. a second enter does not join twice, and one after we are in sends by hand (review-log 714,
+    // 716).
     #[test]
     fn enter_in_the_composer_of_a_channel_you_are_not_in_joins_it() {
         let mut app = crate::fixture::app();
@@ -5246,12 +5252,36 @@ mod tests {
             Action::Join("C2".to_string())
         );
         assert_eq!(app.draft, "hello");
-        assert_eq!(app.status, "joining first: enter again sends the words");
+        assert_eq!(app.status, "joining #general, then sending");
+        app.draft_set("hello all");
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.draft, "hello all");
+        assert_eq!(app.joining.len(), 1);
+        assert_eq!(app.joining[0].text, "hello all");
         app.rows[1].member = true;
         assert_eq!(
             handle(&mut app, key(KeyCode::Enter)),
-            Action::Send("hello".to_string())
+            Action::Send("hello all".to_string())
         );
+        assert_eq!(
+            app.joining,
+            vec![],
+            "the join's answer has nothing left to send"
+        );
+    }
+
+    // words that are too long to send do not join a channel on their way to being refused
+    // (review-log 716).
+    #[test]
+    fn words_over_the_limit_do_not_join() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        app.draft_set("a".repeat(4001));
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.status, "4001 characters, the limit is 4000");
+        assert_eq!(app.draft.len(), 4001);
+        assert_eq!(app.joining, vec![]);
     }
 
     // 6's state table: enter in a channel this user is not in asks to join it, and in one they are

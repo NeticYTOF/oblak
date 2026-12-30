@@ -174,6 +174,10 @@ type cachedPage struct {
 	messages []wireMessage
 	cursor   string
 	at       time.Time
+	// reachedStart is part of the answer: without it the same page said the channel
+	// starts here when it was fetched and not when it was served from memory
+	// (review-log 716).
+	reachedStart bool
 }
 
 func newPageCache() *pageCache {

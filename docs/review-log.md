@@ -12140,6 +12140,61 @@ hand while it is out, and the rest of 715's list waits for it.
   slack's echo.
 - **nothing was compiled or run.** this is written by reading like everything else today.
 
+## 716. `⏎` joins and then sends, an edit comes back from a message older than the page, and a page between a reaction and its echo counts it once
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 715 are not through the gate either, and this builds on them. This is the rest of
+715's list.
+
+Changed:
+
+- `⏎` with words in a channel he has not joined (714). Before: it joined, and a second `⏎` sent. After: it joins,
+  and the words go when Slack says the join worked. The line says `joining #general, then sending`. The words stay
+  in the composer until then, so no failure can lose them: a join that is refused says `could not join #general:
+  <why> · the words are still in the composer`, and the same holds with no sidecar and when the sidecar dies on the
+  way. A second `⏎` meanwhile does not join twice. If he has gone to another channel they still go to the one they
+  were typed in, and their cloud draft is deleted. If he has changed them since, they are not sent and the line says
+  `joined #general · the words have changed, enter sends them`. Verified by reading only.
+- words over 4000 characters are refused before the join and not after it. Verified by reading only.
+- an edit whose deleted message is older than everything on the page (714). It is fixable without asking for the
+  message. Before: a page spoke only for what lies between its first and its last row, and older pages were not
+  asked at all. After: a page that starts where the channel does (`reached_start`) speaks for everything before it,
+  also when it is empty; an older page speaks from its first row up to the ts it was asked to end before; and a
+  thread speaks for all its replies once its last page is in, also when only the root is left. In a long channel the
+  words come back when he scrolls to where the message was, which is as far as `e` would have needed. Verified by
+  reading only.
+- `reached_start` on a page from the sidecar's cache, found on the way. Before: always false. After: what it was when
+  the page was fetched. Verified by reading only.
+- a page between his own reaction and Slack's echo (714). The cause was small: Slack names only some of the people on
+  a reaction with very many, and the page put `not known` over what the client had been told a moment before, so the
+  echo counted as news. After: his own reaction is remembered from the first telling to the second, for sixty
+  seconds at most, and a page that cannot say is filled in from that. Verified by reading only.
+- a channel joined from its own pane was not in the sidebar until something else asked for the list. It is asked for
+  now when the join is told. Verified by reading only.
+
+For the owner:
+
+- Words he goes on typing in after `⏎`, before the join is answered, count as changed, so the message waits for
+  another `⏎`. The other way is to take them out of the composer at once, as a send does, and then a failure has to
+  put them back. He asked for them to be left there.
+- The sidecar has to be rebuilt with the client for the cached page. An old one only makes it say less.
+
+Tests written, not run, with literals for what they expect: `enter_sends_once_the_join_works`,
+`words_that_waited_for_a_join_go_where_they_were_typed`, `words_changed_during_a_join_are_not_sent`,
+`a_join_that_fails_leaves_the_words`, `words_over_the_limit_do_not_join`, `the_older_page_is_known_by_its_request`,
+`a_page_from_the_channels_start_says_what_is_gone_before_it`, `an_older_page_says_which_edited_message_is_gone`,
+`a_whole_thread_says_which_edited_reply_is_gone`,
+`a_page_between_our_reaction_and_its_echo_does_not_count_it_twice`, `TestACachedPageKeepsItsReachedStart`.
+`enter_in_the_composer_of_a_channel_you_are_not_in_joins_it` expected 714's sentence and is rewritten, and
+`a_channel_upsert_moves_a_rows_membership` looks at the sidebar too. The two lines in the loop that take `join_sends`
+and the one that clears `joining` after a dropped line are under no test.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 716.
+- The two still open under `Found by round 716` in `docs/ui-defects.md`. The first needs the request id of a thread
+  kept, as an older page's is now. The second needs the page to say when Slack made it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

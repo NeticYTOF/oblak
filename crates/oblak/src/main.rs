@@ -473,6 +473,9 @@ where
                 app.history_asked = false;
                 app.upload_name = None;
                 app.upload_percent = 0;
+                // the lost line can be a join's answer. its words are still in the composer, and with
+                // nothing waiting the next enter asks again (review-log 716).
+                app.joining.clear();
             }
             // A line the reader could not read costs that line and says so. It is not a
             // disconnect: the frame boundary is the newline, so the stream after it is sound.
@@ -584,6 +587,10 @@ where
         // slack has said which channel a dm is, so its page is asked for (review-log 699).
         if let Some(id) = app.open_wanted.take() {
             ask_open(app, side.ipc(), id);
+        }
+        // words whose channel he has just been let into (review-log 716).
+        for j in std::mem::take(&mut app.join_sends) {
+            send_joined(app, side.ipc(), j);
         }
         // Cloud drafts are asked for once per open: one request, and the reply fills
         // the composer if Slack has something half-written for that channel.
@@ -834,18 +841,7 @@ where
                             app.status = "no sidecar".into();
                         }
                     },
-                    Action::Join(channel_id) => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "join",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                }),
-                            );
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::Join(channel_id) => ask_join(app, side.ipc(), &channel_id),
                     Action::Logout(team) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("logout", serde_json::json!({ "team_id": team }));
@@ -1910,6 +1906,43 @@ fn send_words(
     }
 }
 
+/// Ask to join a channel. The id is kept with the words that wait for the answer, if any do; a join that
+/// never left says so and leaves them where they are (review-log 716).
+fn ask_join(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, channel_id: &str) {
+    let args = serde_json::json!({ "team_id": app.team_id, "channel_id": channel_id });
+    let sent = match conn {
+        Some(c) => c.send("join", args).map_err(|e| e.to_string()),
+        None => Err("no sidecar".to_string()),
+    };
+    app.join_asked(channel_id, sent);
+}
+
+/// Send the words that waited for a join. The place is the one they were typed in and not the open one,
+/// because he can have gone somewhere else since; a refusal goes back there too (review-log 716).
+fn send_joined(
+    app: &mut oblak_tui::App,
+    mut conn: Option<&mut ipc::Ipc>,
+    j: oblak_tui::app::Joining,
+) {
+    // the loop deletes the cloud draft of the channel on screen. for one he has left it would stay, and
+    // come back as an unsent message the next time he opens it.
+    let elsewhere = app.words_key().as_deref() != Some(j.place.as_str());
+    if elsewhere && j.team == app.team_id {
+        if let (Some((draft_id, _)), Some(c)) = (app.cloud_draft(&j.channel), conn.as_deref_mut()) {
+            let _ = c.send(
+                "delete_draft",
+                serde_json::json!({ "team_id": j.team, "draft_id": draft_id }),
+            );
+        }
+    }
+    let args = serde_json::json!({
+        "team_id": j.team,
+        "channel_id": j.channel,
+        "text": j.text,
+    });
+    send_words(app, conn, "send", args, j.text, Some(j.place));
+}
+
 /// Ask for a channel he opened, from a key or from the answer that names a dm's channel.
 fn ask_open(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, id: String) {
     // The composer's text belongs to the place it was typed for, which can be a thread or an edit, so
@@ -2140,7 +2173,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     let Some(oldest) = app.messages().first().map(|m| m.ts.clone()) else {
         return;
     };
-    let _ = c.send(
+    let sent = c.send(
         "history",
         serde_json::json!({
             "team_id": app.team_id,
@@ -2149,6 +2182,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
             "limit": app.history_page(),
         }),
     );
+    app.history_before = sent.ok().map(|id| (id, oldest));
     app.history_asked = true;
     // 9.2 rule 3 asks the list to offer `load more` rather than fetching silently. The fetch
     // is automatic - the cursor reaching the top is the offer - but it says so, because a
@@ -3733,6 +3767,166 @@ mod tests {
             ("connect", serde_json::json!({ "team_id": "T1" }))
         );
         assert!(done.connect && done.sidebar && done.workspaces);
+    }
+
+    // he is in #general without having joined it, has typed `hello` and presses enter: the join is on its
+    // way as request 1 and the words are still in the composer.
+    fn joins_with_words(conn: Option<&mut ipc::Ipc>) -> oblak_tui::App {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        app.draft_set("hello");
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Join("C2".to_string())
+        );
+        ask_join(&mut app, conn, "C2");
+        assert_eq!(app.draft, "hello");
+        app
+    }
+
+    // the join with id 1 worked, and the loop's own lines after it.
+    fn lets_him_in(app: &mut oblak_tui::App, c: &mut ipc::Ipc) {
+        let line = ipc::parse_line(r#"{"kind":"reply","id":1,"ok":true,"data":{"accepted":true}}"#)
+            .expect("a reply line");
+        oblak_tui::apply_line(app, &line);
+        for j in std::mem::take(&mut app.join_sends) {
+            send_joined(app, Some(&mut *c), j);
+        }
+    }
+
+    // one enter joins and sends. the words leave the composer when the join has worked and not before,
+    // and a send slack refuses then brings them back like any other (review-log 716).
+    #[test]
+    fn enter_sends_once_the_join_works() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        assert_eq!(app.status, "joining #general, then sending");
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(app.draft, "");
+        assert_eq!(app.status, "joined #general");
+        assert!(app.rows[1].member);
+        assert_eq!(
+            sent(&written),
+            vec![
+                (
+                    "join".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2" })
+                ),
+                (
+                    "send".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2", "text": "hello" })
+                ),
+            ]
+        );
+        refuse(&mut app, 2);
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.status, "message too long");
+    }
+
+    // he has gone to another channel before the join is answered: the words go to the one they were
+    // typed in, the composer on screen is left alone, and no draft of them stays behind
+    // (review-log 716).
+    #[test]
+    fn words_that_waited_for_a_join_go_where_they_were_typed() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        opens(&mut app, "C1");
+        app.draft_set("for pxl");
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "hello".to_string())];
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(app.open_channel_id(), "C1");
+        assert_eq!(app.draft, "for pxl");
+        assert_eq!(app.kept_draft("C2"), "");
+        assert_eq!(
+            sent(&written)[1..],
+            [
+                (
+                    "delete_draft".to_string(),
+                    serde_json::json!({ "team_id": "T1", "draft_id": "Dr1" })
+                ),
+                (
+                    "send".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2", "text": "hello" })
+                ),
+            ]
+        );
+    }
+
+    // words he went on typing in after enter are not the ones he sent, so they wait for another enter
+    // (review-log 716).
+    #[test]
+    fn words_changed_during_a_join_are_not_sent() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        app.draft_set("hello and");
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(sent(&written).len(), 1, "only the join went out");
+        assert_eq!(app.draft, "hello and");
+        assert_eq!(
+            app.status,
+            "joined #general · the words have changed, enter sends them"
+        );
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Send("hello and".to_string())
+        );
+    }
+
+    // a join that fails, never leaves or dies with the sidecar sends nothing and costs no words. enter
+    // asks again (review-log 716).
+    #[test]
+    fn a_join_that_fails_leaves_the_words() {
+        let still = "could not join #general: message too long · the words are still in the composer";
+        let kept =
+            "could not join #general: message too long · the words are kept where they were typed";
+        for (moved, said) in [(false, still), (true, kept)] {
+            let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+            let mut app = joins_with_words(Some(&mut c));
+            if moved {
+                opens(&mut app, "C1");
+            }
+            refuse(&mut app, 1);
+            assert_eq!(app.status, said);
+            if moved {
+                assert_eq!(app.draft, "", "pxl does not get them");
+                opens(&mut app, "C2");
+            }
+            assert_eq!(app.draft, "hello");
+            assert_eq!(app.join_sends, vec![]);
+            assert_eq!(
+                press(&mut app, KeyCode::Enter),
+                Action::Join("C2".to_string())
+            );
+        }
+
+        let mut app = joins_with_words(None);
+        assert_eq!(
+            app.status,
+            "could not join #general: no sidecar · the words are still in the composer"
+        );
+        assert_eq!(app.joining, vec![]);
+
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        app = joins_with_words(Some(&mut c));
+        app.connection_lost();
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.joining, vec![]);
+    }
+
+    // the ask for an older page keeps its own id and the ts it asked the page to end before
+    // (review-log 716).
+    #[test]
+    fn the_older_page_is_known_by_its_request() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(
+            app.history_before,
+            Some((1, "1766000000.000100".to_string()))
+        );
     }
 
     // the commands a connection was given, by name and arguments.

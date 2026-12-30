@@ -367,6 +367,10 @@ struct OpenPayload {
     channel: Option<OpenChannel>,
     #[serde(default, deserialize_with = "per_item")]
     messages: Vec<WireMessage>,
+    /// Whether the page starts where the channel does. A generic value, so that an odd one costs this and
+    /// not the page (review-log 716).
+    #[serde(default)]
+    reached_start: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -1323,6 +1327,12 @@ fn apply_one(app: &mut App, line: &Line) {
                 app.save_error = Some((file_id, why, retry));
                 app.saved = None;
             }
+            // last, because it puts the channel and the words around the reason that the lines above
+            // read (review-log 716).
+            if let Some(j) = app.take_join(*id) {
+                let why = app.status.clone();
+                app.join_refused(&j, &why);
+            }
             return;
         }
         Line::Reply(Reply {
@@ -1334,6 +1344,11 @@ fn apply_one(app: &mut App, line: &Line) {
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
             // later refusal from putting these words back over a draft that has moved on.
             app.send_wait.retain(|(want, _, _)| want != id);
+            // the join he pressed enter on words for (review-log 716).
+            if let Some(j) = app.take_join(*id) {
+                app.join_landed(j);
+                return;
+            }
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
             // with no path is a file Slack has no thumbnail for, which is not an error and
@@ -1486,7 +1501,15 @@ fn apply_one(app: &mut App, line: &Line) {
                 .get("messages")
                 .and_then(|_| serde_json::from_value::<HistoryPayload>(data.clone()).ok())
             {
-                apply_history(app, payload);
+                // only the answer to the request that named an end is known to reach up to it.
+                let before = match app.history_before.take() {
+                    Some((asked, ts)) if asked == *id => ts.parse::<f64>().ok(),
+                    other => {
+                        app.history_before = other;
+                        None
+                    }
+                };
+                apply_history(app, payload, before);
             }
         }
         // every connected workspace sends its events here and one is on screen. an event that names
@@ -1623,6 +1646,11 @@ fn apply_one(app: &mut App, line: &Line) {
                 let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default();
                 if let Some(row) = app.rows.iter_mut().find(|r| r.id == id) {
                     if let Some(member) = data.get("is_member").and_then(|v| v.as_bool()) {
+                        // a channel joined from its own pane is in no section until the list is asked
+                        // for again, and only the browser's join asked (review-log 716).
+                        if member && !row.member {
+                            app.sidebar_wanted = true;
+                        }
                         row.member = member;
                     }
                     if let Some(name) = data.get("name").and_then(|v| v.as_str()) {
@@ -1990,7 +2018,9 @@ fn apply_one(app: &mut App, line: &Line) {
             // reaction nobody has. it is ours only when it names us, and ours is told twice,
             // by the command and by slack's echo, so the second changes nothing
             // (review-log 713). a page that could not say whether it is ours has not told it once: read as
-            // if it had, taking ours back was dropped along with its echo (review-log 714).
+            // if it had, taking ours back was dropped along with its echo (review-log 714). ours is noted
+            // apart from the row too, because a page between the two tellings replaces the row
+            // (review-log 716).
             "reactions_changed" => {
                 let channel = data
                     .get("channel_id")
@@ -2037,6 +2067,9 @@ fn apply_one(app: &mut App, line: &Line) {
                     }
                 }
                 if !emoji.is_empty() {
+                    if ours {
+                        app.own_reaction(channel, ts, emoji, added);
+                    }
                     app.store.channel_mut(channel).edit(ts, |m| {
                         if m.channel_id == channel {
                             react(m, emoji, added, ours);
@@ -2201,7 +2234,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
     let channel = payload.channel_id.clone();
     let me = app.self_id.clone();
     let older = std::mem::take(&mut app.thread_paging);
-    let page: Vec<oblak_store::Message> = payload
+    let mut page: Vec<oblak_store::Message> = payload
         .replies
         .into_iter()
         .map(|m| oblak_store::Message {
@@ -2220,11 +2253,16 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             cards: cards_of(m.cards),
         })
         .collect();
-    // whether or not anybody still waits for it, the page knows which replies there are.
+    app.settle_reactions(&mut page);
+    // whether or not anybody still waits for it, the page knows which replies there are. a first page
+    // with nothing to follow is the whole thread, also when only the root is left of it. a page with not
+    // even the root is not an answer about the thread (review-log 716).
     let more = data.get("next_cursor").and_then(|v| v.as_str());
-    let newest = !older && more.unwrap_or_default().is_empty();
+    let last_page = more.unwrap_or_default().is_empty();
+    let whole = !older && last_page && !page.is_empty();
     if !payload.root_ts.is_empty() {
-        app.edits_gone_from(&channel, &payload.root_ts, &page, newest);
+        let until = whole.then(App::settled);
+        app.edits_gone_from(&channel, &payload.root_ts, &page, whole, until);
     }
     // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
     // reopen it, and one for another thread must not take the pane over (review-log 677).
@@ -2279,6 +2317,12 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
         .and_then(|v| v.as_str())
         .filter(|c| !c.is_empty())
         .map(|c| c.to_string());
+    // the last of several pages says it for all of them together (review-log 716).
+    if older && last_page && !payload.root_ts.is_empty() {
+        let home = app.thread_channel.clone().unwrap_or_default();
+        let rows = app.thread_messages.clone();
+        app.edits_gone_from(&home, &payload.root_ts, &rows, true, Some(App::settled()));
+    }
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
@@ -2481,6 +2525,8 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.settle_reactions(&mut messages);
+    let start = payload.reached_start.as_ref().and_then(|v| v.as_bool()) == Some(true);
     // The first page comes through the same cap as every other, so there is one rule for rows
     // entering the pane rather than a rule per entry point.
     let newest = messages.len().saturating_sub(1);
@@ -2495,7 +2541,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     let asked = app.opening.as_deref() == Some(id.as_str());
     let nothing_yet = app.opening.is_none() && app.open_channel.is_none();
     if !(was_open || asked || nothing_yet) {
-        app.edits_gone_from(&id, "", &messages, true);
+        app.edits_gone_from(&id, "", &messages, start, Some(App::settled()));
         for m in messages {
             app.store.channel_mut(&id).insert(m);
         }
@@ -2594,12 +2640,13 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         None => messages.len().saturating_sub(1),
     };
     // after the page's own lines, because what became of his words is the more important one.
-    app.edits_gone_from(&id, "", &messages, true);
+    app.edits_gone_from(&id, "", &messages, start, Some(App::settled()));
     app.set_messages(messages);
     app.msg_cursor = cursor;
 }
 
-fn apply_history(app: &mut App, payload: HistoryPayload) {
+/// `before` is the ts the page was asked to end before, when it is the answer to such a request.
+fn apply_history(app: &mut App, payload: HistoryPayload, before: Option<f64>) {
     let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
@@ -2621,6 +2668,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.settle_reactions(&mut messages);
     // A page for a channel nobody is looking at any more is dropped rather than merged:
     // merging it would put another channel's messages in this one's list.
     // An expansion in Activity is a page for a channel nobody has open: it belongs to the row
@@ -2633,8 +2681,13 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     let open = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    let start = payload.reached_start;
     if open.as_deref() != Some(payload.channel_id.as_str()) {
         app.history_asked = false;
+        // it is not drawn, and still knows which messages there are (review-log 716).
+        if before.is_some() {
+            app.edits_gone_from(&payload.channel_id, "", &messages, start, before);
+        }
         return;
     }
     // An older page goes above the list, and the message under the cursor stays under it:
@@ -2642,9 +2695,9 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     // not move when a page arrives. A page that arrives twice does not double the list.
     let held = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
     let mut all = app.take_messages();
-    for m in messages {
+    for m in &messages {
         if !all.iter().any(|h| h.ts == m.ts) {
-            all.push(m);
+            all.push(m.clone());
         }
     }
     all.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -2685,6 +2738,12 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             }
             None => {}
         }
+    }
+    // an older page was never asked about the edits, so words whose message was deleted further back than
+    // the first page stayed with it however far he read. last, because its line is the more important
+    // one (review-log 716).
+    if before.is_some() {
+        app.edits_gone_from(&payload.channel_id, "", &messages, start, before);
     }
 }
 
@@ -3634,6 +3693,12 @@ mod tests {
         );
         apply_line(&mut app, &line(&joined));
         assert!(app.rows[0].member, "the join answer moves the row");
+        // it is in no section yet, so the list is asked for. an event that changes nothing asks for
+        // nothing (review-log 716).
+        assert!(app.sidebar_wanted);
+        app.sidebar_wanted = false;
+        apply_line(&mut app, &line(&joined));
+        assert!(!app.sidebar_wanted);
         let before = app.rows.len();
         apply_line(
             &mut app,
@@ -5225,6 +5290,129 @@ mod tests {
         );
     }
 
+    // an edit of the fixture's own message, moved to this ts, with words he changed and put away.
+    fn with_an_edit_put_away(ts: &str, root: Option<&str>) -> App {
+        let mut app = crate::fixture::app();
+        let mut m = app.messages()[3].clone();
+        m.ts = ts.to_string();
+        m.thread_ts = root.map(|r| r.to_string());
+        app.begin_edit(&m);
+        app.draft_set("on it now");
+        app.end_edit();
+        assert_eq!(app.draft, "");
+        app
+    }
+
+    // a page that starts where the channel does says that anything older than it is gone, also when
+    // nothing is left on it. one that does not say so, or says it with something else than a yes, still
+    // speaks only for itself (review-log 716).
+    #[test]
+    fn a_page_from_the_channels_start_says_what_is_gone_before_it() {
+        let next = r#"{"ts":"1766000360.000600","user_id":"bob","text":"later"}"#;
+        let same = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"on it"}"#;
+        for (ts, rows, start, gone) in [
+            ("1766000300.000400", next, "true", true),
+            ("1766000300.000400", "", "true", true),
+            ("1766000300.000400", same, "true", false),
+            ("1766000300.000400", next, "false", false),
+            ("1766000300.000400", "", "false", false),
+            ("1766000300.000400", next, r#""yes""#, false),
+            // sent while the page was on its way.
+            ("9999999999.000100", "", "true", false),
+        ] {
+            let mut app = with_an_edit_put_away(ts, None);
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}],"reached_start":{}}}}}"#,
+                    rows, start
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", "beginning of the channel")
+            };
+            assert_eq!(app.draft, words, "{} {:?} {}", ts, rows, start);
+            assert_eq!(app.status, said, "{} {:?} {}", ts, rows, start);
+        }
+    }
+
+    // an older page speaks for everything from its first row up to where it was asked to end, which is
+    // further than its last row when the deleted message was the newest on it. a page that answers
+    // another request does not know that end (review-log 716).
+    #[test]
+    fn an_older_page_says_which_edited_message_is_gone() {
+        let before = r#"{"ts":"1765980000.000100","user_id":"bob","text":"before it"}"#;
+        let after = r#"{"ts":"1765995000.000100","user_id":"bob","text":"after it"}"#;
+        let same = r#"{"ts":"1765990000.000100","user_id":"aarav","text":"on it"}"#;
+        for (rows, start, id, gone) in [
+            (before, false, 5, true),
+            (after, true, 5, true),
+            ("", true, 5, true),
+            (after, false, 5, false),
+            (same, true, 5, false),
+            (before, false, 6, false),
+        ] {
+            let mut app = with_an_edit_put_away("1765990000.000100", None);
+            app.history_before = Some((5, "1766000000.000100".to_string()));
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":true,"data":{{"channel_id":"C2","messages":[{}],"reached_start":{}}}}}"#,
+                    id, rows, start
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", "3 unread · 1 mention")
+            };
+            assert_eq!(app.draft, words, "{:?} {} {}", rows, start, id);
+            assert_eq!(app.status, said, "{:?} {} {}", rows, start, id);
+            assert_eq!(app.history_before.is_some(), id == 6);
+        }
+    }
+
+    // the same for a thread: one page with only the root left on it, or the last of several
+    // (review-log 716).
+    #[test]
+    fn a_whole_thread_says_which_edited_reply_is_gone() {
+        let root = "1766000000.000100";
+        let page = |app: &mut App, replies: &str, next: &str| {
+            apply_line(
+                app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel_id":"C2","root_ts":"1766000000.000100","replies":[{{"ts":"1766000000.000100","text":"morning all"}}{}],"participants":[],"next_cursor":"{}"}}}}"#,
+                    replies, next
+                )),
+            );
+        };
+        let said = "a message you were editing was deleted · the words are in its thread's composer";
+
+        let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+        app.thread_asked = Some(root.to_string());
+        page(&mut app, "", "");
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.status, said);
+
+        let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+        app.thread_asked = Some(root.to_string());
+        page(&mut app, r#",{"ts":"1766000300.000400","text":"on it"}"#, "p2");
+        assert_eq!(app.draft, "", "it can be on the page before this one");
+        app.thread_paging = true;
+        page(&mut app, r#",{"ts":"1766000250.000100","text":"two"}"#, "");
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.status, said);
+    }
+
     // a refused edit waits with its message only while `e` can open that message. once it is deleted
     // the words go to the channel, open or not, and the line says so (review-log 705).
     #[test]
@@ -5736,6 +5924,70 @@ mod tests {
                 let r = &app.messages()[0].reactions[0];
                 assert_eq!((r.count, r.mine), (want, mine), "{} {}", count, action);
             }
+        }
+    }
+
+    // a page that lands between our own reaction and slack's echo has ours in its count and may not name
+    // us. the echo adds nothing then, in the channel and in the thread. after both have been told a page
+    // is read as before: whether it is ours is open again, and the next one of ours counts
+    // (review-log 716).
+    #[test]
+    fn a_page_between_our_reaction_and_its_echo_does_not_count_it_twice() {
+        for (action, count, mine, undo, undone) in [
+            ("added", 901, true, "removed", 900),
+            ("removed", 899, false, "added", 900),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let told = |app: &mut App, action: &str| {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(app, &event("reactions_changed", &data));
+            };
+            let row = |count: u32| {
+                format!(
+                    r#"{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":["U1","U2"]}}]}}"#,
+                    count
+                )
+            };
+            let page = |app: &mut App, count: u32| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row(count)
+                    )),
+                );
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                let r = &rows[0].reactions[0];
+                (r.count, r.mine, r.maybe_mine)
+            };
+            page(&mut app, 900);
+            assert_eq!(seen(app.messages()), (900, false, true));
+            told(&mut app, action);
+            assert_eq!(seen(app.messages()), (count, mine, false));
+            page(&mut app, count);
+            assert_eq!(seen(app.messages()), (count, mine, false));
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                    row(count)
+                )),
+            );
+            assert_eq!(seen(&app.thread_messages), (count, mine, false));
+            told(&mut app, action);
+            assert_eq!(seen(app.messages()), (count, mine, false), "{}", action);
+            assert_eq!(seen(&app.thread_messages), (count, mine, false));
+
+            page(&mut app, count);
+            assert_eq!(seen(app.messages()), (count, false, true));
+            told(&mut app, undo);
+            assert_eq!(seen(app.messages()), (undone, !mine, false), "{}", undo);
         }
     }
 

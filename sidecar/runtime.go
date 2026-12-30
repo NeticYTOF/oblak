@@ -615,7 +615,7 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	plain := cursor == "" && oldest == "" && latest == ""
 	if plain {
 		if cp, ok := l.pages.get(channelID, pageTTL); ok {
-			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor}
+			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor, ReachedStart: cp.reachedStart}
 			return out, nil
 		}
 	}
@@ -635,7 +635,7 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	// Only the unbounded last page is cached: a range page answers a different
 	// question and must not be handed back as if it were the channel.
 	if plain && l.pages != nil {
-		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now()})
+		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now(), reachedStart: out.ReachedStart})
 	}
 	return out, nil
 }

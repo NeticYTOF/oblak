@@ -833,7 +833,8 @@ Rules that matter:
   the first page.
 - `empty`: `nothing here yet. say something.`
 - `not a member`: `you're not in this channel. press ↵ to join.` with the header
-  still visible.
+  still visible. With words in the composer the same key joins and then sends them. They
+  stay in the composer until the join works (review-log 716).
 - `archived`: header says `archived`, composer is replaced by `this channel is
   archived.`
 - `loading older`: `↑ loading older…` at the top; if it fails, `couldn't load

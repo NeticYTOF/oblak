@@ -356,6 +356,33 @@ struct EditOf {
     gone: bool,
 }
 
+/// Words whose enter asked to join their channel first. They stay in the composer until the join is
+/// answered, so nothing that goes wrong on the way can lose them (review-log 716).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Joining {
+    /// the join's request id, once it is on its way.
+    pub id: Option<u64>,
+    /// the workspace and the channel, because he can be somewhere else when the answer comes.
+    pub team: String,
+    pub channel: String,
+    /// where the words were typed, as `words_key` names it, and as the status line does.
+    pub place: String,
+    pub name: String,
+    /// the words as they were when he pressed enter.
+    pub text: String,
+}
+
+/// A reaction of our own that was told once. The second telling, by the command or by slack's echo,
+/// follows within seconds (review-log 716).
+#[derive(Debug, Clone)]
+struct OwnReaction {
+    channel: String,
+    ts: String,
+    emoji: String,
+    added: bool,
+    at: std::time::Instant,
+}
+
 pub struct App {
     /// The look this window is wearing: colours, scenery, icons, and whether anything moves.
     pub theme: crate::theme::Theme,
@@ -389,6 +416,9 @@ pub struct App {
     pub reached_start: bool,
     pub history_cursor: Option<String>,
     pub history_asked: bool,
+    /// The request the older page is the answer to, and the ts it was asked to end before. Between its
+    /// first row and that ts nothing is missing from it (review-log 716).
+    pub history_before: Option<(u64, String)>,
     pub draft: String,
     /// Where the caret sits in the draft, in bytes, or `None` for the end of it. `None` is what a
     /// draft has before an arrow key touches it and what every whole-draft write leaves behind, so
@@ -677,6 +707,11 @@ pub struct App {
     pub editing_channel: Option<String>,
     /// The edits whose words are still somewhere: open, kept in `drafts`, or sent and not answered.
     edits: Vec<EditOf>,
+    /// The words that wait for a join, and the ones whose join has worked, for the loop to send.
+    pub joining: Vec<Joining>,
+    pub join_sends: Vec<Joining>,
+    /// Our own reactions that were told once and not yet twice.
+    reacted: Vec<OwnReaction>,
     /// The workspace signed out of while it was the open one. A sidecar that starts again must not be
     /// asked to connect to it before the stored list has said which are left (review-log 707).
     pub signed_out: Option<String>,
@@ -1197,6 +1232,10 @@ impl App {
         // until something is opened here a late one cannot put the other workspace's channel on
         // screen, where a send would carry this one's team (review-log 698).
         self.opening = Some(String::new());
+        // two workspaces can share a channel id, so what is known about a page or a reaction in this one
+        // must not be read in the next (review-log 716).
+        self.history_before = None;
+        self.reacted.clear();
         // the user's own id is the old workspace's until the new one's connect answers. with none,
         // nothing counts as ours, which is the safe way to be wrong, and no row is left on screen to
         // be drawn as somebody else's meanwhile (review-log 707).
@@ -1735,6 +1774,7 @@ impl App {
             reached_start: false,
             history_cursor: None,
             history_asked: false,
+            history_before: None,
             draft: String::new(),
             caret: None,
             anchor: None,
@@ -1895,6 +1935,9 @@ impl App {
             editing: None,
             editing_channel: None,
             edits: Vec::new(),
+            joining: Vec::new(),
+            join_sends: Vec::new(),
+            reacted: Vec::new(),
             signed_out: None,
             deleting: None,
             me: None,
@@ -2284,25 +2327,40 @@ impl App {
     /// sent while the page was on its way is not on it either, and a request is given up after thirty.
     const SETTLED: f64 = 60.0;
 
+    /// Where a page that nothing comes after ends: the time before which a message has to be on it.
+    pub(crate) fn settled() -> f64 {
+        chrono::Local::now().timestamp() as f64 - Self::SETTLED
+    }
+
     /// A page has come, and an edit of a message it should hold and does not has lost its message: Slack
     /// does not send a delete again that was made while nothing was listening. `root` is the thread the
-    /// page is of, or empty for a channel's own, which has no replies on it. `newest` says that nothing
-    /// comes after the page. What is older than its first message it says nothing about (review-log 714).
+    /// page is of, or empty for a channel's own, which has no replies on it (review-log 714).
+    ///
+    /// `start` says that nothing is older than the page, and `until` is the time before which nothing
+    /// newer is missing from it. Without them it speaks only for what lies between its own first and last
+    /// rows, so a message older than all of them, or alone, was never found to be gone (review-log 716).
     pub(crate) fn edits_gone_from(
         &mut self,
         channel: &str,
         root: &str,
         page: &[Message],
-        newest: bool,
+        start: bool,
+        until: Option<f64>,
     ) {
         // the root heads every page of its thread, however far down the replies on it start.
         let rows: Vec<&Message> = page.iter().filter(|m| m.ts != root).collect();
-        let first = rows.iter().map(|m| m.order_key()).reduce(f64::min);
-        let last = rows.iter().map(|m| m.order_key()).reduce(f64::max);
-        let (Some(first), Some(last)) = (first, last) else {
-            return;
+        // a page with no rows has its first after everything and its last before everything.
+        let first = if start {
+            f64::NEG_INFINITY
+        } else {
+            rows.iter()
+                .map(|m| m.order_key())
+                .fold(f64::INFINITY, f64::min)
         };
-        let now = chrono::Local::now().timestamp() as f64;
+        let last = rows
+            .iter()
+            .map(|m| m.order_key())
+            .fold(f64::NEG_INFINITY, f64::max);
         let place = self.edit_key(channel, "");
         let lost: Vec<String> = self
             .edits
@@ -2311,13 +2369,15 @@ impl App {
                 let Some(ts) = e.key.strip_prefix(place.as_str()) else {
                     return false;
                 };
-                let at: f64 = ts.parse().unwrap_or(0.0);
+                let Ok(at) = ts.parse::<f64>() else {
+                    return false;
+                };
                 // a thread's root names itself, and it is on the channel's page.
                 let home = if e.root == ts { "" } else { e.root.as_str() };
                 !e.gone
                     && home == root
                     && at >= first
-                    && (at <= last || (newest && now - at > Self::SETTLED))
+                    && (at <= last || until.is_some_and(|until| at < until))
                     && !rows.iter().any(|m| m.ts == ts && !m.is_deleted)
             })
             .map(|e| e.key.clone())
@@ -2380,6 +2440,152 @@ impl App {
             self.keep_words(key, words.to_string());
         }
         self.status = format!("{} · the words are in its {}'s composer", why, whose);
+    }
+
+    /// `⏎` with words in a channel he has not joined: they go once the join works. True when the join has
+    /// to be asked for; a second enter while one is on its way only says which words are meant now
+    /// (review-log 716).
+    pub(crate) fn join_then_send(&mut self, channel: &str) -> bool {
+        let Some(place) = self.words_key() else {
+            return false;
+        };
+        let name = self.place_name(&place);
+        let text = self.draft.clone();
+        self.status = format!("joining {}, then sending", name);
+        if let Some(j) = self.joining.iter_mut().find(|j| j.place == place) {
+            j.text = text;
+            return false;
+        }
+        self.joining.push(Joining {
+            id: None,
+            team: self.team_id.clone(),
+            channel: channel.to_string(),
+            place,
+            name,
+            text,
+        });
+        true
+    }
+
+    /// The join for a channel is on its way under this id, or never left and why. A join with no words
+    /// behind it has nobody waiting here.
+    pub fn join_asked(&mut self, channel: &str, sent: Result<u64, String>) {
+        let team = self.team_id.clone();
+        let at = self
+            .joining
+            .iter()
+            .position(|j| j.id.is_none() && j.channel == channel && j.team == team);
+        match (at, sent) {
+            (Some(at), Ok(id)) => self.joining[at].id = Some(id),
+            (Some(at), Err(why)) => {
+                let j = self.joining.remove(at);
+                self.join_refused(&j, &why);
+            }
+            (None, Ok(_)) => {}
+            (None, Err(why)) => self.status = why,
+        }
+    }
+
+    /// The words that waited for this answer, if any did.
+    pub(crate) fn take_join(&mut self, id: u64) -> Option<Joining> {
+        let at = self.joining.iter().position(|j| j.id == Some(id))?;
+        Some(self.joining.remove(at))
+    }
+
+    /// Whether a place is the composer on screen, and the words that are there now.
+    fn words_now(&self, place: &str) -> (bool, String) {
+        if self.words_key().as_deref() == Some(place) {
+            (true, self.draft.clone())
+        } else {
+            (false, self.words_at(place))
+        }
+    }
+
+    /// The join did not work. The words never left their composer, so all there is to do is say so.
+    pub(crate) fn join_refused(&mut self, j: &Joining, why: &str) {
+        let (here, words) = self.words_now(&j.place);
+        self.status = format!("could not join {}: {}", j.name, why);
+        if !words.trim().is_empty() {
+            self.status.push_str(if here {
+                " · the words are still in the composer"
+            } else {
+                " · the words are kept where they were typed"
+            });
+        }
+    }
+
+    /// The join worked, so the words go, also when he has gone to another channel since. Words he has
+    /// changed since are not the ones he pressed enter on, and may be half a sentence: they stay for
+    /// another enter (review-log 716).
+    pub(crate) fn join_landed(&mut self, j: Joining) {
+        // the event says it first. the ui can fall behind and lose an event, and he is in all the same.
+        if j.team == self.team_id {
+            let row = self.rows.iter_mut().find(|r| r.id == j.channel);
+            if let Some(row) = row.filter(|r| !r.member) {
+                row.member = true;
+                self.sidebar_wanted = true;
+            }
+        }
+        let (here, words) = self.words_now(&j.place);
+        self.status = format!("joined {}", j.name);
+        if words != j.text {
+            if !words.trim().is_empty() {
+                self.status
+                    .push_str(" · the words have changed, enter sends them");
+            }
+            return;
+        }
+        if here {
+            self.draft_set("");
+            // the loop's cue to delete the cloud draft they came from, as after any send.
+            self.draft_dirty = true;
+        }
+        // a copy can be kept there while the composer still shows them, and would come back as a draft.
+        self.keep_words(j.place.clone(), String::new());
+        self.join_sends.push(j);
+    }
+
+    /// How long a reaction of ours waits to be told again. The echo takes a second or two; one made on
+    /// another device is told only once, and must not be believed for the rest of the session.
+    const ECHO_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// One of our own reactions was told, for the first time or the second.
+    pub(crate) fn own_reaction(&mut self, channel: &str, ts: &str, emoji: &str, added: bool) {
+        self.reacted.retain(|r| r.at.elapsed() < Self::ECHO_WAIT);
+        let at = self
+            .reacted
+            .iter()
+            .position(|r| r.channel == channel && r.ts == ts && r.emoji == emoji);
+        let told = at.map(|at| self.reacted.remove(at).added);
+        if told != Some(added) {
+            self.reacted.push(OwnReaction {
+                channel: channel.to_string(),
+                ts: ts.to_string(),
+                emoji: emoji.to_string(),
+                added,
+                at: std::time::Instant::now(),
+            });
+        }
+    }
+
+    /// Slack cuts the list of who reacted, so a page can leave open whether one of them is us. When we
+    /// have just been told, the page does not take that away: its count has ours in it already, and the
+    /// echo still to come must not add it again (review-log 716).
+    pub(crate) fn settle_reactions(&self, page: &mut [Message]) {
+        for m in page.iter_mut() {
+            for r in m.reactions.iter_mut().filter(|r| r.maybe_mine) {
+                let told = self.reacted.iter().find(|t| {
+                    t.channel == m.channel_id
+                        && t.ts == m.ts
+                        && t.emoji == r.name
+                        && t.at.elapsed() < Self::ECHO_WAIT
+                });
+                if let Some(told) = told {
+                    r.mine = told.added;
+                    r.maybe_mine = false;
+                }
+            }
+        }
     }
 
     /// Keep the composer's text for a channel, or forget it when the composer is
@@ -3478,6 +3684,10 @@ impl App {
             let name = place.map(|key| self.place_name(&key)).unwrap_or_default();
             self.lost.push(name);
         }
+        // words that waited for a join were never sent and are still in their composer. the ids start
+        // again, so nothing may go on waiting for one (review-log 716).
+        self.joining.clear();
+        self.history_before = None;
         self.lost_at = None;
         self.lost_read = false;
     }

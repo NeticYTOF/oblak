@@ -151,19 +151,32 @@ All three were closed in review-log 704, checked by reading only.
 - The same sentence said again while it is still up did not start its eight seconds again (`tend_status`,
   `app.rs`). closed in 714, by reading only
 
-## Found by round 714. open
+## Found by round 714. closed
 - A message deleted before its page was loaded was drawn as one with no words: the client read `is_deleted` and
   the sidecar sends `deleted` (`WireMessage`, `apply.rs`). closed in 714, by reading only
 - `⏎` in the composer of a channel you have not joined did not join it, as the pane says it does: with words it
   tried to send them, and without any it did nothing (`keymap.rs`). closed in 714, by reading only
 - An edit put away stays with its deleted message when the page cannot show that it is gone: the message was
-  older than everything on the page, or nothing else is left on it (`edits_gone_from`, `app.rs`).
+  older than everything on the page, or nothing else is left on it (`edits_gone_from`, `app.rs`). closed in 716,
+  by reading only: a page that starts where the channel or the thread does says it, and so does each older page
+  he scrolls back to. What is left of it is under `Found by round 716`
 - On a message with very many reactions, a page that lands between your own reaction and Slack's echo of it
-  makes the echo count as well (`reactions_changed`, `apply.rs`).
+  makes the echo count as well (`reactions_changed`, `apply.rs`). closed in 716, by reading only
+
+## Found by round 716. open
+- A channel joined from its own pane stayed out of the sidebar until the list was asked for again
+  (`channel_upsert`, `apply.rs`). closed in 716, by reading only
+- A page from the sidecar's cache said the channel does not start there, whatever was true (`history`,
+  `runtime.go`). closed in 716, by reading only
+- An edit put away of a reply stays out of reach when its whole thread is gone, root and all: there is no page of
+  such a thread, only a refusal, and a refusal does not say which thread it is about (`apply_thread`,
+  `apply.rs`).
+- A page Slack made before your own reaction and that lands after it, on a message with very many, leaves the
+  count one too low until the next page (`settle_reactions`, `app.rs`). The page does not say when it was made.
 
 ## Just below the cut
-- The composer still invites typing in a channel you have not joined (`:5593`). Since 714 `⏎` there joins and
-  keeps the words. The label is left, because it is a visual choice.
+- The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading
+  only: it says `Join #general`, and `⏎` joins and then sends the words
 - Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`). closed in 712, by reading only
 
 ## Found by the visual pass, 708 to 712. closed
