@@ -3721,10 +3721,10 @@ mod tests {
     #[test]
     fn a_lost_connection_forgets_the_waiting_send() {
         let mut app = crate::fixture::app();
-        app.send_wait = Some((3, "words from the old process".to_string(), None));
+        app.send_wait = vec![(3, "words from the old process".to_string(), None)];
         app.connection_lost();
         assert!(
-            app.send_wait.is_none(),
+            app.send_wait.is_empty(),
             "the waiting send goes with the connection"
         );
     }
@@ -6948,6 +6948,7 @@ mod tests {
     #[test]
     fn the_header_counts_come_off_the_open_reply() {
         let mut app = fixture::app();
+        app.opening = Some("C1".into());
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C1","name":"general","pins":3,"bookmarks":"2","topic":"deploys and noise"},"messages":[{"ts":"100.0","text":"hi"}]}}"#,
         )

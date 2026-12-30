@@ -1240,12 +1240,19 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An ask that is refused is an ask that is over: the pane must not keep saying
             // `searching` for an answer that came back as an error (review-log 578).
             app.search_pending = false;
+            let waited = app
+                .send_wait
+                .iter()
+                .position(|(want, _, _)| want == id)
+                .map(|at| app.send_wait.remove(at));
             // 10.12's `edit window closed`: Slack refuses an edit it is too late for, and the
             // sentence says what happened rather than passing the code through. The composer stops
             // editing with the words kept, so nothing typed is lost (review-log 582).
             if code == "edit_window_closed" {
                 app.status = "slack won't accept edits after a while; this one is too old".into();
-                if app.editing.is_some() {
+                // an edit that was sent has already left the composer: one open there now is of
+                // another message, and goes on (review-log 699).
+                if waited.is_none() && app.editing.is_some() {
                     // the words stay in the composer, unless the edit had put others aside: those come
                     // back, and the edit's are kept with its message (review-log 698).
                     let words = app.draft.clone();
@@ -1263,14 +1270,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.state = oblak_protocol::SessionState::Expired;
             }
             // 474: a message Slack refused is not a sent message. If this refusal is the answer
-            // to the send that is waiting, the words go back into the composer and the status
-            // keeps Slack's own sentence for why.
-            if let Some((want, text, place)) = app.send_wait.clone() {
-                if want == *id {
-                    app.send_wait = None;
-                    let why = app.status.clone();
-                    app.send_refused(place, &text, &why);
-                }
+            // to a send that is waiting, the words go back to their place and the status keeps
+            // Slack's own sentence for why.
+            if let Some((_, text, place)) = waited {
+                let why = app.status.clone();
+                app.send_refused(place, &text, &why);
             }
             // A save that failed says so on its own card as well as in the status line: the card is
             // where the person pressed the key, and `⏎ retry` there is the same key that failed
@@ -1300,9 +1304,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
         }) => {
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
             // later refusal from putting these words back over a draft that has moved on.
-            if matches!(&app.send_wait, Some((want, _, _)) if want == id) {
-                app.send_wait = None;
-            }
+            app.send_wait.retain(|(want, _, _)| want != id);
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
             // with no path is a file Slack has no thumbnail for, which is not an error and
@@ -1441,6 +1443,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SidebarPayload>(data.clone()).ok())
             {
                 apply_sidebar(app, payload);
+            } else if data.get("channel_id").is_some() && data.get("users").is_some() {
+                apply_dm(app, data);
             } else if let Some(payload) = data
                 .get("channel")
                 .and_then(|_| serde_json::from_value::<OpenPayload>(data.clone()).ok())
@@ -2055,6 +2059,9 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
             collapsed: s.collapsed,
         })
         .collect();
+    // the sidebar's cursor is a place in the list too, so the row it is on is held by id. taken
+    // before the rows change and put back after the order is made again (review-log 699).
+    let held = app.current_row().map(|r| r.id.clone());
     if !rows.is_empty() {
         // `open_channel` is a place in the old rows, so it is found again by id in the new ones: a
         // channel added above it would otherwise make every send go to its neighbour. one that is
@@ -2072,6 +2079,15 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     if !sections.is_empty() {
         app.sections = sections;
         app.rebuild_order();
+    }
+    // a row that is gone from the list leaves the cursor at its place, inside the new list.
+    let at = held.and_then(|id| {
+        app.order
+            .iter()
+            .position(|i| app.rows.get(*i).is_some_and(|r| r.id == id))
+    });
+    if let Some(at) = at {
+        app.cursor = at;
     }
 }
 
@@ -2311,6 +2327,27 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     }
 }
 
+/// The answer to `open_dm`: which channel the conversation is, and no page. The page is asked for the
+/// way any other channel's is. It counts only while that person is still what he last asked to open:
+/// a channel opened since then is newer (review-log 699).
+fn apply_dm(app: &mut App, data: &serde_json::Value) {
+    let who = data
+        .get("users")
+        .and_then(|v| v.get(0))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if who.is_empty() || app.opening.as_deref() != Some(who) {
+        return;
+    }
+    match data.get("channel_id").and_then(|v| v.as_str()) {
+        Some(id) if !id.is_empty() => {
+            app.opening = Some(id.to_string());
+            app.open_wanted = Some(id.to_string());
+        }
+        _ => app.status = "slack did not say which conversation that is".into(),
+    }
+}
+
 fn apply_open(app: &mut App, payload: OpenPayload) {
     let id = match payload.channel.as_ref().map(|c| c.id.clone()) {
         Some(id) if !id.is_empty() => id,
@@ -2339,17 +2376,6 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         ) {
             app.read_pos.insert(prev, ts);
         }
-    }
-    if let Some(channel) = payload.channel.as_ref() {
-        app.head_pins = count_of(&channel.pins);
-        app.head_bookmarks = count_of(&channel.bookmarks);
-        app.head_members = count_of(&channel.members);
-        app.head_topic = channel
-            .topic
-            .as_ref()
-            .and_then(|t| t.as_str())
-            .unwrap_or_default()
-            .to_string();
     }
     let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
@@ -2380,16 +2406,35 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // after the person has opened another must not drag them back: the page goes into the store for
     // the channel it names, so the next open of it is warm, and the view stays where the person put
     // it (review-log 676).
-    // A reply is stale only when a different open is outstanding: with nothing outstanding it is the
-    // answer to the last ask (the boot open, or a respawn's reopen), and it must land.
-    let waited = was_open || app.opening.is_none() || app.opening.as_deref() == Some(id.as_str());
-    if !waited {
+    // with nothing outstanding it is late too: the open he made has landed, and this is one from
+    // before it. the boot's open and a respawn's name the channel already on screen. only a client
+    // with no channel open and none asked for takes whatever comes (review-log 699).
+    let asked = app.opening.as_deref() == Some(id.as_str());
+    let nothing_yet = app.opening.is_none() && app.open_channel.is_none();
+    if !(was_open || asked || nothing_yet) {
         for m in messages {
             app.store.channel_mut(&id).insert(m);
         }
         return;
     }
-    app.opening = None;
+    // a fresh page of the channel on screen does not answer an open of another one, which is still on
+    // its way and has to land (review-log 699).
+    if asked {
+        app.opening = None;
+    }
+    // the header is on screen as much as the page is, so a late reply must not reach it either: this
+    // was done before the check above (review-log 699).
+    if let Some(channel) = payload.channel.as_ref() {
+        app.head_pins = count_of(&channel.pins);
+        app.head_bookmarks = count_of(&channel.bookmarks);
+        app.head_members = count_of(&channel.members);
+        app.head_topic = channel
+            .topic
+            .as_ref()
+            .and_then(|t| t.as_str())
+            .unwrap_or_default()
+            .to_string();
+    }
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
@@ -2440,7 +2485,13 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // Where to put the reader: the message a person picked in an activity row if they picked one,
     // the row they were on if this is the same channel, where they last were in this one, otherwise
     // the newest message (review-log 441, 449).
-    let kept = match app.land_ts.take() {
+    // the picked message is in the channel he asked for, so a page he did not ask for leaves it be.
+    let land = if was_open && !asked {
+        None
+    } else {
+        app.land_ts.take()
+    };
+    let kept = match land {
         Some(ts) => Some(ts),
         None if was_open => reading.clone(),
         None => app.read_pos.get(&id).cloned(),
@@ -2621,6 +2672,79 @@ mod tests {
         );
     }
 
+    // a page that lands after the open he made has landed is late as well, and neither the view nor the
+    // header is its to change (review-log 699).
+    #[test]
+    fn a_late_page_with_no_open_pending_does_not_move_the_view() {
+        let page = |id: &str| {
+            line(&format!(
+                r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"{}","topic":"about {}"}},"messages":[{{"ts":"1.0","text":"one"}},{{"ts":"2.0","text":"two"}}]}}}}"#,
+                id, id
+            ))
+        };
+        let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
+        apply_line(&mut app, &page("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
+        assert!(app.opening.is_none(), "nothing is outstanding");
+        app.draft = "for pxl".into();
+
+        apply_line(&mut app, &page("C3"));
+        assert_eq!(app.open_channel_id(), "C1", "the view stays");
+        assert_eq!(app.head_topic, "about C1", "and so does the header");
+        assert_eq!(app.draft, "for pxl");
+        assert!(app.store.channel("C3").is_some(), "the page is kept");
+
+        // a fresh page of the channel on screen, as a respawn asks for, comes before the one he is
+        // waiting for: that one still lands, on the message he picked.
+        app.opening = Some("C3".into());
+        app.land_ts = Some("1.0".into());
+        apply_line(&mut app, &page("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
+        apply_line(&mut app, &page("C3"));
+        assert_eq!(app.open_channel_id(), "C3");
+        assert_eq!(app.row_under_cursor().unwrap().ts, "1.0");
+    }
+
+    // the cursor is a place in the list, and a refresh can put another channel in that place: Enter
+    // would then open a row he did not choose (review-log 699).
+    #[test]
+    fn a_sidebar_refresh_keeps_the_cursor_on_its_row() {
+        let refresh = |app: &mut App, ids: &[&str]| {
+            let channels: Vec<serde_json::Value> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "id": id, "name": id, "kind": "channel" }))
+                .collect();
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ids }],
+                    "channels": channels,
+                },
+            });
+            apply_line(app, &line(&reply.to_string()));
+        };
+        let mut app = crate::fixture::app();
+        // not the open channel, so holding that one is not enough.
+        app.cursor = app
+            .order
+            .iter()
+            .position(|i| app.rows[*i].id == "C3")
+            .expect("the fixture lists C3");
+
+        refresh(&mut app, &["C0", "C1", "C2", "C4", "C5", "C3"]);
+        assert_eq!(app.current_row().unwrap().id, "C3", "it moved down");
+        refresh(&mut app, &["C3", "C1", "C2"]);
+        assert_eq!(app.current_row().unwrap().id, "C3", "and up");
+
+        app.cursor = 2;
+        refresh(&mut app, &["C3", "C1"]);
+        assert!(
+            app.current_row().is_some(),
+            "a row that is gone leaves the cursor in the list"
+        );
+    }
+
     // A reply is a page of things the sidecar wrote, and the sidecar is a separate process
     // with its own bugs. One message that cannot be read must cost that message, not the page
     // The store holds the rows the pane draws, through all three write paths: an open, a page of
@@ -2670,6 +2794,7 @@ mod tests {
     #[test]
     fn one_hostile_message_costs_a_line_not_a_page() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2713,6 +2838,7 @@ mod tests {
     #[test]
     fn a_hostile_shape_costs_the_field_not_the_screen() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2750,6 +2876,7 @@ mod tests {
     #[test]
     fn paging_back_holds_the_hard_cap_and_keeps_the_reader() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2796,6 +2923,7 @@ mod tests {
     #[test]
     fn a_live_message_at_the_cap_drops_the_oldest() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         let rows: Vec<String> = (1..=oblak_store::HARD_CAP)
             .map(|i| format!(r#"{{"ts":"{}.0","text":"row {}"}}"#, i, i))
             .collect();
@@ -2892,6 +3020,7 @@ mod tests {
     #[test]
     fn a_respawn_reopen_keeps_the_reader_and_the_composer() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         let page = r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"},{"ts":"3.0","text":"three"},{"ts":"4.0","text":"four"},{"ts":"5.0","text":"five"}]}}"#;
         apply_line(&mut app, &line(page));
         app.msg_cursor = 1;
@@ -2909,6 +3038,7 @@ mod tests {
             "and the composer keeps what was in it - it was never kept to the map, because the person never left the channel"
         );
         // a real channel change still takes the newest row and the kept draft
+        app.opening = Some("C2".into());
         apply_line(
             &mut app,
             &line(
@@ -2929,6 +3059,7 @@ mod tests {
     #[test]
     fn an_older_page_lands_above_and_keeps_the_cursor() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -3944,6 +4075,7 @@ mod tests {
     #[test]
     fn a_restored_draft_says_so() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         app.drafts
             .push(("C1".to_string(), "half a thought".to_string()));
         apply_line(
@@ -3967,13 +4099,16 @@ mod tests {
                 id, name
             ))
         };
+        app.opening = Some("C1".into());
         apply_line(&mut app, &page("C1", "pxl"));
         app.msg_cursor = 0;
+        app.opening = Some("C2".into());
         apply_line(&mut app, &page("C2", "general"));
         assert_eq!(
             app.msg_cursor, 2,
             "a channel opened for the first time starts at the newest message"
         );
+        app.opening = Some("C1".into());
         apply_line(&mut app, &page("C1", "pxl"));
         assert_eq!(
             app.msg_cursor, 0,
@@ -4309,12 +4444,12 @@ mod tests {
     #[test]
     fn a_send_that_landed_is_forgotten() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string(), None));
+        app.send_wait = vec![(7, "the words I wrote".to_string(), None)];
         apply_line(
             &mut app,
             &line(r#"{"kind":"reply","id":7,"ok":true,"data":{"ts":"100.0"}}"#),
         );
-        assert!(app.send_wait.is_none(), "the waiting send is forgotten");
+        assert!(app.send_wait.is_empty(), "the waiting send is forgotten");
         // And a refusal afterwards has nothing to put back.
         apply_line(
             &mut app,
@@ -4330,7 +4465,7 @@ mod tests {
     #[test]
     fn a_refused_send_puts_the_words_back() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string(), None));
+        app.send_wait = vec![(7, "the words I wrote".to_string(), None)];
         apply_line(
             &mut app,
             &line(
@@ -4342,10 +4477,10 @@ mod tests {
             "the words are back in the composer"
         );
         assert_eq!(app.status, "message too long", "with Slack's own words");
-        assert!(app.send_wait.is_none(), "and the send is no longer waiting");
+        assert!(app.send_wait.is_empty(), "and the send is no longer waiting");
         // A refusal that belongs to something else does not touch the composer.
         let mut app = App::new("x");
-        app.send_wait = Some((9, "still in flight".to_string(), None));
+        app.send_wait = vec![(9, "still in flight".to_string(), None)];
         apply_line(
             &mut app,
             &line(
@@ -4354,7 +4489,7 @@ mod tests {
         );
         assert_eq!(app.draft, "", "an unrelated refusal leaves the draft alone");
         assert!(
-            app.send_wait.is_some(),
+            !app.send_wait.is_empty(),
             "and the send is still waiting for its own answer"
         );
     }
@@ -4365,7 +4500,7 @@ mod tests {
     fn a_refused_send_goes_back_to_where_it_was_typed() {
         let mut app = crate::fixture::app();
         let typed = app.words_key().expect("a channel is open");
-        app.send_wait = Some((7, "the words I wrote".to_string(), Some(typed.clone())));
+        app.send_wait = vec![(7, "the words I wrote".to_string(), Some(typed.clone()))];
         // he moves on to another channel before the answer lands.
         let here = app.open_channel;
         let other = (0..app.rows.len())
@@ -4807,6 +4942,7 @@ mod tests {
     #[test]
     fn a_history_reply_lands_in_ts_order() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(

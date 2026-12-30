@@ -473,8 +473,12 @@ pub struct App {
     /// is waiting for (review-log 677).
     pub thread_asked: Option<String>,
     /// The channel an open request is outstanding for, if any. A reply that names a different
-    /// channel is a reply nobody is waiting for any more (review-log 676).
+    /// channel is a reply nobody is waiting for any more (review-log 676). While a dm is being asked
+    /// for it is the person's id, because the channel is not known until slack answers (699).
     pub opening: Option<String>,
+    /// The channel of a dm slack has just named. The loop asks for its page, which is what opens it
+    /// (review-log 699).
+    pub open_wanted: Option<String>,
     pub switch_query: String,
     pub switch_cursor: usize,
     /// The channel's pinned messages, as the sidecar answered them.
@@ -656,11 +660,12 @@ pub struct App {
     /// What the toast was about: the channel and the message, so `ctrl+g` can go there
     /// (ui-spec 7.4, review-log 461).
     pub toast_jump: Option<(String, String)>,
-    /// The send waiting for an answer, as its request id and its text. 474: a send the sidecar
+    /// The sends waiting for an answer, each as its request id and its text. 474: a send the sidecar
     /// accepted and Slack then refused is a reply, and the words were gone with the draft; the id
-    /// is what ties the refusal to the message it is about. The last part is `words_key` as it was
-    /// when the words went, so a refusal can put them back there (review-log 698).
-    pub send_wait: Option<(u64, String, Option<String>)>,
+    /// is what ties the refusal to the message it is about. The last part is the place the words were
+    /// for, as `words_key` names it, so a refusal can put them back there (review-log 698). A list,
+    /// because an edit sent right after a message must not forget the message (699).
+    pub send_wait: Vec<(u64, String, Option<String>)>,
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
@@ -1749,6 +1754,7 @@ impl App {
             head_topic: String::new(),
             switching: false,
             opening: None,
+            open_wanted: None,
             thread_asked: None,
             switch_query: String::new(),
             switch_cursor: 0,
@@ -1867,7 +1873,7 @@ impl App {
             filtering: false,
             filter: String::new(),
             quit: false,
-            send_wait: None,
+            send_wait: Vec::new(),
         }
     }
 
@@ -2061,16 +2067,25 @@ impl App {
     /// a reply, or `<channel>/edit/<ts>` for an edit. The order is the one enter decides in. `None`
     /// when there is nowhere they would go (review-log 698).
     pub fn words_key(&self) -> Option<String> {
-        let place = match (self.editing.as_deref(), self.thread_root.as_deref()) {
-            (Some(ts), _) => format!("{}/edit/{}", self.editing_channel.as_deref()?, ts),
-            (None, Some(root)) => format!("{}/{}", self.thread_channel.as_deref()?, root),
-            (None, None) => self.open_channel_id(),
-        };
-        if place.is_empty() {
-            None
-        } else {
-            Some(self.ws_key(&place))
+        match (self.editing.as_deref(), self.thread_root.as_deref()) {
+            (Some(ts), _) => Some(self.edit_key(self.editing_channel.as_deref()?, ts)),
+            (None, Some(root)) => Some(self.reply_key(self.thread_channel.as_deref()?, root)),
+            (None, None) => Some(self.open_channel_id())
+                .filter(|id| !id.is_empty())
+                .map(|id| self.ws_key(&id)),
         }
+    }
+
+    /// The place of a reply's words. Named on its own because `Alt+Enter` sends one with the thread
+    /// closed, when the composer points at the channel (review-log 699).
+    pub fn reply_key(&self, channel: &str, root: &str) -> String {
+        self.ws_key(&format!("{}/{}", channel, root))
+    }
+
+    /// The place of an edit's words. An edit has ended by the time it is sent, so the composer no
+    /// longer points there either (review-log 699).
+    pub fn edit_key(&self, channel: &str, ts: &str) -> String {
+        self.ws_key(&format!("{}/edit/{}", channel, ts))
     }
 
     /// Change where the composer points. The words in it stay with the place they were typed for, and
@@ -3090,7 +3105,7 @@ impl App {
     /// put an old message back over a newer draft the first time a new reply happened to carry
     /// the same id.
     pub fn connection_lost(&mut self) {
-        self.send_wait = None;
+        self.send_wait.clear();
     }
 
     /// A send that never left the client puts the words back. 473: the composer was emptied
@@ -3115,9 +3130,19 @@ impl App {
         };
         self.status = why.to_string();
         // a draft already kept there is newer, the same rule as the composer's.
-        if self.words_at(&key).trim().is_empty() {
+        if self.words_at(&key).trim().is_empty() && !text.trim().is_empty() {
+            // an `Alt+Enter` reply and an edit are not in any composer he can see, so the line says
+            // which of the two has them. a key that ends in a ts is one of them (review-log 699).
+            let ts = key.rsplit('/').next().unwrap_or_default();
+            let home = if key.contains("/edit/") {
+                "with their message"
+            } else if ts.starts_with(|c: char| c.is_ascii_digit()) {
+                "with their thread"
+            } else {
+                "where they were typed"
+            };
+            self.status = format!("{} · the words are kept {}", why, home);
             self.keep_words(key, text.to_string());
-            self.status = format!("{} · the words are kept where they were typed", why);
         }
     }
 

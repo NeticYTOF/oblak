@@ -11309,6 +11309,56 @@ fails when the comparison in `send_refused` is taken out. `a_channel_the_sidebar
 and `a_start_is_in_the_workspace_last_switched_to` were also seen failing with their fixes taken out.
 the other four new tests pass and have not been seen failing.
 
+## 699 - refused replies and edits, the dm from a person card, the sidebar's cursor, a late page
+
+The four faults 698 left.
+
+1. An `Alt+Enter` reply or an edit that is refused. Neither send was remembered, so there was nothing to put
+   back. A message, a reply and an edit now go out through one function, `send_words`, which keeps the words
+   with the place they were for. A reply goes back to its thread and an edit to its message, whatever composer
+   is open when the answer lands. `t` on the message brings the reply back and `e` brings the edit back, and the
+   status line says which of the two has the words. The same holds when there is no sidecar or its pipe is
+   closed. `send_wait` is now a list: with one place in it, an edit would have made the client forget a message
+   still waiting. That also ends 698's limit that only the latest send is remembered.
+2. `message` on a person card. `open_dm` answers `{channel_id, name, kind, users}` with no page, and no handler
+   matched it. `apply_dm` takes the channel from it and the loop asks for that channel's page, which opens it.
+   Until the answer comes `opening` holds the person's id, so if he opens something else first the dm does not
+   open over it.
+3. The sidebar's cursor. `apply_sidebar` notes the id of the row under it and finds that row again after the
+   order is rebuilt. If the row is gone from the list, the cursor stays at its place, inside the new list.
+4. A late channel page. With no open outstanding, any page was taken as the answer to the last ask. Now a page
+   lands only if he asked for that channel, if it is the channel already on screen, or if the client has no
+   channel open and none asked for. Two faults next to it are fixed too: a late page changed the header's counts
+   and topic before the check, and a fresh page of the open channel cancelled an open of another one that was
+   still on its way.
+
+Also changed: a refusal with `edit_window_closed` no longer ends another edit that is open when it lands, and
+`--answers` notes the channel it opens, as the loop does.
+
+Tests, written and not run. In `main.rs`: `a_refused_alt_enter_reply_waits_with_its_thread` and
+`a_refused_edit_waits_with_its_message` (1), `message_on_a_person_card_opens_the_dm` (2). In `apply.rs`:
+`a_sidebar_refresh_keeps_the_cursor_on_its_row` (3) and
+`a_late_page_with_no_open_pending_does_not_move_the_view` (4). The loop cannot be called from a test, so its
+arms are covered through `send_words`, `ask_dm` and `ask_open`, and the lines that join them are repeated in the
+tests. The `edit_window_closed` change has no test of its own. Older tests that applied the page of a channel
+nobody had asked for now ask first, and those that set `send_wait` use the list. None of the new tests has been
+seen to fail without its fix. All four fixes were checked by reading only: nothing in this entry has been
+compiled, run or seen in a terminal.
+
+What remains:
+- If newer words are already in the place a refusal goes back to, those stay and the refused ones are lost, as
+  in 698. Pressing `e` on the message again before the refusal lands counts as newer words.
+- Kept replies and edits are in memory only and are not in the drafts list. The words of a send still waiting
+  when the sidecar dies are lost.
+- A dm the sidebar does not list may show its id as its name until a sidebar answer brings the row, as in 698.
+
+Found on the way and not fixed, from reading:
+- `n` and `N` in the sidebar (`move_unread`) use a place in `rows` as a place in the cursor's order. The two
+  differ when the sections list channels in another order or one is closed, so the cursor can land on the wrong
+  row.
+- A page of the open channel that he did not ask for, which a respawn causes, still moves the keys to the
+  composer.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

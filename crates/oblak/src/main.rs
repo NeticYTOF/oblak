@@ -578,6 +578,10 @@ where
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
             }
         }
+        // slack has said which channel a dm is, so its page is asked for (review-log 699).
+        if let Some(id) = app.open_wanted.take() {
+            ask_open(app, side.ipc(), id);
+        }
         // Cloud drafts are asked for once per open: one request, and the reply fills
         // the composer if Slack has something half-written for that channel.
         if app.drafts_wanted {
@@ -721,53 +725,22 @@ where
                         // silently dropping what was typed.
                         // With a thread open, the words go into it: that is what the
                         // composer is pointing at while the pane is on screen.
-                        match (send_args(&app, &text), side.ipc()) {
-                            (Ok(args), Some(c)) => {
-                                // 474: keep the request id and the words, so a refusal from
-                                // Slack can put them back where they came from.
-                                match c.send("send", args) {
-                                    // with where they were going, because the refusal can come
-                                    // after he has gone somewhere else (review-log 698).
-                                    Ok(id) => {
-                                        app.send_wait = Some((id, text.clone(), app.words_key()))
-                                    }
-                                    Err(why) => app.send_failed(&text, &why.to_string()),
-                                }
+                        match send_args(&app, &text) {
+                            Ok(args) => {
+                                let place = app.words_key();
+                                send_words(app, side.ipc(), "send", args, text, place);
                             }
-                            // 473: the words go back into the composer rather than being
-                            // dropped: a send that never left is not a sent message.
-                            (Ok(_), None) => app.send_failed(&text, "no sidecar"),
-                            (Err(why), _) => app.send_failed(&text, &why),
+                            Err(why) => app.send_failed(&text, &why),
                         }
                     }
-                    Action::SendToThread(text, channel, root) => match side.ipc() {
-                        Some(c) => {
-                            // The thread is named by the action rather than by the pane, which is
-                            // what makes `Alt+Enter` work with the pane closed (review-log 398).
-                            let _ = c.send("send", reply_args(&app, &text, &channel, &root));
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
-                    Action::OpenChannel(id) => {
-                        // The composer's text belongs to the place it was typed for, which can be a
-                        // thread or an edit, so it is kept before the open replaces it.
-                        app.stash_words();
-                        // Which channel the next open reply should be for: a reply naming another
-                        // channel is one nobody is waiting for (review-log 676).
-                        app.opening = Some(id.clone());
-                        match side.ipc() {
-                            Some(c) => {
-                                let _ = c.send(
-                                    "conversation_open",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": id,
-                                    }),
-                                );
-                            }
-                            None => app.status = "no sidecar".into(),
-                        }
+                    Action::SendToThread(text, channel, root) => {
+                        // The thread is named by the action rather than by the pane, which is
+                        // what makes `Alt+Enter` work with the pane closed (review-log 398).
+                        let args = reply_args(&app, &text, &channel, &root);
+                        let place = Some(app.reply_key(&channel, &root));
+                        send_words(app, side.ipc(), "send", args, text, place);
                     }
+                    Action::OpenChannel(id) => ask_open(app, side.ipc(), id),
                     Action::Search(query) => match side.ipc() {
                         Some(c) => {
                             let kind = app.search_kind.clone();
@@ -1120,20 +1093,18 @@ where
                         // the message's own channel, here and in the three below: the open one is
                         // not it when the message is in the thread pane (review-log 698).
                         let home = Some(channel).filter(|c| !c.is_empty());
-                        match (home, side.ipc()) {
-                            (Some(channel_id), Some(c)) => {
-                                let _ = c.send(
-                                    "edit",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": channel_id,
-                                        "ts": ts,
-                                        "text": text,
-                                    }),
-                                );
+                        match home {
+                            Some(channel_id) => {
+                                let args = serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "ts": ts,
+                                    "text": text,
+                                });
+                                let place = Some(app.edit_key(&channel_id, &ts));
+                                send_words(app, side.ipc(), "edit", args, text, place);
                             }
-                            (None, _) => app.status = "open a channel first".into(),
-                            (_, None) => app.status = "no sidecar".into(),
+                            None => app.send_failed(&text, "open a channel first"),
                         }
                     }
                     Action::Delete(channel, ts) => {
@@ -1515,21 +1486,7 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::OpenDm(user_id) => match side.ipc() {
-                        Some(c) => {
-                            // `open_dm` answers with the channel, the same shape an opened
-                            // channel has, so the reply opens the pane through the path that
-                            // already exists rather than a second one built for DMs.
-                            let _ = c.send(
-                                "open_dm",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "user_id": user_id,
-                                }),
-                            );
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::OpenDm(user_id) => ask_dm(app, side.ipc(), user_id),
                     Action::Pin(ts, on) => {
                         // The spec calls this a toggle with a toast: pin when the client does
                         // not hold the message as pinned, unpin when it does. Slack's own answer
@@ -1638,6 +1595,16 @@ fn answer_action(
             *want == name
         };
         if hit {
+            // the loop notes which channel it asked for, and a page nobody asked for does not open. a
+            // plain line answers any channel with its own page, so the id is the page's
+            // (review-log 699).
+            if let (Action::OpenChannel(_), oblak_protocol::Line::Reply(r)) = (action, reply) {
+                app.opening = r
+                    .data
+                    .as_ref()
+                    .and_then(|d| d["channel"]["id"].as_str())
+                    .map(str::to_string);
+            }
             oblak_tui::apply_line(app, reply);
             applied += 1;
         }
@@ -1927,6 +1894,60 @@ fn reply_args(app: &oblak_tui::App, text: &str, channel_id: &str, root: &str) ->
         "text": text,
         "thread_ts": root,
     })
+}
+
+/// Send words somebody typed: a message, a reply or an edit. The request id is kept with the words and
+/// the place they were for, so a refusal can put them back there after he has gone somewhere else
+/// (474, review-log 698). Words that never left go back the same way (473). One body for the three,
+/// because the reply and the edit had neither (699).
+fn send_words(
+    app: &mut oblak_tui::App,
+    conn: Option<&mut ipc::Ipc>,
+    cmd: &str,
+    args: serde_json::Value,
+    text: String,
+    place: Option<String>,
+) {
+    match conn.map(|c| c.send(cmd, args)) {
+        Some(Ok(id)) => app.send_wait.push((id, text, place)),
+        Some(Err(why)) => app.send_refused(place, &text, &why.to_string()),
+        None => app.send_refused(place, &text, "no sidecar"),
+    }
+}
+
+/// Ask for a channel he opened, from a key or from the answer that names a dm's channel.
+fn ask_open(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, id: String) {
+    // The composer's text belongs to the place it was typed for, which can be a thread or an edit, so
+    // it is kept before the open replaces it.
+    app.stash_words();
+    // Which channel the next open reply should be for: a reply naming another channel is one nobody
+    // is waiting for (review-log 676).
+    app.opening = Some(id.clone());
+    match conn {
+        Some(c) => {
+            let _ = c.send(
+                "conversation_open",
+                serde_json::json!({ "team_id": app.team_id, "channel_id": id }),
+            );
+        }
+        None => app.status = "no sidecar".into(),
+    }
+}
+
+/// Ask for the dm with a person. The answer names the channel and carries no page, so `opening` holds
+/// the person until it comes: an open he makes meanwhile replaces it, and a page from before it does
+/// not land (review-log 699).
+fn ask_dm(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, user_id: String) {
+    match conn {
+        Some(c) => {
+            let _ = c.send(
+                "open_dm",
+                serde_json::json!({ "team_id": app.team_id, "user_id": user_id }),
+            );
+            app.opening = Some(user_id);
+        }
+        None => app.status = "no sidecar".into(),
+    }
 }
 
 /// How long the composer waits after the last keystroke before the cloud draft is written:
@@ -2963,6 +2984,7 @@ mod tests {
                 let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
                 assert_eq!(handle(&mut app, enter), Action::OpenChannel("C1".into()));
             } else {
+                app.opening = Some("C1".into());
                 oblak_tui::apply_line(&mut app, &page("C1"));
             }
             assert_eq!(app.open_channel_id(), "C1");
@@ -3130,9 +3152,10 @@ mod tests {
         );
     }
 
-    // A good answer from the sidecar, applied the way the loop applies it.
+    // A good answer from the sidecar, applied the way the loop applies it. Requests are numbered from
+    // one, so this one is never taken for the answer to a send (review-log 699).
     fn answer(app: &mut oblak_tui::App, data: serde_json::Value) {
-        let reply = serde_json::json!({ "kind": "reply", "id": 1, "ok": true, "data": data });
+        let reply = serde_json::json!({ "kind": "reply", "id": 0, "ok": true, "data": data });
         let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
         oblak_tui::apply_line(app, &line);
     }
@@ -3143,6 +3166,22 @@ mod tests {
             "channel": { "id": id, "name": "faraway", "kind": "private" },
             "messages": [{ "ts": "100.0", "user_id": "aarav", "text": "on it" }],
         })
+    }
+
+    // He opens a channel and its page lands.
+    fn opens(app: &mut oblak_tui::App, id: &str) {
+        app.opening = Some(id.to_string());
+        answer(app, page_of(id));
+    }
+
+    // Slack refuses the request with this id.
+    fn refuse(app: &mut oblak_tui::App, id: u64) {
+        let refusal = serde_json::json!({
+            "kind": "reply", "id": id, "ok": false,
+            "error": { "code": "msg_too_long", "message": "message too long" },
+        });
+        let line = ipc::parse_line(&refusal.to_string()).expect("a reply line");
+        oblak_tui::apply_line(app, &line);
     }
 
     // C2 is open and the pane shows a thread of C9, as Activity can leave it.
@@ -3203,13 +3242,13 @@ mod tests {
         assert_eq!(app.draft, "on it");
         app.draft = "on it now".to_string();
 
-        answer(&mut app, page_of("C1"));
+        opens(&mut app, "C1");
         assert!(app.editing.is_none());
         assert_eq!(app.draft, "", "the edit's words are not C1's");
         let args = sent_by_enter(&mut app, "a message");
         assert_eq!(args["channel_id"], serde_json::json!("C1"));
 
-        answer(&mut app, page_of("C2"));
+        opens(&mut app, "C2");
         assert_eq!(app.draft, "half a thought", "the channel's own draft");
         app.composer_focus = false;
         press(&mut app, KeyCode::Char('e'));
@@ -3328,19 +3367,122 @@ mod tests {
     #[test]
     fn a_refused_send_goes_back_to_where_it_was_typed() {
         let mut app = fixture::app();
-        app.send_wait = Some((7, "for general".to_string(), app.words_key()));
-        answer(&mut app, page_of("C1"));
-        let refusal = serde_json::json!({
-            "kind": "reply", "id": 7, "ok": false,
-            "error": { "code": "msg_too_long", "message": "message too long" },
-        });
-        let line = ipc::parse_line(&refusal.to_string()).expect("a reply line");
-        oblak_tui::apply_line(&mut app, &line);
+        app.send_wait = vec![(7, "for general".to_string(), app.words_key())];
+        opens(&mut app, "C1");
+        refuse(&mut app, 7);
         assert_eq!(app.draft, "", "C1 does not get them");
         assert!(app.status.starts_with("message too long"), "{}", app.status);
         assert_eq!(app.kept_draft("C2"), "for general");
-        answer(&mut app, page_of("C2"));
+        opens(&mut app, "C2");
         assert_eq!(app.draft, "for general", "they are where they were typed");
+    }
+
+    // An `Alt+Enter` reply is written in the channel's composer and is for the thread, so that is
+    // where a refusal puts it: back in the channel it would be one enter from everybody
+    // (review-log 699).
+    #[test]
+    fn a_refused_alt_enter_reply_waits_with_its_thread() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        for connected in [true, false] {
+            let mut app = fixture::app();
+            app.composer_focus = true;
+            app.draft = "a reply".to_string();
+            let alt_enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+            let (text, channel, root) = match handle(&mut app, alt_enter) {
+                Action::SendToThread(text, channel, root) => (text, channel, root),
+                other => panic!("expected a reply, got {:?}", other),
+            };
+            // the loop's own lines, repeated because the loop cannot be called from here.
+            let args = reply_args(&app, &text, &channel, &root);
+            let place = Some(app.reply_key(&channel, &root));
+            let conn = if connected { Some(&mut c) } else { None };
+            send_words(&mut app, conn, "send", args, text, place);
+            if connected {
+                let id = app.send_wait.last().expect("the send is waited for").0;
+                refuse(&mut app, id);
+            }
+            assert_eq!(app.draft, "", "the channel's composer does not get it");
+            assert!(app.status.contains("with their thread"), "{}", app.status);
+            app.composer_focus = false;
+            press(&mut app, KeyCode::Char('t'));
+            assert_eq!(app.draft, "a reply", "the thread has it");
+        }
+    }
+
+    // An edit has left the composer by the time it is refused. Its words wait with the message, and a
+    // message sent just before it is still waited for (review-log 699).
+    #[test]
+    fn a_refused_edit_waits_with_its_message() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        answer(&mut app, page_of("C2"));
+        let args = send_args(&app, "hello").expect("a channel is open");
+        let place = app.words_key();
+        send_words(&mut app, Some(&mut c), "send", args, "hello".into(), place);
+        let sent = app.send_wait.last().expect("the send is waited for").0;
+
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        app.draft = "on it now".to_string();
+        let (channel, ts, text) = match press(&mut app, KeyCode::Enter) {
+            Action::Edit(channel, ts, text) => (channel, ts, text),
+            other => panic!("expected an edit, got {:?}", other),
+        };
+        let place = Some(app.edit_key(&channel, &ts));
+        let args = serde_json::json!({ "channel_id": channel, "ts": ts, "text": text });
+        send_words(&mut app, Some(&mut c), "edit", args, text, place);
+        let edited = app.send_wait.last().expect("the edit is waited for").0;
+
+        opens(&mut app, "C1");
+        refuse(&mut app, edited);
+        assert_eq!(app.draft, "", "C1 does not get them");
+        assert!(app.status.contains("with their message"), "{}", app.status);
+        refuse(&mut app, sent);
+        assert_eq!(app.kept_draft("C2"), "hello", "nor is the send forgotten");
+
+        opens(&mut app, "C2");
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it now", "`e` on the message brings them back");
+    }
+
+    // `open_dm` answers with a channel and no page, and nothing handled it. The channel it names is
+    // asked for and opens like any other, unless he has opened something else since
+    // (review-log 699).
+    #[test]
+    fn message_on_a_person_card_opens_the_dm() {
+        let dm = || {
+            serde_json::json!({
+                "channel_id": "D9", "name": "", "kind": "dm", "users": ["U9"],
+            })
+        };
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.draft = "for general".to_string();
+        ask_dm(&mut app, Some(&mut c), "U9".into());
+        answer(&mut app, dm());
+        assert_eq!(app.open_channel_id(), "C2", "there is no page to show yet");
+        // the loop's own two lines.
+        let id = app.open_wanted.take().expect("the page is wanted");
+        ask_open(&mut app, Some(&mut c), id);
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let last = out.lines().last().expect("a command went out");
+        assert!(last.contains("\"conversation_open\""), "{}", last);
+        assert!(last.contains("\"D9\""), "{}", last);
+        answer(&mut app, page_of("D9"));
+        assert_eq!(app.open_channel_id(), "D9");
+        let args = sent_by_enter(&mut app, "hi");
+        assert_eq!(args["channel_id"], serde_json::json!("D9"));
+        assert_eq!(app.kept_draft("C2"), "for general");
+
+        let mut app = fixture::app();
+        ask_dm(&mut app, Some(&mut c), "U9".into());
+        ask_open(&mut app, Some(&mut c), "C1".into());
+        answer(&mut app, dm());
+        assert!(app.open_wanted.is_none(), "he went somewhere else");
+        answer(&mut app, page_of("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
     }
 
     // The two clocks the composer runs on, which are the parts of the loop nothing could test
