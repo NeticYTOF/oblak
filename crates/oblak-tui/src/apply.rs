@@ -295,6 +295,58 @@ struct OpenChannel {
     // as a string is still a member count.
     #[serde(default)]
     members: Option<serde_json::Value>,
+    // what a row needs, for a channel the sidebar does not list (review-log 698).
+    #[serde(default)]
+    name: Option<serde_json::Value>,
+    #[serde(default)]
+    kind: Option<serde_json::Value>,
+    #[serde(default)]
+    member: Option<serde_json::Value>,
+    #[serde(default)]
+    archived: Option<serde_json::Value>,
+}
+
+impl OpenChannel {
+    /// a row for a channel the sidebar does not list. a dm has no name of its own in this reply, so
+    /// the id stands in for one until a sidebar answer brings the row.
+    fn row(&self) -> Row {
+        let text = |v: &Option<serde_json::Value>| {
+            v.as_ref()
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        let flag = |v: &Option<serde_json::Value>| v.as_ref().and_then(|v| v.as_bool());
+        let name = text(&self.name);
+        Row {
+            id: self.id.clone(),
+            name: if name.is_empty() {
+                self.id.clone()
+            } else {
+                name
+            },
+            user: String::new(),
+            kind: kind_of(&text(&self.kind)),
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: Presence::Unknown,
+            last_read: String::new(),
+            latest: String::new(),
+            member: flag(&self.member).unwrap_or(true),
+            archived: flag(&self.archived).unwrap_or(false),
+        }
+    }
+}
+
+/// The kind of a row, from the word the sidecar uses for it.
+fn kind_of(kind: &str) -> RowKind {
+    match kind {
+        "private" => RowKind::Private,
+        "dm" => RowKind::Dm,
+        "group_dm" => RowKind::GroupDm,
+        _ => RowKind::Channel,
+    }
 }
 
 /// A count from the header, or -1 when it is missing or is not a number at all.
@@ -741,6 +793,12 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
         .map(|v| (field(v, "id"), field(v, "channel_id"), field(v, "text")))
         .filter(|(id, channel, _)| !id.is_empty() && !channel.is_empty())
         .collect();
+    app.cloud_replies = payload
+        .drafts
+        .iter()
+        .filter(|v| !field(v, "thread_ts").is_empty())
+        .map(|v| field(v, "id"))
+        .collect();
     // `D` asked for the list, so the list is what it gets. Otherwise the reply is the
     // restore path and only fills an empty composer.
     if app.drafts_pane_wanted {
@@ -758,7 +816,8 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
     if let Some(channel) = open {
-        if app.draft.is_empty() {
+        // an empty reply is not an empty message to the channel (review-log 698).
+        if app.draft.is_empty() && app.words_are_the_channels() {
             if let Some((_, text)) = app.cloud_draft(&channel) {
                 app.draft = text;
                 app.status = "cloud draft restored".into();
@@ -1187,7 +1246,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
             if code == "edit_window_closed" {
                 app.status = "slack won't accept edits after a while; this one is too old".into();
                 if app.editing.is_some() {
-                    app.editing = None;
+                    // the words stay in the composer, unless the edit had put others aside: those come
+                    // back, and the edit's are kept with its message (review-log 698).
+                    let words = app.draft.clone();
+                    app.end_edit();
+                    if app.draft.is_empty() {
+                        app.draft_set(words);
+                    }
                     app.composer_focus = true;
                 }
             }
@@ -1200,11 +1265,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // 474: a message Slack refused is not a sent message. If this refusal is the answer
             // to the send that is waiting, the words go back into the composer and the status
             // keeps Slack's own sentence for why.
-            if let Some((want, text)) = app.send_wait.clone() {
+            if let Some((want, text, place)) = app.send_wait.clone() {
                 if want == *id {
                     app.send_wait = None;
                     let why = app.status.clone();
-                    app.send_failed(&text, &why);
+                    app.send_refused(place, &text, &why);
                 }
             }
             // A save that failed says so on its own card as well as in the status line: the card is
@@ -1235,7 +1300,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
         }) => {
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
             // later refusal from putting these words back over a draft that has moved on.
-            if matches!(&app.send_wait, Some((want, _)) if want == id) {
+            if matches!(&app.send_wait, Some((want, _, _)) if want == id) {
                 app.send_wait = None;
             }
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
@@ -1951,12 +2016,7 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
             id: c.id.clone(),
             name: c.name.clone(),
             user: c.user.clone(),
-            kind: match c.kind.as_str() {
-                "private" => RowKind::Private,
-                "dm" => RowKind::Dm,
-                "group_dm" => RowKind::GroupDm,
-                _ => RowKind::Channel,
-            },
+            kind: kind_of(&c.kind),
             unread: c.unread,
             mention: c.mention,
             muted: c.muted,
@@ -2110,14 +2170,15 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
     }
     app.thread_messages
         .sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
-    app.thread_root = if payload.root_ts.is_empty() {
-        app.thread_messages.first().map(|m| m.ts.clone())
-    } else {
-        Some(payload.root_ts)
-    };
+    let root = asked_root.or_else(|| app.thread_messages.first().map(|m| m.ts.clone()));
+    // a thread from Activity opens here and not on a key, so words typed for the channel are put away
+    // before the composer becomes a reply (review-log 698).
+    app.move_words(|app| {
+        app.thread_root = root;
+        app.thread_channel = Some(channel);
+    });
     app.thread_participants = payload.participants;
     app.thread_open = true;
-    app.thread_channel = Some(payload.channel_id.clone());
     // A fresh page is the newest replies, so nothing is waiting any more and the cursor has to be
     // inside it: the page can be shorter than the one the cursor was placed in (review-log 503).
     // An older page is not the newest replies, so the count and the cursor stay where they are.
@@ -2208,9 +2269,17 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     // back empty is the fact the first-run pane needs, so the flag is set here as well as in
     // `apply_workspaces` (review-log 619).
     app.workspaces_answered = true;
-    match payload.sessions.first() {
+    // the workspace he last switched to, if it is still stored, and the first one if not
+    // (review-log 698).
+    let last = app.ui.get("workspace").unwrap_or_default();
+    let start = payload
+        .sessions
+        .iter()
+        .find(|s| !last.is_empty() && s.team_id == last)
+        .or(payload.sessions.first());
+    match start {
         Some(s) if !s.team_id.is_empty() => {
-            // the first stored one is only where a client with no workspace starts. a sidecar restart
+            // the stored list is only where a client with no workspace starts. a sidecar restart
             // asks for this list again, and the client stays where it was (review-log 697).
             if app.team_id.is_empty() {
                 app.team_id = s.team_id.clone();
@@ -2328,22 +2397,29 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // Typing in the composer wins over anything kept for the channel, and a reopen of the
     // channel already on screen must not eat it. An empty composer still takes the kept draft,
     // which is what makes switching away and back work.
-    app.draft = if was_open && !app.draft.trim().is_empty() {
-        app.draft.clone()
+    if was_open {
+        if app.draft.trim().is_empty() {
+            // the composer's own place and not the channel: a thread can be open (review-log 698).
+            app.draft = app.kept_words();
+        }
     } else {
-        app.kept_draft(&id)
-    };
+        // a channel the sidebar does not list gets a row, in no section: without one the pane showed
+        // this channel while every send still went to the one before it (review-log 698).
+        let at = app.rows.iter().position(|r| r.id == id);
+        if at.is_none() {
+            app.rows
+                .extend(payload.channel.as_ref().map(OpenChannel::row));
+        }
+        // the thread and an unfinished edit belong to the channel being left. a reopen of the same
+        // channel, which is what a respawn does, keeps them (review-log 693). a channel that is still
+        // in no row opens nothing rather than whatever row is last, which would send there (698).
+        match app.rows.iter().position(|r| r.id == id) {
+            Some(idx) => app.change_channel(Some(idx)),
+            None => app.change_channel(None),
+        }
+    }
     app.composer_focus = true;
     app.drafts_wanted = true;
-
-    if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
-        // the thread belongs to the channel being left. a reopen of the same channel, which is what
-        // a respawn does, keeps it (review-log 693).
-        if !was_open {
-            app.close_thread();
-        }
-        app.open_channel = Some(idx);
-    }
     // A first page shorter than a page's worth is the whole channel, so there is nothing
     // older to ask for. Anything else leaves the beginning unproven until a page says so.
     app.reached_start = messages.len() < crate::app::HISTORY_PAGE;
@@ -3058,6 +3134,22 @@ mod tests {
         assert_eq!(app.team_id, "T2");
         assert_eq!(app.team, "other");
         assert_eq!(app.open_channel_id(), "C2");
+    }
+
+    // a switch writes the `workspace` setting, and a start reads it. a workspace that is no longer
+    // stored cannot be started in (review-log 698).
+    #[test]
+    fn a_start_is_in_the_workspace_last_switched_to() {
+        let stored = line(
+            r#"{"kind":"reply","id":2,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub"},{"team_id":"T2","team_name":"other"}]}}"#,
+        );
+        for (saved, team_id, team) in [("T2", "T2", "other"), ("T9", "T1", "hackclub")] {
+            let mut app = App::new("x");
+            app.ui.set("workspace", saved);
+            apply_line(&mut app, &stored);
+            assert_eq!(app.team_id, team_id, "saved {}", saved);
+            assert_eq!(app.team, team, "saved {}", saved);
+        }
     }
 
     // the status bar, the upload line and the user's own id are the open workspace's, whatever the
@@ -4060,6 +4152,27 @@ mod tests {
         assert!(app.composer_focus, "with the keys back in it");
     }
 
+    // the refusal can arrive while another edit is open over a draft: neither one's words replace the
+    // other's (review-log 698).
+    #[test]
+    fn a_late_edit_does_not_cost_the_draft_under_it() {
+        let mut app = crate::fixture::app();
+        app.draft = "for the channel".into();
+        let m = app.messages()[0].clone();
+        app.begin_edit(&m);
+        app.draft = "the edit".into();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"edit_window_closed","message":"edit_window_closed"}}"#,
+            ),
+        );
+        assert!(app.editing.is_none());
+        assert_eq!(app.draft, "for the channel");
+        app.begin_edit(&m);
+        assert_eq!(app.draft, "the edit", "kept with its message");
+    }
+
     // A failed upload says why and takes the progress line away: an upload that failed must not look like
     // one still running.
     #[test]
@@ -4196,7 +4309,7 @@ mod tests {
     #[test]
     fn a_send_that_landed_is_forgotten() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string()));
+        app.send_wait = Some((7, "the words I wrote".to_string(), None));
         apply_line(
             &mut app,
             &line(r#"{"kind":"reply","id":7,"ok":true,"data":{"ts":"100.0"}}"#),
@@ -4217,7 +4330,7 @@ mod tests {
     #[test]
     fn a_refused_send_puts_the_words_back() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string()));
+        app.send_wait = Some((7, "the words I wrote".to_string(), None));
         apply_line(
             &mut app,
             &line(
@@ -4232,7 +4345,7 @@ mod tests {
         assert!(app.send_wait.is_none(), "and the send is no longer waiting");
         // A refusal that belongs to something else does not touch the composer.
         let mut app = App::new("x");
-        app.send_wait = Some((9, "still in flight".to_string()));
+        app.send_wait = Some((9, "still in flight".to_string(), None));
         apply_line(
             &mut app,
             &line(
@@ -4243,6 +4356,45 @@ mod tests {
         assert!(
             app.send_wait.is_some(),
             "and the send is still waiting for its own answer"
+        );
+    }
+
+    // a send refused after he has gone somewhere else keeps its words where they were typed: the
+    // composer that is open now is one enter away from the wrong channel (review-log 698).
+    #[test]
+    fn a_refused_send_goes_back_to_where_it_was_typed() {
+        let mut app = crate::fixture::app();
+        let typed = app.words_key().expect("a channel is open");
+        app.send_wait = Some((7, "the words I wrote".to_string(), Some(typed.clone())));
+        // he moves on to another channel before the answer lands.
+        let here = app.open_channel;
+        let other = (0..app.rows.len())
+            .find(|i| Some(*i) != here)
+            .expect("the fixture has another channel");
+        app.open(other);
+        assert_ne!(
+            app.words_key().as_deref(),
+            Some(typed.as_str()),
+            "he is in another channel now"
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"channel_not_found","message":"no channel"}}"#,
+            ),
+        );
+        assert_ne!(
+            app.draft, "the words I wrote",
+            "the composer that is open now is not where it was typed"
+        );
+        assert!(
+            app.drafts.iter().any(|(k, v)| *k == typed && v == "the words I wrote"),
+            "the words are kept with the place they were typed for"
+        );
+        assert!(
+            app.status.contains("kept where they were typed"),
+            "{}",
+            app.status
         );
     }
 

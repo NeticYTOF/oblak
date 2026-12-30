@@ -726,7 +726,11 @@ where
                                 // 474: keep the request id and the words, so a refusal from
                                 // Slack can put them back where they came from.
                                 match c.send("send", args) {
-                                    Ok(id) => app.send_wait = Some((id, text.clone())),
+                                    // with where they were going, because the refusal can come
+                                    // after he has gone somewhere else (review-log 698).
+                                    Ok(id) => {
+                                        app.send_wait = Some((id, text.clone(), app.words_key()))
+                                    }
                                     Err(why) => app.send_failed(&text, &why.to_string()),
                                 }
                             }
@@ -745,14 +749,9 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::OpenChannel(id) => {
-                        // The composer's text belongs to the channel it was typed in,
-                        // so it is kept before the open replaces it.
-                        if let Some(from) = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
-                        {
-                            app.stash_draft(&from);
-                        }
+                        // The composer's text belongs to the place it was typed for, which can be a
+                        // thread or an edit, so it is kept before the open replaces it.
+                        app.stash_words();
                         // Which channel the next open reply should be for: a reply naming another
                         // channel is one nobody is waiting for (review-log 676).
                         app.opening = Some(id.clone());
@@ -813,23 +812,13 @@ where
                         }
                     }
                     Action::Upload(path) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
-                            (Some(channel_id), Some(c)) => {
+                        match (upload_args(&app, &path), side.ipc()) {
+                            (Ok(args), Some(c)) => {
                                 app.upload_name = Some(path.clone());
                                 app.upload_percent = 0;
-                                let _ = c.send(
-                                    "upload",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": channel_id,
-                                        "paths": [path],
-                                    }),
-                                );
+                                let _ = c.send("upload", args);
                             }
-                            (None, _) => app.status = "open a channel first".into(),
+                            (Err(why), _) => app.status = why.into(),
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
@@ -907,19 +896,9 @@ where
                         let gap = last_key.map(|t| now.duration_since(t));
                         last_key = Some(now);
                         let due = typing_due(last_typing, gap, now);
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
                         if due && !app.draft.is_empty() {
-                            if let (Some(channel_id), Some(c)) = (open, side.ipc()) {
-                                let mut args = serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                    "start": true,
-                                });
-                                if let Some(root) = app.thread_root.clone() {
-                                    args["thread_ts"] = serde_json::Value::String(root);
-                                }
+                            if let (Ok(mut args), Some(c)) = (destination(&app), side.ipc()) {
+                                args["start"] = serde_json::json!(true);
                                 let _ = c.send("typing", args);
                                 last_typing = Some(now);
                             }
@@ -1137,11 +1116,11 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Edit(ts, text) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::Edit(channel, ts, text) => {
+                        // the message's own channel, here and in the three below: the open one is
+                        // not it when the message is in the thread pane (review-log 698).
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "edit",
@@ -1157,11 +1136,9 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Delete(ts) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::Delete(channel, ts) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "delete",
@@ -1176,11 +1153,9 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Unreact(ts, emoji) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::Unreact(channel, ts, emoji) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "unreact",
@@ -1196,11 +1171,9 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::React(ts, emoji) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::React(channel, ts, emoji) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "react",
@@ -1519,11 +1492,9 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::FollowThread(root_ts, on) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::FollowThread(channel, root_ts, on) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "follow_thread",
@@ -1902,14 +1873,15 @@ fn archive_commands(
     ]
 }
 
-/// What a message send puts on the wire: the team, the channel and the words, plus the thread when
-/// one is open - with a thread on screen the composer is pointing at it. No channel is an answer of
-/// its own rather than a command with a blank channel in it.
+/// Where the composer points, as every command that goes there says it: the team and the channel,
+/// plus the thread when one is open - with a thread on screen the composer is pointing at it. No
+/// channel is an answer of its own rather than a command with a blank channel in it. One body for a
+/// send, a typing notice and an upload, so none of them can go somewhere else (review-log 698).
 ///
 /// A reply takes the thread's channel and not the open one: a thread opened from Activity can be in
 /// another channel. A thread that does not know its channel is refused, because guessing the open
 /// one is how a reply went to the wrong place (review-log 693).
-fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
+fn destination(app: &oblak_tui::App) -> Result<serde_json::Value, &'static str> {
     let channel_id = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
@@ -1920,13 +1892,30 @@ fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'st
             .as_deref()
             .filter(|c| !c.is_empty())
             .ok_or("this thread's channel is not known, open it again")?;
-        return Ok(reply_args(app, text, home, root));
+        return Ok(serde_json::json!({
+            "team_id": app.team_id,
+            "channel_id": home,
+            "thread_ts": root,
+        }));
     }
     Ok(serde_json::json!({
         "team_id": app.team_id,
         "channel_id": channel_id,
-        "text": text,
     }))
+}
+
+/// What a message send puts on the wire: where the composer points, and the words.
+fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
+    let mut args = destination(app)?;
+    args["text"] = serde_json::json!(text);
+    Ok(args)
+}
+
+/// What an upload puts on the wire: where the composer points, and the file.
+fn upload_args(app: &oblak_tui::App, path: &str) -> Result<serde_json::Value, &'static str> {
+    let mut args = destination(app)?;
+    args["paths"] = serde_json::json!([path]);
+    Ok(args)
 }
 
 /// A reply on the wire. The channel and the root are taken together, so neither can be filled in
@@ -3010,7 +2999,7 @@ mod tests {
             // the loop stashes after the key, and by then the channel has moved.
             let open = app.open_channel_id();
             assert_eq!(open, id);
-            app.stash_draft(&open);
+            app.stash_words();
             // then the page lands.
             let reply = serde_json::json!({
                 "kind": "reply", "id": 1, "ok": true,
@@ -3139,6 +3128,219 @@ mod tests {
             app.sections.iter().all(|s| s.rows.len() == 3),
             "and the sidebar does not list it"
         );
+    }
+
+    // A good answer from the sidecar, applied the way the loop applies it.
+    fn answer(app: &mut oblak_tui::App, data: serde_json::Value) {
+        let reply = serde_json::json!({ "kind": "reply", "id": 1, "ok": true, "data": data });
+        let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+        oblak_tui::apply_line(app, &line);
+    }
+
+    // The page of a channel, with one message of our own in it.
+    fn page_of(id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "channel": { "id": id, "name": "faraway", "kind": "private" },
+            "messages": [{ "ts": "100.0", "user_id": "aarav", "text": "on it" }],
+        })
+    }
+
+    // C2 is open and the pane shows a thread of C9, as Activity can leave it.
+    fn with_a_thread_from_elsewhere() -> oblak_tui::App {
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        app.thread_asked = Some("100.0".to_string());
+        answer(
+            &mut app,
+            serde_json::json!({
+                "channel_id": "C9",
+                "root_ts": "100.0",
+                "replies": [{ "ts": "100.0", "user_id": "aarav", "text": "root" }],
+                "participants": [],
+                "next_cursor": "",
+            }),
+        );
+        assert_eq!(app.open_channel_id(), "C2");
+        assert_eq!(app.thread_channel.as_deref(), Some("C9"));
+        app
+    }
+
+    fn press(app: &mut oblak_tui::App, code: KeyCode) -> Action {
+        handle(app, KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    // 694's first fault: the pane showed a channel the sidebar does not list, and the sends went to
+    // the one before it. A page from a workspace that was left opens nothing (review-log 698).
+    #[test]
+    fn a_channel_the_sidebar_does_not_list_takes_the_sends() {
+        let mut app = fixture::app();
+        app.draft = "for general".to_string();
+        app.opening = Some("C9".to_string());
+        answer(&mut app, page_of("C9"));
+        assert_eq!(app.open_channel_id(), "C9");
+        assert_eq!(app.draft, "", "general's words did not come along");
+        assert_eq!(app.kept_draft("C2"), "for general");
+        let args = sent_by_enter(&mut app, "for the far one");
+        assert_eq!(args["channel_id"], serde_json::json!("C9"));
+
+        app.opening = Some("C8".to_string());
+        app.leave_workspace();
+        answer(&mut app, page_of("C8"));
+        assert!(app.open_channel.is_none(), "a late page opens nothing");
+        assert!(app.rows.is_empty(), "and adds no row");
+    }
+
+    // 694's second: an edit left open went on after a change of channel, so the next message there
+    // was sent as an edit (review-log 698).
+    #[test]
+    fn an_edit_ends_with_the_change_of_channel() {
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        answer(&mut app, page_of("C2"));
+        app.composer_focus = false;
+        app.draft = "half a thought".to_string();
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it");
+        app.draft = "on it now".to_string();
+
+        answer(&mut app, page_of("C1"));
+        assert!(app.editing.is_none());
+        assert_eq!(app.draft, "", "the edit's words are not C1's");
+        let args = sent_by_enter(&mut app, "a message");
+        assert_eq!(args["channel_id"], serde_json::json!("C1"));
+
+        answer(&mut app, page_of("C2"));
+        assert_eq!(app.draft, "half a thought", "the channel's own draft");
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it now", "the edit goes on where it stopped");
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Edit("C2".into(), "100.0".into(), "on it now".into())
+        );
+        assert_eq!(app.draft, "half a thought", "and gives the composer back");
+    }
+
+    // 694's third: these took the open channel's id with the ts of a message somewhere else
+    // (review-log 698).
+    #[test]
+    fn a_message_in_the_thread_pane_is_named_by_its_own_channel() {
+        let mut app = with_a_thread_from_elsewhere();
+        let to_the_pane = |app: &mut oblak_tui::App| {
+            app.focus = oblak_tui::app::Focus::Thread;
+            app.composer_focus = false;
+        };
+        to_the_pane(&mut app);
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Edit("C9".into(), "100.0".into(), "root".into())
+        );
+        to_the_pane(&mut app);
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(
+            press(&mut app, KeyCode::Char('d')),
+            Action::Delete("C9".into(), "100.0".into())
+        );
+        press(&mut app, KeyCode::Char('r'));
+        match press(&mut app, KeyCode::Enter) {
+            Action::React(channel, ts, _) => assert_eq!((&*channel, &*ts), ("C9", "100.0")),
+            other => panic!("expected a reaction, got {:?}", other),
+        }
+        press(&mut app, KeyCode::Char('r'));
+        match press(&mut app, KeyCode::Backspace) {
+            Action::Unreact(channel, ts, _) => assert_eq!((&*channel, &*ts), ("C9", "100.0")),
+            other => panic!("expected an unreact, got {:?}", other),
+        }
+    }
+
+    // 694's fourth and seventh: follow and typing paired the thread's root with the open channel, and
+    // an upload had no thread at all, so a file meant for a thread went to everybody
+    // (review-log 698).
+    #[test]
+    fn follow_typing_and_an_upload_go_where_the_composer_points() {
+        let mut app = with_a_thread_from_elsewhere();
+        app.focus = oblak_tui::app::Focus::Thread;
+        app.composer_focus = false;
+        assert_eq!(
+            press(&mut app, KeyCode::Char('f')),
+            Action::FollowThread("C9".into(), "100.0".into(), !app.thread_following)
+        );
+        // typing sends this as it is, with `start` added.
+        let typing = destination(&app).expect("a thread is open");
+        let upload = upload_args(&app, "a.png").expect("a thread is open");
+        for args in [&typing, &upload] {
+            assert_eq!(args["channel_id"], serde_json::json!("C9"));
+            assert_eq!(args["thread_ts"], serde_json::json!("100.0"));
+        }
+        assert_eq!(upload["paths"], serde_json::json!(["a.png"]));
+
+        app.thread_channel = None;
+        assert!(upload_args(&app, "a.png").is_err(), "not a guess");
+        app.close_thread();
+        let upload = upload_args(&app, "a.png").expect("a channel is open");
+        assert_eq!(upload["channel_id"], serde_json::json!("C2"));
+        assert!(upload.get("thread_ts").is_none());
+    }
+
+    // 694's fifth: a half-written reply became the channel's draft, one enter from everybody. The
+    // same for a reply Slack keeps as a cloud draft (review-log 698).
+    #[test]
+    fn a_reply_draft_stays_with_its_thread() {
+        let mut app = fixture::app();
+        app.draft = "for everybody".to_string();
+        press(&mut app, KeyCode::Char('t'));
+        assert!(app.thread_root.is_some());
+        assert_eq!(app.draft, "", "the channel's words are not a reply");
+        assert!(app.draft_to_delete().is_none());
+        app.draft = "a reply".to_string();
+        app.draft_dirty = true;
+        assert!(app.draft_to_save().is_none(), "not the channel's on Slack");
+        app.stash_words();
+        let listed = app.draft_rows();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].channel, "C2");
+
+        app.close_thread();
+        assert_eq!(app.draft, "for everybody");
+        app.focus = oblak_tui::app::Focus::Main;
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('t'));
+        assert_eq!(app.draft, "a reply", "it waited with the thread");
+
+        let mut app = fixture::app();
+        let cloud = |thread: &str| {
+            serde_json::json!({
+                "drafts": [{
+                    "id": "Dr1", "channel_id": "C2", "text": "cloud", "thread_ts": thread,
+                }],
+                "available": true,
+            })
+        };
+        answer(&mut app, cloud("100.0"));
+        assert_eq!(app.draft, "", "a reply is not restored into the channel");
+        answer(&mut app, cloud(""));
+        assert_eq!(app.draft, "cloud", "the channel's own is");
+    }
+
+    // 694's sixth: a refusal that came after a change of channel put the words in the new one's
+    // composer (review-log 698).
+    #[test]
+    fn a_refused_send_goes_back_to_where_it_was_typed() {
+        let mut app = fixture::app();
+        app.send_wait = Some((7, "for general".to_string(), app.words_key()));
+        answer(&mut app, page_of("C1"));
+        let refusal = serde_json::json!({
+            "kind": "reply", "id": 7, "ok": false,
+            "error": { "code": "msg_too_long", "message": "message too long" },
+        });
+        let line = ipc::parse_line(&refusal.to_string()).expect("a reply line");
+        oblak_tui::apply_line(&mut app, &line);
+        assert_eq!(app.draft, "", "C1 does not get them");
+        assert!(app.status.starts_with("message too long"), "{}", app.status);
+        assert_eq!(app.kept_draft("C2"), "for general");
+        answer(&mut app, page_of("C2"));
+        assert_eq!(app.draft, "for general", "they are where they were typed");
     }
 
     // The two clocks the composer runs on, which are the parts of the loop nothing could test

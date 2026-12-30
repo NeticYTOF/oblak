@@ -11234,6 +11234,72 @@ Tests, written and not run: `a_sidecar_restart_keeps_the_workspace`,
 not restart a sidecar. None has been seen to fail without its fix. Nothing in this entry has been compiled or
 seen in a terminal.
 
+## 698 - the seven wrong destinations, and the client reopens where he left it
+
+The seven faults 694 lists as remaining from 693, in its order. They had two causes. A command took the open
+channel when the message or the thread it was about can be in another one. And kept words were filed by
+channel, when a reply and an edit are not the channel's.
+
+So `App::words_key` now says where the composer points: the channel, a thread of it, or a message being
+edited. `move_words` is the one way that changes. It keeps the words under the old place and brings back the
+new place's own. It replaces 695's `swap_draft`.
+
+1. A channel the sidebar does not list. `apply_open` now gives it a row, in no section, and opens that row.
+   Before, the pane showed the new channel and sends went to the old one.
+2. `editing` ends with a change of channel or workspace. The unfinished words are kept with their message, and
+   `e` on it brings them back.
+3. Edit, delete, react and unreact carry the message's own channel.
+4. `FollowThread` carries the thread's own channel. Typing takes its channel and thread from the same function
+   as a send, `destination`.
+5. A reply's draft is kept with its thread, and words typed for the channel stay with the channel when a
+   thread opens. A reply is no longer saved to Slack as the channel's draft, and a cloud draft that belongs
+   to a thread is no longer restored into the channel.
+6. A send remembers where its words were going. If it is refused after he has moved, they are kept there and
+   the status line says so. If newer words are already kept there, those stay and the refused ones are lost.
+7. An upload takes `destination` too, so with a thread open the file goes into the thread. The sidecar already
+   read `thread_ts` for it.
+
+Also changed:
+- The client starts in the workspace last switched to, if it is still stored, and in the first one if not.
+  This is 697's item, in `apply_sessions`.
+- An open asked for before a workspace switch can no longer open its channel after it. With the new row in
+  fault 1 it would have put the old workspace's channel on screen. 697 lists this for `conversation_open`.
+- `apply_open` no longer leaves `draft_dirty` set after a change of channel, which 694 found on the way.
+- `edit_window_closed` (582) still leaves the words in the composer, unless the edit had put a draft aside.
+  Then the draft comes back and the edit's words are kept with the message.
+
+None of the seven needed a decision from the owner: except in the case named in 6, no words are thrown away.
+
+What he will notice: pressing `t` with words in the composer now empties it, and closing the thread brings them
+back. The same goes for `e`.
+
+What remains from 694: the sidebar's cursor is a position, so a refresh can move it to another row. 695's words
+typed with no channel open still wait for the owner.
+
+Limits:
+- Reply and edit drafts are in memory only, and the drafts list does not show the local ones. A thread's cloud
+  draft is listed, but opening it opens the channel and does not restore the words.
+- A cloud draft that arrives while a thread is open is not restored when the thread closes.
+- A DM the sidebar does not list may show its id as its name until a sidebar answer brings the row.
+- Only the latest send is remembered, so an earlier one that is refused still loses its words.
+- The composer's `Edit` label names the open channel, even for a message in a thread of another one.
+
+Found on the way and not fixed, from reading:
+- `Alt+Enter` into a thread does not remember its send, so a refusal loses the words. A refused edit loses
+  its words too.
+- The answer to `open_dm` matches no handler, so `message` on a person card appears not to open the DM.
+- With no open outstanding, a late open can still move the view.
+
+Tests, written and not run. In `main.rs`, by fault: `a_channel_the_sidebar_does_not_list_takes_the_sends` (1),
+`an_edit_ends_with_the_change_of_channel` (2), `a_message_in_the_thread_pane_is_named_by_its_own_channel` (3),
+`follow_typing_and_an_upload_go_where_the_composer_points` (4 and 7), `a_reply_draft_stays_with_its_thread` (5)
+and `a_refused_send_goes_back_to_where_it_was_typed` (6). In `apply.rs`:
+`a_start_is_in_the_workspace_last_switched_to` and `a_late_edit_does_not_cost_the_draft_under_it`. The loop
+cannot be called from a test, so its own arms are covered only through the functions they use. Older tests were
+changed to the new shapes; the two for `f` now also set and check the thread's channel. None has been seen to
+fail without its fix. Everything here was checked by reading only: nothing in this entry has been compiled or
+seen in a terminal.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -614,6 +614,9 @@ pub struct App {
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
     pub cloud_drafts: Vec<(String, String, String)>,
+    /// The ids of the cloud drafts that are replies in a thread. The drafts list shows them, and the
+    /// channel's composer must not take one: sent from there it goes to everybody (review-log 698).
+    pub cloud_replies: Vec<String>,
     /// Set when the open reply wants the cloud drafts asked for.
     pub drafts_wanted: bool,
     /// Set when the composer changed, so the loop knows there is something to write
@@ -627,6 +630,9 @@ pub struct App {
     pub pin_cursor: usize,
     /// The ts of the message the composer is editing, when it is editing one.
     pub editing: Option<String>,
+    /// The channel that message is in, set and cleared with `editing`. The open channel is not always
+    /// the one: a reply can be edited from the pane of a thread in another (review-log 698).
+    pub editing_channel: Option<String>,
     /// The ts of the message waiting for a second `d` to delete it.
     pub deleting: Option<String>,
     /// When the last typing notice arrived, so the loop can drop it after silence.
@@ -652,8 +658,9 @@ pub struct App {
     pub toast_jump: Option<(String, String)>,
     /// The send waiting for an answer, as its request id and its text. 474: a send the sidecar
     /// accepted and Slack then refused is a reply, and the words were gone with the draft; the id
-    /// is what ties the refusal to the message it is about.
-    pub send_wait: Option<(u64, String)>,
+    /// is what ties the refusal to the message it is about. The last part is `words_key` as it was
+    /// when the words went, so a refusal can put them back there (review-log 698).
+    pub send_wait: Option<(u64, String, Option<String>)>,
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
     /// The query being typed, and whether the search line has the keyboard.
@@ -687,6 +694,8 @@ pub struct App {
     /// than read from whichever list happens to have the cursor when the emoji is chosen
     /// (review-log 490).
     pub react_ts: Option<String>,
+    /// The channel that message is in, set with `react_ts` (review-log 698).
+    pub react_channel: Option<String>,
     /// The composer's emoji picker: the same grid the reaction picker uses, with enter putting
     /// the shortcode into the draft instead of sending a reaction.
     pub emoji_picking: bool,
@@ -1129,15 +1138,17 @@ impl App {
     pub fn leave_workspace(&mut self) {
         // first, while the channel and the team the words were typed in are still the open ones.
         // no channel is open after this, so there is no draft to put in their place (review-log 695).
-        self.swap_draft("");
+        self.change_channel(None);
         self.sections.clear();
         self.rows.clear();
         self.order.clear();
         self.cursor = 0;
-        self.open_channel = None;
         self.set_messages(Vec::new());
         self.msg_cursor = 0;
-        self.close_thread();
+        // an open asked for in the workspace being left is nobody's now. no reply has an empty id, so
+        // until something is opened here a late one cannot put the other workspace's channel on
+        // screen, where a send would carry this one's team (review-log 698).
+        self.opening = Some(String::new());
         self.cloud_drafts.clear();
         self.pins.clear();
         self.bookmarks.clear();
@@ -1806,11 +1817,13 @@ impl App {
             names_wanted: false,
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
+            cloud_replies: Vec::new(),
             drafts_wanted: false,
             draft_dirty: false,
             composer_focus: true,
             pin_cursor: 0,
             editing: None,
+            editing_channel: None,
             deleting: None,
             me: None,
             typing_at: None,
@@ -1833,6 +1846,7 @@ impl App {
             pick_cursor: 0,
             reacting: false,
             react_ts: None,
+            react_channel: None,
             emoji_picking: false,
             react_cursor: 0,
             emoji_query: String::new(),
@@ -1953,9 +1967,13 @@ impl App {
     /// and a change of workspace, so none of them can leave a root behind for the next send to pick
     /// up (review-log 693).
     pub fn close_thread(&mut self) {
+        // a half-written reply stays with its thread: left in the composer it would be a message to the
+        // whole channel (review-log 698).
+        self.move_words(|app| {
+            app.thread_root = None;
+            app.thread_channel = None;
+        });
         self.thread_open = false;
-        self.thread_root = None;
-        self.thread_channel = None;
         // a page still on its way was asked for by the pane that just closed: landing now would open
         // it again, over a channel it does not belong to.
         self.thread_asked = None;
@@ -1977,11 +1995,8 @@ impl App {
     pub fn open(&mut self, row_index: usize) {
         // opening the channel already on screen is not a change, and keeps its thread.
         if self.open_channel != Some(row_index) {
-            self.close_thread();
-            let to = self.rows.get(row_index).map(|r| r.id.clone());
-            self.swap_draft(&to.unwrap_or_default());
+            self.change_channel(Some(row_index));
         }
-        self.open_channel = Some(row_index);
         self.focus = Focus::Main;
         self.msg_cursor = self.messages().len().saturating_sub(1);
         // 477: remember where the reader was. The client kept no memory of the open channel, so
@@ -2033,21 +2048,71 @@ impl App {
         self.msg_cursor = c as usize;
     }
 
-    /// Keep the composer's words with the open channel and put another channel's own in their
-    /// place. One body for a change of channel and a change of workspace.
-    fn swap_draft(&mut self, to: &str) {
-        // the words belong to the channel they were typed in, so they are kept there before the
-        // channel moves. the loop's own stash runs after this and is too late (review-log 694).
-        let from = self.open_channel_id();
-        self.stash_draft(&from);
+    /// Leave the open channel for another, or for none. One body for a change of channel and a change
+    /// of workspace: an unfinished edit and a half-written reply are put away first, each with its own
+    /// words, and then the channel's own draft.
+    pub(crate) fn change_channel(&mut self, to: Option<usize>) {
+        self.end_edit();
+        self.close_thread();
+        self.move_words(|app| app.open_channel = to);
+    }
+
+    /// Where the composer's words are going, as `drafts` is keyed: the channel, `<channel>/<root>` for
+    /// a reply, or `<channel>/edit/<ts>` for an edit. The order is the one enter decides in. `None`
+    /// when there is nowhere they would go (review-log 698).
+    pub fn words_key(&self) -> Option<String> {
+        let place = match (self.editing.as_deref(), self.thread_root.as_deref()) {
+            (Some(ts), _) => format!("{}/edit/{}", self.editing_channel.as_deref()?, ts),
+            (None, Some(root)) => format!("{}/{}", self.thread_channel.as_deref()?, root),
+            (None, None) => self.open_channel_id(),
+        };
+        if place.is_empty() {
+            None
+        } else {
+            Some(self.ws_key(&place))
+        }
+    }
+
+    /// Change where the composer points. The words in it stay with the place they were typed for, and
+    /// the new place's own come back: a channel's (review-log 694), a thread's or an edit's (698).
+    pub(crate) fn move_words(&mut self, change: impl FnOnce(&mut App)) {
+        let from = self.words_key();
+        self.stash_words();
+        change(self);
+        if self.words_key() == from {
+            return;
+        }
         // words typed with nothing open belong to no channel yet, and stay where they are.
-        if !from.is_empty() || self.draft.is_empty() {
-            let kept = self.kept_draft(to);
+        if from.is_some() || self.draft.is_empty() {
+            let kept = self.kept_words();
             self.draft_set(kept);
-            // the change was to the other channel's draft. left set, the loop would delete this
+            // the change was to the other place's draft. left set, the loop would delete this
             // channel's cloud draft because the composer is empty.
             self.draft_dirty = false;
         }
+    }
+
+    /// Put a message of ours in the composer to be edited. The channel is the message's own, because a
+    /// thread in the pane can be in another one, and words left from an unfinished edit of the same
+    /// message come back instead of its text (review-log 698).
+    pub(crate) fn begin_edit(&mut self, m: &Message) {
+        self.move_words(|app| {
+            app.editing = Some(m.ts.clone());
+            app.editing_channel = Some(m.channel_id.clone());
+        });
+        if self.draft.is_empty() {
+            self.draft_set(m.text.clone());
+        }
+        self.composer_focus = true;
+    }
+
+    /// Stop editing and put back what the composer held before. The words of the edit are kept with
+    /// the message; a caller that is done with them empties the composer first.
+    pub(crate) fn end_edit(&mut self) {
+        self.move_words(|app| {
+            app.editing = None;
+            app.editing_channel = None;
+        });
     }
 
     /// Keep the composer's text for a channel, or forget it when the composer is
@@ -2058,28 +2123,56 @@ impl App {
         }
         let key = self.ws_key(channel_id);
         let text = self.draft.clone();
-        match self.drafts.iter_mut().find(|(id, _)| *id == key) {
-            Some((_, slot)) => *slot = text.clone(),
-            None => self.drafts.push((key.clone(), text.clone())),
+        self.keep_words(key, text);
+    }
+
+    /// The same for the place the words are going, which is not always the channel.
+    pub fn stash_words(&mut self) {
+        if let Some(key) = self.words_key() {
+            let text = self.draft.clone();
+            self.keep_words(key, text);
         }
-        if text.is_empty() {
-            self.drafts.retain(|(id, t)| !(*id == key && t.is_empty()));
+    }
+
+    fn keep_words(&mut self, key: String, text: String) {
+        self.drafts.retain(|(id, _)| *id != key);
+        if !text.is_empty() {
+            self.drafts.push((key, text));
         }
     }
 
     /// The text kept for a channel, or nothing.
     pub fn kept_draft(&self, channel_id: &str) -> String {
-        let key = self.ws_key(channel_id);
+        self.words_at(&self.ws_key(channel_id))
+    }
+
+    /// The text kept for the place the composer points at, or nothing.
+    pub fn kept_words(&self) -> String {
+        self.words_key()
+            .map(|key| self.words_at(&key))
+            .unwrap_or_default()
+    }
+
+    fn words_at(&self, key: &str) -> String {
         self.drafts
             .iter()
-            .find(|(id, _)| *id == key)
+            .find(|(id, _)| id == key)
             .map(|(_, text)| text.clone())
             .unwrap_or_default()
+    }
+
+    /// Whether the composer holds a message to the channel, and not a reply or an edit. Only that is
+    /// the channel's draft on Slack.
+    pub fn words_are_the_channels(&self) -> bool {
+        self.editing.is_none() && self.thread_root.is_none()
     }
 
     /// What to write back as a cloud draft: the open channel and the composer's text,
     /// when the composer has changed and has something in it.
     pub fn draft_to_save(&self) -> Option<(String, String)> {
+        if !self.words_are_the_channels() {
+            return None;
+        }
         if !self.draft_dirty || self.draft.trim().is_empty() {
             return None;
         }
@@ -2092,6 +2185,9 @@ impl App {
     /// The cloud draft to delete: the open channel's own, once the composer is empty
     /// again, because a draft that became a message should not outlive it.
     pub fn draft_to_delete(&self) -> Option<String> {
+        if !self.words_are_the_channels() {
+            return None;
+        }
         if !self.draft_dirty || !self.draft.trim().is_empty() {
             return None;
         }
@@ -2105,7 +2201,9 @@ impl App {
     pub fn cloud_draft(&self, channel_id: &str) -> Option<(String, String)> {
         self.cloud_drafts
             .iter()
-            .find(|(_, ch, text)| ch == channel_id && !text.is_empty())
+            .find(|(id, ch, text)| {
+                ch == channel_id && !text.is_empty() && !self.cloud_replies.contains(id)
+            })
             .map(|(id, _, text)| (id.clone(), text.clone()))
     }
 
@@ -2402,6 +2500,10 @@ impl App {
             let Some(channel) = key.strip_prefix(&here) else {
                 continue;
             };
+            // a reply's or an edit's words: enter opens a channel, and they are not that channel's draft.
+            if channel.contains('/') {
+                continue;
+            }
             if text.trim().is_empty() || rows.iter().any(|r| r.channel == channel) {
                 continue;
             }
@@ -3001,6 +3103,22 @@ impl App {
             self.draft_dirty = false;
         }
         self.status = why.to_string();
+    }
+
+    /// A send Slack refused. The answer can come after the person has gone somewhere else, and the
+    /// words in whatever composer is open then would be one enter away from the wrong channel, so they
+    /// are kept for the place they were typed for (review-log 698).
+    pub fn send_refused(&mut self, place: Option<String>, text: &str, why: &str) {
+        let key = match place {
+            Some(key) if self.words_key().as_ref() != Some(&key) => key,
+            _ => return self.send_failed(text, why),
+        };
+        self.status = why.to_string();
+        // a draft already kept there is newer, the same rule as the composer's.
+        if self.words_at(&key).trim().is_empty() {
+            self.keep_words(key, text.to_string());
+            self.status = format!("{} · the words are kept where they were typed", why);
+        }
     }
 
     /// What is worth interrupting for. `mentions` is the default, which is what the client did

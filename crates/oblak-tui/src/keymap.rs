@@ -16,8 +16,9 @@ pub enum Action {
     Pin(String, bool),
     /// Open (or create) the DM with a person, from their card.
     OpenDm(String),
-    /// Follow or unfollow a thread: the root ts, and whether it should end up followed.
-    FollowThread(String, bool),
+    /// Follow or unfollow a thread: its own channel, the root ts, and whether it should end up
+    /// followed.
+    FollowThread(String, String, bool),
     /// Set our own status, from the settings prompt. Empty clears it.
     SetStatus(String),
     /// Set the topic of the channel on screen, from the prompt. Empty clears it.
@@ -38,11 +39,13 @@ pub enum Action {
     SaveFile(String, String),
     /// Stop an upload that is moving, by the file id the progress line carried (review-log 377).
     CancelUpload(String),
-    React(String, String),
+    /// These four name the message by its own channel first, then its ts: a message in the thread pane
+    /// can be in another channel than the open one (review-log 698).
+    React(String, String, String),
     Typing,
-    Unreact(String, String),
-    Edit(String, String),
-    Delete(String),
+    Unreact(String, String, String),
+    Edit(String, String, String),
+    Delete(String, String),
     Pins,
     Bookmarks,
     OpenLink(String),
@@ -695,14 +698,28 @@ fn open_picker(app: &mut App) {
 fn edit_last_message(app: &mut App) -> Action {
     match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
         Some(m) => {
-            app.editing = Some(m.ts.clone());
-            app.draft_set(m.text.clone());
-            app.composer_focus = true;
+            app.begin_edit(&m);
             app.status = "editing your last message".into();
         }
         None => app.status = "you have not sent anything here".into(),
     }
     Action::None
+}
+
+/// Enter while editing. One body for the composer and the list.
+fn save_edit(app: &mut App, ts: String) -> Action {
+    // 472: an edit is a message too, so the 4000-character refusal applies to it and
+    // leaves the edit armed rather than stranding the words.
+    let n = app.draft.chars().count();
+    if n > MAX_MESSAGE_CHARS {
+        app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+        return Action::None;
+    }
+    let channel = app.editing_channel.clone().unwrap_or_default();
+    let text = std::mem::take(&mut app.draft);
+    app.end_edit();
+    app.status = String::new();
+    Action::Edit(channel, ts, text)
 }
 
 /// Slack's own limit on a message, in characters. 471.
@@ -818,19 +835,8 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::Typing
         }
         KeyCode::Enter => {
-            if let Some(ts) = app.editing.take() {
-                let text = std::mem::take(&mut app.draft);
-                // 472: an edit is a message too, so the 4000-character refusal applies to it and
-                // leaves the edit armed rather than stranding the words.
-                let n = text.chars().count();
-                if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
-                    app.editing = Some(ts);
-                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
-                    return Action::None;
-                }
-                app.status = String::new();
-                return Action::Edit(ts, text);
+            if let Some(ts) = app.editing.clone() {
+                return save_edit(app, ts);
             }
             let text = std::mem::take(&mut app.draft);
             if text.trim().is_empty() {
@@ -2018,15 +2024,21 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
             let name = rows.get(app.react_cursor).map(|(n, _)| n.clone());
             // The message the picker was opened for. The fallback is for the paths that open the
             // overlay without going through a list, and keeps them working (review-log 490).
-            let ts = app
-                .react_ts
-                .clone()
-                .or_else(|| app.messages().get(app.msg_cursor).map(|m| m.ts.clone()));
+            let on = app.react_channel.clone().zip(app.react_ts.clone());
+            let on = on.or_else(|| {
+                app.messages()
+                    .get(app.msg_cursor)
+                    .map(|m| (m.channel_id.clone(), m.ts.clone()))
+            });
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
-            match (ts, name) {
-                (Some(ts), Some(name)) if remove => Action::Unreact(ts, app.emoji_reaction(&name)),
-                (Some(ts), Some(name)) => Action::React(ts, app.emoji_reaction(&name)),
+            match (on, name) {
+                (Some((channel, ts)), Some(name)) if remove => {
+                    Action::Unreact(channel, ts, app.emoji_reaction(&name))
+                }
+                (Some((channel, ts)), Some(name)) => {
+                    Action::React(channel, ts, app.emoji_reaction(&name))
+                }
                 _ => Action::None,
             }
         }
@@ -2320,9 +2332,12 @@ fn open_or_close_thread(app: &mut App) -> Action {
     let channel = m.channel_id.clone();
     // Open the pane now, empty, rather than when the reply lands: the second press of
     // `t` closes it, and until the page arrives it says there are no replies yet.
-    app.thread_root = Some(root.clone());
-    // with the root and not when the page lands: a reply can be sent before then (review-log 693).
-    app.thread_channel = Some(channel.clone());
+    // words typed for the channel are not a reply, so they wait there (review-log 698).
+    app.move_words(|app| {
+        app.thread_root = Some(root.clone());
+        // with the root and not when the page lands: a reply can be sent before then (review-log 693).
+        app.thread_channel = Some(channel.clone());
+    });
     app.thread_messages.clear();
     app.thread_participants.clear();
     app.thread_cursor = 0;
@@ -2388,6 +2403,14 @@ fn thread_older(app: &mut App) -> Action {
     };
     app.thread_paging = true;
     Action::ThreadOlder(channel, root, cursor)
+}
+
+/// Follow the open thread, or stop. The thread's own channel goes with its root (review-log 698).
+fn follow_thread(app: &App) -> Action {
+    match (app.thread_channel.clone(), app.thread_root.clone()) {
+        (Some(channel), Some(root)) => Action::FollowThread(channel, root, !app.thread_following),
+        _ => Action::None,
+    }
 }
 
 fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -2460,23 +2483,23 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                 .thread_messages
                 .get(app.thread_cursor)
                 .map(|m| app.mine(m));
-            let ts = match mine {
+            let on = match mine {
                 Some(true) => app
                     .thread_messages
                     .get(app.thread_cursor)
-                    .map(|m| m.ts.clone()),
+                    .map(|m| (m.channel_id.clone(), m.ts.clone())),
                 Some(false) => {
                     app.status = "not your message".into();
                     return Action::None;
                 }
                 None => None,
             };
-            match (ts, app.deleting.clone()) {
-                (Some(ts), Some(pending)) if pending == ts => {
+            match (on, app.deleting.clone()) {
+                (Some((channel, ts)), Some(pending)) if pending == ts => {
                     app.deleting = None;
-                    return Action::Delete(ts);
+                    return Action::Delete(channel, ts);
                 }
-                (Some(ts), _) => {
+                (Some((_, ts)), _) => {
                     app.deleting = Some(ts);
                     app.status = "press d again to delete this message".into();
                 }
@@ -2488,16 +2511,13 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         // message it was opened for, so choosing an emoji cannot land on the list behind the pane
         // (review-log 490).
         KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let ts = app
-                .thread_messages
-                .get(app.thread_cursor)
-                .map(|m| m.ts.clone());
-            if ts.is_none() {
+            let Some(m) = app.thread_messages.get(app.thread_cursor) else {
                 app.status = "no message to react to".into();
                 return Action::None;
-            }
+            };
+            app.react_ts = Some(m.ts.clone());
+            app.react_channel = Some(m.channel_id.clone());
             app.reacting = true;
-            app.react_ts = ts;
             app.react_cursor = 0;
             app.emoji_query.clear();
             if !app.emoji_asked {
@@ -2515,10 +2535,7 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         // `f` follows or unfollows the thread from inside the pane too. 485 wrote 10.4's line as
         // "from either focus" and only the list's arm existed, so the key did nothing with the keys
         // in the pane (review-log 496).
-        KeyCode::Char('f') => match app.thread_root.clone() {
-            Some(root) => Action::FollowThread(root, !app.thread_following),
-            None => Action::None,
-        },
+        KeyCode::Char('f') => follow_thread(app),
         // `e` edits the reply under the cursor. The words go into the composer, so the keys go with
         // them: editing from a pane that does not take typing would leave the composer focused and
         // every keystroke still going to the pane (review-log 488).
@@ -2528,10 +2545,8 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                 Action::None
             }
             Some(m) => {
-                app.editing = Some(m.ts.clone());
-                app.draft_set(m.text.clone());
+                app.begin_edit(&m);
                 app.focus = Focus::Main;
-                app.composer_focus = true;
                 app.status = "editing · ⏎ saves · esc cancels".into();
                 Action::None
             }
@@ -2883,8 +2898,8 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
     match key.code {
         // Esc drops an edit or a pending delete before anything else.
         KeyCode::Esc if app.editing.is_some() => {
-            app.editing = None;
             app.draft_set("");
+            app.end_edit();
             app.status = "edit cancelled".into();
             Action::None
         }
@@ -3077,10 +3092,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             open_picker(app);
             Action::None
         }
-        KeyCode::Char('f') if app.thread_open => match app.thread_root.clone() {
-            Some(root) => Action::FollowThread(root, !app.thread_following),
-            None => Action::None,
-        },
+        KeyCode::Char('f') if app.thread_open => follow_thread(app),
         // `b` lists the channel's bookmarks; enter opens one in the browser, since a
         // terminal cannot draw what a link points at.
         KeyCode::Char('b') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -3233,9 +3245,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             match row {
                 Some(m) if !app.mine(&m) => app.status = "not your message".into(),
                 Some(m) => {
-                    app.editing = Some(m.ts.clone());
-                    app.draft_set(m.text.clone());
-                    app.composer_focus = true;
+                    app.begin_edit(&m);
                     app.status = "editing · ⏎ saves · esc cancels".into();
                 }
                 None => app.status = "no message to edit".into(),
@@ -3303,20 +3313,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             if !key.modifiers.contains(KeyModifiers::CONTROL) =>
         {
             let mine = app.messages().get(app.msg_cursor).map(|m| app.mine(m));
-            let ts = match mine {
-                Some(true) => app.messages().get(app.msg_cursor).map(|m| m.ts.clone()),
+            let on = match mine {
+                Some(true) => app
+                    .messages()
+                    .get(app.msg_cursor)
+                    .map(|m| (m.channel_id.clone(), m.ts.clone())),
                 Some(false) => {
                     app.status = "not your message".into();
                     return Action::None;
                 }
                 None => None,
             };
-            match (ts, app.deleting.clone()) {
-                (Some(ts), Some(pending)) if pending == ts => {
+            match (on, app.deleting.clone()) {
+                (Some((channel, ts)), Some(pending)) if pending == ts => {
                     app.deleting = None;
-                    return Action::Delete(ts);
+                    return Action::Delete(channel, ts);
                 }
-                (Some(ts), _) => {
+                (Some((_, ts)), _) => {
                     app.deleting = Some(ts);
                     app.status = "press d again to delete this message".into();
                 }
@@ -3331,7 +3344,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 return Action::None;
             }
             app.reacting = true;
-            app.react_ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
+            let on = app.messages().get(app.msg_cursor).cloned();
+            app.react_ts = on.as_ref().map(|m| m.ts.clone());
+            app.react_channel = on.map(|m| m.channel_id);
             app.react_cursor = 0;
             app.emoji_query.clear();
             if !app.emoji_asked {
@@ -3353,18 +3368,8 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
         KeyCode::Enter => {
             // An edit in progress sends the edit, not a new message.
-            if let Some(ts) = app.editing.take() {
-                let text = std::mem::take(&mut app.draft);
-                // 472: the same refusal as the composer's, from the list as well.
-                let n = text.chars().count();
-                if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
-                    app.editing = Some(ts);
-                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
-                    return Action::None;
-                }
-                app.status = String::new();
-                return Action::Edit(ts, text);
+            if let Some(ts) = app.editing.clone() {
+                return save_edit(app, ts);
             }
             // A card on screen takes the key before the thread does: 10.7 says `Enter` on a card
             // opens it, and a card is only on screen when the message is read in full, so this
@@ -3716,7 +3721,7 @@ mod tests {
     #[test]
     fn a_lost_connection_forgets_the_waiting_send() {
         let mut app = crate::fixture::app();
-        app.send_wait = Some((3, "words from the old process".to_string()));
+        app.send_wait = Some((3, "words from the old process".to_string(), None));
         app.connection_lost();
         assert!(
             app.send_wait.is_none(),
@@ -4814,12 +4819,15 @@ mod tests {
         let mut app = crate::fixture::app();
         app.thread_open = true;
         app.thread_root = Some("1.1".to_string());
+        // not the open channel, as for a thread opened from Activity (review-log 698).
+        app.thread_channel = Some("C9".to_string());
         app.thread_messages = app.messages().iter().take(3).cloned().collect();
         app.focus = Focus::Thread;
         app.composer_focus = false;
         app.thread_following = false;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(root, follow) => {
+            Action::FollowThread(channel, root, follow) => {
+                assert_eq!(channel, "C9", "the thread's own channel");
                 assert_eq!(root, "1.1");
                 assert!(follow, "it asks to follow when it is not following");
             }
@@ -4827,7 +4835,7 @@ mod tests {
         }
         app.thread_following = true;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(_, follow) => assert!(!follow, "and to unfollow when it is"),
+            Action::FollowThread(_, _, follow) => assert!(!follow, "and to unfollow when it is"),
             other => panic!("f should unfollow the thread, got {other:?}"),
         }
     }
@@ -4925,7 +4933,7 @@ mod tests {
         );
         // Choosing an emoji reacts to that reply, not to the list's selection.
         match handle(&mut app, key(KeyCode::Enter)) {
-            Action::React(ts, _) => assert_eq!(ts, want),
+            Action::React(_, ts, _) => assert_eq!(ts, want),
             other => panic!("enter should react, got {other:?}"),
         }
     }
@@ -4963,7 +4971,7 @@ mod tests {
         // The second press deletes, and the pane stays open.
         handle(&mut app, key(KeyCode::Char('d')));
         match handle(&mut app, key(KeyCode::Char('d'))) {
-            Action::Delete(ts) => assert_eq!(ts, want),
+            Action::Delete(_, ts) => assert_eq!(ts, want),
             other => panic!("the second press should delete, got {other:?}"),
         }
     }
@@ -6466,7 +6474,7 @@ mod tests {
         handle(&mut app, key(KeyCode::Backspace));
         assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
         match handle(&mut app, key(KeyCode::Backspace)) {
-            Action::Delete(t) => assert_eq!(t, ts),
+            Action::Delete(_, t) => assert_eq!(t, ts),
             other => panic!("expected a delete, got {:?}", other),
         }
     }
@@ -6503,8 +6511,10 @@ mod tests {
             app.thread_open,
             "t opens the thread once the list has the keys"
         );
-        // Esc comes back to the composer and leaves the words alone.
-        app.thread_open = false;
+        // Esc comes back to the composer and leaves the words alone. the thread is closed with the
+        // key, because closing it is what puts the channel's words back (review-log 698).
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(!app.thread_open, "t closes the thread it opened");
         handle(&mut app, key(KeyCode::Esc));
         assert!(app.composer_focus);
         assert_eq!(app.draft, "the mock");
@@ -7228,8 +7238,10 @@ mod tests {
         app.composer_focus = false;
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
+        app.thread_channel = Some("C9".to_string());
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(root, on) => {
+            Action::FollowThread(channel, root, on) => {
+                assert_eq!(channel, "C9", "the thread's own channel");
                 assert_eq!(root, "100.0");
                 assert!(on, "a thread that is not followed is followed");
             }
@@ -7237,14 +7249,14 @@ mod tests {
         }
         app.thread_following = true;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(_, on) => assert!(!on, "a followed thread is unfollowed"),
+            Action::FollowThread(_, _, on) => assert!(!on, "a followed thread is unfollowed"),
             other => panic!("expected an unfollow, got {:?}", other),
         }
         app.thread_open = false;
         assert!(
             !matches!(
                 handle(&mut app, key(KeyCode::Char('f'))),
-                Action::FollowThread(_, _)
+                Action::FollowThread(..)
             ),
             "outside a thread f is not a command"
         );
@@ -7378,7 +7390,7 @@ mod tests {
         assert_eq!(app.draft, text);
         assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
         match handle(&mut app, key(KeyCode::Enter)) {
-            Action::Edit(t, body) => {
+            Action::Edit(_, t, body) => {
                 assert_eq!(t, ts);
                 assert_eq!(body, text);
             }
@@ -7406,7 +7418,7 @@ mod tests {
         assert!(app.deleting.is_none());
         handle(&mut app, key(KeyCode::Char('d')));
         match handle(&mut app, key(KeyCode::Char('d'))) {
-            Action::Delete(t) => assert_eq!(t, ts),
+            Action::Delete(_, t) => assert_eq!(t, ts),
             other => panic!("expected a delete, got {:?}", other),
         }
         assert!(app.deleting.is_none());
@@ -7425,7 +7437,7 @@ mod tests {
         );
         assert!(app.reacting);
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
-            Action::React(t, name) => {
+            Action::React(_, t, name) => {
                 assert_eq!(t, ts);
                 assert_eq!(name, "thumbsup");
             }
@@ -7449,7 +7461,7 @@ mod tests {
             &mut app,
             KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
         ) {
-            Action::Unreact(t, name) => {
+            Action::Unreact(_, t, name) => {
                 assert_eq!(t, ts);
                 assert_eq!(name, "heart");
             }
@@ -7547,7 +7559,7 @@ mod tests {
         assert!(app.emoji_query.is_empty(), "the line gives way first");
         assert!(app.reacting, "and the picker is still open");
         let action = handle(&mut app, key(KeyCode::Backspace));
-        assert!(matches!(action, Action::Unreact(_, _)), "{:?}", action);
+        assert!(matches!(action, Action::Unreact(..)), "{:?}", action);
     }
 
     // 10.16: the keymap is searchable with `/`, and it only ever paged (review-log 419).
