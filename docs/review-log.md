@@ -12807,3 +12807,28 @@ rule is a test rather than this paragraph.
 
 The cost is two or three cheap passes over the page per frame instead of one that allocates: with no
 filter on, `filter_keeps` returns at once, and with one on it is the same string test the collection did.
+
+
+## 738. the 21 ms channel switch was a debug reading
+
+`docs/performance.md` carried "a page costs about 21 ms per 200 rows and is paid again on the way back:
+there is no cache, and that is the number a cache would save". It came from the per-key table in review-log
+667, which was taken on the debug binary. `docs/ui-spec.md` labels its budget row that way; the page did
+not, and it read as the product's cost.
+
+The same command on the release binary, two runs, `--fake fixtures/rich.jsonl --answers
+fixtures/answers-two.jsonl --key-time --key-times --size 200x60`:
+
+| key | debug | release, two runs |
+| --- | --- | --- |
+| ctrl+k | 10.5 | 0.61, 0.75 |
+| enter, opens C1 (200 rows) | 21.6 | 1.94, 1.66 |
+| enter, opens C2 (500 rows) | 34.8 | 5.85, 8.62 |
+| enter, back to C1 | 19.1 | 2.01, 2.43 |
+
+2 ms for a 200-row page and 6 to 9 ms for 500, against a 16 ms budget, so there is no defect here and
+nothing a cache would win. The debug profile is 8 to 12 times slower on this path. `docs/performance.md`
+now says which profile each table came from, and the ui-spec budget row carries both readings.
+
+The lesson is the one the review log keeps relearning: a number without its profile is not a measurement
+of the thing that ships.

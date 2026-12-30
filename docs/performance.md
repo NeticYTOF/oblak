@@ -357,3 +357,36 @@ reading was taken at 200x20, because a release rebuild costs two minutes each wa
 What is still per-message: `shown` collects every kept index into a `Vec<usize>` before the window is
 worked out, 8 bytes a message and 16 KiB at the 2,000 cap, and the filter path still tests every
 message. Both are small beside the 2,026 bytes a row, and neither is done yet.
+
+
+## 31 dec, round 738: the channel switch is 2 ms on the release binary, not 21
+
+The per-key table above and the sentence after it - "a page costs about 21 ms per 200 rows and is paid
+again on the way back: there is no cache, and that is the number a cache would save" - are readings from
+the DEBUG binary. `docs/ui-spec.md` says so in the budget row; this page did not, and read as a property
+of the product.
+
+The same command on the release binary, rebuilt 31 dec, two runs:
+
+`target\release\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-two.jsonl --key-time
+--key-times --size 200x60 --script "ctrl+k,enter,ctrl+k,down,enter,ctrl+k,enter"`
+
+| key | debug (the table above) | release, run 1 | release, run 2 |
+| --- | --- | --- | --- |
+| ctrl+k | 10.5 | 0.61 | 0.75 |
+| enter, opens C1 (200 rows) | 21.6 | 1.94 | 1.66 |
+| ctrl+k | - | 1.12 | 1.22 |
+| down | - | 0.92 | 1.18 |
+| enter, opens C2 (500 rows) | 34.8 | 5.85 | 8.62 |
+| ctrl+k | - | 0.80 | 1.00 |
+| enter, back to C1 | 19.1 | 2.01 | 2.43 |
+| whole script, p50 / p99 / max | - | 1.12 / 5.85 / 5.85 | 1.22 / 8.62 / 8.62 |
+
+So the shipped binary opens a 200-row channel in about 2 ms and a 500-row one in 6 to 9 ms, against a
+16 ms budget, and the way back is the same 2 ms. The debug profile is 8 to 12 times slower on this path,
+which is what a store insert and a row build cost unoptimised. There is nothing here for a cache to
+save: the ceiling is about 8 ms on a 500-row page, and a cache would have to be right about every live
+message to save most of a millisecond.
+
+What stands from the earlier reading: the cost scales with the page (2 ms at 200 rows, 6 to 9 at 500) and
+the way back is paid again, because nothing is cached. What does not stand is the size of it.
