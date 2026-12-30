@@ -162,6 +162,17 @@ fn fill_band(lines: &mut [Line], width: usize, bg: ratatui::style::Color) {
     }
 }
 
+/// `fill_band` for the lit rows of a list, found by the background their words end on. one call before
+/// a list is drawn, so no list can stop its cursor where the words stop.
+fn fill_picked(lines: &mut [Line], width: usize) {
+    for line in lines {
+        let ends_on = line.spans.last().and_then(|s| s.style.bg);
+        if let Some(bg) = ends_on.filter(|bg| [palette::raised(), palette::accent()].contains(bg)) {
+            fill_band(std::slice::from_mut(line), width, bg);
+        }
+    }
+}
+
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
 /// do. The command is the sidecar's, verbatim, because it is the thing that works.
 fn draw_first_run(f: &mut Frame, area: Rect, app: &App) {
@@ -696,11 +707,12 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" workspaces · {}", app.workspaces.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -710,9 +722,9 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// The diagnostics pane: what the sidecar says about itself, one label and value per
 /// line. It is the screen a person is sent to when something is wrong, so it says
 /// "asking" rather than showing an empty box before the first answer arrives.
-/// 7.1's overlay box: centred, `raised` background, `line` border, one column of inner padding,
-/// never wider than 80% of the window and never taller than 80%. What is outside is veiled and not
-/// erased. Answers the area the contents go in.
+/// 7.1's overlay box: centred, `panel` background, `line` border, one column of inner padding,
+/// never wider than `BOX_W` or 80% of the window and never taller than 80%. What is outside is
+/// veiled and not erased. Answers the area the contents go in.
 fn overlay(f: &mut Frame, area: Rect, app: &App, title: Option<&str>) -> Rect {
     dim_behind(f, area, app);
     overlay_box(f, area, title, None)
@@ -748,18 +760,25 @@ fn dim_behind(f: &mut Frame, pane: Rect, app: &App) {
     }
 }
 
-/// The box itself: clear, `raised`, `line` border, a title, and one column of padding on each side.
+/// The box itself: clear, `panel`, `line` border, a title, and one column of padding on each side.
 /// Its height is what the content asks for when the caller knows it, and 7.1's 80% ceiling is the
 /// cap either way. Answers the area the contents go in.
 fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>) -> Rect {
     box_draw(f, box_rect(area, rows), title)
 }
 
-/// The box's rect without drawing it: centred, 80% of the pane both ways. The width does not depend
-/// on the height, which is what lets a pane build its rows first and have the box drawn at the
-/// height they need (review-log 342).
+/// the widest a box gets, border included: on a wide window 80% of it left a five-line card in a box
+/// 160 columns across.
+const BOX_W: u16 = 72;
+
+/// the same for the two emoji grids, which 10.6 draws at 40.
+const EMOJI_BOX_W: u16 = 40;
+
+/// The box's rect without drawing it: centred, 80% of the pane both ways and never over `BOX_W`
+/// wide. The width does not depend on the height, which is what lets a pane build its rows first and
+/// have the box drawn at the height they need (review-log 342).
 fn box_rect(area: Rect, rows: Option<u16>) -> Rect {
-    let widest = (area.width as u32 * 8 / 10) as u16;
+    let widest = ((area.width as u32 * 8 / 10) as u16).min(BOX_W);
     let ceiling = (area.height as u32 * 8 / 10) as u16;
     // Two rows of border are part of the box, not of the content.
     let tallest = match rows {
@@ -792,8 +811,11 @@ fn box_inner(boxed: Rect) -> Rect {
     )
 }
 
-/// The box itself, drawn where `boxed` says: cleared, `raised`, `line` border, a title. Answers the
+/// The box itself, drawn where `boxed` says: cleared, `panel`, `line` border, a title. Answers the
 /// area the contents go in.
+///
+/// `panel` and not `raised`, for the frame and for every box's head: it is what the rows are on, and
+/// `raised` is the selected one. three tones read as a ring round a hole.
 fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
     // A box two rows tall is two borders and no interior, which is a frame that says nothing at all.
     // At 20x6 every overlay gets exactly that, so the box becomes one line that names the pane and
@@ -815,11 +837,11 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette::line()))
-        .style(Style::default().bg(palette::raised()));
+        .style(Style::default().bg(palette::panel()));
     if let Some(title) = title {
         block = block.title(Span::styled(
             format!(" {} ", title),
-            Style::default().fg(palette::text()).bg(palette::raised()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         ));
     }
     let inner = block.inner(boxed);
@@ -1091,6 +1113,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // two rows are added.
     let area = overlay_sized(f, pane, app, Some("channel info"), lines.len() as u16);
     let body = area;
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -1258,6 +1281,7 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         ));
     }
+    fill_picked(&mut shown, body.width as usize);
     f.render_widget(
         Paragraph::new(shown).style(Style::default().bg(palette::panel())),
         body,
@@ -1809,9 +1833,9 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
                 },
                 head.width as usize,
             ),
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     let mut lines: Vec<Line> = Vec::new();
@@ -1978,9 +2002,9 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" reactions · {}", app.reactions_detail.len()),
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     f.render_widget(
@@ -2067,6 +2091,7 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         drafts_keys(area.width as usize),
         Style::default().fg(palette::faint()),
     )));
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -2208,6 +2233,7 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
         "groups".to_string()
     };
     let area = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
+    fill_picked(&mut lines, area.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -2276,6 +2302,7 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
         .unwrap_or_default();
     let title = format!("files \u{00b7} #{}", channel);
     let area = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
+    fill_picked(&mut lines, area.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -2367,11 +2394,12 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             browse_head(&count, !app.browse_next.is_empty(), head.width as usize),
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -2443,9 +2471,9 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
                 } else {
                     palette::text()
                 })
-                .bg(palette::ground()),
+                .bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     let height = body.height as usize;
@@ -2572,6 +2600,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -2813,9 +2842,9 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             head_text,
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     f.render_widget(
@@ -2839,8 +2868,18 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    let first = app.switch_cursor.saturating_sub(height.saturating_sub(2));
-    for (n, i) in hits.iter().enumerate().skip(first) {
+    // The same footer rule as the emoji grids: one row when the list fits, two when it does not,
+    // and the tail dropped whole rather than a key cut mid-word into `esc canc` (review-log 552).
+    let footer = key_footer_rows(
+        &["\u{23ce} open", "esc cancel", "\u{2191}\u{2193} move"],
+        area.width as usize,
+    );
+    // The footer is the way out and the box cannot outgrow the pane, so the rows give way: in a
+    // window too small for both, the footer used to be the row that went (review-log 557). the head
+    // is a row too: it was not counted, and the cursor sat one below the last row drawn.
+    let room = height.saturating_sub(1 + footer.len()).max(1);
+    let first = window_top(app.switch_cursor, room);
+    for (n, i) in hits.iter().enumerate().skip(first).take(room) {
         let row = match app.rows.get(*i) {
             Some(r) => r,
             None => continue,
@@ -2883,18 +2922,8 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             ),
             Span::styled(unread, Style::default().fg(palette::accent()).bg(bg)),
         ]));
-        // The footer is the way out and the box cannot outgrow the pane, so the rows give way: in a
-        // window too small for both, the footer used to be the row that went (review-log 557).
-        if lines.len() + 2 >= height {
-            break;
-        }
     }
-    // The same footer rule as the emoji grids: one row when the list fits, two when it does not,
-    // and the tail dropped whole rather than a key cut mid-word into `esc canc` (review-log 552).
-    for row in key_footer_rows(
-        &["\u{23ce} open", "esc cancel", "\u{2191}\u{2193} move"],
-        area.width as usize,
-    ) {
+    for row in footer {
         lines.push(Line::from(Span::styled(
             row,
             Style::default().fg(palette::faint()),
@@ -2909,11 +2938,12 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
                 " jump to: {}\u{258f}",
                 fit_tail(&app.switch_query, (area.width as usize).saturating_sub(12))
             ),
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -2985,6 +3015,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
         ),
         Style::default().fg(palette::faint()),
     )));
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3063,6 +3094,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
         ),
         Style::default().fg(palette::faint()),
     )));
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3082,11 +3114,12 @@ fn emoji_cell(glyph: &str) -> String {
 /// The width of one cell in an emoji grid. Five columns for the glyph grid; when the workspace has
 /// custom emoji the cell carries `:name:` instead, because the name is what a person types to filter
 /// and a row of bare `⌗` marks tells them nothing (10.6, review-log 550). The width is the longest
-/// name in the set, capped at 20 and ellipsized past it, and every cell in a grid is that width so
+/// name in the set, capped at 17 and ellipsized past it, and every cell in a grid is that width so
 /// the columns stay aligned. A window too narrow for four of those cells keeps the glyph grid.
 fn emoji_cell_width(app: &App, area_width: u16) -> usize {
     const GLYPH_CELL: usize = 5;
-    const NAME_CAP: usize = 20;
+    // four of the longest have to fit in the widest box, or every name is cut to the glyph's cell.
+    const NAME_CAP: usize = (BOX_W as usize - 4) / crate::app::EMOJI_COLS;
     let longest = app
         .emoji_rows()
         .iter()
@@ -3125,11 +3158,52 @@ fn emoji_cell_for(app: &App, name: &str, glyph: &str, area_width: u16) -> String
     emoji_cell_at(&text, width)
 }
 
+/// the rows of a grid that fit in `room`, the cursor's among them. the picked cell starts with the
+/// block every other list's cursor has: the tone alone is about 1.1:1 in slack dark.
+fn emoji_grid(app: &App, width: u16, room: usize) -> Vec<Line<'static>> {
+    use crate::app::EMOJI_COLS;
+    let top = window_top(app.react_cursor / EMOJI_COLS, room);
+    let rows = app.emoji_rows();
+    let mut out: Vec<Line> = Vec::new();
+    for (row, chunk) in rows.chunks(EMOJI_COLS).enumerate().skip(top).take(room) {
+        let mut spans: Vec<Span> = Vec::new();
+        for (col, (name, drawn)) in chunk.iter().enumerate() {
+            let cell = emoji_cell_for(app, name, drawn, width);
+            if row * EMOJI_COLS + col == app.react_cursor {
+                let lit = Style::default().bg(palette::raised());
+                spans.push(Span::styled(glyph::FOCUS, lit.fg(palette::accent())));
+                // every cell starts with a space, and the block is drawn in its place.
+                spans.push(Span::styled(cell[1..].to_string(), lit.fg(palette::text())));
+            } else {
+                spans.push(Span::styled(
+                    cell,
+                    Style::default().fg(palette::text()).bg(palette::panel()),
+                ));
+            }
+        }
+        out.push(Line::from(spans));
+    }
+    out
+}
+
+/// a grid's box: `EMOJI_BOX_W`, and wider only when a workspace's own emoji need it for their names.
+fn emoji_box(app: &App, pane: Rect, rows: Option<u16>) -> Rect {
+    let boxed = box_rect(pane, rows);
+    let cell = emoji_cell_width(app, box_inner(boxed).width);
+    let grid = (cell * crate::app::EMOJI_COLS) as u16 + 4;
+    let width = boxed.width.min(EMOJI_BOX_W.max(grid));
+    Rect {
+        x: pane.x + (pane.width - width) / 2,
+        width,
+        ..boxed
+    }
+}
+
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // The grid is as tall as the grid, and the head already says what this is: the border said
     // `actions` over a react picker, which was a leftover title (review-log 345).
     let pane = area;
-    let area = box_inner(box_rect(pane, None));
+    let area = box_inner(emoji_box(app, pane, None));
     let rows = app.emoji_rows();
     // The same ladder as the composer's picker: at 24x14 the box gives 16 columns and this read
     // ` react · :thumbs`, a shortcode cut in half naming a different emoji (review-log 628).
@@ -3143,50 +3217,40 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::text()),
         )));
     }
-    for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
-        let mut spans: Vec<Span> = Vec::new();
-        for (col, (name, glyph)) in chunk.iter().enumerate() {
-            let i = row * crate::app::EMOJI_COLS + col;
-            let bg = if i == app.react_cursor {
-                palette::raised()
-            } else {
-                palette::panel()
-            };
-            spans.push(Span::styled(
-                emoji_cell_for(app, name, glyph, area.width),
-                Style::default().fg(palette::text()).bg(bg),
-            ));
-        }
-        lines.push(Line::from(spans));
-        if lines.len() + 3 >= area.height as usize {
-            break;
-        }
-    }
-    if rows.is_empty() {
-        lines.push(Line::from(Span::styled(
-            format!(" no emoji called \"{}\"", app.emoji_query),
-            Style::default().fg(palette::faint()),
-        )));
-    }
     // Every key this overlay binds, in the order the footer may drop them: `unreact` and the tone
     // keys are the two a person cannot guess, so they go last, and arrows and esc - the two keys
     // every overlay has - are the tail that goes first (review-log 551).
-    for row in emoji_footer_rows(false, area.width as usize) {
+    let footer = emoji_footer_rows(false, area.width as usize);
+    // the grid gets what the head, the query line and the footer leave.
+    let room = (area.height as usize).saturating_sub(1 + lines.len() + footer.len());
+    lines.extend(emoji_grid(app, area.width, room.max(1)));
+    if rows.is_empty() {
+        lines.push(Line::from(Span::styled(
+            fit(
+                &format!(" no emoji called \"{}\"", app.emoji_query),
+                area.width as usize,
+            ),
+            Style::default().fg(palette::faint()),
+        )));
+    }
+    for row in footer {
         lines.push(Line::from(Span::styled(
             row,
             Style::default().fg(palette::faint()),
         )));
     }
     // One row for the head above the grid; the box adds its own two.
-    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
+    dim_behind(f, pane, app);
+    let boxed = emoji_box(app, pane, Some((lines.len() + 1) as u16));
+    let area = box_draw(f, boxed, None);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     f.render_widget(
@@ -3227,7 +3291,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // The grid is as tall as the grid: a few rows of emoji do not need a pane-sized box
     // (review-log 343).
     let pane = area;
-    let area = box_inner(box_rect(pane, None));
+    let area = box_inner(emoji_box(app, pane, None));
     let rows = app.emoji_rows();
     // 10.6: the header says which mode the overlay is in. Enter does one thing in react mode and
     // another in insert mode, and the title said `emoji` in both, so the one fact that changed
@@ -3242,50 +3306,40 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::text()),
         )));
     }
-    for (row, chunk) in rows.chunks(crate::app::EMOJI_COLS).enumerate() {
-        let mut spans: Vec<Span> = Vec::new();
-        for (col, (name, glyph)) in chunk.iter().enumerate() {
-            let i = row * crate::app::EMOJI_COLS + col;
-            let bg = if i == app.react_cursor {
-                palette::raised()
-            } else {
-                palette::panel()
-            };
-            spans.push(Span::styled(
-                emoji_cell_for(app, name, glyph, area.width),
-                Style::default().fg(palette::text()).bg(bg),
-            ));
-        }
-        lines.push(Line::from(spans));
-        if lines.len() + 3 >= area.height as usize {
-            break;
-        }
-    }
+    // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
+    // overlay, so they share the footer's rule too (review-log 551).
+    let footer = emoji_footer_rows(true, area.width as usize);
+    // the grid gets what the head, the query line and the footer leave.
+    let room = (area.height as usize).saturating_sub(1 + lines.len() + footer.len());
+    lines.extend(emoji_grid(app, area.width, room.max(1)));
     // 10.6's state: a query that matches nothing says so, in the words the spec gives it.
     if rows.is_empty() {
         lines.push(Line::from(Span::styled(
-            format!(" no emoji called \"{}\"", app.emoji_query),
+            fit(
+                &format!(" no emoji called \"{}\"", app.emoji_query),
+                area.width as usize,
+            ),
             Style::default().fg(palette::faint()),
         )));
     }
-    // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
-    // overlay, so they share the footer's rule too (review-log 551).
-    for row in emoji_footer_rows(true, area.width as usize) {
+    for row in footer {
         lines.push(Line::from(Span::styled(
             row,
             Style::default().fg(palette::faint()),
         )));
     }
     // One row for the head above the grid; the box adds its own two.
-    let area = overlay_sized(f, pane, app, Some("emoji"), (lines.len() + 1) as u16);
+    dim_behind(f, pane, app);
+    let boxed = emoji_box(app, pane, Some((lines.len() + 1) as u16));
+    let area = box_draw(f, boxed, Some("emoji"));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             title,
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     f.render_widget(
@@ -3354,11 +3408,12 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
                 // (review-log 415).
                 pick_head(&app.pick_query, &app.pick_dir, area.width as usize)
             },
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3441,6 +3496,102 @@ fn name_column(pane: usize, most: usize, roomy: usize) -> usize {
     } else {
         (pane / 5).clamp(4, most)
     }
+}
+
+/// the share of the thread pane a long root may take while the cursor is not on it: one in this many.
+const ROOT_SHARE: usize = 2;
+
+/// how many columns of words a row of the thread keeps beside the time. with fewer the time goes, as
+/// it does in the list (5.2 rule 4).
+const THREAD_WORDS: usize = 12;
+
+/// one message of the thread, every line of it: the name, the words and the time, then the rest of
+/// the words under the first ones, then its reactions.
+fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
+    let m = &app.thread_messages[idx];
+    let who = match m.user_id.as_deref() {
+        Some(id) if !id.is_empty() => app.name_of(id),
+        _ => "?".to_string(),
+    };
+    // 36 is 10.4's floor for the inside of the pane.
+    let author = format!(" {} ", pad(&who, name_column(width, 10, 36)));
+    let author_w = crate::text::width(&author);
+    let text_w = width.saturating_sub(author_w + 2);
+    let mut stamp = format!(" {}", time_of(&m.ts, app.timestamp_mode()));
+    if text_w < crate::text::width(&stamp) + THREAD_WORDS {
+        stamp.clear();
+    }
+    // the time is on the first line only, so the ones under it have its columns for words.
+    let first_w = text_w - crate::text::width(&stamp);
+    let picked = thread_row_picked(app, idx);
+    // 10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so
+    // it is never lost". It was drawn like any other row, so the band is what was missing
+    // (review-log 497).
+    let bg = thread_row_bg(app, idx);
+    let ink = Style::default().fg(palette::text()).bg(bg);
+    let text = format!("{}{}", body_text(app, &m.text), files_summary(&m.files));
+    let mut words = thread_words(&text, first_w, text_w).into_iter();
+    let mut lines = vec![Line::from(vec![
+        Span::styled(
+            if picked { glyph::FOCUS } else { " " },
+            Style::default().fg(palette::accent()).bg(bg),
+        ),
+        Span::styled(author, ink),
+        Span::styled(pad(&words.next().unwrap_or_default(), first_w), ink),
+        Span::styled(stamp, Style::default().fg(palette::dim()).bg(bg)),
+    ])];
+    for piece in words {
+        lines.push(Line::from(Span::styled(
+            format!("{}{}", " ".repeat(author_w + 1), fit(&piece, text_w)),
+            ink,
+        )));
+    }
+    // The reaction line under the message, the same as in the list: ours in accent, the rest
+    // in dim, then a `+` (ui-spec 10.3, review-log 403).
+    if !m.reactions.is_empty() {
+        // on the message's own background, as in the list: on `panel` it cut the root's band.
+        lines.push(Line::from(reaction_line(&m.reactions, bg)));
+    }
+    if picked || idx == 0 {
+        fill_band(&mut lines, width, bg);
+    }
+    lines
+}
+
+/// `wrap` with a first line of its own width. a word longer than a line, which is nearly always a
+/// link, is broken and not cut: no key in the pane opens the rest of a reply.
+fn thread_words(text: &str, first: usize, rest: usize) -> Vec<String> {
+    // two at least, because one glyph can take two and would never fit.
+    let (first, rest) = (first.max(2), rest.max(2));
+    let mut out: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let word = crate::text::visible(word);
+        let wide = crate::text::width(&word);
+        let room = if out.is_empty() { first } else { rest };
+        if !line.is_empty() {
+            if crate::text::width(&line) + 1 + wide <= room {
+                line.push(' ');
+                line.push_str(&word);
+                continue;
+            }
+            out.push(std::mem::take(&mut line));
+        }
+        let room = if out.is_empty() { first } else { rest };
+        if wide <= room {
+            line.push_str(&word);
+            continue;
+        }
+        for ch in word.chars() {
+            let room = if out.is_empty() { first } else { rest };
+            if crate::text::width(&line) + crate::text::width(&ch.to_string()) > room {
+                out.push(std::mem::take(&mut line));
+            }
+            line.push(ch);
+        }
+    }
+    out.push(line);
+    out
 }
 
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
@@ -3535,82 +3686,69 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             );
         }
     }
-    let height = body.height as usize;
+    let width = body.width as usize;
+    // the line that counts new replies is paid for first: a full pane had no row left for it.
+    let height = (body.height as usize).saturating_sub(usize::from(app.new_replies > 0));
     let mut lines: Vec<Line> = Vec::new();
     if app.thread_messages.is_empty() {
         // Cut to the pane like every other line here: a sentence clipped mid-word reads as a bug,
         // which is what `no replies y` was (review-log 382).
         lines.push(Line::from(Span::styled(
-            fit("  no replies yet", body.width as usize),
+            fit("  no replies yet", width),
             Style::default().fg(palette::faint()),
         )));
+    } else {
+        // The root stays on the top line and the replies scroll under it: a thread whose root has
+        // scrolled away is a list of replies to nothing.
+        lines = thread_row(app, 0, width);
+        // a long root gives way to the replies until the cursor is on it.
+        let picked = thread_row_picked(app, 0);
+        let share = if picked { height } else { height / ROOT_SHARE };
+        let most = share.max(2);
+        if lines.len() > most {
+            let cut = lines.len() + 1 - most;
+            lines.truncate(most - 1);
+            let how = if app.focus == Focus::Thread && !picked {
+                ": g g shows them"
+            } else {
+                ""
+            };
+            let bg = thread_row_bg(app, 0);
+            lines.push(Line::from(Span::styled(
+                fit(&format!("   \u{2026} {} more lines{}", cut, how), width),
+                Style::default().fg(palette::faint()).bg(bg),
+            )));
+            fill_band(&mut lines, width, bg);
+        }
     }
-    // The root stays on the top line and the replies scroll under it: a thread whose root has
-    // scrolled away is a list of replies to nothing.
-    let room = height.saturating_sub(1).max(1);
-    // The window follows the cursor now that the pane can take focus (5.3, review-log 486). It
-    // still shows the newest replies by default, because that is what a person opening a thread
-    // wants to read, and it moves up only when the cursor has walked above it.
+    // the window is counted in lines and filled from the newest reply up, so what does not fit goes
+    // from just under the root. counted in messages, a reaction line pushed the newest reply off.
+    //
+    // it moves up only when the cursor has walked above it (5.3, review-log 486), and then it starts
+    // at the cursor's own first line.
+    let room = height.saturating_sub(lines.len());
     let replies = app.thread_messages.len().saturating_sub(1);
-    // The same window the pane showed before it could take focus - the newest `room` replies - so
-    // the default view is unchanged; it moves up only when the cursor has walked above it.
-    let mut start = (replies + 1).saturating_sub(room.max(1)).max(1);
     let cursor = app.thread_cursor.min(replies);
-    if cursor != 0 && cursor < start {
-        start = cursor;
-    }
-    let mut order: Vec<usize> = Vec::new();
-    if !app.thread_messages.is_empty() {
-        order.push(0);
-    }
-    for i in start..app.thread_messages.len() {
-        order.push(i);
-    }
-    for idx in order {
-        let m = &app.thread_messages[idx];
-        let who = match m.user_id.as_deref() {
-            Some(id) if !id.is_empty() => app.name_of(id),
-            _ => "?".to_string(),
-        };
-        // 36 is 10.4's floor for the inside of the pane.
-        let author = format!(" {} ", pad(&who, name_column(body.width as usize, 10, 36)));
-        let text_w = (body.width as usize).saturating_sub(crate::text::width(&author) + 2);
-        let picked = thread_row_picked(app, idx);
-        // 10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so
-        // it is never lost". It was drawn like any other row, so the band is what was missing
-        // (review-log 497).
-        let bg = thread_row_bg(app, idx);
-        let from = lines.len();
-        lines.push(Line::from(vec![
-            Span::styled(
-                if picked { glyph::FOCUS } else { " " },
-                Style::default().fg(palette::accent()).bg(bg),
-            ),
-            Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
-            Span::styled(
-                pad(
-                    &fit(
-                        &format!("{}{}", body_text(app, &m.text), files_summary(&m.files)),
-                        text_w,
-                    ),
-                    text_w,
-                ),
-                Style::default().fg(palette::text()).bg(bg),
-            ),
-        ]));
-        // The reaction line under the message, the same as in the list: ours in accent, the rest
-        // in dim, then a `+` (ui-spec 10.3, review-log 403).
-        if !m.reactions.is_empty() {
-            // on the message's own background, as in the list: on `panel` it cut the root's band.
-            lines.push(Line::from(reaction_line(&m.reactions, bg)));
+    let mut rows: Vec<Vec<Line>> = Vec::new();
+    let mut tall = 0usize;
+    for idx in (1..=replies).rev() {
+        if tall >= room && (cursor == 0 || idx < cursor) {
+            break;
         }
-        if picked || idx == 0 {
-            fill_band(&mut lines[from..], body.width as usize, bg);
-        }
+        let row = thread_row(app, idx, width);
+        tall += row.len();
+        rows.push(row);
     }
+    let from_cursor: usize = if cursor == 0 {
+        0
+    } else {
+        rows.iter().take(replies + 1 - cursor).map(Vec::len).sum()
+    };
+    let above = tall.saturating_sub(room.max(from_cursor));
+    lines.extend(rows.into_iter().rev().flatten().skip(above).take(room));
     // 10.4's `↓ N new replies`, on the pane's last row: the pane has no composer of its own - the one
     // composer serves the thread - so the foot of the body is where the line goes (review-log 499).
-    if app.new_replies > 0 && (lines.len() as u16) < body.height {
+    if app.new_replies > 0 {
         lines.push(Line::from(Span::styled(
             fit(
                 &format!(
@@ -3805,11 +3943,12 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 " actions".to_string()
             },
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
+    fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3889,9 +4028,9 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             " message",
-            Style::default().fg(palette::text()).bg(palette::ground()),
+            Style::default().fg(palette::text()).bg(palette::panel()),
         )))
-        .style(Style::default().bg(palette::ground())),
+        .style(Style::default().bg(palette::panel())),
         head,
     );
     f.render_widget(
@@ -4113,6 +4252,7 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             break;
         }
     }
+    fill_picked(&mut lines, area.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -5275,19 +5415,25 @@ fn time_of(ts: &str, mode: &str) -> String {
 }
 
 /// A timestamp written the way the settings ask for. `auto` is Slack's own rule: the clock
-/// time for today, the day and month for something older this year, the full date for
-/// anything older than that. `now` is passed in rather than read here, so every branch can
-/// be tested without waiting for midnight.
+/// time for today, the weekday and the clock for the six days before it, the day and month for
+/// something older this year, the full date for anything older than that. `now` is passed in rather
+/// than read here, so every branch can be tested without waiting for midnight.
 fn stamp_for(secs: u64, offset_minutes: i32, mode: &str, now: u64) -> String {
     let day = |t: u64| (t as i64 + offset_minutes as i64 * 60).div_euclid(86_400);
     match mode {
         "clock" => stamp_at(secs, offset_minutes),
         "date" => date_at(secs, offset_minutes, day(now)),
         _ => {
-            if day(secs) == day(now) {
-                stamp_at(secs, offset_minutes)
-            } else {
-                date_at(secs, offset_minutes, day(now))
+            // six days back and not seven: a week ago has today's own weekday.
+            match day(now) - day(secs) {
+                0 => stamp_at(secs, offset_minutes),
+                1..=6 => {
+                    // the epoch was a thursday.
+                    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+                    let weekday = DAYS[day(secs).rem_euclid(7) as usize];
+                    format!("{} {}", weekday, stamp_at(secs, offset_minutes))
+                }
+                _ => date_at(secs, offset_minutes, day(now)),
             }
         }
     }
@@ -5402,6 +5548,9 @@ fn composer_line(
     let after = fit(after, room.saturating_sub(crate::text::width(&before)));
     (format!("{}{}{}{}", mark, before, bar, after), None)
 }
+
+/// how many names an open `@` or `#` completion shows at once.
+const COMPLETE_ROWS: usize = 6;
 
 /// `typing` is whether the keys go to the draft: the caret is drawn only then, because one under an
 /// open box or beside a focused list says the words will land where they will not.
@@ -5737,7 +5886,8 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
                 .collect(),
         };
         let mut rows: Vec<Line> = Vec::new();
-        for (n, name) in names.iter().enumerate().take(6) {
+        let top = window_top(app.complete_cursor, COMPLETE_ROWS);
+        for (n, name) in names.iter().enumerate().skip(top).take(COMPLETE_ROWS) {
             let picked = n == app.complete_cursor;
             rows.push(Line::from(Span::styled(
                 format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, name),
@@ -5748,6 +5898,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
                 }),
             )));
         }
+        fill_picked(&mut rows, input.width as usize);
         if rows.is_empty() {
             rows.push(Line::from(Span::styled(
                 if app.completing == Some('@') {
@@ -6044,8 +6195,8 @@ mod tests {
     }
 
     // The three ways of writing a time, from one fixed instant and a fixed "now": auto is
-    // the clock for today and the date before, clock is always the time, date is always the
-    // date, and a year on the date carries the year.
+    // the clock for today, with the weekday for six days and the date before that, clock is
+    // always the time, date is always the date, and a year on the date carries the year.
     #[test]
     fn a_timestamp_reads_the_way_the_setting_asks() {
         let secs = 1_766_000_000u64; // 19:33 UTC on 2025-12-17
@@ -6054,7 +6205,12 @@ mod tests {
         assert_eq!(stamp_for(secs, 0, "clock", today), "19:33");
         assert_eq!(stamp_for(secs, 0, "date", today), "Dec 17");
         let tomorrow = secs + 86_400;
-        assert_eq!(stamp_for(secs, 0, "auto", tomorrow), "Dec 17");
+        assert_eq!(stamp_for(secs, 0, "auto", tomorrow), "Wed 19:33");
+        assert_eq!(stamp_for(secs, 0, "auto", secs + 6 * 86_400), "Wed 19:33");
+        // a week ago has today's own weekday, so there it is the date.
+        assert_eq!(stamp_for(secs, 0, "auto", secs + 7 * 86_400), "Dec 17");
+        // the reader's own weekday: it is thursday the 18th in Kolkata.
+        assert_eq!(stamp_for(secs, 330, "auto", tomorrow), "Thu 01:03");
         assert_eq!(stamp_for(secs, 0, "clock", tomorrow), "19:33");
         let next_year = secs + 400 * 86_400;
         assert_eq!(stamp_for(secs, 0, "auto", next_year), "2025-12-17");
@@ -10745,34 +10901,269 @@ mod tests {
         crate::palette::set_theme("slack dark");
     }
 
+    /// the boxes, by name, and what opens each.
+    const BOXES: [(&str, fn(&mut App)); 18] = [
+        ("settings", |a| a.settings_open = true),
+        ("diagnostics", |a| a.diag_open = true),
+        ("channel info", |a| a.info_open = true),
+        ("workspaces", |a| a.ws_open = true),
+        ("help", |a| a.help_open = true),
+        ("reactions", |a| a.reactions_open = true),
+        ("drafts", |a| a.drafts_open = true),
+        ("browse", |a| a.browse_open = true),
+        ("files", |a| a.files_open = true),
+        ("groups", |a| a.groups_open = true),
+        ("activity", |a| a.activity_open = true),
+        ("person", |a| a.person_open = true),
+        ("switcher", |a| a.switching = true),
+        ("bookmarks", |a| a.bookmarks_open = true),
+        ("pins", |a| a.pins_open = true),
+        ("emoji", |a| a.emoji_picking = true),
+        ("react", |a| a.reacting = true),
+        ("attach", |a| a.picking = true),
+    ];
+
+    // a box is no wider than its cap on a wide window, and its frame, its head and its padding are
+    // the one tone its rows are on.
+    #[test]
+    fn a_box_is_capped_and_one_tone() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack dark");
+        for (name, open) in BOXES {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            for width in [40, 80, 120] {
+                let buf = frame_buffer_at(&app, width, 20);
+                let (left, top) = cells_of(&buf, "┌")[0];
+                let (right, _) = cells_of(&buf, "┐")[0];
+                let cap = match name {
+                    "emoji" | "react" => EMOJI_BOX_W,
+                    _ => BOX_W,
+                };
+                assert_eq!(right + 1 - left, cap.min(width * 8 / 10), "{name} {width}");
+                if width == 120 {
+                    // the number itself and not the constant the code uses: a test that reads the same
+                    // constant cannot catch the constant being changed (review-log 702).
+                    let want = if matches!(name, "emoji" | "react") { 40 } else { 72 };
+                    assert_eq!(right + 1 - left, want, "{name} at 120 columns");
+                }
+                for x in left..=right {
+                    for y in [top, top + 1] {
+                        assert_eq!(buf[(x, y)].bg, palette::panel(), "{name} at {x},{y}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// a thread of `n` messages, `ROOT` and then `R01` up, with nothing in the list beside it.
+    fn a_thread(n: usize) -> App {
+        let mut app = crate::fixture::app();
+        app.set_messages(Vec::new());
+        app.ui.set("timestamps", "clock");
+        app.thread_open = true;
+        app.thread_root = Some("1766700000.000100".to_string());
+        app.thread_messages = (0..n)
+            .map(|i| {
+                let ts = format!("17667000{:02}.000100", i);
+                oblak_store::Message::text("C2", &ts, "U1", &format!("R{:02}", i))
+            })
+            .collect();
+        app.thread_messages[0].text = "ROOT".to_string();
+        app
+    }
+
+    fn numbered(n: usize) -> String {
+        let words: Vec<String> = (0..n).map(|i| format!("w{:03}", i)).collect();
+        words.join(" ")
+    }
+
+    // every word of a long reply is on the screen, its time on the first line and its reactions
+    // under the last, in a pane full of replies with reaction lines of their own.
+    #[test]
+    fn the_newest_reply_is_read_whole_in_a_full_thread() {
+        let mut app = a_thread(30);
+        for m in &mut app.thread_messages {
+            m.reactions = thumbs();
+        }
+        app.thread_messages[29].text = numbered(40);
+        let time = time_of(&app.thread_messages[29].ts, "clock");
+        for width in [80, 140] {
+            let frame = frame_text_at(&app, width, 30);
+            for word in numbered(40).split(' ') {
+                assert!(frame.contains(word), "{word} at {width}:\n{frame}");
+            }
+            let lines: Vec<&str> = frame.lines().collect();
+            let at = |word: &str| {
+                let found = lines.iter().position(|l| l.contains(word));
+                found.unwrap_or_else(|| panic!("no {word}:\n{frame}"))
+            };
+            assert!(at("ROOT") < at("w000"), "{frame}");
+            assert!(lines[at("w000")].contains(&time), "{frame}");
+            assert!(!lines[at("w039")].contains(&time), "{frame}");
+            let under = lines[at("w039") + 1];
+            assert!(under.contains(&reaction_glyph("thumbsup")), "{frame}");
+        }
+    }
+
+    // the cursor's reply is in view from its first line, with replies of several lines round it.
+    #[test]
+    fn the_thread_window_keeps_a_cursor_among_long_replies() {
+        let mut app = a_thread(30);
+        for (i, m) in app.thread_messages.iter_mut().enumerate().skip(1) {
+            m.text = format!("R{:02} {}", i, numbered(30));
+        }
+        app.focus = Focus::Thread;
+        for cursor in 1..30 {
+            app.thread_cursor = cursor;
+            let frame = frame_text_at(&app, 140, 30);
+            let name = format!("R{:02}", cursor);
+            let row = frame.lines().find(|l| l.contains(&name));
+            let row = row.unwrap_or_default();
+            assert!(row.contains("\u{258c} U1"), "{name}:\n{frame}");
+        }
+    }
+
+    // a long root leaves the replies half the pane, and is whole while the cursor is on it.
+    #[test]
+    fn a_long_root_gives_way_until_the_cursor_is_on_it() {
+        let mut app = a_thread(20);
+        app.thread_messages[0].text = numbered(140);
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(frame.contains("w000"), "{frame}");
+        assert!(!frame.contains("w139"), "{frame}");
+        assert!(frame.contains("more lines"), "{frame}");
+        assert!(frame.contains("R19"), "{frame}");
+        app.focus = Focus::Thread;
+        app.thread_cursor = 0;
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(frame.contains("w139"), "{frame}");
+    }
+
+    // the line that says replies are waiting is there in a full pane, which is where they wait.
+    #[test]
+    fn a_full_thread_still_says_new_replies_are_waiting() {
+        let mut app = a_thread(40);
+        app.new_replies = 2;
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(frame.contains("2 new replies"), "{frame}");
+        assert!(frame.contains("R39"), "{frame}");
+    }
+
+    // no line is wider than its room and no letter is lost, in a link longer than a line too.
+    #[test]
+    fn a_replys_words_are_wrapped_and_never_cut() {
+        let link = format!("https://example.invalid/{}", "path/".repeat(12));
+        let text = format!("look at {} \u{65e5}\u{672c}\u{8a9e} please", link);
+        for first in 2..40 {
+            let rest = first + 6;
+            let lines = thread_words(&text, first, rest);
+            for (i, line) in lines.iter().enumerate() {
+                let room = if i == 0 { first } else { rest };
+                assert!(crate::text::width(line) <= room, "{first}: {lines:?}");
+            }
+            assert_eq!(lines.concat().replace(' ', ""), text.replace(' ', ""));
+        }
+    }
+
+    /// forty channels, `room-00` up, and no sidebar rows to be mistaken for a list's.
+    fn forty_rooms() -> App {
+        let mut app = crate::fixture::app();
+        let base = app.rows[0].clone();
+        app.sections.clear();
+        app.rows = (0..40)
+            .map(|i| {
+                let mut row = base.clone();
+                row.id = format!("C{}", i);
+                row.name = format!("room-{:02}", i);
+                row
+            })
+            .collect();
+        app
+    }
+
+    // the picked row is on the screen wherever the cursor is, in the switcher and in completion.
+    #[test]
+    fn the_switcher_and_completion_keep_the_cursor_in_view() {
+        for cursor in 0..40 {
+            let mut app = forty_rooms();
+            app.switching = true;
+            app.switch_cursor = cursor;
+            let picked = format!("\u{258c} #{}", app.rows[app.switch_hits()[cursor]].name);
+            for (width, height) in [(40, 16), (80, 20), (140, 40)] {
+                let frame = frame_text_at(&app, width, height);
+                assert!(frame.contains(&picked), "{picked}:\n{frame}");
+                assert!(frame.contains("esc cancel"), "{frame}");
+            }
+            let mut app = forty_rooms();
+            app.completing = Some('#');
+            app.complete_cursor = cursor;
+            let picked = format!("\u{258c} room-{:02}", cursor);
+            let frame = frame_text(&app);
+            assert!(frame.contains(&picked), "{picked}:\n{frame}");
+        }
+    }
+
+    // a workspace's own emoji past the box are scrolled to, their names whole, with the block on
+    // the picked one.
+    #[test]
+    fn the_emoji_grids_keep_the_cursor_in_view() {
+        for reacting in [false, true] {
+            let mut app = crate::fixture::app();
+            app.custom_emoji = (0..60)
+                .map(|i| (format!("custom-{:02}", i), String::new()))
+                .collect();
+            app.reacting = reacting;
+            app.emoji_picking = !reacting;
+            let rows = app.emoji_rows();
+            for cursor in rows.len() - 60..rows.len() {
+                app.react_cursor = cursor;
+                let frame = frame_text(&app);
+                let picked = format!("\u{258c}{}", rows[cursor].0);
+                assert!(frame.contains(&picked), "{picked}:\n{frame}");
+                assert!(frame.contains("esc cancel"), "{frame}");
+            }
+        }
+    }
+
+    // the picked row is lit to the edge of its box, its list or its pane, and not only as far as its
+    // words.
+    #[test]
+    fn a_picked_row_is_lit_to_the_edge() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack dark");
+        let mut app = forty_rooms();
+        app.switching = true;
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (_, y) = cells_of(&buf, "\u{258c} #room-00")[0];
+        let (right, _) = cells_of(&buf, "┐")[0];
+        // the column before the border is the box's padding and not the row's.
+        assert_eq!(buf[(right - 2, y)].bg, palette::raised());
+        assert_eq!(buf[(right - 1, y)].bg, palette::panel());
+
+        let mut app = forty_rooms();
+        app.completing = Some('#');
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (_, y) = cells_of(&buf, "\u{258c} room-00")[0];
+        assert_eq!(buf[(79, y)].bg, palette::raised());
+
+        let mut app = forty_rooms();
+        app.search_open = true;
+        app.search_kind = "channels".to_string();
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (_, y) = cells_of(&buf, "\u{258c} # room-00")[0];
+        assert_eq!(buf[(79, y)].bg, palette::raised());
+        assert_eq!(buf[(79, y + 1)].bg, palette::panel());
+    }
+
     // every box leaves the conversation on the screen, and quietens it and the whole sidebar by the
     // same share: the heading above the box's rows and the rows below them too.
     #[test]
     fn every_box_is_over_a_veiled_conversation() {
         let _turn = crate::palette::test_lock::take();
         crate::palette::set_theme("slack dark");
-        let boxes: [(&str, fn(&mut App)); 18] = [
-            ("settings", |a| a.settings_open = true),
-            ("diagnostics", |a| a.diag_open = true),
-            ("channel info", |a| a.info_open = true),
-            ("workspaces", |a| a.ws_open = true),
-            ("help", |a| a.help_open = true),
-            ("reactions", |a| a.reactions_open = true),
-            ("drafts", |a| a.drafts_open = true),
-            ("browse", |a| a.browse_open = true),
-            ("files", |a| a.files_open = true),
-            ("groups", |a| a.groups_open = true),
-            ("activity", |a| a.activity_open = true),
-            ("person", |a| a.person_open = true),
-            ("switcher", |a| a.switching = true),
-            ("bookmarks", |a| a.bookmarks_open = true),
-            ("pins", |a| a.pins_open = true),
-            ("emoji", |a| a.emoji_picking = true),
-            ("react", |a| a.reacting = true),
-            ("attach", |a| a.picking = true),
-        ];
         let veiled = |c| crate::paint::mix(c, palette::ground(), BEHIND);
-        for (name, open) in boxes {
+        for (name, open) in BOXES {
             let mut app = crate::fixture::app();
             open(&mut app);
             let buf = frame_buffer_at(&app, 80, 20);
@@ -11101,7 +11492,7 @@ mod tests {
     }
 
     /// wear a look with its scene on and check the one box on the frame: the first and last rows
-    /// inside it are on the paper, and the column of padding is `raised` with nothing drawn in it.
+    /// inside it are on the paper, and so is the column of padding, with nothing drawn in it.
     fn the_box_is_flat_under_a_look(app: &mut App) {
         // no messages, so the only corners on the frame are the box's.
         app.set_messages(Vec::new());
@@ -11119,7 +11510,7 @@ mod tests {
         }
         for y in top + 1..bottom {
             for x in [left + 1, right - 1] {
-                assert_eq!(buf[(x, y)].bg, palette::raised(), "at {x},{y}");
+                assert_eq!(buf[(x, y)].bg, app.theme.paper(), "at {x},{y}");
                 assert_eq!(buf[(x, y)].symbol(), " ", "at {x},{y}");
             }
         }

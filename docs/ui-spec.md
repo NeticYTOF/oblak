@@ -113,8 +113,8 @@ theme values so the client feels like Slack, not like a generic TUI.
 | Token | Hex | 256 | Used for |
 |---|---|---|---|
 | `ground` | `#1a1d21` | 234 | Window background, gutters, rail |
-| `panel` | `#222529` | 235 | Sidebar and message pane background |
-| `raised` | `#2c2d30` | 236 | Selected row, overlay background |
+| `panel` | `#222529` | 235 | Sidebar, message pane and overlay background |
+| `raised` | `#2c2d30` | 236 | Selected row |
 | `line` | `#35373b` | 237 | Overlay borders, dividers |
 | `text` | `#d1d2d3` | 252 | Primary text |
 | `dim` | `#9b9c9e` | 246 | Timestamps, metadata, secondary |
@@ -321,8 +321,8 @@ Rules:
 
 ### 7.1 Overlay rules
 
-- An overlay is a centred box, `raised` background, `line` border, one column of
-  inner padding, never wider than 80% of the window and never taller than 80%.
+- An overlay is a centred box, `panel` background, `line` border, one column of
+  inner padding, never wider than 80% of the window or 72 columns and never taller than 80%.
   **What the code does today.** Every overlay draws that box. The bookmarks and pinned views
   were the last two drawing a header row and a body over the whole main pane, and they are
   boxes now (review-log 526, 527). The rest - the
@@ -839,6 +839,8 @@ names the root and a composer at its foot.
 - The root is always drawn at the top, even when scrolled down, in a `raised`
   band so it is never lost.
 - Replies page upward like the main list; the same grouping rules apply.
+- A reply is wrapped and never cut, with its time on its first line. A root longer than half
+  the pane is cut with a count of the lines left out, until the cursor is on it (review-log 702).
 - Following state: `following` / `not following` in the thread header, toggled
   with `f`. Threads you were mentioned in are followed by default, as in Slack.
 - A narrow thread pane drops the header's facts in one order: the participant count first,
@@ -939,8 +941,9 @@ first, then the ones this workspace uses most, then categories by name search.
   Custom workspace emoji come from `emoji.list`, and their cell carries `:name:`
   rather than the `⌗` glyph: the name is what a person types to filter, so it is the
   useful half (review-log 550). The grid's cell width is the longest name in the set,
-  capped at 20 columns with the tail ellipsized, and every cell is that width so the
-  columns stay aligned. A window too narrow for four of those cells falls back to the
+  capped at 17 columns with the tail ellipsized, and every cell is that width so the
+  columns stay aligned. The overlay grows past its 40 columns, up to 72, only for such names
+  (review-log 702). A window too narrow for four of those cells falls back to the
   glyph grid, `⌗` and all.
 - Skin tones: `1`-`6` on a highlighted emoji pick a tone; the choice is
   remembered for the session.
@@ -1222,7 +1225,8 @@ dms | all | nothing`, keywords, quiet hours.
   `density` (`comfortable` / `compact`; compact names a run of messages from one person
   once and keeps the column, so the text still lines up),
   `timestamps` (`auto` / `clock` / `date`, kept in `ui_state`; `auto` is Slack's rule -
-  the time for today, the day and month before that, the full date once the year turns),
+  the time for today, the weekday and the time for the six days before it, the day and month
+  before that, the full date once the year turns),
   `thread pane width` (50 / 62 / 75, kept in `ui_state` and clamped to 30-80 so a value
   typed into the file by hand cannot leave the channel a sliver), `save to` (a path typed
   once into the same one-line prompt the attach key uses, defaulting to

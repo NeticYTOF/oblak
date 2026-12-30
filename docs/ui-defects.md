@@ -11,7 +11,8 @@ text. This file is that list, recovered on 30 dec from the round's own report, s
 again. Line numbers are in `crates/oblak-tui/src/ui.rs` unless another file is named, and they were
 right when the review was made, not now.
 
-Closed: 1, 2, 3, 4, 6, 8, 9, 10, 14, 15. Open: 5, 7, 11, 12, 13. Review-log 701 closed 2, 3, 4 and 8.
+Closed: all fifteen. Review-log 701 closed 2, 3, 4 and 8, and 702 closed 5, 7, 11, 12 and 13. The five of
+702 were checked by reading only.
 
 ## 1. The sidebar never scrolls. closed
 Rows past the bottom of the window were never drawn, so dms at the end of a long list could not be
@@ -36,7 +37,7 @@ Authors read `U07ABCDEF` instead of `alice`. `:3514` uses `user_id` directly; th
 `name_of` at `:4229`. Fix: use `app.name_of(id)`, and include thread authors in `App::unnamed`
 (`app.rs:2140`) or people who only replied in the thread stay as ids.
 
-## 5. Thread replies are cut to one line. open
+## 5. Thread replies are cut to one line. closed
 In a 40-column pane that leaves about 25 columns of words and no pane key opens the rest. There is no
 time on any row. The window counts messages, not lines, so reaction lines push the newest replies off
 the bottom. `:3500`, `:3523-3539`. Fix: wrap the body with the existing `wrap`, then trim lines from
@@ -46,7 +47,7 @@ just under the root until the pane fits.
 With a thread open it said `Message #general` while enter posted to the thread; a dm read
 `Message #alice`. `:5590-5594`, spec 10.4 draws `Reply...`.
 
-## 7. Messages from before today have no time. open
+## 7. Messages from before today have no time. closed
 Every row under a `-- Dec 23 --` rule repeats `Dec 23`, and the hour appears nowhere. `:5211-5216`;
 spec 4.5 asks for `Tue 14:32` this week. Fix: a branch for the last seven days that prints weekday and
 clock.
@@ -64,19 +65,19 @@ mention did not stand out. `:3677`.
 Once read, the channel you are in had the same grey name as the others. `:390-397`, spec 4.2 asks for
 `text`.
 
-## 11. Every overlay is 80% of the window wide, in three tones. open
+## 11. Every overlay is 80% of the window wide, in three tones. closed
 At 200 columns a five-line person card is 160 wide, and the 20-column emoji grid sits at the left of a
 box that size. Inside, the frame is `raised`, the head `ground` and the body `panel`, so in a look it
 reads as a tinted ring around a hole. Width at `:715-722`, tone at `:771`, each pane's head row. Fix:
 cap the width at about 72 (40 for emoji, per 10.6) and use one background for frame, head and body.
 
-## 12. The cursor leaves the visible list in three pickers. open
+## 12. The cursor leaves the visible list in three pickers. closed
 Switcher: past the last visible row the selected row is always one below the box. Emoji grids do not
 scroll, so workspace emoji past the box are unreachable by eye. `@` and `#` completion draw six rows
 but the cursor goes further. `:2796`, `:3115`, `:3214`, `:5660`. Fix: `height - 3` in the switcher and
 the existing `window_top` in the other two.
 
-## 13. Selection is ragged or barely visible. open
+## 13. Selection is ragged or barely visible. closed
 The highlight stops where the words stop in the switcher, the files, people and channels results and
 completion. The emoji cursor is only a tone change, about 1.1:1 in slack dark. `:2830`, `:3907`,
 `:3959`, `:5662`, `:3104`, `:3203`. Fix: `fill_band` on selected rows, and start the picked emoji cell

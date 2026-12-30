@@ -11452,6 +11452,78 @@ because that line is drawn from its start; at about 20 columns the composer's la
 neither the draft nor the caret shows; and a live message in the list from somebody not yet named keeps the id
 until something else asks for names.
 
+seen on screen, 30 dec: the thread pane's names, in the frame at 120x36 koi. no new fixture was
+needed. `fixtures/demo-koi-thread.jsonl` is an answers file, not a boot fixture, so the invocation is
+`oblak.exe --fake fixtures\demo-koi.jsonl --fixture --answers fixtures\demo-koi-thread.jsonl --theme
+koi --script "tab,t"`. the pane reads `Bob Chen`, `Alice Meh...`, `Aarav Sin...` under
+`thread - 2 replies - 3 in it - not following`.
+
+## 702. replies are read whole with their time, this week has a clock, boxes are capped and one tone, and the cursor stays in sight and lit to the edge
+
+30 dec. Defects 5, 7, 11, 12 and 13 of `docs/ui-defects.md`, in that order, which closes the list. Everything
+here was checked by reading only: nothing was compiled, no test was run, and no frame was looked at.
+
+Changed:
+
+- 5, the thread pane. Before: each reply was one line cut with `…`, no row had a time, and reaction lines pushed
+  the newest reply off the bottom. After: a reply is wrapped under its own first word, a long link is broken and
+  not cut, and the time is dim at the right of the first line. The pane is filled by lines from the newest reply
+  up, so what does not fit goes from just under the root. A root longer than half the pane ends in
+  `… 9 more lines` until the cursor is on it. `↓ 2 new replies` now has a row in a full pane, where it was not
+  drawn before.
+- 7, the time in the list, the thread, the search results and activity's thread rows. Before: every row under
+  `-- Dec 23 --` said `Dec 23`. After: `Tue 14:32` for the six days before today. A message seven days old or
+  more still says only its date, which is what 4.5 asks, so its hour is still nowhere under `auto`.
+- 11, every box. Before: 80% of the window, 160 columns at 200, with a `raised` frame, a `ground` or `raised`
+  head and `panel` rows. After: 80% and never over 72 columns, 40 for the emoji grids, all of it on `panel`.
+  The emoji box grows past 40 only when a workspace's own emoji need it for their names, so its width can change
+  as the filter is typed.
+- 12, the switcher, both emoji grids, and `@` and `#` completion. Before: the cursor walked out of what was
+  drawn. After: the rows scroll with it, and the switcher and the grids keep their footer.
+- 13, the picked row of every list in a box, the search results and completion. Before: the light stopped where
+  the words did. After: it runs to the edge. That is more lists than the defect names, because the cause was the
+  same. The picked emoji starts with `▌` in accent.
+
+Taste calls, all in `ui.rs` and all chosen without a frame:
+
+- `BOX_W` 72 and `EMOJI_BOX_W` 40, the widest a box gets.
+- `NAME_CAP`, 17 columns for a custom emoji's name, was 20. It follows from `BOX_W`: four have to fit.
+- `ROOT_SHARE` 2, a long root gets one part in this many of the pane.
+- `THREAD_WORDS` 12, a reply with fewer columns than this for words loses its time.
+- `COMPLETE_ROWS` 6, unchanged, and now it has a name.
+- The tone of a box has no constant. It is `palette::panel()` in `box_draw` and in each box's head, because the
+  rows were on it already. Another tone means changing the rows as well.
+
+Tests written, not run: `the_newest_reply_is_read_whole_in_a_full_thread`,
+`the_thread_window_keeps_a_cursor_among_long_replies`, `a_long_root_gives_way_until_the_cursor_is_on_it`,
+`a_full_thread_still_says_new_replies_are_waiting`, `a_replys_words_are_wrapped_and_never_cut`,
+`a_box_is_capped_and_one_tone` (18 boxes), `the_switcher_and_completion_keep_the_cursor_in_view`,
+`the_emoji_grids_keep_the_cursor_in_view`, `a_picked_row_is_lit_to_the_edge` (the switcher, completion and the
+channel results; the other lists share the call and have no test of their own). Changed to expect the new look:
+`a_timestamp_reads_the_way_the_setting_asks` and `the_box_is_flat_under_a_look`.
+`every_box_is_over_a_veiled_conversation` takes its boxes from a list it now shares.
+
+Remains:
+
+- A run of the tests and a look at frames, the boxes in slack dark first: there `panel` is close to what is
+  behind the box, and the border has to carry the edge.
+- A reply, or a root with the cursor on it, that is taller than the pane shows only its first pane-full. There
+  is no scrolling by line.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
+Found on the way and not fixed, from reading: the groups and files boxes and the member and invite lists in
+channel info never scroll, so their cursor can leave the box as the switcher's did; a long list in the channel
+browser looks to be drawn one row too tall, which would cost it its footer; in a window too narrow for custom
+emoji names the cell shows a cut name and not the `⌗` of 10.6; and the thread draws a deleted message's text as
+it was given, not `this message was deleted`.
+
+review, 30 dec. `a_box_is_capped_and_one_tone` read `BOX_W` and `EMOJI_BOX_W` to work out what
+it expected, so it passed with `BOX_W` set to 200: a test that reads the same constant the code uses
+cannot catch the constant changing. it now also checks the width at 120 columns against the number
+itself, 72 and 40, and that fails when `BOX_W` is changed. seen on screen at 120x36 koi: a narrower
+box in one tone, the conversation dimmed around it, the switcher's picked row lit to the edge, and
+replies wrapped whole with their time.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
