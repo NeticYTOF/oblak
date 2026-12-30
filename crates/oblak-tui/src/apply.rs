@@ -1513,7 +1513,9 @@ fn apply_one(app: &mut App, line: &Line) {
                 } else {
                     app.pending_copy = Some(link.to_string());
                 }
-            } else if data.get("files").is_some() {
+            } else if data.get("files").is_some_and(|v| v.is_array()) {
+                // an upload answers `files` as a count, and reading it as a listing opened an empty
+                // files pane after a good upload (review-log 720).
                 apply_files(app, data);
             } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
                 apply_browse(app, data);
@@ -1888,6 +1890,12 @@ fn apply_one(app: &mut App, line: &Line) {
                             let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len()
                                 && app.thread_below.get() == 0;
                             app.thread_messages.push(row.clone());
+                            // a page on its way replaces these rows, and it was asked for before this
+                            // reply existed: it is kept to go back on when the page lands
+                            // (review-log 720).
+                            if app.thread_asked.is_some() {
+                                app.thread_arrived.push(row.clone());
+                            }
                             // it can be the first word from somebody nobody has named yet.
                             app.names_wanted = true;
                             if at_bottom {
@@ -2366,6 +2374,13 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
         app.thread_messages = rows;
         app.thread_cursor += added;
     } else {
+        // the page replaces the rows, and a reply told while it was on its way may be older than the
+        // ask that page answers: it goes back on, once, in its place (review-log 720).
+        for row in std::mem::take(&mut app.thread_arrived) {
+            if !page.iter().any(|m| m.ts == row.ts) {
+                page.push(row);
+            }
+        }
         app.thread_messages = page;
     }
     app.names_wanted = true;
@@ -3914,6 +3929,93 @@ mod tests {
             "an empty cursor means there is nothing older"
         );
         assert!(!app.thread_paging, "and the pane is not still waiting");
+    }
+
+    // a reply told while the pane's page is on its way is not on that page, which was asked for before it
+    // existed: it goes back on when the page lands, once (review-log 720).
+    #[test]
+    fn a_reply_told_while_the_page_is_on_its_way_is_still_in_the_pane() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"202.0","user_id":"U1","text":"while it loaded","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 1, "the reply lands first");
+        // the page was asked for before that reply, so it does not have it.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"200.0","text":"a"},{"ts":"201.0","text":"b"}]}}"#,
+            ),
+        );
+        let ts: Vec<&str> = app
+            .thread_messages
+            .iter()
+            .map(|m| m.ts.as_str())
+            .collect();
+        assert_eq!(ts, vec!["200.0", "201.0", "202.0"], "and it is still there");
+
+        // a page that already has it does not put it on twice.
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"202.0","user_id":"U1","text":"while it loaded","thread_ts":"100.0"}}"#,
+            ),
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"202.0","text":"while it loaded"}]}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 1, "it is on the page already");
+
+        // and a pane closed before the page lands keeps none of them.
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C2","ts":"203.0","user_id":"U1","text":"later","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_arrived.len(), 1);
+        app.close_thread();
+        assert!(app.thread_arrived.is_empty(), "a closed pane keeps none");
+    }
+
+    // an upload that worked answers `files` as a count. read as a listing, it opened an empty files pane
+    // over the channel that was on screen (review-log 720).
+    #[test]
+    fn an_upload_that_worked_does_not_open_an_empty_files_pane() {
+        let mut app = crate::fixture::app();
+        app.files_open = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"files":2,"file_ids":["F1","F2"]}}"#,
+            ),
+        );
+        assert!(!app.files_open, "no pane is opened");
+        assert!(app.files.is_empty(), "and no listing is invented");
+        // the listing itself still opens the pane and fills it.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"files":[{"id":"F1","name":"one.pdf","bytes":10}],"next_cursor":""}}"#,
+            ),
+        );
+        assert!(app.files_open, "the listing opens it");
+        assert_eq!(app.files.len(), 1);
+        assert_eq!(app.files[0].name, "one.pdf");
     }
 
     // an older page that slack refuses is not on its way any more, so the pane can ask for it again. the

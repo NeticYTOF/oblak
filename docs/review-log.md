@@ -12364,6 +12364,31 @@ Remains:
 - A run of the tests and both formatters, for 705 to 719.
 - The one still open under `Found by round 718` and the four under `Found by round 719` in `docs/ui-defects.md`.
 
+## 720. an upload no longer opens an empty files pane, and a reply told while its page is on its way stays in the pane
+
+Written by hand while Opus was out: its five-hour limit was reached at 20:05 and the round it had started was
+abandoned before it wrote anything. Nothing was compiled, run or formatted, and no frame was looked at.
+
+- The answer to an upload is `{files: 2, file_ids: [...]}`, and any answer with `files` in it was taken for the
+  channel's file list, so an upload that worked opened an empty files pane over the channel on screen. The listing
+  is now recognised by `files` being an array, which is what 10.21's page is (`apply_one`, `apply.rs`).
+- A thread's page replaces the rows in the pane, and it was asked for before a reply that landed meanwhile, so that
+  reply was missing until the thread was opened again. A reply told while `thread_asked` is set is now kept, and put
+  back on the page when it lands, once: a page that already has that `ts` is not given it twice. `close_thread` and
+  `connection_lost` clear them, so a closed pane keeps none (`apply.rs`, `app.rs`).
+- The moment between the last look at a page and the page's line being written is left as it is, on purpose.
+  Nothing the sidecar holds closes it: the event and the page are written on different goroutines, and the page's
+  line is written after its own last look. The kept copy is dropped for it, so the next open has the event.
+
+Tests written, not run, with literals for what they expect:
+`a_reply_told_while_the_page_is_on_its_way_is_still_in_the_pane` and
+`an_upload_that_worked_does_not_open_an_empty_files_pane`.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 720.
+- The three still open under `Found by round 718` and `Found by round 719` in `docs/ui-defects.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

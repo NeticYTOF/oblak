@@ -206,12 +206,13 @@ All three were closed in review-log 704, checked by reading only.
   their workspace, and replies did not (`reply`, `ipc.go`; `apply_one`, `apply.rs`). closed in 719, by reading only
 - The answer to an upload is `{files: 1, file_ids}`, and the client takes any answer with `files` in it for the
   channel's file list, so an upload that worked opens an empty files pane (`apply_one`, `apply.rs`; `upload`,
-  `runtime.go`)
+  `runtime.go`). closed in 720, by reading only: the listing is the answer whose `files` is an array
 - A reply that arrives while its thread's page is on its way can be missing from the pane until the thread is opened
-  again: a thread's page is asked for again only for your own reactions (`thread`, `runtime.go`)
+  again: a thread's page is asked for again only for your own reactions (`thread`, `runtime.go`). closed in 720, by reading only: the reply is kept and put back on the page when it lands
 - An event sent in the moment between the last look at a page and the page's line being written is before it on the
   wire and not on it, so the pane can miss it. The kept copy is dropped, so the next open has it (`history`,
-  `conversationOpen`, `runtime.go`)
+  `conversationOpen`, `runtime.go`). left open on purpose in 720: the event and the page are written on different
+  goroutines, and the page's line is written after its own last look, so nothing the sidecar holds closes it
 - On a message with so many reactions that Slack cuts the list, a page Slack made without your reaction, though it
   was asked for after it, still shows one too few until the next page (`settle_reactions`, `app.rs`)
 

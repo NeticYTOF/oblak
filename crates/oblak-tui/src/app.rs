@@ -514,6 +514,9 @@ pub struct App {
     /// The request that older page was asked for with. A refusal carries nothing else that says it is
     /// about this one (review-log 718).
     pub thread_older: Option<u64>,
+    /// Replies that landed in the open thread while its page was on its way. The page replaces the
+    /// rows, and it may have been asked for before one of them existed (review-log 720).
+    pub thread_arrived: Vec<oblak_store::Message>,
     pub thread_participants: Vec<String>,
     /// Who is typing in the open channel, by id and name, in the order they started. The
     /// hint is built from this at draw time: the spec names two people, and a
@@ -1817,6 +1820,7 @@ impl App {
             thread_next: None,
             thread_paging: false,
             thread_older: None,
+            thread_arrived: Vec::new(),
             thread_participants: Vec::new(),
             typing: Vec::new(),
             thread_typing: Vec::new(),
@@ -2108,6 +2112,7 @@ impl App {
         self.thread_next = None;
         self.thread_paging = false;
         self.thread_older = None;
+        self.thread_arrived.clear();
         self.thread_messages.clear();
         self.thread_participants.clear();
         self.thread_to(0);
@@ -3722,6 +3727,7 @@ impl App {
         // an older page that was on its way is not coming, and the pane asks for one at a time.
         self.thread_paging = false;
         self.thread_older = None;
+        self.thread_arrived.clear();
         // a new sidecar carries no workspace until it is asked to connect one.
         self.teams.clear();
         self.lost_at = None;
