@@ -341,7 +341,8 @@ Rules:
 - Only one overlay at a time. Opening another replaces it.
 - `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
   inside.
-- The area outside is dimmed by drawing it in `dim`; there is no blur, no shadow.
+- The area outside keeps what it showed, mixed half way toward `ground`. On a terminal
+  with 256 colours or fewer it is drawn in `dim` instead. No blur, no shadow.
 - A list overlay (switcher, search, picker) has a query line at the top, results
   below, and a footer with `↑↓ move · ⏎ choose · esc close`.
 

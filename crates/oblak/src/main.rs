@@ -594,18 +594,18 @@ where
             }
         }
         // A page whose authors nobody has named asks for their names once. The
-        // sidecar takes at most fifty ids a call and caches what it has resolved, so
-        // this is one request per page at most.
+        // sidecar caches what it has resolved, and refuses a call with more than fifty ids
+        // whole, which a page and a thread together can be, so they go fifty at a time.
         if app.names_wanted {
             let ids = app.unnamed();
             app.names_wanted = false;
-            if !ids.is_empty() {
-                if let Some(c) = side.ipc() {
+            if let Some(c) = side.ipc() {
+                for some in ids.chunks(50) {
                     let _ = c.send(
                         "people",
                         serde_json::json!({
                             "team_id": app.team_id,
-                            "user_ids": ids,
+                            "user_ids": some,
                         }),
                     );
                 }

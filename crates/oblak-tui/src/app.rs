@@ -2299,11 +2299,12 @@ impl App {
         }
     }
 
-    /// The author ids in the open page that no people reply has named yet, in page
-    /// order and without repeats.
+    /// The author ids in the open page and the open thread that no people reply has named yet, in
+    /// page order and without repeats. The thread's are here because somebody who only replied in it
+    /// can be on no row of the page.
     pub fn unnamed(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for m in self.messages() {
+        for m in self.messages().iter().chain(&self.thread_messages) {
             let id = match m.user_id.as_deref() {
                 Some(id) if !id.is_empty() => id,
                 _ => continue,

@@ -477,129 +477,8 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     .areas(area);
 
     draw_header(f, header, app, narrow);
-    // 7.1 measures an overlay against the window, and every overlay branch below was handed the
-    // main column: at 80x20 that is a 44-column box, and the help descriptions and the settings
-    // values were cut to fit it. The window's width across the list's own rows, so the header and
-    // the composer keep theirs, and the box covers the part of the sidebar it sits over, which is
-    // what a centred overlay does (review-log 535).
-    let wide = Rect::new(0, list.y, window, list.height);
-    if app.settings_open {
-        draw_settings(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.diag_open {
-        draw_diagnostics(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.info_open {
-        draw_channel_info(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.ws_open {
-        draw_workspaces(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.help_open {
-        draw_help(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.reactions_open {
-        // The reactions box is seven rows over a message: the message it belongs to stays on the
-        // screen behind it, dimmed, the way the search answer keeps the conversation (338). A box
-        // that blanked the screen left a person reading who reacted to what with no sight of the
-        // what (review-log 387).
-        draw_messages(f, list, app);
-        draw_reactions(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.drafts_open || app.drafts_pane_wanted {
-        draw_drafts(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.browse_open {
-        draw_browse(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.files_open {
-        draw_files(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.groups_open {
-        draw_groups(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.activity_open {
-        draw_activity(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.person_open {
-        draw_person(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.switching {
-        draw_switch(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.bookmarks_open {
-        draw_bookmarks(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.pins_open {
-        draw_pins(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.emoji_picking {
-        // The grid is a box over the draft it fills, not a pane that replaces the screen: it is
-        // four rows tall and the conversation it is being typed over is still worth seeing
-        // (review-log 387).
-        draw_messages(f, list, app);
-        draw_emoji(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.reacting {
-        // Same for the react grid, and more so: the grid acts on one message, and the message is
-        // what the screen behind it has to keep. A box that blanked the conversation left a person
-        // picking an emoji with no sight of what they were reacting to (review-log 387).
-        draw_messages(f, list, app);
-        draw_react(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.detail_open {
-        draw_messages(f, list, app);
-        draw_detail(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.menu.is_some() {
-        // 10.12's list acts on one message, so the conversation stays behind it for the same reason
-        // the react grid does (review-log 437).
-        draw_messages(f, list, app);
-        draw_menu(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
-    if app.picking {
-        draw_picker(f, wide, app);
-        draw_composer(f, composer, app, narrow);
-        return;
-    }
+    // before any box, so every box has the conversation behind it: most of them drew over an empty
+    // pane, and what he was reading was gone until the box closed.
     if app.thread_open {
         // 5.2 rule 1: below 120 columns of window the thread opens *over* the main pane instead of
         // beside it, and closes back to it. The split this replaces squeezed the list to an author
@@ -622,7 +501,126 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     } else {
         draw_messages(f, list, app);
     }
-    draw_composer(f, composer, app, narrow);
+    // 7.1 measures an overlay against the window, and every overlay branch below was handed the
+    // main column: at 80x20 that is a 44-column box, and the help descriptions and the settings
+    // values were cut to fit it. The window's width across the list's own rows, so the header and
+    // the composer keep theirs, and the box covers the part of the sidebar it sits over, which is
+    // what a centred overlay does (review-log 535).
+    let wide = Rect::new(0, list.y, window, list.height);
+    if app.settings_open {
+        draw_settings(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.diag_open {
+        draw_diagnostics(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.info_open {
+        draw_channel_info(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.ws_open {
+        draw_workspaces(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.help_open {
+        draw_help(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.reactions_open {
+        // The reactions box is seven rows over a message: the message it belongs to stays on the
+        // screen behind it, dimmed, the way the search answer keeps the conversation (338). A box
+        // that blanked the screen left a person reading who reacted to what with no sight of the
+        // what (review-log 387).
+        draw_reactions(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.drafts_open || app.drafts_pane_wanted {
+        draw_drafts(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.browse_open {
+        draw_browse(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.files_open {
+        draw_files(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.groups_open {
+        draw_groups(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.activity_open {
+        draw_activity(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.person_open {
+        draw_person(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.switching {
+        draw_switch(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.bookmarks_open {
+        draw_bookmarks(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.pins_open {
+        draw_pins(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.emoji_picking {
+        // The grid is a box over the draft it fills, not a pane that replaces the screen: it is
+        // four rows tall and the conversation it is being typed over is still worth seeing
+        // (review-log 387).
+        draw_emoji(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.reacting {
+        // Same for the react grid, and more so: the grid acts on one message, and the message is
+        // what the screen behind it has to keep. A box that blanked the conversation left a person
+        // picking an emoji with no sight of what they were reacting to (review-log 387).
+        draw_react(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.detail_open {
+        draw_detail(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.menu.is_some() {
+        // 10.12's list acts on one message, so the conversation stays behind it for the same reason
+        // the react grid does (review-log 437).
+        draw_menu(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    if app.picking {
+        draw_picker(f, wide, app);
+        draw_composer(f, composer, app, narrow, false);
+        return;
+    }
+    let typing = app.focus == Focus::Main && app.composer_focus;
+    draw_composer(f, composer, app, narrow, typing);
 }
 
 /// The workspace picker: every workspace the sidecar holds, the one on screen marked. A
@@ -693,7 +691,7 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("workspaces"), (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, Some("workspaces"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -713,18 +711,41 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// line. It is the screen a person is sent to when something is wrong, so it says
 /// "asking" rather than showing an empty box before the first answer arrives.
 /// 7.1's overlay box: centred, `raised` background, `line` border, one column of inner padding,
-/// never wider than 80% of the window and never taller than 80%. The area outside is painted in the
-/// ground colour rather than left as it was, so what is under the box reads as background. Answers
-/// the area the contents go in.
-///
-/// Every converted pane but search uses this one (review-log 336-338); the soft pair below is the
-/// same box over a dimmed screen, for the pane whose answer is read against what is behind it.
-fn overlay(f: &mut Frame, area: Rect, title: Option<&str>) -> Rect {
-    f.render_widget(
-        Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
-        area,
-    );
+/// never wider than 80% of the window and never taller than 80%. What is outside is veiled and not
+/// erased. Answers the area the contents go in.
+fn overlay(f: &mut Frame, area: Rect, app: &App, title: Option<&str>) -> Rect {
+    dim_behind(f, area, app);
     overlay_box(f, area, title, None)
+}
+
+/// how far what is behind a box is taken toward the paper: half way still reads, and is quieter than
+/// the words in the box.
+const BEHIND: f32 = 0.5;
+
+/// quieten what a box is drawn over. a veil and not one ink for all of it: `dim` is an ink for words,
+/// so a look's scene became loud blotches of it, and one ground for every row lost the selected one.
+fn dim_behind(f: &mut Frame, pane: Rect, app: &App) {
+    // too short for a box: the one line that is drawn instead has the rows to itself.
+    if pane.height < 3 {
+        clear_to_paper(f, pane);
+        return;
+    }
+    // the box's pane is the list's rows. the sidebar has rows above and below those, and they stayed
+    // lit when only the pane was dimmed. the last row of the window is the status line's.
+    let beside = RAIL_W + sidebar_width(pane.width, app);
+    let foot = f.area().bottom().saturating_sub(1);
+    let under = Rect::new(0, pane.bottom(), beside, foot.saturating_sub(pane.bottom()));
+    for part in [Rect::new(0, 0, beside, pane.y), pane, under] {
+        if palette::depth() == palette::Depth::True {
+            crate::paint::veil(f.buffer_mut(), part, palette::ground(), BEHIND);
+        } else {
+            // an indexed colour has no numbers to mix, so there it is still the one ink.
+            f.buffer_mut().set_style(
+                part,
+                Style::default().fg(palette::dim()).bg(palette::ground()),
+            );
+        }
+    }
 }
 
 /// The box itself: clear, `raised`, `line` border, a title, and one column of padding on each side.
@@ -813,13 +834,10 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
 }
 
 /// A pane that knows how many rows it has only after building them: the box is drawn at the height
-/// they need, up to 7.1's ceiling, over the pane's ground. The rows were built against
+/// they need, up to 7.1's ceiling, over the veiled pane. The rows were built against
 /// `box_inner(box_rect(pane, None))`, whose width is the width the drawn box gets.
-fn overlay_sized(f: &mut Frame, pane: Rect, title: Option<&str>, rows: u16) -> Rect {
-    f.render_widget(
-        Block::default().style(Style::default().bg(palette::ground()).fg(palette::dim())),
-        pane,
-    );
+fn overlay_sized(f: &mut Frame, pane: Rect, app: &App, title: Option<&str>, rows: u16) -> Rect {
+    dim_behind(f, pane, app);
     box_draw(f, box_rect(pane, Some(rows)), title)
 }
 
@@ -898,7 +916,7 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     }
     // The box's title already says `diagnostics`, so the head row that said it again is gone and
     // its row went to the facts (review-log 529). Only the box's own two rows are added.
-    let area = overlay_sized(f, pane, Some("diagnostics"), lines.len() as u16);
+    let area = overlay_sized(f, pane, app, Some("diagnostics"), lines.len() as u16);
     let body = area;
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -1071,7 +1089,7 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // The title says `channel info`, so the head row that said it again is gone and its row went
     // to the facts, the way the diagnostics box lost its own (review-log 529, 533). Only the box's
     // two rows are added.
-    let area = overlay_sized(f, pane, Some("channel info"), lines.len() as u16);
+    let area = overlay_sized(f, pane, app, Some("channel info"), lines.len() as u16);
     let body = area;
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -1230,7 +1248,7 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // The box's title says `settings`, so the head row that said it again is gone and its row went
     // to the list, the way the diagnostics, drafts and channel info boxes lost theirs (review-log
     // 529, 532, 533, 537). Only the box's own two rows are added.
-    let area = overlay_sized(f, pane, Some("settings"), shown.len() as u16);
+    let area = overlay_sized(f, pane, app, Some("settings"), shown.len() as u16);
     let body = area;
     // Built once the box has a width: what it says depends on how much room it has, and the numbers
     // come before the keys (review-log 385).
@@ -1767,7 +1785,7 @@ fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     // The box is drawn in the area it is given, which `draw_main` makes window-wide: the band is not
     // cleared first, because the overlay paints it and a `Clear` here erased the sidebar behind the
     // box instead of leaving it dimmed (review-log 538).
-    let area = overlay(f, area, Some("help"));
+    let area = overlay(f, area, app, Some("help"));
     // A page is what fits: the head, the query line when there is one, the keys, and the footer.
     let query_line = app.help_searching || !app.help_query.is_empty();
     let rows = (area.height as usize)
@@ -1955,7 +1973,7 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
     // One row for the head above the rows; the box adds its own two.
     // The border said `reactions` and the head said `reactions · 0`: one title, and the copy
     // with the count is the one to keep (review-log 555).
-    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -1989,8 +2007,8 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
         "?".to_string()
     };
     let box_title = format!("drafts · {}", count);
-    // `box_draw` paints the box alone, and nothing else draws the list's space round it.
-    fill_paper(f.buffer_mut(), pane, app, palette::ground());
+    // `box_draw` draws the box alone.
+    dim_behind(f, pane, app);
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2189,7 +2207,7 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
     } else {
         "groups".to_string()
     };
-    let area = overlay_sized(f, pane, Some(&title), lines.len() as u16);
+    let area = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -2257,7 +2275,7 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
         .map(|r| r.name.clone())
         .unwrap_or_default();
     let title = format!("files \u{00b7} #{}", channel);
-    let area = overlay_sized(f, pane, Some(&title), lines.len() as u16);
+    let area = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         area,
@@ -2343,7 +2361,7 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the channels; the box adds its own two.
-    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
@@ -2399,8 +2417,8 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     } else {
         format!("activity · filter {}", app.activity_filter.name())
     };
-    // The space round the box, as in the drafts pane.
-    fill_paper(f.buffer_mut(), pane, app, palette::ground());
+    // Round the box, as in the drafts pane.
+    dim_behind(f, pane, app);
     let area = box_draw(f, box_rect(pane, None), Some(&box_title));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // The counts, in the width the box gives them: at 24x14 the box is 16 columns and the full line
@@ -2790,7 +2808,7 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(palette::faint()),
     )));
     // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -2883,7 +2901,7 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     // One row for the query above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -2908,8 +2926,8 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     // gets every row it had and the pane stops being one of the interim full-pane views
     // (review-log 527).
     let box_title = format!("bookmarks · {}", app.bookmarks.len());
-    // The space round the box, as in the drafts pane.
-    fill_paper(f.buffer_mut(), area, app, palette::ground());
+    // Round the box, as in the drafts pane.
+    dim_behind(f, area, app);
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -2979,8 +2997,8 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     // 7.1: a box, like the bookmarks view beside it, with the count in the title where the header
     // row used to put it (review-log 527).
     let box_title = format!("pinned · {}", app.pins.len());
-    // The space round the box, as in the drafts pane.
-    fill_paper(f.buffer_mut(), area, app, palette::ground());
+    // Round the box, as in the drafts pane.
+    dim_behind(f, area, app);
     let area = box_draw(f, box_rect(area, None), Some(&box_title));
     let body = area;
     let height = body.height as usize;
@@ -3160,7 +3178,7 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     // One row for the head above the grid; the box adds its own two.
-    let area = overlay_sized(f, pane, None, (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
@@ -3259,7 +3277,7 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
         )));
     }
     // One row for the head above the grid; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("emoji"), (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, Some("emoji"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     fit_last_hint(&mut lines, body.width as usize);
     f.render_widget(
@@ -3325,7 +3343,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     // One row for the head above the entries; the box adds its own two.
-    let area = overlay_sized(f, pane, Some("attach"), (lines.len() + 1) as u16);
+    let area = overlay_sized(f, pane, app, Some("attach"), (lines.len() + 1) as u16);
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -3411,6 +3429,17 @@ fn thread_row_bg(app: &App, idx: usize) -> ratatui::style::Color {
         palette::raised()
     } else {
         palette::panel()
+    }
+}
+
+/// how many columns a sender's name takes, the same for every row so the words under each other start
+/// in one column. a pane narrower than `roomy` gives a fifth of itself: at 24 columns the full twelve
+/// left four for the message.
+fn name_column(pane: usize, most: usize, roomy: usize) -> usize {
+    if pane >= roomy {
+        most
+    } else {
+        (pane / 5).clamp(4, most)
     }
 }
 
@@ -3539,8 +3568,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     }
     for idx in order {
         let m = &app.thread_messages[idx];
-        let who = m.user_id.clone().unwrap_or_else(|| "?".to_string());
-        let author = format!(" {} ", fit(&who, 10));
+        let who = match m.user_id.as_deref() {
+            Some(id) if !id.is_empty() => app.name_of(id),
+            _ => "?".to_string(),
+        };
+        // 36 is 10.4's floor for the inside of the pane.
+        let author = format!(" {} ", pad(&who, name_column(body.width as usize, 10, 36)));
         let text_w = (body.width as usize).saturating_sub(crate::text::width(&author) + 2);
         let picked = thread_row_picked(app, idx);
         // 10.4: "the root is always drawn at the top, even when scrolled down, in a `raised` band so
@@ -3762,7 +3795,7 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
         " \u{23ce} runs it \u{b7} esc closes",
         Style::default().fg(palette::faint()),
     )));
-    let box_area = overlay_sized(f, area, None, (lines.len() + 1) as u16);
+    let box_area = overlay_sized(f, area, app, None, (lines.len() + 1) as u16);
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
     f.render_widget(
@@ -3840,7 +3873,7 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
         " any key closes",
         Style::default().fg(palette::faint()),
     )));
-    let box_area = overlay_sized(f, area, None, (rows.len() + 1) as u16);
+    let box_area = overlay_sized(f, area, app, None, (rows.len() + 1) as u16);
     let [head, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
     // The box is only as wide as the window, and a row wider than that used to be cut by the border
@@ -4270,7 +4303,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 Some(id) if !id.is_empty() => app.name_of(id),
                 _ => "?".to_string(),
             };
-            let author = format!(" {} ", fit(&who, 12));
+            // 60 is where the row gives up the time's own column too (5.2 rule 4).
+            let author = format!(" {} ", pad(&who, name_column(area.width as usize, 12, 60)));
             // Compact density names a run of messages from one person once: the space is
             // kept so the text still lines up column for column, and the first row of the
             // run is the one that says who it is.
@@ -5309,14 +5343,15 @@ fn stamp_at(secs: u64, offset_minutes: i32) -> String {
 /// drawn into a one-row paragraph hides everything after the break, which is why this exists
 /// (review-log 400).
 ///
-/// With the caret moved it is the line the caret is on, and the caret is drawn as `\u{258f}` where
-/// the next character will land (review-log 433). `None` is the end of the draft, which is the one
-/// place the caret could be while the composer was append-only, so that case is the old one exactly.
+/// With the caret moved it is the line the caret is on. While the composer has the keys the caret is
+/// drawn as `\u{258f}` where the next character will land (review-log 433), the end of the draft
+/// included: that is where it nearly always is.
 fn composer_line(
     draft: &str,
     caret: Option<usize>,
     sel: Option<(usize, usize)>,
     room: usize,
+    typing: bool,
 ) -> (String, Option<(usize, usize)>) {
     // A selection is drawn on the line it starts on, cut from the right rather than the left: the
     // beginning of the range is the part a person needs to see. The caret gives way to the range
@@ -5343,34 +5378,34 @@ fn composer_line(
         return (text, if e > s { Some((s, e)) } else { None });
     }
     let at = caret.map(|c| c.min(draft.len())).unwrap_or(draft.len());
-    if at >= draft.len() {
-        return (
-            match draft.rsplit_once('\n') {
-                None => fit(draft, room),
-                Some((_, last)) => {
-                    format!("\u{23ce} {}", fit_tail(last, room.saturating_sub(2)))
-                }
-            },
-            None,
-        );
-    }
     let start = draft[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
     let end = draft[at..]
         .find('\n')
         .map(|i| at + i)
         .unwrap_or(draft.len());
-    let before = &draft[start..at];
+    // cleaned before it is measured, as `fit` does it: `fit_tail` does not.
+    let before = crate::text::visible(&draft[start..at]);
     let after = &draft[at..end];
     let mark = if start > 0 { "\u{23ce} " } else { "" };
-    // The caret and the words after it are paid for first, so the cut lands on the words before.
-    let room = room.saturating_sub(crate::text::width(mark) + crate::text::width(after) + 1);
-    (
-        format!("{}{}\u{258f}{}", mark, fit_tail(before, room), after),
-        None,
-    )
+    let bar = if typing && room > 0 { "\u{258f}" } else { "" };
+    let room = room.saturating_sub(crate::text::width(mark) + crate::text::width(bar));
+    // what is typed lands before the caret, so those words keep at least half the row. the words after
+    // it were paid for first, and a long line edited near its start showed only an ellipsis there.
+    let kept = room
+        .saturating_sub(crate::text::width(after))
+        .max(room / 2);
+    let before = if kept == 0 {
+        String::new()
+    } else {
+        fit_tail(&before, kept)
+    };
+    let after = fit(after, room.saturating_sub(crate::text::width(&before)));
+    (format!("{}{}{}{}", mark, before, bar, after), None)
 }
 
-fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
+/// `typing` is whether the keys go to the draft: the caret is drawn only then, because one under an
+/// open box or beside a focused list says the words will land where they will not.
+fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: bool) {
     // The ground under every state of these rows. Only the plain composer painted its own: the
     // filter, search, picker and path lines named an ink and no ground, so `slack light` wrote
     // them in near-black on whatever the terminal's own background was.
@@ -5654,14 +5689,14 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     let mut spans: Vec<Span> = vec![Span::styled(label, Style::default().fg(palette::accent()))];
     if app.draft.is_empty() {
         spans.push(Span::styled(
-            pad("", room),
-            Style::default().fg(palette::faint()),
+            pad(if typing { "\u{258f}" } else { "" }, room),
+            Style::default().fg(palette::text()),
         ));
     } else {
         // A draft with lines in it shows the line being typed and says there are more above it: the
         // composer is one row, and a `\n` drawn into a one-row paragraph hides everything after it
         // (review-log 400).
-        let (text, sel) = composer_line(&app.draft, app.caret, app.selection(), room);
+        let (text, sel) = composer_line(&app.draft, app.caret, app.selection(), room, typing);
         let body = Style::default().fg(palette::text());
         match sel {
             Some((from, to)) => {
@@ -10689,7 +10724,7 @@ mod tests {
         crate::palette::set_theme("slack dark");
     }
 
-    // The four panes that draw their box without `overlay` have the ground round it as well.
+    // The four panes that draw their box without `overlay` veil what is round it as well.
     #[test]
     fn the_space_round_a_box_is_the_themes() {
         let _turn = crate::palette::test_lock::take();
@@ -10703,9 +10738,150 @@ mod tests {
         for open in panes {
             let mut app = crate::fixture::app();
             open(&mut app);
-            assert_eq!(ground_of(&app, 79, 1), crate::palette::LIGHT.ground);
+            let light = crate::palette::LIGHT;
+            let veiled = crate::paint::mix(light.panel, light.ground, BEHIND);
+            assert_eq!(ground_of(&app, 79, 1), veiled);
         }
         crate::palette::set_theme("slack dark");
+    }
+
+    // every box leaves the conversation on the screen, and quietens it and the whole sidebar by the
+    // same share: the heading above the box's rows and the rows below them too.
+    #[test]
+    fn every_box_is_over_a_veiled_conversation() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack dark");
+        let boxes: [(&str, fn(&mut App)); 18] = [
+            ("settings", |a| a.settings_open = true),
+            ("diagnostics", |a| a.diag_open = true),
+            ("channel info", |a| a.info_open = true),
+            ("workspaces", |a| a.ws_open = true),
+            ("help", |a| a.help_open = true),
+            ("reactions", |a| a.reactions_open = true),
+            ("drafts", |a| a.drafts_open = true),
+            ("browse", |a| a.browse_open = true),
+            ("files", |a| a.files_open = true),
+            ("groups", |a| a.groups_open = true),
+            ("activity", |a| a.activity_open = true),
+            ("person", |a| a.person_open = true),
+            ("switcher", |a| a.switching = true),
+            ("bookmarks", |a| a.bookmarks_open = true),
+            ("pins", |a| a.pins_open = true),
+            ("emoji", |a| a.emoji_picking = true),
+            ("react", |a| a.reacting = true),
+            ("attach", |a| a.picking = true),
+        ];
+        let veiled = |c| crate::paint::mix(c, palette::ground(), BEHIND);
+        for (name, open) in boxes {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            let buf = frame_buffer_at(&app, 80, 20);
+            let words = cells_of(&buf, "morning all");
+            assert_eq!(words.len(), 1, "{name}: the first message is above the box");
+            assert_eq!(buf[words[0]].fg, veiled(palette::text()), "{name}: words");
+            // 80x20: the sidebar is columns 3 to 20, its heading is row 0 and its last row is 18.
+            let team = cells_of(&buf, "hackclub")[0];
+            assert_eq!(team.1, 0, "{name}");
+            assert_eq!(buf[team].fg, veiled(palette::text()), "{name}: heading");
+            assert_eq!(buf[(5, 18)].bg, veiled(palette::panel()), "{name}: foot");
+        }
+    }
+
+    // the message a reaction is for is still told from the others behind the grid.
+    #[test]
+    fn the_selected_row_shows_through_the_veil() {
+        let _turn = crate::palette::test_lock::take();
+        crate::palette::set_theme("slack dark");
+        let mut app = crate::fixture::app();
+        app.reacting = true;
+        app.msg_cursor = 0;
+        let buf = frame_buffer_at(&app, 80, 20);
+        let row = row_of(&buf, "morning all");
+        assert_eq!(
+            buf[(79, row)].bg,
+            crate::paint::mix(palette::raised(), palette::ground(), BEHIND)
+        );
+        assert_ne!(buf[(79, row)].bg, buf[(79, row + 1)].bg);
+    }
+
+    // the caret is at the end of what is typed, in an empty draft and past the end of the row, and only
+    // while the keys go there.
+    #[test]
+    fn the_composer_keeps_the_end_of_the_line_and_its_caret_in_view() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        let row = |app: &App| {
+            let frame = frame_text(app);
+            let row = frame.lines().find(|l| l.contains("Message #"));
+            row.unwrap_or_default().trim_end().to_string()
+        };
+        assert!(row(&app).ends_with("#general  \u{258f}"), "{:?}", row(&app));
+        app.draft = format!("START {}END", "word ".repeat(30));
+        assert!(row(&app).ends_with("END\u{258f}"), "{:?}", row(&app));
+        assert!(!row(&app).contains("START"), "{:?}", row(&app));
+        // the message list has the keys, and then a box over the composer has them.
+        app.composer_focus = false;
+        assert!(row(&app).ends_with("END"), "{:?}", row(&app));
+        app.composer_focus = true;
+        app.help_open = true;
+        assert!(row(&app).ends_with("END"), "{:?}", row(&app));
+    }
+
+    // near the start of a long line the words before the caret are kept, and no row is overrun.
+    #[test]
+    fn the_composer_shows_what_is_typed_before_a_long_tail() {
+        let draft = format!("typed here {}", "tail ".repeat(30));
+        let (line, _) = composer_line(&draft, Some(10), None, 40, true);
+        assert!(line.starts_with("typed here\u{258f} tail"), "{:?}", line);
+        for room in 0..40 {
+            for at in [Some(10), None] {
+                let (line, _) = composer_line(&draft, at, None, room, true);
+                assert!(crate::text::width(&line) <= room, "{room}: {line:?}");
+            }
+        }
+    }
+
+    // the thread names its people as the list does.
+    #[test]
+    fn the_thread_pane_draws_names_not_ids() {
+        let mut app = crate::fixture::app();
+        app.names = vec![("U07ABCDEF".to_string(), "alice".to_string())];
+        app.set_messages(Vec::new());
+        app.thread_open = true;
+        app.thread_messages = vec![oblak_store::Message::text(
+            "C2",
+            "1766700001.000100",
+            "U07ABCDEF",
+            "ROOT",
+        )];
+        let frame = frame_text_at(&app, 140, 30);
+        let row = frame.lines().find(|l| l.contains("ROOT"));
+        assert!(row.unwrap_or_default().contains("alice"), "{}", frame);
+        assert!(!frame.contains("U07"), "{}", frame);
+    }
+
+    // the words start in one column whoever wrote them, in the list and in the thread, wide and narrow.
+    #[test]
+    fn message_words_start_in_one_column() {
+        let mut app = crate::fixture::app();
+        let rows: Vec<oblak_store::Message> = ["bo", "a long name indeed", "\u{65e5}\u{672c}"]
+            .iter()
+            .enumerate()
+            .map(|(i, who)| {
+                let ts = format!("176670000{}.000100", i);
+                oblak_store::Message::text("C2", &ts, who, "WORDS")
+            })
+            .collect();
+        app.set_messages(rows.clone());
+        app.thread_messages = rows;
+        for thread in [false, true] {
+            app.thread_open = thread;
+            for width in [30, 80, 119] {
+                let at = cells_of(&frame_buffer_at(&app, width, 20), "WORDS");
+                assert_eq!(at.len(), 3, "{width} thread {thread}");
+                assert!(at.iter().all(|(x, _)| *x == at[0].0), "{width}: {at:?}");
+            }
+        }
     }
 
     /// The row of a frame that has these words on it.

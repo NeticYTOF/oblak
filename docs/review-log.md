@@ -11408,6 +11408,50 @@ the list 692 and 700 both pointed at was never written down, so it is now `docs/
 fifteen as the review made them, with the six 692 closed and the nine open marked. nothing in this
 round is guessed from numbers.
 
+## 701. a box leaves the conversation behind it, the composer has a caret, the thread has names, and the words line up
+
+30 dec. Defects 2, 3, 4 and 8 of `docs/ui-defects.md`, in that order. Everything here was checked by reading
+only: nothing was compiled, no test was run, and no frame was looked at.
+
+Changed:
+
+- 2, every box and the sidebar. Before: most boxes were drawn over an empty pane, a look's scene turned into
+  loud `dim` blotches, and the workspace name and the last three sidebar rows stayed lit. After: the messages,
+  and an open thread, stay readable round the box, half way toward the paper; the whole sidebar is quietened by
+  the same share; and the selected row still shows. The header, the composer and the status line stay lit. With
+  256 colours or fewer there is nothing to mix, so what is behind is there in the one `dim` ink. `draw_main`
+  draws the messages before any box, and `dim_behind` does the rest. 7.1 of the ui spec says so now.
+- 3, the composer's input row. Before: no caret at the end of a draft or in an empty one, and a long line was
+  cut at its end. After: `▏` where the next character lands, and a long line reads `…last words▏`. The caret
+  goes when a box, the list, the sidebar or the thread has the keys. With the caret moved back into a long line,
+  the words before it keep at least half the row.
+- 4, the thread pane's authors. Before: `U07ABCDEF`. After: `alice`, with the id there until the answer lands.
+  Opening a thread, or a live reply in it, asks for the names it lacks. The sidecar refuses more than fifty ids
+  in one call, so `main.rs` sends them fifty at a time.
+- 8, the rows of the list and of the thread. Before: the words began wherever the name ended. After: one column.
+  The name has 12 columns in the list and 10 in the thread, and a longer one is cut with `…`. A narrow pane
+  gives it a fifth of its width and never under 4: 11 at an 80-column window, 7 at 40.
+
+Tests written, not run: `every_box_is_over_a_veiled_conversation` (18 boxes),
+`the_selected_row_shows_through_the_veil`, `the_composer_keeps_the_end_of_the_line_and_its_caret_in_view`,
+`the_composer_shows_what_is_typed_before_a_long_tail`, `the_thread_pane_draws_names_not_ids`,
+`a_thread_asks_for_the_names_of_its_people`, `message_words_start_in_one_column`.
+`the_space_round_a_box_is_the_themes` expected flat `ground` round a box and now expects the veiled `panel`. The
+calls of fifty have no test, because the loop in `main.rs` cannot be called from one. By arithmetic
+`wire_syntax_is_drawn_as_words` fits its row exactly at 80x20, so it is the old test most likely to fail.
+
+Remains:
+
+- 5, 7, 11, 12 and 13 of `docs/ui-defects.md`. 5 is next.
+- A look at a frame. Half way for the veil and the narrow name widths were chosen without one: `BEHIND` and
+  `name_column` in `ui.rs`.
+- What 700 lists as remaining.
+
+Found on the way and not fixed, from reading: a selection near the end of a long line is off the screen,
+because that line is drawn from its start; at about 20 columns the composer's label takes the whole row, so
+neither the draft nor the caret shows; and a live message in the list from somebody not yet named keeps the id
+until something else asks for names.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

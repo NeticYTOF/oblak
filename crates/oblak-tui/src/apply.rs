@@ -850,7 +850,8 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
             None => app.names.push((id.to_string(), name.to_string())),
         }
     }
-    app.names_wanted = false;
+    // `names_wanted` is the loop's to clear, when it asks: cleared here, a thread page read just before
+    // this reply lost its own ask.
 }
 
 /// The person reply. Read field by field off the generic value for the same reason as
@@ -1741,6 +1742,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         if app.thread_open && app.thread_root.as_deref() == Some(root.as_str()) {
                             let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len();
                             app.thread_messages.push(row.clone());
+                            // it can be the first word from somebody nobody has named yet.
+                            app.names_wanted = true;
                             if at_bottom {
                                 app.thread_cursor = app.thread_messages.len().saturating_sub(1);
                             } else {
@@ -2184,6 +2187,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
     } else {
         app.thread_messages = page;
     }
+    app.names_wanted = true;
     app.thread_messages
         .sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
     let root = asked_root.or_else(|| app.thread_messages.first().map(|m| m.ts.clone()));
@@ -3606,6 +3610,40 @@ mod tests {
             "an empty cursor means there is nothing older"
         );
         assert!(!app.thread_paging, "and the pane is not still waiting");
+    }
+
+    // somebody who is only in the thread is asked about by the thread's page and by a live reply, and
+    // the answer to an earlier ask does not call that off.
+    #[test]
+    fn a_thread_asks_for_the_names_of_its_people() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.names_wanted = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"100.0","user_id":"U71","text":"root"}]}}"#,
+            ),
+        );
+        assert!(app.names_wanted);
+        assert!(app.unnamed().contains(&"U71".to_string()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"people":[{"id":"U5","display_name":"eve"}]}}"#,
+            ),
+        );
+        assert!(app.names_wanted, "the thread's ask is still owed");
+        app.names_wanted = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"101.0","user_id":"U72","text":"late","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert!(app.names_wanted);
+        assert!(app.unnamed().contains(&"U72".to_string()));
     }
 
     // An edit or a delete of a reply reaches the open thread's own rows, which are a page rather than

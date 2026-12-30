@@ -11,13 +11,13 @@ text. This file is that list, recovered on 30 dec from the round's own report, s
 again. Line numbers are in `crates/oblak-tui/src/ui.rs` unless another file is named, and they were
 right when the review was made, not now.
 
-Closed: 1, 6, 9, 10, 14, 15. Open: 2, 3, 4, 5, 7, 8, 11, 12, 13.
+Closed: 1, 2, 3, 4, 6, 8, 9, 10, 14, 15. Open: 5, 7, 11, 12, 13. Review-log 701 closed 2, 3, 4 and 8.
 
 ## 1. The sidebar never scrolls. closed
 Rows past the bottom of the window were never drawn, so dms at the end of a long list could not be
 seen, and the cursor walked off the bottom with them. `:429-436`.
 
-## 2. Opening most overlays erases the conversation. open
+## 2. Opening most overlays erases the conversation. closed
 Help, switcher, person card, settings, attach and ten others never draw the messages behind them.
 With a look on, the scene's shapes stay but are recoloured to `dim`, a text-strength ink, so the box
 sits in loud blotches. The react picker does draw the messages but flattens the selected row's
@@ -25,13 +25,13 @@ background. The workspace name and the last three sidebar rows stay fully lit. B
 fills at `:697-700` and `:793-796`; spec 7.1 says the outside is dimmed. Fix: call `draw_messages`
 before the overlay branches and replace both fills with `paint::veil` toward `ground`.
 
-## 3. The composer has no caret, and a long line hides what you type. open
+## 3. The composer has no caret, and a long line hides what you type. closed
 With the caret at the end, which is the normal case, none is drawn. A one-line draft is cut at its
 end, so past the pane's width the new words do not appear. `:5308`; the comment at `:5266` says it is
 tail-fitted but only multi-line drafts are. Fix: `fit_tail(draft, room - 1)` plus a caret while the
 composer has focus, and the empty draft at `:5610` needs it too.
 
-## 4. The thread pane shows raw slack ids as names. open
+## 4. The thread pane shows raw slack ids as names. closed
 Authors read `U07ABCDEF` instead of `alice`. `:3514` uses `user_id` directly; the main list uses
 `name_of` at `:4229`. Fix: use `app.name_of(id)`, and include thread authors in `App::unnamed`
 (`app.rs:2140`) or people who only replied in the thread stay as ids.
@@ -51,7 +51,7 @@ Every row under a `-- Dec 23 --` rule repeats `Dec 23`, and the hour appears now
 spec 4.5 asks for `Tue 14:32` this week. Fix: a branch for the last seven days that prints weekday and
 clock.
 
-## 8. Message text starts in a different column for each sender. open
+## 8. Message text starts in a different column for each sender. closed
 The name is cut to 12 columns but never padded, so the left edge of the text is ragged. The thread
 pane does the same. `:4232`, `:3515`. Fix: `pad(&fit(&who, 12), 12)`, and the same with 10 in the
 thread.
