@@ -404,3 +404,31 @@ the way back is paid again, because nothing is cached. What does not stand is th
 Flat within the spread of two runs, as 736 was. The allocation is the number that moved in both rounds
 (492,575 -> 103,175 bytes a frame at 200x20 with 200 messages, and no growth at 2,000); the draw's
 milliseconds were never mostly the rows.
+
+## 31 dec, round 739: working set on the binary that ships today
+
+The 26 and 27 dec tables above are stale: the store's window is 200 per channel now, the pane stopped
+drawing the whole page (736, 737), and the binary has changed under all of it. Re-measured on the release
+binary rebuilt 31 dec.
+
+Method: `target\release\oblak.exe --fake fixtures\<fixture>.jsonl --frame-time 100 80x20`, peak working
+set sampled every 1 ms from PowerShell while the process lived, three runs each. `--frame-time 100` rather
+than the single `--dump-frame` the 26 dec rows used, because a one-frame process is too short to sample:
+one of the `perf_200` runs below read 2.6 MiB with `--dump-frame`, which is the sampler missing the
+process, not the process using less.
+
+| fixture | messages | peak working set, MiB (three runs) |
+| --- | --- | --- |
+| `perf_0.jsonl` | 0 | 2.6, 2.6, 2.6 |
+| `perf_200.jsonl` | 200 | 6.41, 7.88, 6.98 |
+| `perf_2000.jsonl` | 2000 | 11.02, 10.68, 11.02 |
+
+Against the 27 dec rows (7.28 / 7.55 / 10.26 with the window at 2,000): the empty channel is 2.6 MiB
+where it was 7.28, the 200-message channel is about the same, and the 2,000-message one is 10.7 to 11.0
+where it was 10.26, so the smaller window did not show up in the peak at the top end. What the peak is
+mostly made of at 2,000 messages is not established here, so this page does not say: the fixture holds
+2,000 messages as text before the window caps what the store keeps, and that would put the peak in the
+parse rather than in the rows, but that is a hypothesis and not measured.
+
+Against the budgets in `docs/memory.md`: the UI budget is 40 MiB idle with one channel open and the
+whole-app budget is 70 MiB. The worst reading here is 11.02 MiB, and the empty channel is 2.6.

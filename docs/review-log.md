@@ -12832,3 +12832,24 @@ now says which profile each table came from, and the ui-spec budget row carries 
 
 The lesson is the one the review log keeps relearning: a number without its profile is not a measurement
 of the thing that ships.
+
+## 739. the working set, re-measured on today's binary
+
+The memory tables in `docs/performance.md` were from 26 and 27 dec, before the store's window became 200
+and before the pane stopped drawing the whole page. Re-measured on the release binary rebuilt 31 dec,
+`--frame-time 100 80x20` with the peak working set sampled every 1 ms, three runs:
+
+| fixture | messages | 27 dec | 31 dec |
+| --- | --- | --- | --- |
+| `perf_0` | 0 | 7.28 | 2.6, 2.6, 2.6 |
+| `perf_200` | 200 | 7.55 | 6.41, 7.88, 6.98 |
+| `perf_2000` | 2000 | 10.26 | 11.02, 10.68, 11.02 |
+
+The empty channel is 4.7 MiB lighter than it was, the 200-message one is the same band, and the 2,000 one
+is a little heavier rather than lighter, so the smaller window did not show at the top end. Why is not
+established: the fixture holds 2,000 messages as text before the window caps the store, which would put the
+peak in the parse, and that is written down as a hypothesis rather than a finding. Worst reading 11.02 MiB
+against a 40 MiB UI budget and 70 MiB whole-app.
+
+Method note worth keeping: `--dump-frame` is too short a process for a 1 ms sampler - one `perf_200` run
+read 2.6 MiB that way, which is the sampler missing it. The `--frame-time 100` rows are the ones to trust.
