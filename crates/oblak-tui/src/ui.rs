@@ -581,7 +581,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 Span::styled(lead, Style::default().fg(lead_ink).bg(bg)),
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
                 Span::styled(badge, Style::default().fg(badge_ink).bg(bg)),
-                Span::styled(draft, Style::default().fg(palette::accent()).bg(bg)),
+                // the mark of a half-written message is an action and not a place, so it is not in
+                // `accent`: that is where the keys go, and no key ever goes here (30 dec, his word).
+                Span::styled(draft, Style::default().fg(palette::text()).bg(bg)),
                 // the column before the edge: without it the open row's band stopped one short.
                 Span::styled(" ", Style::default().bg(bg)),
             ]));
@@ -8615,6 +8617,11 @@ mod tests {
             "and the one without a draft does not:\n{}",
             other
         );
+        // the mark is an action and not a place, so it is not in `accent` (30 dec, his word).
+        let _turn = crate::palette::test_lock::take();
+        let buf = frame_buffer_at(&app, 80, 20);
+        let (x, y) = cell_of(&buf, "\u{270e}");
+        assert_eq!(buf[(x, y)].fg, palette::text(), "the mark of a draft");
     }
 
     // The message list's own hint row names `u`, the first unread message, in the space `t thread`

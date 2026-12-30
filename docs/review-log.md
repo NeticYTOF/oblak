@@ -12405,6 +12405,23 @@ Data and docs only, written by hand while Opus was out. Nothing compiled, nothin
 
 Remains: the same as 720, and the frames themselves, which wait for the gate.
 
+## 722. the two accent questions, answered: the pencil is `text`, the first-run command stays `accent`
+
+His word, through main, 30 dec. Nothing compiled, nothing run.
+
+- The sidebar's `✎` on a channel with a half-written message is `text` and not `accent`: it marks an action and
+  not a place, and `accent` is where the keys go. A test asserts the cell's ink with a literal, in
+  `the_sidebar_marks_a_channel_with_a_draft`.
+- The first-run screen's command line keeps `accent`, because on that screen it is the one thing both the eye
+  and the keys go to, and everything else there stays `text` (the two sentences under it are `dim` and `faint`
+  as they were). Nothing needed changing: that is what the screen already did, and the spec now says so instead
+  of calling it undecided.
+- `docs/ui-spec.md` says both, in the `accent` paragraph, so the two places outside the rule are named rather
+  than left as open questions.
+
+Remains: the frames and the gate, which wait for 4am, and the two reaction-count cases that cannot be closed
+without Slack saying which side of a reaction a page is from.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

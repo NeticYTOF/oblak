@@ -149,8 +149,8 @@ Rules:
   sidebar and in every box, and so is the mark of what is open and has not the keys: the open
   channel's `▌`, the current workspace's `●`, the rail's `▎`. The places outside that rule are
   the ones this document names one by one: your own name and your own reactions, `new`, the
-  new replies line and a transfer's share of the rule. Two more are in the code and not
-  decided here: the sidebar's `✎` and the login command on the first run.
+  new replies line and a transfer's share of the rule. Two more were in the code and not
+  decided here: the sidebar's `✎` and the login command on the first run. Both are settled now (30 dec, his word): the pencil marks an action and not a place, so it is `text`, and the first-run command is the one thing the eye and the keys go to on that screen, so it stays `accent` with everything else there in `text`.
 - Sender names are never coloured by identity. Own name `accent`, others `text`.
 - Colour never carries meaning alone. Every state that uses colour also has a
   glyph or a word.
