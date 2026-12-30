@@ -34,7 +34,7 @@ pub fn draw(f: &mut Frame, app: &App) {
 
     let sidebar_w = sidebar_width(area.width, app);
     let [rail, side, main] = Layout::horizontal([
-        Constraint::Length(RAIL_W),
+        Constraint::Length(rail_width(area.width)),
         Constraint::Length(sidebar_w),
         Constraint::Min(0),
     ])
@@ -46,7 +46,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     // with this layout's rects: the page is the conversation with no header or composer over it).
     // Only when a look is worn: the two built-in palettes have no scene, and a plain run, a
     // dump and a test keep the frames they have always had.
-    if app.theme.scenery && palette::wearing_look() {
+    if in_a_look(app) {
         let now = app.motion.seconds();
         let shown = app.motion.enter(&format!("scene:{}", app.theme.look().name()), 1100.0);
         let page = Rect { y: main.y + 2, height: main.height.saturating_sub(8), ..main };
@@ -97,7 +97,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     if sidebar_w > 0 {
         draw_sidebar(f, side, app);
         // The sidebar's own last column is its edge: 5.3 says the focused pane's edge is `accent`
-        // and the others `faint`, and this is the edge that can show whether the sidebar has the
+        // and the others `line`, and this is the edge that can show whether the sidebar has the
         // keys (review-log 494). It is drawn inside the sidebar's width rather than in a column of
         // its own, because a new column moves every column in the list beside it - and the tests
         // that read a cell at a column are right to be reading a cell at a column.
@@ -111,6 +111,12 @@ pub fn draw(f: &mut Frame, app: &App) {
     }
     draw_main(f, main, app, area.width < 40, area.width);
     draw_status(f, status, app);
+}
+
+/// whether this window draws what a look brings of its own: its scene and its line. both have to be asked,
+/// because the palette is the whole process's and the scenery is this window's.
+fn in_a_look(app: &App) -> bool {
+    app.theme.scenery && palette::wearing_look()
 }
 
 /// fill what is bare, unless the terminal has been asked to be that colour itself: a painted cell is
@@ -167,10 +173,28 @@ fn fill_band(lines: &mut [Line], width: usize, bg: ratatui::style::Color) {
 fn fill_picked(lines: &mut [Line], width: usize) {
     for line in lines {
         let ends_on = line.spans.last().and_then(|s| s.style.bg);
-        if let Some(bg) = ends_on.filter(|bg| [palette::raised(), palette::accent()].contains(bg)) {
-            fill_band(std::slice::from_mut(line), width, bg);
+        if ends_on == Some(palette::raised()) {
+            fill_band(std::slice::from_mut(line), width, palette::raised());
         }
     }
+}
+
+/// a row of a list in a box: the cursor's column, then the words. the lit row is `raised` with the block
+/// in `accent`, in every list: four of them were a solid bar of `accent`, which is the loudest thing on
+/// the screen and in a look the same ink as a mention.
+fn list_row(here: bool, words: String) -> Line<'static> {
+    let bg = if here {
+        palette::raised()
+    } else {
+        palette::panel()
+    };
+    Line::from(vec![
+        Span::styled(
+            if here { glyph::FOCUS } else { " " },
+            Style::default().fg(palette::accent()).bg(bg),
+        ),
+        Span::styled(words, Style::default().fg(palette::text()).bg(bg)),
+    ])
 }
 
 /// The first run: no workspace has been stored, so there is nothing to show and one thing to
@@ -270,12 +294,30 @@ fn centre_lines(f: &mut Frame, area: Rect, lines: Vec<Line>) {
     );
 }
 
+/// how many columns a sidebar of a stored width leaves the conversation. with fewer it is hidden, as it
+/// is below 80 columns when no width is stored.
+const SIDEBAR_LEAVES: u16 = 24;
+
+/// how many columns of the conversation have to be left beside a sidebar drawn over it for them to be
+/// worth leaving. with fewer it takes the whole pane.
+const SIDEBAR_PEEK: u16 = 10;
+
+/// the rail's width: one column below 60, where three are a tenth of the window (5.2 rule 4).
+fn rail_width(total: u16) -> u16 {
+    if total < 60 { 1 } else { RAIL_W }
+}
+
 fn sidebar_width(total: u16, app: &App) -> u16 {
     // 5.4's `Ctrl+Shift+←`/`→` store a column count, and the window still decides whether there
     // is room for a sidebar at all: a narrow window collapses it whatever was stored.
     if let Some(w) = app.sidebar_set() {
-        let room = total.saturating_sub(RAIL_W + 24).max(SIDEBAR_MIN_W);
-        return w.min(room);
+        let room = total.saturating_sub(RAIL_W + SIDEBAR_LEAVES);
+        // a stored width kept its minimum in any window: at 30 columns it left nine for the words.
+        return if room < SIDEBAR_MIN_W {
+            0
+        } else {
+            w.min(room)
+        };
     }
     if total < 80 {
         0
@@ -287,16 +329,18 @@ fn sidebar_width(total: u16, app: &App) -> u16 {
 }
 
 fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
-    let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(Span::styled(
-        " ▎",
-        Style::default().fg(palette::accent()),
-    )));
-    lines.push(Line::from(Span::styled(
-        format!(" {} ", initial(&app.team)),
-        Style::default().fg(palette::text()).bg(palette::raised()),
-    )));
-    let p = Paragraph::new(lines).style(Style::default().bg(palette::ground()));
+    // on the heading's own row, so the initial and the team's name read as one thing. the mark had a row
+    // to itself above it and belonged to neither.
+    let lit = Style::default().bg(palette::raised());
+    let row = if area.width < RAIL_W {
+        vec![Span::styled(initial(&app.team), lit.fg(palette::accent()))]
+    } else {
+        vec![
+            Span::styled("▎", lit.fg(palette::accent())),
+            Span::styled(format!("{} ", initial(&app.team)), lit.fg(palette::text())),
+        ]
+    };
+    let p = Paragraph::new(Line::from(row)).style(Style::default().bg(palette::ground()));
     f.render_widget(p, area);
 }
 
@@ -308,15 +352,18 @@ fn initial(s: &str) -> String {
 }
 
 /// One column of edge between two panes, `accent` while the pane it belongs to has the keys and
-/// `faint` otherwise (5.3). A column rather than a box: 7.1 gives a pane no border of its own, and
+/// `line` otherwise (5.3). A column rather than a box: 7.1 gives a pane no border of its own, and
 /// the rule is about an edge.
-/// 5.3's colour for a pane's edge: `accent` while that pane has the keys, `faint` otherwise. A
+/// 5.3's colour for a pane's edge: `accent` while that pane has the keys, `line` otherwise. A
 /// function so a test can ask it, because a frame carries glyphs and not colours (review-log 494).
+///
+/// `line` and not `faint`: `faint` is an ink for words in every look, and a full-height stroke of it was
+/// the loudest thing on a quiet screen (review-log 709).
 fn edge_colour(focused: bool) -> ratatui::style::Color {
     if focused {
         palette::accent()
     } else {
-        palette::faint()
+        palette::line()
     }
 }
 
@@ -338,23 +385,26 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     // The team and the account both, when the sidebar is wide enough for the pair. When it
     // is not, the account alone: a name cut to `aar…` is worse than no team, because the
     // name is what the line is for, and the status line still carries the team.
-    let heading = match &app.me {
+    let width = area.width as usize;
+    let (heading, account) = match &app.me {
         Some(me) if !me.is_empty() => {
-            let both = format!("{} · {}", app.team, me);
-            if both.chars().count() + 3 <= area.width as usize {
-                both
+            let account = format!(" · {}", me);
+            if crate::text::width(&app.team) + crate::text::width(&account) + 3 <= width {
+                (app.team.clone(), account)
             } else {
-                me.clone()
+                (me.clone(), String::new())
             }
         }
-        _ => app.team.clone(),
+        _ => (app.team.clone(), String::new()),
     };
     lines.push(Line::from(vec![
         Span::styled("  ", Style::default()),
         Span::styled(
-            fit(&heading, area.width as usize - 3),
+            fit(&heading, width.saturating_sub(3)),
             Style::default().fg(palette::text()),
         ),
+        // whose account it is, quieter than which team it is.
+        Span::styled(account, Style::default().fg(palette::dim())),
     ]));
 
     let mut flat = 0usize;
@@ -369,10 +419,46 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
         } else {
             glyph::EXPANDED
         };
-        lines.push(Line::from(Span::styled(
-            format!(" {} {}", mark, section.name),
-            Style::default().fg(palette::dim()),
-        )));
+        // a closed section says what is unread inside it (10.2): closed, it looked the same as one with
+        // nothing in it. mentions are counted first, and a muted channel counts only for those, as its
+        // own row does.
+        let (count, count_ink) = if collapsed {
+            let rows = section.rows.iter().filter_map(|i| app.rows.get(*i));
+            let (mut mentions, mut unread) = (0, 0);
+            for row in rows {
+                mentions += row.mention;
+                if !(row.muted || app.is_muted(&row.id)) {
+                    unread += row.unread;
+                }
+            }
+            match (mentions, unread) {
+                (0, 0) => (String::new(), palette::faint()),
+                (0, n) => (n.to_string(), palette::dim()),
+                (n, _) => (n.to_string(), palette::mention()),
+            }
+        } else {
+            (String::new(), palette::faint())
+        };
+        // the count ends in the column a row's own badge does, and the name gives way to it. with no
+        // count the name has all but the edge's column.
+        let name_w = width.saturating_sub(if count.is_empty() {
+            4
+        } else {
+            7 + crate::text::width(&count)
+        });
+        lines.push(Line::from(vec![
+            // `faint`, under the `dim` of a channel's name: a head in the ink of its rows was one more
+            // row. a closed one with something in it is as loud as a row.
+            Span::styled(
+                format!(" {} {}", mark, pad(&section.name, name_w)),
+                Style::default().fg(if count.is_empty() {
+                    palette::faint()
+                } else {
+                    palette::dim()
+                }),
+            ),
+            Span::styled(count, Style::default().fg(count_ink)),
+        ]));
         if collapsed {
             continue;
         }
@@ -390,8 +476,15 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 palette::panel()
             };
+            // the accent block is where the keys are, here and in every other list. the open channel has
+            // the band and a quiet block: in one accent the two rows were the same row twice.
             let edge = if selected || is_open {
-                Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
+                let ink = if selected {
+                    palette::accent()
+                } else {
+                    palette::faint()
+                };
+                Span::styled(glyph::FOCUS, Style::default().fg(ink).bg(bg))
             } else {
                 Span::raw(" ")
             };
@@ -432,14 +525,22 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             // mention count: a mute that hid a mention would be the wrong trade. The mark shows
             // for Slack's own mute and for one set here with alt+m (review-log 453).
             let muted = row.muted || app.is_muted(&row.id);
-            let badge = if row.mention > 0 {
-                format!("{} ", row.mention)
+            // only a mention is in the mention's colour. the dot was too, so a busy channel and one
+            // somebody was waiting in differed by a glyph.
+            let (badge, badge_ink) = if row.mention > 0 {
+                (format!("{} ", row.mention), palette::mention())
             } else if muted {
-                format!("{} ", glyph::MUTED)
+                (format!("{} ", glyph::MUTED), palette::faint())
             } else if row.unread > 0 {
-                format!("{} ", glyph::DOT)
+                (format!("{} ", glyph::DOT), palette::text())
             } else {
-                " ".to_string()
+                (" ".to_string(), palette::faint())
+            };
+            // who is here is `ok` (4.2). away and do not disturb are told by their glyph.
+            let lead_ink = if row.kind == RowKind::Dm && presence == glyph::ACTIVE {
+                palette::ok()
+            } else {
+                palette::faint()
             };
             let badge_w = crate::text::width(&badge);
             // A draft gets its own column rather than sharing the badge's: a half-written message on
@@ -454,9 +555,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                 (area.width as usize).saturating_sub(4 + crate::text::width(&lead) + badge_w);
             lines.push(Line::from(vec![
                 edge,
-                Span::styled(lead, Style::default().fg(palette::faint()).bg(bg)),
+                Span::styled(lead, Style::default().fg(lead_ink).bg(bg)),
                 Span::styled(pad(&fit(&row.name, name_w), name_w), name_style),
-                Span::styled(badge, Style::default().fg(palette::mention()).bg(bg)),
+                Span::styled(badge, Style::default().fg(badge_ink).bg(bg)),
                 Span::styled(draft, Style::default().fg(palette::accent()).bg(bg)),
                 // the column before the edge: without it the open row's band stopped one short.
                 Span::styled(" ", Style::default().bg(bg)),
@@ -469,6 +570,8 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     // account this is.
     let over = keep.map_or(0, |at| (at + 1).saturating_sub(area.height as usize));
     lines.drain(1..1 + over);
+    // paper to the edge, as in the message list: a look's scene showed between a head and its count.
+    fill_band(&mut lines, width, palette::panel());
     let p = Paragraph::new(lines).style(Style::default().bg(palette::panel()));
     f.render_widget(p, area);
 }
@@ -632,6 +735,22 @@ fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     }
     let typing = app.focus == Focus::Main && app.composer_focus;
     draw_composer(f, composer, app, narrow, typing);
+    // 5.2 rule 3: a window too narrow for a sidebar has it over the conversation while it has the keys.
+    // it was not drawn at all, so `ctrl+b` there moved a cursor nobody could see. the composer's rows
+    // stay, because its last one names the keys.
+    if app.focus == Focus::Sidebar && sidebar_width(window, app) == 0 {
+        let whole = area.width < SIDEBAR_W + SIDEBAR_PEEK;
+        let over = Rect::new(
+            area.x,
+            area.y,
+            if whole { area.width } else { SIDEBAR_W },
+            header.height + list.height,
+        );
+        clear_to_paper(f, over);
+        draw_sidebar(f, over, app);
+        let edge = Rect::new(over.right().saturating_sub(1), over.y, 1, over.height);
+        draw_edge(f, edge, true);
+    }
 }
 
 /// The workspace picker: every workspace the sidecar holds, the one on screen marked. A
@@ -667,9 +786,14 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         // clipped by the box, so at 40 columns it ended mid-word with no ellipsis (review-log 389).
         let room = area.width as usize;
         let name_w = 24.min(room.saturating_sub(3)).max(8);
+        // the block is the cursor, as in every list, and the dot the workspace on screen.
         let mut spans: Vec<Span> = vec![
             Span::styled(
-                if current { " ● " } else { "   " }.to_string(),
+                format!(
+                    "{}{}",
+                    if here { glyph::FOCUS } else { " " },
+                    if current { "● " } else { "  " }
+                ),
                 Style::default().fg(palette::accent()).bg(bg),
             ),
             Span::styled(
@@ -701,17 +825,8 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
         workspaces_keys(area.width as usize),
         Style::default().fg(palette::faint()),
     )));
-    // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, app, Some("workspaces"), (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" workspaces · {}", app.workspaces.len()),
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
+    let title = format!("workspaces · {}", app.workspaces.len());
+    let body = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -727,7 +842,7 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
 /// veiled and not erased. Answers the area the contents go in.
 fn overlay(f: &mut Frame, area: Rect, app: &App, title: Option<&str>) -> Rect {
     dim_behind(f, area, app);
-    overlay_box(f, area, title, None)
+    overlay_box(f, area, app, title, None)
 }
 
 /// how far what is behind a box is taken toward the paper: half way still reads, and is quieter than
@@ -744,7 +859,7 @@ fn dim_behind(f: &mut Frame, pane: Rect, app: &App) {
     }
     // the box's pane is the list's rows. the sidebar has rows above and below those, and they stayed
     // lit when only the pane was dimmed. the last row of the window is the status line's.
-    let beside = RAIL_W + sidebar_width(pane.width, app);
+    let beside = rail_width(pane.width) + sidebar_width(pane.width, app);
     let foot = f.area().bottom().saturating_sub(1);
     let under = Rect::new(0, pane.bottom(), beside, foot.saturating_sub(pane.bottom()));
     for part in [Rect::new(0, 0, beside, pane.y), pane, under] {
@@ -763,8 +878,14 @@ fn dim_behind(f: &mut Frame, pane: Rect, app: &App) {
 /// The box itself: clear, `panel`, `line` border, a title, and one column of padding on each side.
 /// Its height is what the content asks for when the caller knows it, and 7.1's 80% ceiling is the
 /// cap either way. Answers the area the contents go in.
-fn overlay_box(f: &mut Frame, area: Rect, title: Option<&str>, rows: Option<u16>) -> Rect {
-    box_draw(f, box_rect(area, rows), title)
+fn overlay_box(
+    f: &mut Frame,
+    area: Rect,
+    app: &App,
+    title: Option<&str>,
+    rows: Option<u16>,
+) -> Rect {
+    box_draw(f, box_rect(area, rows), app, title)
 }
 
 /// the widest a box gets, border included: on a wide window 80% of it left a five-line card in a box
@@ -816,7 +937,11 @@ fn box_inner(boxed: Rect) -> Rect {
 ///
 /// `panel` and not `raised`, for the frame and for every box's head: it is what the rows are on, and
 /// `raised` is the selected one. three tones read as a ring round a hole.
-fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
+///
+/// the title is the box's name and its counts, in the border and nowhere else: a head row under it said
+/// the same words again, or was the only name of a box beside one that had it in the border. what is
+/// typed is a row in the box, and is not a title.
+fn box_draw(f: &mut Frame, boxed: Rect, app: &App, title: Option<&str>) -> Rect {
     // A box two rows tall is two borders and no interior, which is a frame that says nothing at all.
     // At 20x6 every overlay gets exactly that, so the box becomes one line that names the pane and
     // says what to do (review-log 539).
@@ -840,12 +965,21 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
         .style(Style::default().bg(palette::panel()));
     if let Some(title) = title {
         block = block.title(Span::styled(
-            format!(" {} ", title),
+            // cut with a mark: the border cut a long name with none.
+            format!(
+                " {} ",
+                fit(title.trim(), (boxed.width as usize).saturating_sub(4))
+            ),
             Style::default().fg(palette::text()).bg(palette::panel()),
         ));
     }
     let inner = block.inner(boxed);
     f.render_widget(block, boxed);
+    // a look draws its boxes with its own line, koi's with round corners. asked as the scene is, so the
+    // two built-in palettes keep the square one.
+    if in_a_look(app) {
+        crate::paint::restroke(f.buffer_mut(), &app.theme, boxed);
+    }
     // One column of padding on each side, as 7.1 asks.
     Rect::new(
         inner.x + 1,
@@ -860,7 +994,7 @@ fn box_draw(f: &mut Frame, boxed: Rect, title: Option<&str>) -> Rect {
 /// `box_inner(box_rect(pane, None))`, whose width is the width the drawn box gets.
 fn overlay_sized(f: &mut Frame, pane: Rect, app: &App, title: Option<&str>, rows: u16) -> Rect {
     dim_behind(f, pane, app);
-    box_draw(f, box_rect(pane, Some(rows)), title)
+    box_draw(f, box_rect(pane, Some(rows)), app, title)
 }
 
 /// How wide the diagnostics label column is: sixteen columns when the box can spare them, and never
@@ -1100,20 +1234,8 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             )));
         }
         for (i, (_, name)) in list.iter().enumerate().skip(first).take(room) {
-            let here = i == app.invite_cursor;
-            let (fg, bg) = if here {
-                (palette::ground(), palette::accent())
-            } else {
-                (palette::text(), palette::panel())
-            };
-            lines.push(Line::from(Span::styled(
-                format!(
-                    "{}{}",
-                    if here { "▌ " } else { "  " },
-                    fit(name, (area.width as usize).saturating_sub(4))
-                ),
-                Style::default().fg(fg).bg(bg),
-            )));
+            let name = fit(name, (area.width as usize).saturating_sub(4));
+            lines.push(list_row(i == app.invite_cursor, format!(" {}", name)));
         }
         lines.extend(info_rest(first, room, list.len()));
     } else if app.members_open {
@@ -1132,20 +1254,8 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::accent()).bg(palette::panel()),
         )));
         for (i, id) in app.members.iter().enumerate().skip(first).take(room) {
-            let here = i == app.members_cursor;
-            let (fg, bg) = if here {
-                (palette::ground(), palette::accent())
-            } else {
-                (palette::text(), palette::panel())
-            };
-            lines.push(Line::from(Span::styled(
-                format!(
-                    "{}{}",
-                    if here { "▌ " } else { "  " },
-                    fit(&app.name_of(id), (area.width as usize).saturating_sub(4))
-                ),
-                Style::default().fg(fg).bg(bg),
-            )));
+            let name = fit(&app.name_of(id), (area.width as usize).saturating_sub(4));
+            lines.push(list_row(i == app.members_cursor, format!(" {}", name)));
         }
         lines.extend(info_rest(first, room, app.members.len()));
         // A page boundary nobody can see is the same silence as stopping at 200: when the sidecar
@@ -1290,11 +1400,15 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
             String::new()
         };
         let room = width.saturating_sub(label.len() + tail.len() + 1);
+        // the cursor's block is in the first column of the indent, where every other list has it.
+        let label = fit(&label, width.saturating_sub(1));
+        let label = label.strip_prefix(' ').unwrap_or_default();
         lines.push(Line::from(vec![
             Span::styled(
-                fit(&label, width.saturating_sub(1)),
-                Style::default().fg(fg).bg(bg),
+                if here { glyph::FOCUS } else { " " },
+                Style::default().fg(palette::accent()).bg(bg),
             ),
+            Span::styled(label.to_string(), Style::default().fg(fg).bg(bg)),
             Span::styled(
                 format!("{} ", fit(&row.value, room)),
                 Style::default()
@@ -2046,7 +2160,7 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
     // 7.1 caps this box at its share of the pane, and when the cap bound, the row that fell off the
     // bottom was the way out: the box was drawn at its ceiling and the last line went with it
     // (review-log 631). The footer is kept and the list loses its last rows with a count instead.
-    let body = ((pane.height as u32 * 8 / 10) as usize).saturating_sub(3);
+    let body = ((pane.height as u32 * 8 / 10) as usize).saturating_sub(2);
     if body >= 3 && lines.len() > body {
         let footer = lines.pop();
         let keep = body.saturating_sub(2);
@@ -2060,19 +2174,10 @@ fn draw_reactions(f: &mut Frame, area: Rect, app: &App) {
             lines.push(footer);
         }
     }
-    // One row for the head above the rows; the box adds its own two.
     // The border said `reactions` and the head said `reactions · 0`: one title, and the copy
-    // with the count is the one to keep (review-log 555).
-    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!(" reactions · {}", app.reactions_detail.len()),
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
+    // with the count is the one to keep (review-log 555). It is in the border now, as every box's is.
+    let title = format!("reactions · {}", app.reactions_detail.len());
+    let body = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -2099,7 +2204,7 @@ fn draw_drafts(f: &mut Frame, area: Rect, app: &App) {
     let box_title = format!("drafts · {}", count);
     // `box_draw` draws the box alone.
     dim_behind(f, pane, app);
-    let area = box_draw(f, box_rect(pane, None), Some(&box_title));
+    let area = box_draw(f, box_rect(pane, None), app, Some(&box_title));
     let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
@@ -2274,16 +2379,8 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
     let first = window_top(app.groups_cursor, room);
     let shown = app.groups.len().saturating_sub(first).min(room);
     for (i, group) in app.groups.iter().enumerate().skip(first).take(room) {
-        let here = i == app.groups_cursor;
-        let (fg, bg) = if here {
-            (palette::ground(), palette::accent())
-        } else {
-            (palette::text(), palette::panel())
-        };
-        lines.push(Line::from(Span::styled(
-            group_row(group, width),
-            Style::default().fg(fg).bg(bg),
-        )));
+        let row = group_row(group, width.saturating_sub(2));
+        lines.push(list_row(i == app.groups_cursor, format!(" {}", row)));
     }
     lines.push(Line::from(Span::styled(
         box_footer(
@@ -2340,16 +2437,9 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
     let first = window_top(app.files_cursor, room);
     let shown = total.saturating_sub(first).min(room);
     for (i, file) in app.files.iter().enumerate().skip(first).take(room) {
-        let here = i == app.files_cursor;
-        let (fg, bg) = if here {
-            (palette::ground(), palette::accent())
-        } else {
-            (palette::text(), palette::panel())
-        };
-        lines.push(Line::from(Span::styled(
-            file_row(app, file, width),
-            Style::default().fg(fg).bg(bg),
-        )));
+        // the row begins with its own space, so it is one column short of the box and not two.
+        let row = file_row(app, file, width.saturating_sub(1));
+        lines.push(list_row(i == app.files_cursor, row));
     }
     if app.files_loading {
         lines.push(Line::from(Span::styled(
@@ -2395,8 +2485,6 @@ fn draw_files(f: &mut Frame, area: Rect, app: &App) {
 /// The channel browser: every channel, with a mark on the ones the user is in, a lock
 /// on the private ones, and a header that says how many more pages are behind.
 fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
-    // No title in the border: this pane's own header line already says `channels · n`, and a border
-    // title with the same word makes the header unfindable for a reader and for a test.
     // The rows come first and the box is drawn to them (review-log 344).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
@@ -2420,9 +2508,8 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    // the head and the footer are rows of the box too. the head was not counted, so a full list was one
-    // row too tall and the footer was the row that went.
-    let room = height.saturating_sub(2).max(1);
+    // the footer is a row of the box too. a row that is not counted here is the footer's, and it goes.
+    let room = height.saturating_sub(1).max(1);
     let first = window_top(app.browse_cursor, room);
     // How many rows actually reached the screen, so the footer can say how many did not.
     let mut shown = 0usize;
@@ -2470,18 +2557,9 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
         ),
         Style::default().fg(palette::faint()),
     )));
-    // One row for the head above the channels; the box adds its own two.
-    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let title = browse_head(&count, !app.browse_next.is_empty(), area.width as usize);
+    let body = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     fit_last_hint(&mut lines, body.width as usize);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            browse_head(&count, !app.browse_next.is_empty(), head.width as usize),
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
     fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -2530,7 +2608,7 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     };
     // Round the box, as in the drafts pane.
     dim_behind(f, pane, app);
-    let area = box_draw(f, box_rect(pane, None), Some(&box_title));
+    let area = box_draw(f, box_rect(pane, None), app, Some(&box_title));
     let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     // The counts, in the width the box gives them: at 24x14 the box is 16 columns and the full line
     // was clipped to `threads 0 · men` (review-log 625).
@@ -2847,7 +2925,6 @@ fn person_label(label: &str, w: usize) -> &'static str {
 }
 
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
-    // Same as the browser: the header carries the name, so the border does not repeat it.
     // The rows come first and the box is drawn to them: a card with three facts is a small box
     // (review-log 343).
     let pane = area;
@@ -2919,17 +2996,7 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         person_keys(person.id.is_empty(), area.width as usize),
         Style::default().fg(palette::faint()),
     )));
-    // One row for the head above the rows; the box adds its own two.
-    let area = overlay_sized(f, pane, app, None, (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            head_text,
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
+    let body = overlay_sized(f, pane, app, Some(&head_text), lines.len() as u16);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3041,7 +3108,7 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     let box_title = format!("bookmarks · {}", app.bookmarks.len());
     // Round the box, as in the drafts pane.
     dim_behind(f, area, app);
-    let area = box_draw(f, box_rect(area, None), Some(&box_title));
+    let area = box_draw(f, box_rect(area, None), app, Some(&box_title));
     let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
@@ -3113,7 +3180,7 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     let box_title = format!("pinned · {}", app.pins.len());
     // Round the box, as in the drafts pane.
     dim_behind(f, area, app);
-    let area = box_draw(f, box_rect(area, None), Some(&box_title));
+    let area = box_draw(f, box_rect(area, None), app, Some(&box_title));
     let body = area;
     let height = body.height as usize;
     let mut lines: Vec<Line> = Vec::new();
@@ -3309,8 +3376,8 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // keys are the two a person cannot guess, so they go last, and arrows and esc - the two keys
     // every overlay has - are the tail that goes first (review-log 551).
     let footer = emoji_footer_rows(false, area.width as usize);
-    // the grid gets what the head, the query line and the footer leave.
-    let room = (area.height as usize).saturating_sub(1 + lines.len() + footer.len());
+    // the grid gets what the query line and the footer leave.
+    let room = (area.height as usize).saturating_sub(lines.len() + footer.len());
     lines.extend(emoji_grid(app, area.width, room.max(1)));
     if rows.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -3327,20 +3394,10 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    // One row for the head above the grid; the box adds its own two.
     dim_behind(f, pane, app);
-    let boxed = emoji_box(app, pane, Some((lines.len() + 1) as u16));
-    let area = box_draw(f, boxed, None);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let boxed = emoji_box(app, pane, Some(lines.len() as u16));
+    let body = box_draw(f, boxed, app, Some(&title));
     fit_last_hint(&mut lines, body.width as usize);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            title,
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3397,8 +3454,8 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
     // The same rows as the react grid, with this mode's first key: 10.6 says the two modes share the
     // overlay, so they share the footer's rule too (review-log 551).
     let footer = emoji_footer_rows(true, area.width as usize);
-    // the grid gets what the head, the query line and the footer leave.
-    let room = (area.height as usize).saturating_sub(1 + lines.len() + footer.len());
+    // the grid gets what the query line and the footer leave.
+    let room = (area.height as usize).saturating_sub(lines.len() + footer.len());
     lines.extend(emoji_grid(app, area.width, room.max(1)));
     // 10.6's state: a query that matches nothing says so, in the words the spec gives it.
     if rows.is_empty() {
@@ -3416,20 +3473,10 @@ fn draw_emoji(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::faint()),
         )));
     }
-    // One row for the head above the grid; the box adds its own two.
     dim_behind(f, pane, app);
-    let boxed = emoji_box(app, pane, Some((lines.len() + 1) as u16));
-    let area = box_draw(f, boxed, Some("emoji"));
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let boxed = emoji_box(app, pane, Some(lines.len() as u16));
+    let body = box_draw(f, boxed, app, Some(&title));
     fit_last_hint(&mut lines, body.width as usize);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            title,
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
         body,
@@ -3441,8 +3488,7 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 344).
     let pane = area;
     let area = box_inner(box_rect(pane, None));
-    // One row of the box goes to the head above the entries.
-    let height = (area.height as usize).saturating_sub(1);
+    let height = area.height as usize;
     let mut lines: Vec<Line> = Vec::new();
     if app.pick_entries.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -3457,50 +3503,25 @@ fn draw_picker(f: &mut Frame, area: Rect, app: &App) {
     }
     let visible = app.pick_visible();
     let first = app.pick_cursor.saturating_sub(height.saturating_sub(1));
-    for (i, name) in visible
+    // the cursor counts the rows that are shown, as the keys do. it was held against the row's place in
+    // the whole directory, so a list narrowed by typing lit another row than enter took, or none.
+    for (n, name) in visible
         .iter()
+        .enumerate()
         .skip(first)
-        .filter_map(|i| app.pick_entries.get(*i).map(|n| (*i, n)))
+        .filter_map(|(n, i)| app.pick_entries.get(*i).map(|name| (n, name)))
     {
-        let selected = i == app.pick_cursor;
-        let bg = if selected {
-            palette::raised()
-        } else {
-            palette::panel()
-        };
-        let edge = if selected {
-            Span::styled(glyph::FOCUS, Style::default().fg(palette::accent()).bg(bg))
-        } else {
-            Span::raw(" ")
-        };
-        lines.push(Line::from(vec![
-            edge,
-            Span::styled(
-                format!(" {} ", fit(name, (area.width as usize).saturating_sub(3))),
-                Style::default().fg(palette::text()).bg(bg),
-            ),
-        ]));
+        let name = fit(name, (area.width as usize).saturating_sub(3));
+        lines.push(list_row(n == app.pick_cursor, format!(" {} ", name)));
         if lines.len() >= height {
             break;
         }
     }
-    // One row for the head above the entries; the box adds its own two.
-    let area = overlay_sized(f, pane, app, Some("attach"), (lines.len() + 1) as u16);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            {
-                // The line being typed comes before the path, because it is what changed: a
-                // keystroke that narrowed the list has to be visible as a keystroke rather than as
-                // entries quietly vanishing, and the path is what gets cut to make room
-                // (review-log 415).
-                pick_head(&app.pick_query, &app.pick_dir, area.width as usize)
-            },
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
+    // The line being typed comes before the path, because it is what changed: a keystroke that
+    // narrowed the list has to be visible as a keystroke rather than as entries quietly vanishing,
+    // and the path is what gets cut to make room (review-log 415).
+    let title = pick_head(&app.pick_query, &app.pick_dir, area.width as usize);
+    let body = overlay_sized(f, pane, app, Some(&title), lines.len() as u16);
     fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -3519,6 +3540,9 @@ fn thread_pane_width(list: u16, list_pct: u16) -> u16 {
     by_share.max(FLOOR).min(list.saturating_sub(1))
 }
 
+/// what every form of the thread header starts with.
+const THREAD_HEAD: &str = " thread";
+
 /// The thread header at a given width: the full line if it fits, then the line without the
 /// participant count, then the shortest form that still carries the following state. 10.4 says the
 /// following state is never the thing that gets cut, because it is the one fact that changes under
@@ -3530,9 +3554,10 @@ fn thread_header(count: usize, who: &str, following: bool, width: usize) -> Stri
     } else {
         " · not following"
     };
+    let word = if count == 1 { "reply" } else { "replies" };
     let forms = [
-        format!(" thread · {} replies{}{}", count, who, follow),
-        format!(" thread · {} replies{}", count, follow),
+        format!(" thread · {} {}{}{}", count, word, who, follow),
+        format!(" thread · {} {}{}", count, word, follow),
         format!(" thread{}", follow),
     ];
     let picked = forms
@@ -3544,15 +3569,10 @@ fn thread_header(count: usize, who: &str, following: bool, width: usize) -> Stri
 
 /// The thread pane: its root and replies, and who is in it. The sidecar sends the
 /// whole page including the root, so this draws what it was given in ts order.
-/// The colour of the thread pane's left edge. 5.3: the focused pane's edge is `accent`, the others
-/// `faint`. A function so a test can ask it, because the frame text carries glyphs and not colours
-/// (review-log 491).
+/// The colour of the thread pane's left edge: the sidebar's own rule, asked for this pane. A function
+/// so a test can ask it, because the frame text carries glyphs and not colours (review-log 491).
 fn thread_edge_colour(app: &App) -> ratatui::style::Color {
-    if app.focus == crate::app::Focus::Thread {
-        palette::accent()
-    } else {
-        palette::faint()
-    }
+    edge_colour(app.focus == crate::app::Focus::Thread)
 }
 
 /// Whether a thread row is the pane's cursor. Only while the pane has the keys: a highlight on a
@@ -3593,6 +3613,10 @@ const ROOT_SHARE: usize = 2;
 /// it does in the list (5.2 rule 4).
 const THREAD_WORDS: usize = 12;
 
+/// `UNDER_ROOM` for the thread, where the words are wrapped under each other in their own column and a
+/// reaction at the pane's left stood out of it. less, because the pane is less.
+const THREAD_UNDER: usize = 20;
+
 /// one message of the thread, every line of it: the name, the words and the time, then the rest of
 /// the words under the first ones, then its reactions.
 fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
@@ -3604,8 +3628,29 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
     // 36 is 10.4's floor for the inside of the pane.
     let author = format!(" {} ", pad(&who, name_column(width, 10, 36)));
     let author_w = crate::text::width(&author);
+    // the list's own rule for a run (10.4). the first reply always has its name in full: the root over it
+    // is a band of its own, and may be scrolled.
+    let above = (idx > 1)
+        .then(|| &app.thread_messages[idx - 1])
+        .filter(|p| p.user_id == m.user_id);
+    let author_ink = if above.is_some() {
+        palette::faint()
+    } else if app.mine(m) {
+        palette::accent()
+    } else {
+        palette::text()
+    };
+    let author = if above.is_some() && app.density() == "compact" {
+        " ".repeat(author_w)
+    } else {
+        author
+    };
     let text_w = width.saturating_sub(author_w + 2);
     let mut stamp = format!(" {}", time_of(&m.ts, app.timestamp_mode()));
+    let stamp_ink = match above {
+        Some(p) if stamp[1..] == time_of(&p.ts, app.timestamp_mode()) => palette::faint(),
+        _ => palette::dim(),
+    };
     if text_w < crate::text::width(&stamp) + THREAD_WORDS {
         stamp.clear();
     }
@@ -3622,7 +3667,14 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
         let gone = "this message was deleted".to_string();
         (gone, ink.fg(palette::faint()))
     } else {
-        let text = format!("{}{}", body_text(app, &m.text), files_summary(&m.files));
+        // the list says that a message was changed, and the same message in its thread did not.
+        let edited = if m.edited_ts.is_some() { EDITED } else { "" };
+        let text = format!(
+            "{}{}{}",
+            body_text(app, &m.text),
+            edited,
+            files_summary(&m.files)
+        );
         (text, ink)
     };
     let mut words = thread_words(&text, first_w, text_w).into_iter();
@@ -3631,9 +3683,9 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
             if picked { glyph::FOCUS } else { " " },
             Style::default().fg(palette::accent()).bg(bg),
         ),
-        Span::styled(author, ink),
+        Span::styled(author, ink.fg(author_ink)),
         Span::styled(pad(&words.next().unwrap_or_default(), first_w), words_ink),
-        Span::styled(stamp, Style::default().fg(palette::dim()).bg(bg)),
+        Span::styled(stamp, Style::default().fg(stamp_ink).bg(bg)),
     ])];
     for piece in words {
         lines.push(Line::from(Span::styled(
@@ -3645,11 +3697,16 @@ fn thread_row(app: &App, idx: usize, width: usize) -> Vec<Line<'static>> {
     // in dim, then a `+` (ui-spec 10.3, review-log 403).
     if !m.is_deleted && !m.reactions.is_empty() {
         // on the message's own background, as in the list: on `panel` it cut the root's band.
-        lines.push(Line::from(reaction_line(&m.reactions, bg)));
+        let words_at = author_w + 1;
+        let at = if width >= words_at + THREAD_UNDER {
+            words_at
+        } else {
+            2
+        };
+        lines.push(reaction_row(&m.reactions, at, bg));
     }
-    if picked || idx == 0 {
-        fill_band(&mut lines, width, bg);
-    }
+    // every row to the edge, as in the list: beside it, a look's scene is behind this pane too.
+    fill_band(&mut lines, width, bg);
     lines
 }
 
@@ -3720,7 +3777,7 @@ fn thread_part(
 }
 
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
-    // 5.3: the focused pane's border edge is `accent`, the others `faint`. The thread pane had no
+    // 5.3: the focused pane's border edge is `accent`, the others `line`. The thread pane had no
     // edge at all - the two panes were separated by nothing but the end of the list's text - so the
     // rule had nothing to colour, and the pane taking the keys had only its lit cursor to say so
     // (review-log 491). One column on the left, not a box: a box here and none around the list
@@ -3764,15 +3821,28 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     } else {
         format!(" · {} in it", app.thread_participants.len())
     };
+    // 10.4's rule for this line: the participant count goes before the reply count, and the
+    // following state never goes at all - it is the one fact that changes under the reader
+    // (review-log 544). `thread_header` holds the order so a test can pin it.
+    let title = thread_header(count, &who, app.thread_following, head.width as usize);
+    // the name in `text` and its counts in `dim`, as the channel's own header has them.
+    let (name, counts) = match title.strip_prefix(THREAD_HEAD) {
+        Some(counts) => (THREAD_HEAD, counts),
+        None => (title.as_str(), ""),
+    };
+    let on = Style::default().bg(palette::ground());
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            // 10.4's rule for this line: the participant count goes before the reply count, and the
-            // following state never goes at all - it is the one fact that changes under the reader
-            // (review-log 544). `thread_header` holds the order so a test can pin it.
-            thread_header(count, &who, app.thread_following, head.width as usize),
-            Style::default().fg(palette::text()).bg(palette::ground()),
-        )))
-        .style(Style::default().bg(palette::ground())),
+        Paragraph::new(Line::from(vec![
+            Span::styled(name, on.fg(palette::text())),
+            Span::styled(
+                pad(
+                    counts,
+                    (head.width as usize).saturating_sub(crate::text::width(name)),
+                ),
+                on.fg(palette::dim()),
+            ),
+        ]))
+        .style(on),
         head,
     );
     if let Some(hint) = typing {
@@ -3894,8 +3964,10 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // 10.4's `↓ N new replies`, on the pane's last row: the pane has no composer of its own - the one
     // composer serves the thread - so the foot of the body is where the line goes (review-log 499).
     if app.new_replies > 0 {
+        // on the lit tone and to the edge: it is a button at the foot of the pane and not one more reply,
+        // and the accent alone was the colour of a name.
         lines.push(Line::from(Span::styled(
-            fit(
+            pad(
                 &format!(
                     " ↓ {} new {} · ⏎ jumps",
                     app.new_replies,
@@ -3907,7 +3979,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                 ),
                 body.width as usize,
             ),
-            Style::default().fg(palette::accent()).bg(palette::panel()),
+            Style::default().fg(palette::accent()).bg(palette::raised()),
         )));
     }
     f.render_widget(
@@ -3925,6 +3997,9 @@ fn kind_mark(kind: RowKind) -> &'static str {
         RowKind::GroupDm => glyph::GROUP_DM,
     }
 }
+
+/// how many columns of its own name the header keeps before a count is dropped for it.
+const HEAD_NAME: usize = 24;
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
@@ -3997,18 +4072,29 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
                     app.messages().len()
                 ));
             }
-            let right = if parts.is_empty() {
-                " ".to_string()
-            } else if mention.is_empty() {
-                format!(" {} ", parts.join(" · "))
-            } else {
-                format!(" · {} ", parts.join(" · "))
+            // the counts give way before the name does, the one that changes least first and a running
+            // filter last: a filter's words and four counts left a narrow header with no name in it.
+            let named = crate::text::width(&left).min(HEAD_NAME) + crate::text::width(&mention);
+            let right = loop {
+                let right = if parts.is_empty() {
+                    " ".to_string()
+                } else if mention.is_empty() {
+                    format!(" {} ", parts.join(" · "))
+                } else {
+                    format!(" · {} ", parts.join(" · "))
+                };
+                if parts.is_empty()
+                    || named + crate::text::width(&right) <= area.width as usize
+                {
+                    break right;
+                }
+                parts.remove(0);
             };
             (left, mention, right)
         }
         None => (" pick a channel ".to_string(), String::new(), " ".to_string()),
     };
-    // The topic sits between the name and the counts, in dim, cut to half the pane so a long
+    // The topic sits between the name and the counts, in `faint`, cut to half the pane so a long
     // topic cannot push the counts off the line: 10.3 asks for exactly this row.
     // Below 40 columns of window the topic is the first thing the header gives up (ui-spec
     // 5.2 rule 5): the name and the counts are what the row is for, and a topic cut to
@@ -4024,12 +4110,17 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
         .saturating_sub(crate::text::width(&mention) + crate::text::width(&right));
     let left_w = crate::text::width(&left).min(room);
     let topic = fit(&topic, room.saturating_sub(left_w).saturating_sub(1));
+    let gap = room.saturating_sub(left_w + crate::text::width(&topic));
     let line = Line::from(vec![
         Span::styled(
             pad(&fit(&left, left_w), left_w),
             Style::default().fg(palette::text()),
         ),
-        Span::styled(topic, Style::default().fg(palette::dim())),
+        // under the counts, which change: in one ink the topic ran into them and was read first.
+        Span::styled(topic, Style::default().fg(palette::faint())),
+        // the counts end at the pane's edge whatever the topic's length: with a short one they stood
+        // next to it, somewhere else in every channel.
+        Span::styled(" ".repeat(gap), Style::default()),
         Span::styled(mention, Style::default().fg(palette::mention())),
         Span::styled(right, Style::default().fg(palette::dim())),
     ]);
@@ -4051,48 +4142,26 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
     // The footer is the way out and the box cannot outgrow the pane, so the rows give way first: in
     // a short pane the clamp ate the footer and left a list of keys with no key that leaves it
     // (review-log 554). The head says how many rows are out of sight, the way the list panes do.
-    // The box may not be taller than 80% of the pane (7.1, box_rect), and the head, the footer and
-    // the two borders are rows the list does not get.
+    // The box may not be taller than 80% of the pane (7.1, box_rect), and the footer and the two
+    // borders are rows the list does not get.
     let ceiling = (area.height as u32 * 8 / 10) as usize;
-    let room = ceiling.saturating_sub(4).max(1);
+    let room = ceiling.saturating_sub(3).max(1);
     let first = cursor.saturating_sub(room.saturating_sub(1));
     let shown = rows.len().min(room);
     let mut lines: Vec<Line> = Vec::new();
     for (i, (label, key)) in rows.iter().enumerate().skip(first).take(shown) {
-        let picked = i == cursor;
-        lines.push(Line::from(Span::styled(
-            format!(
-                " {} {} {} ",
-                if picked { glyph::FOCUS } else { " " },
-                key,
-                label
-            ),
-            Style::default().fg(palette::text()).bg(if picked {
-                palette::raised()
-            } else {
-                palette::panel()
-            }),
-        )));
+        lines.push(list_row(i == cursor, format!(" {} {} ", key, label)));
     }
     lines.push(Line::from(Span::styled(
         " \u{23ce} runs it \u{b7} esc closes",
         Style::default().fg(palette::faint()),
     )));
-    let box_area = overlay_sized(f, area, app, None, (lines.len() + 1) as u16);
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            if shown < rows.len() {
-                format!(" actions · {} of {}", shown, rows.len())
-            } else {
-                " actions".to_string()
-            },
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
+    let title = if shown < rows.len() {
+        format!("actions · {} of {}", shown, rows.len())
+    } else {
+        "actions".to_string()
+    };
+    let body = overlay_sized(f, area, app, Some(&title), lines.len() as u16);
     fill_picked(&mut lines, body.width as usize);
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(palette::panel())),
@@ -4157,9 +4226,7 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
         " any key closes",
         Style::default().fg(palette::faint()),
     )));
-    let box_area = overlay_sized(f, area, app, None, (rows.len() + 1) as u16);
-    let [head, body] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(box_area);
+    let body = overlay_sized(f, area, app, Some("message"), rows.len() as u16);
     // The box is only as wide as the window, and a row wider than that used to be cut by the border
     // with no sign: at 40 columns the ts read `1766001400.00`, which is a different number from the
     // one on the message (review-log 606).
@@ -4170,14 +4237,6 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(palette::text()).bg(palette::panel()),
         ));
     }
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            " message",
-            Style::default().fg(palette::text()).bg(palette::panel()),
-        )))
-        .style(Style::default().bg(palette::panel())),
-        head,
-    );
     f.render_widget(
         Paragraph::new(rows).style(Style::default().bg(palette::panel())),
         body,
@@ -4415,6 +4474,52 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// the mark on a message that was changed after it was sent.
+const EDITED: &str = " (edited)";
+
+/// how many columns of words a row keeps beside its files and its replies. with fewer they go on a row
+/// of their own under the words.
+const TAIL_WORDS: usize = 16;
+
+/// how many columns a reaction, card or file row needs to start under the words. with fewer it starts
+/// at the pane's left, because the room is worth more than the line-up.
+const UNDER_ROOM: usize = 40;
+
+/// the rule above a message: the unread divider, the day, or both in one row. the stroke is `line` in
+/// both, so a rule is quieter than any word, and only `new` is `accent` (10.3).
+fn rule_line(fresh: bool, day: Option<&str>, width: usize) -> Line<'static> {
+    let line = Style::default().fg(palette::line()).bg(palette::panel());
+    let mut spans: Vec<Span> = Vec::new();
+    let mut used = 0;
+    if fresh {
+        spans.push(Span::styled(" new ", line.fg(palette::accent())));
+        used += 5;
+    }
+    if let Some(day) = day {
+        let day = format!("{} ", day);
+        used += 3 + crate::text::width(&day);
+        spans.push(Span::styled("── ", line));
+        spans.push(Span::styled(day, line.fg(palette::dim())));
+    }
+    spans.push(Span::styled("─".repeat(width.saturating_sub(used)), line));
+    Line::from(spans)
+}
+
+/// the reactions under a message, the first glyph of them in the column `at`.
+fn reaction_row(
+    list: &[oblak_store::Reaction],
+    at: usize,
+    bg: ratatui::style::Color,
+) -> Line<'static> {
+    // `reaction_line` puts two columns of its own in front of its first one.
+    let mut spans = vec![Span::styled(
+        " ".repeat(at.saturating_sub(2)),
+        Style::default().bg(bg),
+    )];
+    spans.extend(reaction_line(list, bg));
+    Line::from(spans)
+}
+
 /// The conversation itself: the message list, its rows, and the divider above the first unread
 /// message. It is drawn only when no answer is up: 10.8's answer is a pane of its own and takes
 /// this rect, which is what the overlay in front of it never was (review-log 568).
@@ -4462,7 +4567,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                fit(label, area.width as usize),
+                // to the edge, as a message's own rows are.
+                pad(&fit(label, area.width as usize), area.width as usize),
                 Style::default().fg(palette::faint()),
             )))
             .style(Style::default().bg(palette::panel())),
@@ -4512,36 +4618,41 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
         let first = at
             .saturating_sub(height.saturating_sub(1))
             .min(shown.len().saturating_sub(height));
+        // the time is a column of its own, as wide as the widest of the rows on screen and set to the
+        // right in it, so `Mon 14:02` over `14:05` does not move the edge the words stop at. below 60
+        // columns it is a suffix and there is no column (5.2 rule 4).
+        let narrow = (area.width as usize) < 60;
+        let time_w = if narrow {
+            0
+        } else {
+            shown
+                .iter()
+                .skip(first)
+                .take(height)
+                .map(|i| &app.messages()[*i])
+                .filter(|m| !m.is_system)
+                .map(|m| crate::text::width(&time_of(&m.ts, app.timestamp_mode())))
+                .max()
+                .unwrap_or(0)
+        };
+        // the time the row above drew, so the same one again under it can be quieter.
+        let mut last_stamp = String::new();
         for &i in shown.iter().skip(first) {
             let m = &app.messages()[i];
             starts.push(lines.len());
-            // The unread divider sits above the first message past the read marker,
-            // and only when that message is actually on screen.
-            if Some(i) == divider {
-                // only the word is `accent` (10.3): a whole rule of it outshouts the selection.
-                lines.push(Line::from(vec![
-                    Span::styled(" new ", Style::default().fg(palette::accent())),
-                    Span::styled(
-                        "─".repeat((area.width as usize).saturating_sub(5)),
-                        Style::default().fg(palette::line()),
-                    ),
-                ]));
-            }
-            // 476: a date divider when the day changes.
+            // The unread divider sits above the first message past the read marker, and only when that
+            // message is on screen. 476: a date divider when the day changes, between days only: the
+            // first message on the screen has nothing above it to be separated from.
+            let fresh = Some(i) == divider;
             let label = day_label(&m.ts);
-            // Between days only: the first message on the screen has nothing above it to be
-            // separated from, and a divider as the first line of a channel is a heading for a
-            // list that already has one.
-            if prev_day.as_deref().is_some_and(|d| d != label) {
-                let text = format!(
-                    "── {} {}",
-                    label,
-                    "─".repeat((area.width as usize).saturating_sub(4 + label.len()))
-                );
-                lines.push(Line::from(Span::styled(
-                    fit(&text, area.width as usize),
-                    Style::default().fg(palette::faint()).bg(palette::panel()),
-                )));
+            let new_day = prev_day.as_deref().is_some_and(|d| d != label);
+            // both in one place are one row: two rules on top of each other cost a row of words.
+            if fresh || new_day {
+                lines.push(rule_line(
+                    fresh,
+                    new_day.then_some(label.as_str()),
+                    area.width as usize,
+                ));
             }
             // The label is remembered whether or not a divider was drawn: the first message on
             // the screen sets it, so the second one can compare against it.
@@ -4576,9 +4687,8 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         Style::default().fg(palette::dim()).bg(bg),
                     ),
                 ]));
-                if selected {
-                    fill_band(&mut lines[from..], area.width as usize, bg);
-                }
+                fill_band(&mut lines[from..], area.width as usize, bg);
+                last_stamp.clear();
                 continue;
             }
             // A message being read in full: its text wrapped under the row, one line
@@ -4590,63 +4700,40 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             };
             // 60 is where the row gives up the time's own column too (5.2 rule 4).
             let author = format!(" {} ", pad(&who, name_column(area.width as usize, 12, 60)));
-            // Compact density names a run of messages from one person once: the space is
-            // kept so the text still lines up column for column, and the first row of the
-            // run is the one that says who it is.
-            // A filtered list is a list of matches, not a run: dropping the name because the
-            // message above it in the channel happens to be by the same person would leave a
-            // row with an empty author column and nothing to say who wrote it.
-            let repeat = !app.filter_on()
-                && i > 0
-                && app.density() == "compact"
-                && app
+            // a run is one person's messages with nothing between them: a day, the unread divider or a
+            // system line starts a new one, because the name is no longer on the row above. a filtered
+            // list is a list of matches and not a run: the message above in the channel may not be the
+            // row above on the screen.
+            let first_of_run = app.filter_on()
+                || i == 0
+                || fresh
+                || new_day
+                || app
                     .messages()
                     .get(i - 1)
-                    .map(|p| p.user_id == m.user_id)
-                    .unwrap_or(false);
-            let author = if repeat {
+                    .is_none_or(|p| p.is_system || p.user_id != m.user_id);
+            // compact names a run once and keeps the space, so the words still line up. comfortable
+            // names every row, the ones after the first in `faint`, so where one person stops and the
+            // next starts is seen without reading the names. his own name is `accent` (4.2).
+            let author_ink = if !first_of_run {
+                palette::faint()
+            } else if app.mine(m) {
+                palette::accent()
+            } else {
+                palette::text()
+            };
+            let author = if !first_of_run && app.density() == "compact" {
                 " ".repeat(crate::text::width(&author))
             } else {
                 author
             };
-            // An edit says so after the time, in `dim` (ui-spec 8.3): a message that changed
-            // under someone is a different claim from the one they read.
-            let stamp = time_of(&m.ts, app.timestamp_mode());
-            let stamp = if m.edited_ts.is_some() && !m.is_deleted {
-                format!("{} (edited)", stamp)
-            } else {
-                stamp
-            };
-            // Below 60 columns the time rides on the row as a dim suffix instead of taking a
-            // column of its own (ui-spec 5.2 rule 4): the text is load-bearing, and a stamp
-            // that keeps 18 columns of a 30-column row squeezes the message to `…`.
             // Below 60 columns the time rides on the first row of a run and the rest of the
             // run keeps the room (ui-spec 5.2 rule 4): a stamp on every row of a 30-column
-            // window leaves the words four characters. A run is a message after another from
-            // the same person, which is also where the name is dropped in compact density.
-            let narrow = (area.width as usize) < 60;
-            let first_of_run = app.filter_on()
-                || i == 0
-                || app
-                    .messages()
-                    .get(i - 1)
-                    .map(|p| p.user_id != m.user_id)
-                    .unwrap_or(true);
+            // window leaves the words four characters.
             let stamp = if narrow && !first_of_run {
                 String::new()
             } else {
-                stamp
-            };
-            // At a narrow window the `(edited)` marker gives way before the words do: the
-            // text is what the row is for, and a marker that costs the message all of its
-            // room leaves a row that says `U2 (edited)` and nothing else.
-            let stamp = if narrow
-                && (area.width as usize)
-                    < crate::text::width(&author) + crate::text::width(&stamp) + 7
-            {
                 time_of(&m.ts, app.timestamp_mode())
-            } else {
-                stamp
             };
             // And below the width that leaves words room, the stamp goes whole: at 24 columns the
             // row read `Alice Mehta  2025-1`, a date cut into a different date, with no words
@@ -4659,67 +4746,112 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             } else {
                 stamp
             };
-            let suffix = if narrow && !stamp.is_empty() {
-                format!(" {}", stamp)
+            // the same time as the row above says nothing new, so it is there and quieter.
+            let stamp_ink = if !first_of_run && stamp == last_stamp {
+                palette::faint()
             } else {
-                String::new()
+                palette::dim()
+            };
+            let time = if !narrow {
+                let gap = time_w.saturating_sub(crate::text::width(&stamp));
+                format!(" {}{} ", " ".repeat(gap), stamp)
+            } else if stamp.is_empty() {
+                "  ".to_string()
+            } else {
+                // two of the columns the words hold back: unpainted, the row stopped short of the
+                // edge.
+                format!(" {}  ", stamp)
             };
             // A deleted message keeps its place and says so; its words are not drawn. The
             // sidecar withholds them, and a row that still showed them would undo that
             // (ui-spec 8.3, review-log 94).
             let deleted = m.is_deleted;
-            let body = if deleted {
-                "this message was deleted".to_string()
+            let (words, words_ink) = if deleted {
+                ("this message was deleted", palette::faint())
             } else {
-                format!(
-                    "{}{}{}",
-                    m.text,
-                    files_summary(&m.files),
-                    replies_summary(m.reply_count)
-                )
+                (m.text.as_str(), palette::text())
             };
-            let text_w = (area.width as usize).saturating_sub(
-                crate::text::width(&author)
-                    + if narrow {
-                        0
-                    } else {
-                        crate::text::width(&stamp)
-                    }
-                    + crate::text::width(&suffix)
-                    + 3,
-            );
+            // the column the words start in, and the one that what belongs to them starts in.
+            let words_at = 1 + crate::text::width(&author);
+            let under_at = if area.width as usize >= words_at + UNDER_ROOM {
+                words_at
+            } else {
+                2
+            };
+            let text_w =
+                (area.width as usize).saturating_sub(words_at + crate::text::width(&time));
+            // `(edited)`, the files and the replies are the row's and not the words': glued to the end
+            // of the words, they were the first thing a long message cut off.
+            let mut tail = if m.edited_ts.is_some() && !deleted {
+                EDITED.to_string()
+            } else {
+                String::new()
+            };
+            let mut extras = if deleted {
+                String::new()
+            } else {
+                format!("{}{}", files_summary(&m.files), context_summary(m))
+            };
             // The body as styled runs, so a code span keeps its background and a bold word is
             // bold; everything else on the row is one span each (review-log 372).
+            let (mut body, mut used) = body_runs(app, words, text_w, words_ink, bg);
+            let mut below = String::new();
+            let tail_w = crate::text::width(&tail);
+            let wanted = tail_w + crate::text::width(&extras);
+            if used > 0 && wanted > 0 && used + wanted > text_w {
+                let floor = used.min(TAIL_WORDS);
+                if floor + wanted > text_w {
+                    // no room beside words worth reading, so they have a row of their own under them.
+                    below = std::mem::take(&mut extras);
+                }
+                if floor + tail_w > text_w {
+                    // the marker gives way before the words do.
+                    tail.clear();
+                }
+                let held = crate::text::width(&tail) + crate::text::width(&extras);
+                (body, used) = body_runs(app, words, text_w.saturating_sub(held), words_ink, bg);
+            }
+            tail.push_str(&extras);
+            // with no words the file is what was said, so it starts where words start.
+            if used == 0 {
+                tail = tail.trim_start().to_string();
+            }
+            let tail = fit(&tail, text_w.saturating_sub(used));
+            let gap = text_w.saturating_sub(used + crate::text::width(&tail));
             let mut row: Vec<Span> = vec![
                 edge,
-                Span::styled(author, Style::default().fg(palette::text()).bg(bg)),
+                Span::styled(author, Style::default().fg(author_ink).bg(bg)),
             ];
-            row.extend(body_spans(
-                app,
-                &body,
-                text_w,
-                if deleted {
-                    palette::faint()
-                } else {
-                    palette::text()
-                },
-                bg,
-            ));
-            row.push(Span::styled(
-                if narrow {
-                    // two of the columns `text_w` holds back: unpainted, the row stopped short of
-                    // the edge.
-                    format!("{}  ", suffix)
-                } else {
-                    format!(" {} ", stamp)
-                },
-                Style::default().fg(palette::dim()).bg(bg),
-            ));
+            row.extend(body);
+            if !tail.is_empty() {
+                row.push(Span::styled(
+                    tail,
+                    Style::default().fg(palette::dim()).bg(bg),
+                ));
+            }
+            if gap > 0 {
+                row.push(Span::styled(" ".repeat(gap), Style::default().bg(bg)));
+            }
+            row.push(Span::styled(time, Style::default().fg(stamp_ink).bg(bg)));
             lines.push(Line::from(row));
+            last_stamp = stamp;
+            if !below.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    format!(
+                        "{}{}",
+                        " ".repeat(under_at),
+                        fit(
+                            below.trim_start(),
+                            (area.width as usize).saturating_sub(under_at + 1)
+                        )
+                    ),
+                    Style::default().fg(palette::dim()).bg(bg),
+                )));
+            }
             // The reaction line goes under the body, in its own styles: the reader's own in
             // `accent`, everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403).
             if !deleted && !m.reactions.is_empty() {
-                lines.push(Line::from(reaction_line(&m.reactions, bg)));
+                lines.push(reaction_row(&m.reactions, under_at, bg));
             }
             // A message from an app can carry a row of buttons, and a terminal cannot press one.
             // The row says so on a line of its own instead of drawing a button that does nothing;
@@ -4728,9 +4860,10 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
             // 10.22: a link preview or a bot card sits under the body and over the buttons line,
             // one dim line for its title and one for its text. A message with none draws nothing
             // here at all, which is most messages.
-            for line in card_lines(&m.cards, (area.width as usize).saturating_sub(3)) {
+            let under_w = (area.width as usize).saturating_sub(under_at + 1);
+            for line in card_lines(&m.cards, under_w) {
                 lines.push(Line::from(Span::styled(
-                    format!("  {}", line),
+                    format!("{}{}", " ".repeat(under_at), line),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
             }
@@ -4739,11 +4872,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     // Cut with an ellipsis at a narrow window rather than by the pane's edge: the
                     // line has to say what it means, and half a sentence says nothing.
                     format!(
-                        "  {}",
-                        fit(
-                            "app buttons can't be pressed from oblak",
-                            (area.width as usize).saturating_sub(3)
-                        )
+                        "{}{}",
+                        " ".repeat(under_at),
+                        fit("app buttons can't be pressed from oblak", under_w)
                     ),
                     Style::default().fg(palette::dim()).bg(bg),
                 )));
@@ -4843,7 +4974,14 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                 // The inline chip on the collapsed row is the one-line stand-in; this is where a
                 // person reads what they are about to save, so it is a card and not a sentence
                 // (review-log 375).
-                let edge = Style::default().fg(palette::faint()).bg(bg);
+                // `line`, as every other edge on the screen: the frame is not a word.
+                let edge = Style::default().fg(palette::line()).bg(bg);
+                // round in a look, square in the two built-in palettes, as the boxes are.
+                let corners = if in_a_look(app) {
+                    ["\u{256d}", "\u{256e}", "\u{2570}", "\u{256f}"]
+                } else {
+                    ["\u{250c}", "\u{2510}", "\u{2514}", "\u{2518}"]
+                };
                 for (at, file) in m.files.iter().enumerate() {
                     let size = file_size(file.size);
                     // 10.7 prints `1920x1080 · 412 KB`, and only the half the sidecar knows:
@@ -4884,7 +5022,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         .min((area.width as usize).saturating_sub(6))
                         .max(8);
                     lines.push(Line::from(Span::styled(
-                        format!("   \u{250c}{}\u{2510}", "\u{2500}".repeat(inner)),
+                        format!("   {}{}{}", corners[0], "\u{2500}".repeat(inner), corners[1]),
                         edge,
                     )));
                     let body_w = inner.saturating_sub(2);
@@ -4944,7 +5082,7 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                         }
                     }
                     lines.push(Line::from(Span::styled(
-                        format!("   \u{2514}{}\u{2518}", "\u{2500}".repeat(inner)),
+                        format!("   {}{}{}", corners[2], "\u{2500}".repeat(inner), corners[3]),
                         edge,
                     )));
                     // What the card can say about itself, once, under the last card: where it went,
@@ -4989,9 +5127,10 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
                     }
                 }
             }
-            if selected {
-                fill_band(&mut lines[from..], area.width as usize, bg);
-            }
+            // every row of a message, lit or not. a look's scene is painted before the words, and it
+            // showed in whatever a reaction or a card row left unwritten: the scene is for where
+            // nothing is said.
+            fill_band(&mut lines[from..], area.width as usize, bg);
         }
     }
 
@@ -5043,10 +5182,9 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
 /// A message body on one line: mrkdwn flattened (a row is one line, so a fence cannot be drawn
 /// there) and the wire syntax rendered. Everything that draws a message as a single string goes
 /// through this, so a backtick never reaches the screen (review-log 371).
-/// A message body as styled runs, cut to `width` and padded to it: a code span keeps its own
-/// background and `*bold*` is bold, which is what one styled span could not do (review-log 372).
-/// Everything the row draws beyond the body - the file chip, the reactions, the reply count - comes
-/// in as part of `text` and is drawn in the row's own colour.
+/// A message body as styled runs, cut to `width`, and how many columns of it they take: a code span
+/// keeps its own background and `*bold*` is bold, which is what one styled span could not do
+/// (review-log 372). What the row draws beyond the body is the caller's.
 /// A code span's own padding: a space either side so its background does not touch the word beside
 /// it - and not a second one where that word already ends or begins with a space. `this is `code``
 /// was drawing as `this is  code`, which is the kind of thing a person notices in every message
@@ -5060,13 +5198,13 @@ fn code_pad(text: &str, before: bool, after: bool) -> String {
     )
 }
 
-fn body_spans(
+fn body_runs(
     app: &App,
     text: &str,
     width: usize,
     fg: ratatui::style::Color,
     bg: ratatui::style::Color,
-) -> Vec<Span<'static>> {
+) -> (Vec<Span<'static>>, usize) {
     use ratatui::style::Modifier;
     let mut out: Vec<Span<'static>> = Vec::new();
     let mut used = 0usize;
@@ -5117,7 +5255,11 @@ fn body_spans(
         let room = width - used;
         let wide = crate::text::width(&raw);
         let (shown, taken) = if wide > room {
-            (fit(&raw, room), room)
+            // measured and not taken as `room`: a cut before a glyph of two columns leaves one over,
+            // and the time after it stood a column out.
+            let cut = fit(&raw, room);
+            let taken = crate::text::width(&cut);
+            (cut, taken)
         } else {
             (raw, wide)
         };
@@ -5134,13 +5276,7 @@ fn body_spans(
             break;
         }
     }
-    if used < width {
-        out.push(Span::styled(
-            " ".repeat(width - used),
-            Style::default().bg(bg),
-        ));
-    }
-    out
+    (out, used)
 }
 
 /// One styled run of a body being read in full: its words and the three things a terminal can draw
@@ -5370,10 +5506,24 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 /// How many replies a message has, said on the row: 10.3's row carries the thread's size, and a
 /// message with a conversation under it that says nothing about it hides the conversation.
 fn replies_summary(n: u32) -> String {
-    if n == 0 {
-        String::new()
+    match n {
+        0 => String::new(),
+        1 => "  \u{21b3} 1 reply".to_string(),
+        n => format!("  \u{21b3} {} replies", n),
+    }
+}
+
+/// what a message has to do with a thread: how many replies are under it, or that it is itself a reply
+/// that was also sent to the channel. without the second it read as an answer to nothing.
+fn context_summary(m: &oblak_store::Message) -> String {
+    let reply = m
+        .thread_ts
+        .as_deref()
+        .is_some_and(|root| !root.is_empty() && root != m.ts);
+    if reply {
+        "  \u{21b3} from a thread".to_string()
     } else {
-        format!("  \u{21b3} {} replies", n)
+        replies_summary(m.reply_count)
     }
 }
 
@@ -5697,6 +5847,21 @@ fn composer_line(
 /// how many names an open `@` or `#` completion shows at once.
 const COMPLETE_ROWS: usize = 6;
 
+/// the rule over the composer, the same quiet `line` whatever is under it: it was a readable ink in five
+/// of the six states, so opening a filter lit a stroke across the pane.
+///
+/// `done` is how much of a transfer has gone, as a percentage. that share of the rule is `accent`, which
+/// is a progress bar that costs no row and no column.
+fn composer_rule(width: u16, done: Option<u64>) -> Paragraph<'static> {
+    let line = Style::default().fg(palette::line()).bg(palette::ground());
+    let width = width as usize;
+    let gone = width * done.unwrap_or(0).min(100) as usize / 100;
+    Paragraph::new(Line::from(vec![
+        Span::styled("─".repeat(gone), line.fg(palette::accent())),
+        Span::styled("─".repeat(width - gone), line),
+    ]))
+}
+
 /// `typing` is whether the keys go to the draft: the caret is drawn only then, because one under an
 /// open box or beside a focused list says the words will land where they will not.
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: bool) {
@@ -5716,23 +5881,25 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
             Constraint::Length(1),
         ])
         .areas(area);
+        f.render_widget(composer_rule(area.width, None), rule);
+        // the mark is lit while the keys go to this line, as the search line's and the composer's are.
+        let (caret, mark) = if app.filtering {
+            ("\u{258f}", palette::accent())
+        } else {
+            ("", palette::dim())
+        };
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "─".repeat(area.width as usize),
-                Style::default().fg(palette::faint()),
-            ))),
-            rule,
-        );
-        let caret = if app.filtering { "\u{258f}" } else { "" };
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!(
-                    " /{}{}",
-                    fit_tail(&app.filter, (input.width as usize).saturating_sub(4)),
-                    caret
+            Paragraph::new(Line::from(vec![
+                Span::styled(" /", Style::default().fg(mark)),
+                Span::styled(
+                    format!(
+                        "{}{}",
+                        fit_tail(&app.filter, (input.width as usize).saturating_sub(4)),
+                        caret
+                    ),
+                    Style::default().fg(palette::text()),
                 ),
-                Style::default().fg(palette::text()),
-            ))),
+            ])),
             input,
         );
         let how = if app.filtering {
@@ -5763,13 +5930,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
     // 568).
     if app.search_open {
         let [rule, _] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "─".repeat(area.width as usize),
-                Style::default().fg(palette::faint()),
-            ))),
-            rule,
-        );
+        f.render_widget(composer_rule(area.width, None), rule);
         return;
     }
     if app.picking || app.reacting {
@@ -5781,13 +5942,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
             Constraint::Length(if app.reacting { 0 } else { 1 }),
         ])
         .areas(area);
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "─".repeat(area.width as usize),
-                Style::default().fg(palette::faint()),
-            ))),
-            rule,
-        );
+        f.render_widget(composer_rule(area.width, None), rule);
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 // At 24x14 the composer is 21 columns and this read ` react to this messag`
@@ -5814,53 +5969,58 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
             Constraint::Length(1),
         ])
         .areas(area);
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "─".repeat(area.width as usize),
-                Style::default().fg(palette::faint()),
-            ))),
-            rule,
-        );
+        // a save is drawn over an upload, below, so its share is the one on the rule.
+        let done = if app.save_name.is_some() {
+            app.save_percent.map(u64::from)
+        } else if app.upload_name.is_some() {
+            Some(u64::from(app.upload_percent))
+        } else {
+            None
+        };
+        f.render_widget(composer_rule(area.width, done), rule);
         // The percent is the number a person is waiting on, so a long file name gives way to it
         // rather than pushing it off the line.
         let upload_name = app
             .upload_name
             .as_ref()
-            .map(|n| fit(n, (area.width as usize).saturating_sub(8)));
+            .map(|n| fit(n, (area.width as usize).saturating_sub(9)));
         let save_name = app
             .save_name
             .as_ref()
-            .map(|n| fit(n, (area.width as usize).saturating_sub(8)));
-        let (line, help_text) = if let Some(name) = &save_name {
+            .map(|n| fit(n, (area.width as usize).saturating_sub(9)));
+        // the mark is a span of its own, in `accent`, so what is asked for and what is typed are told
+        // apart, and an arrow says at a glance that something is on its way.
+        let (mark, line, help_text) = if let Some(name) = &save_name {
             // A save is the same wait as an upload, in the other direction: `⇣` and the percent the
             // sidecar counts as the bytes land. A file host that did not say how big the file is
             // gets no number rather than `0%` (review-log 378).
             let line = match app.save_percent {
-                Some(p) => format!(" ⇣ {}  {}%", name, p),
-                None => format!(" ⇣ {}…", name),
+                Some(p) => format!("{}  {}%", name, p),
+                None => format!("{}…", name),
             };
-            (line, " saving")
+            (" ⇣ ", line, " saving")
         } else {
             match (&upload_name, app.path_prompt) {
                 (Some(name), _) => (
-                    format!(" ⇡ {}  {}%", name, app.upload_percent),
+                    " ⇡ ",
+                    format!("{}  {}%", name, app.upload_percent),
                     " uploading",
                 ),
-                (None, true) => (
-                    format!(
-                        " {}: {}▏",
-                        if app.topic_prompt {
-                            "topic"
-                        } else if app.name_prompt {
-                            "name"
-                        } else if app.create_prompt {
-                            "new channel"
-                        } else {
-                            "path"
-                        },
-                        fit_tail(&app.path_input, (area.width as usize).saturating_sub(10))
-                    ),
-                    if app.topic_prompt {
+                (None, true) => {
+                    let mark = if app.topic_prompt {
+                        " topic: "
+                    } else if app.name_prompt {
+                        " name: "
+                    } else if app.create_prompt {
+                        " new channel: "
+                    } else {
+                        " path: "
+                    };
+                    // one more for the caret. a fixed ten was three short under `new channel`, and the
+                    // caret went off the end of a long name.
+                    let room = (area.width as usize).saturating_sub(crate::text::width(mark) + 1);
+                    let line = format!("{}▏", fit_tail(&app.path_input, room));
+                    let how = if app.topic_prompt {
                         " ⏎ set · esc cancel"
                     } else if app.name_prompt {
                         " ⏎ rename · esc cancel"
@@ -5868,14 +6028,15 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
                         " ⏎ create · esc cancel"
                     } else {
                         " ⏎ attach · esc cancel"
-                    },
-                ),
-                _ => (String::new(), ""),
+                    };
+                    (mark, line, how)
+                }
+                _ => ("", String::new(), ""),
             }
         };
         f.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled("", Style::default().fg(palette::text())),
+                Span::styled(mark, Style::default().fg(palette::accent())),
                 Span::styled(line, Style::default().fg(palette::text())),
             ])),
             input,
@@ -5896,13 +6057,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
             Constraint::Length(1),
         ])
         .areas(area);
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                "─".repeat(area.width as usize),
-                Style::default().fg(palette::faint()),
-            ))),
-            rule,
-        );
+        f.render_widget(composer_rule(area.width, None), rule);
         // The kind the search runs under sits on the line, right-aligned: `tab` changes it
         // before anything is sent, and the pane only names the kind after results land, so
         // without this a person has to press enter to find out what they selected.
@@ -5943,14 +6098,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
     ])
     .areas(area);
 
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            "─".repeat(area.width as usize),
-            Style::default().fg(palette::line()),
-        )))
-        .style(Style::default().bg(palette::ground())),
-        rule,
-    );
+    f.render_widget(composer_rule(area.width, None), rule);
 
     let target = app
         .open_channel
@@ -5980,7 +6128,16 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
     let room = (area.width as usize).saturating_sub(label_w + if narrow { 2 } else { 0 });
     // The draft is one span, except while a selection is live: then the selected bytes are their
     // own span on `raised`, which is what makes the range visible (review-log 434).
-    let mut spans: Vec<Span> = vec![Span::styled(label, Style::default().fg(palette::accent()))];
+    // `accent` only while the keys go to the draft. it always was, so with the list focused the screen had
+    // two accent blocks and neither said where a key would land.
+    let mut spans: Vec<Span> = vec![Span::styled(
+        label,
+        Style::default().fg(if typing {
+            palette::accent()
+        } else {
+            palette::dim()
+        }),
+    )];
     if app.draft.is_empty() {
         spans.push(Span::styled(
             pad(if typing { "\u{258f}" } else { "" }, room),
@@ -6033,15 +6190,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
         let mut rows: Vec<Line> = Vec::new();
         let top = window_top(app.complete_cursor, COMPLETE_ROWS);
         for (n, name) in names.iter().enumerate().skip(top).take(COMPLETE_ROWS) {
-            let picked = n == app.complete_cursor;
-            rows.push(Line::from(Span::styled(
-                format!(" {} {} ", if picked { glyph::FOCUS } else { " " }, name),
-                Style::default().fg(palette::text()).bg(if picked {
-                    palette::raised()
-                } else {
-                    palette::panel()
-                }),
-            )));
+            rows.push(list_row(n == app.complete_cursor, format!(" {} ", name)));
         }
         fill_picked(&mut rows, input.width as usize);
         if rows.is_empty() {
@@ -6985,7 +7134,7 @@ mod tests {
         // A root that does not know the count keeps the loaded one rather than inventing forty.
         app.thread_messages[0].reply_count = 0;
         let frame = frame_text(&app);
-        assert!(frame.contains("1 replies"), "{frame}");
+        assert!(frame.contains("1 reply"), "{frame}");
         assert!(!frame.contains("40 replies"), "{frame}");
     }
 
@@ -8029,20 +8178,20 @@ mod tests {
         );
     }
 
-    // 5.3: the focused pane's edge is `accent` and the others `faint`. The sidebar's last column is
-    // its edge, and it is the one that can show whether the sidebar has the keys (review-log 494).
+    // 5.3: the focused pane's edge is `accent` and the others `line`. The sidebar's last column is
+    // its edge, and it is the one that can show whether the sidebar has the keys (review-log 494, 709).
     #[test]
     fn the_sidebar_edge_is_accent_only_while_it_has_the_keys() {
         let mut app = crate::fixture::app();
         assert_eq!(edge_colour(true), palette::accent());
-        assert_eq!(edge_colour(false), palette::faint());
+        assert_eq!(edge_colour(false), palette::line());
         app.focus = crate::app::Focus::Main;
         let frame = frame_text(&app);
         let rows = frame.lines().filter(|l| l.contains('│')).count();
         assert!(rows > 3, "the edge is drawn down the sidebar:\n{}", frame);
     }
 
-    // 5.3: the focused pane's border edge is `accent` and the others `faint`. The thread pane had no
+    // 5.3: the focused pane's border edge is `accent` and the others `line`. The thread pane had no
     // edge, so this is the edge that rule was about (review-log 491).
     #[test]
     fn the_thread_pane_edge_is_accent_only_while_it_has_the_keys() {
@@ -8051,7 +8200,7 @@ mod tests {
         app.thread_root = Some("1.1".to_string());
         app.thread_messages = app.messages().iter().take(3).cloned().collect();
         app.focus = crate::app::Focus::Main;
-        assert_eq!(thread_edge_colour(&app), palette::faint());
+        assert_eq!(thread_edge_colour(&app), palette::line());
         app.focus = crate::app::Focus::Thread;
         assert_eq!(thread_edge_colour(&app), palette::accent());
         // And the edge is on the screen: one column of it at the pane's left, on every row the pane
@@ -9602,7 +9751,7 @@ mod tests {
             "the box is titled:\n{}",
             frame
         );
-        assert_eq!(box_rows(&frame), 4, "an empty picker is a five-row box");
+        assert_eq!(box_rows(&frame), 3, "an empty picker is a four-row box");
     }
 
     // The diagnostics pane and the channel info pane are as tall as their facts (review-log 346).
@@ -9671,7 +9820,7 @@ mod tests {
         let frame = frame_text(&app);
         assert_eq!(
             box_rows(&frame),
-            (grid + 5).min(12) - 1,
+            (grid + 4).min(12) - 1,
             "the grid is its own height, and its footer is two rows"
         );
         assert!(
@@ -9701,8 +9850,8 @@ mod tests {
         app.browse_asked = true;
         assert_eq!(
             box_rows(&frame_text(&app)),
-            4,
-            "an empty browser is head, the line that says so, the footer, and two of border"
+            3,
+            "an empty browser is the line that says so, the footer, and two of border"
         );
         app.browse_open = false;
         app.picking = true;
@@ -9713,7 +9862,7 @@ mod tests {
         ];
         assert_eq!(
             box_rows(&frame_text(&app)),
-            5,
+            4,
             "three entries are one row more than the empty browser"
         );
     }
@@ -9737,14 +9886,14 @@ mod tests {
         app.person_open = true;
         assert_eq!(
             box_rows(&frame_text(&app)),
-            4,
-            "a loading card is head, loading, footer, and two of border"
+            3,
+            "a loading card is loading, footer, and two of border"
         );
         app.person_open = false;
         app.emoji_picking = true;
         let grid = app.emoji_rows().len().div_ceil(crate::app::EMOJI_COLS);
-        // head, the grid, the two-row footer, two of border, and the ceiling at 80x20 is twelve.
-        let want = (grid + 5).min(12) - 1;
+        // the grid, the two-row footer, two of border, and the ceiling at 80x20 is twelve.
+        let want = (grid + 4).min(12) - 1;
         assert_eq!(
             box_rows(&frame_text(&app)),
             want,
@@ -9752,8 +9901,8 @@ mod tests {
         );
     }
 
-    // The reactions box says `reactions` once: the border and the head both said it, and the
-    // head's copy carries the count (review-log 555).
+    // The reactions box says `reactions` once: the border and the head both said it, and the copy
+    // with the count is the one that is kept (review-log 555), in the border (review-log 712).
     #[test]
     fn the_reactions_box_says_its_name_once() {
         let mut app = crate::fixture::app();
@@ -9763,15 +9912,11 @@ mod tests {
         let frame = frame_text(&app);
         let top = frame.lines().find(|l| l.contains('\u{250c}')).unwrap_or("");
         assert!(
-            !top.contains("reactions"),
-            "the border is not titled: {:?}",
+            top.contains(" reactions · 1 "),
+            "the border counts what is there: {:?}",
             top
         );
-        assert!(
-            frame.contains(" reactions · 1"),
-            "and the head counts what is there:\n{}",
-            frame
-        );
+        assert_eq!(frame.matches("reactions").count(), 1, "{}", frame);
     }
 
     // The reaction detail is a small box when the message has one reaction: the rows decide the
@@ -9908,10 +10053,10 @@ mod tests {
             .collect();
         let tall = box_rows(&frame_text(&app));
         assert_eq!(
-            short, 5,
-            "one reaction is a six-row box: head, two rows, footer, two of border"
+            short, 4,
+            "one reaction is a five-row box: two rows, footer, two of border"
         );
-        assert_eq!(tall, 9, "three reactions are four rows taller");
+        assert_eq!(tall, 8, "three reactions are four rows taller");
     }
 
     // A page behind the end of the member list says so and names the key that fetches it: a boundary
@@ -10300,7 +10445,7 @@ mod tests {
         );
     }
 
-    // An edited message says so after the time, because a message that changed under someone
+    // An edited message says so after its words, because a message that changed under someone
     // is a different claim from the one they read.
     #[test]
     fn an_edited_message_says_edited() {
@@ -11068,8 +11213,8 @@ mod tests {
         ("attach", |a| a.picking = true),
     ];
 
-    // a box is no wider than its cap on a wide window, and its frame, its head and its padding are
-    // the one tone its rows are on.
+    // a box is no wider than its cap on a wide window, and its frame and its padding are the one tone
+    // its rows are on. the row under the border can be the lit one, so only its ends are asked.
     #[test]
     fn a_box_is_capped_and_one_tone() {
         let _turn = crate::palette::test_lock::take();
@@ -11093,9 +11238,10 @@ mod tests {
                     assert_eq!(right + 1 - left, want, "{name} at 120 columns");
                 }
                 for x in left..=right {
-                    for y in [top, top + 1] {
-                        assert_eq!(buf[(x, y)].bg, palette::panel(), "{name} at {x},{y}");
-                    }
+                    assert_eq!(buf[(x, top)].bg, palette::panel(), "{name} at {x},{top}");
+                }
+                for x in [left, left + 1, right - 1, right] {
+                    assert_eq!(buf[(x, top + 1)].bg, palette::panel(), "{name} at {x}");
                 }
             }
         }
@@ -11843,8 +11989,9 @@ mod tests {
         assert_eq!(ground_of(&app, 0, 0), crate::palette::DARK.ground);
     }
 
-    /// wear a look with its scene on and check the one box on the frame: the first and last rows
-    /// inside it are on the paper, and so is the column of padding, with nothing drawn in it.
+    /// wear a look with its scene on and check the one box on the frame: it has the look's round corners,
+    /// the first and last rows inside it are on the paper, and so is the column of padding, with nothing
+    /// drawn in it.
     fn the_box_is_flat_under_a_look(app: &mut App) {
         // no messages, so the only corners on the frame are the box's.
         app.set_messages(Vec::new());
@@ -11852,13 +11999,14 @@ mod tests {
         // with motion on the first frame of a scene is empty, and would prove nothing.
         app.motion.set(false);
         let buf = frame_buffer_at(app, 80, 20);
-        let (left, top) = cells_of(&buf, "┌")[0];
-        let (right, _) = cells_of(&buf, "┐")[0];
-        let (_, bottom) = cells_of(&buf, "└")[0];
-        for y in [top + 1, bottom - 1] {
-            for x in [left + 2, right - 2] {
-                assert_eq!(buf[(x, y)].bg, app.theme.paper(), "at {x},{y}");
-            }
+        // a title is in the top line, so its left corner is found by the glyph after it too.
+        let (left, top) = cells_of(&buf, "╭ ")[0];
+        let (right, _) = cells_of(&buf, "╮")[0];
+        let (_, bottom) = cells_of(&buf, "╰")[0];
+        assert_eq!(buf[(right, bottom)].symbol(), "╯");
+        // the first cell of the first row is the emoji grid's cursor, which is lit.
+        for at in [(right - 2, top + 1), (left + 2, bottom - 1), (right - 2, bottom - 1)] {
+            assert_eq!(buf[at].bg, app.theme.paper(), "at {at:?}");
         }
         for y in top + 1..bottom {
             for x in [left + 1, right - 1] {
@@ -11885,6 +12033,394 @@ mod tests {
         let mut app = crate::fixture::app();
         app.person_open = true;
         the_box_is_flat_under_a_look(&mut app);
+    }
+
+    /// the first place these words are, top row first.
+    fn cell_of(buf: &ratatui::buffer::Buffer, words: &str) -> (u16, u16) {
+        let found = cells_of(buf, words);
+        *found
+            .first()
+            .unwrap_or_else(|| panic!("{words:?} is not on the frame"))
+    }
+
+    /// a message of `U1` in the open channel, `at` seconds into one minute.
+    fn said(at: u32, text: &str) -> oblak_store::Message {
+        let ts = format!("17667000{:02}.000100", at);
+        oblak_store::Message::text("C2", &ts, "U1", text)
+    }
+
+    // what a message carries is on the screen whatever its length: beside the words when there is room
+    // for both, and on a row of its own when there is not (review-log 708).
+    #[test]
+    fn a_long_message_keeps_its_files_and_its_replies() {
+        let mut app = crate::fixture::app();
+        app.ui.set("timestamps", "clock");
+        let mut m = said(1, &"word ".repeat(80));
+        m.reply_count = 4;
+        m.edited_ts = Some("1766700009.000100".to_string());
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "plan.pdf".into(),
+            size: 2048,
+            ..Default::default()
+        });
+        app.set_messages(vec![m]);
+        for width in [60, 140] {
+            let frame = frame_text_at(&app, width, 20);
+            assert!(frame.contains("plan.pdf 2 KB"), "{width}:\n{frame}");
+            assert!(frame.contains("\u{21b3} 4 replies"), "{width}:\n{frame}");
+            assert!(frame.contains("(edited)"), "{width}:\n{frame}");
+            let words = frame.lines().find(|l| l.contains("word word"));
+            let beside = words.unwrap_or_default().contains("4 replies");
+            assert_eq!(beside, width == 140, "{width}:\n{frame}");
+        }
+        app.messages_mut()[0].reply_count = 1;
+        let frame = frame_text_at(&app, 140, 20);
+        assert!(frame.contains("\u{21b3} 1 reply "), "{frame}");
+    }
+
+    // a reply that was sent to the channel too says that it is one.
+    #[test]
+    fn a_reply_in_the_channel_says_where_it_is_from() {
+        let mut app = crate::fixture::app();
+        let mut m = said(1, "agreed");
+        m.thread_ts = Some("1766600000.000100".to_string());
+        app.set_messages(vec![m]);
+        let frame = frame_text_at(&app, 140, 20);
+        assert!(frame.contains("agreed  \u{21b3} from a thread"), "{frame}");
+    }
+
+    // the first unread message of a new day has one rule over it and not two.
+    #[test]
+    fn a_new_day_and_the_unread_divider_are_one_row() {
+        let mut app = crate::fixture::app();
+        app.rows[1].last_read = "1766700001.000100".to_string();
+        let later = "1766900001.000100";
+        app.set_messages(vec![
+            said(1, "read"),
+            oblak_store::Message::text("C2", later, "U1", "fresh"),
+        ]);
+        let buf = frame_buffer_at(&app, 140, 20);
+        let rule = format!(" new \u{2500}\u{2500} {} \u{2500}", day_label(later));
+        let (_, y) = cell_of(&buf, &rule);
+        assert_eq!(y, row_of(&buf, "read") + 1);
+        assert_eq!(y + 1, row_of(&buf, "fresh"));
+    }
+
+    // a run is told by the ink of its names: `text` for the first, `faint` for the rest, his own in
+    // `accent`, and a line nobody said starts a new one. the same time twice is quieter the second time.
+    #[test]
+    fn a_run_of_messages_is_told_by_the_ink_of_its_names() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.ui.set("timestamps", "clock");
+        app.self_id = "ME".to_string();
+        app.names = vec![
+            ("U1".to_string(), "ada".to_string()),
+            ("ME".to_string(), "zoe".to_string()),
+        ];
+        let mut rows: Vec<_> = (0..5).map(|i| said(i, "words")).collect();
+        rows[2].user_id = Some("ME".to_string());
+        rows[3].is_system = true;
+        rows[4].user_id = Some("ME".to_string());
+        let time = time_of(&rows[0].ts, "clock");
+        app.set_messages(rows);
+        let buf = frame_buffer_at(&app, 140, 20);
+        let inks = |words: &str| -> Vec<_> {
+            cells_of(&buf, words).iter().map(|at| buf[*at].fg).collect()
+        };
+        assert_eq!(inks("ada"), [palette::text(), palette::faint()]);
+        assert_eq!(inks("zoe"), [palette::accent(), palette::accent()]);
+        let (dim, faint) = (palette::dim(), palette::faint());
+        assert_eq!(inks(&time), [dim, faint, dim, dim]);
+    }
+
+    // a glyph of two columns cut at the edge of the words leaves the time in its own column.
+    #[test]
+    fn a_cut_wide_glyph_does_not_move_the_time() {
+        let mut app = crate::fixture::app();
+        app.ui.set("timestamps", "clock");
+        app.set_messages(vec![
+            said(1, &"\u{65e5}".repeat(120)),
+            said(2, &format!("a{}", "\u{65e5}".repeat(120))),
+            said(3, "short"),
+        ]);
+        let time = time_of("1766700001.000100", "clock");
+        for width in [140, 141] {
+            let at = cells_of(&frame_buffer_at(&app, width, 20), &time);
+            assert_eq!(at.len(), 3, "{width}");
+            assert!(at.iter().all(|(x, _)| *x == at[0].0), "{width}: {at:?}");
+        }
+    }
+
+    // a reaction starts under the words it is for, and at the pane's left where they have no room.
+    #[test]
+    fn a_reaction_is_under_the_words() {
+        let mut app = crate::fixture::app();
+        let mut m = said(1, "green light");
+        m.reactions = thumbs();
+        app.set_messages(vec![m]);
+        let glyph = reaction_glyph("thumbsup");
+        let buf = frame_buffer_at(&app, 140, 20);
+        let (x, y) = cell_of(&buf, "green light");
+        assert_eq!(cell_of(&buf, &glyph), (x, y + 1));
+        // a rail of one column, and the two the reaction line starts with.
+        assert_eq!(cell_of(&frame_buffer_at(&app, 40, 20), &glyph).0, 3);
+    }
+
+    // a look's scene is behind the list and never in a row that says something.
+    #[test]
+    fn a_message_is_on_the_paper_to_the_edge_under_a_look() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        let mut m = said(1, "green light");
+        m.reactions = thumbs();
+        app.set_messages(vec![m, said(2, "after")]);
+        app.msg_cursor = 1;
+        app.wear("koi");
+        app.motion.set(false);
+        let buf = frame_buffer_at(&app, 140, 20);
+        let row = row_of(&buf, "green light");
+        for y in [row, row + 1] {
+            assert_eq!(buf[(139, y)].bg, app.theme.paper());
+            assert_eq!(buf[(139, y)].symbol(), " ");
+        }
+        app.wear("slack dark");
+    }
+
+    // a closed section says what is waiting in it: its mentions, or else its unread, and nothing for a
+    // muted channel (review-log 709).
+    #[test]
+    fn a_closed_section_counts_what_is_in_it() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.sections[0].collapsed = true;
+        app.sections[1].collapsed = true;
+        // the number on a section's own row, with its ink.
+        let count = |app: &App, name: &str| {
+            let buf = frame_buffer_at(app, 140, 20);
+            let (_, y) = cell_of(&buf, name);
+            let digits: Vec<u16> = (0..31)
+                .filter(|x| buf[(*x, y)].symbol().parse::<u8>().is_ok())
+                .collect();
+            let text: String = digits.iter().map(|x| buf[(*x, y)].symbol()).collect();
+            (text, digits.first().map(|x| buf[(*x, y)].fg))
+        };
+        let mention = ("1".to_string(), Some(palette::mention()));
+        assert_eq!(count(&app, "Priority"), mention);
+        let unread = ("12".to_string(), Some(palette::dim()));
+        assert_eq!(count(&app, "Channels"), unread);
+        app.toggle_mute("C3");
+        assert_eq!(count(&app, "Channels"), (String::new(), None));
+    }
+
+    // with the keys in the sidebar the cursor and the open channel are two different rows.
+    #[test]
+    fn the_sidebars_cursor_is_not_the_open_channels_mark() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.focus = Focus::Sidebar;
+        app.cursor = 0;
+        let buf = frame_buffer_at(&app, 140, 20);
+        assert_eq!(buf[cell_of(&buf, "\u{258c} # pxl")].fg, palette::accent());
+        assert_eq!(buf[cell_of(&buf, "\u{258c} # general")].fg, palette::faint());
+    }
+
+    // a window with no room for a sidebar shows it while it has the keys, and the cursor in it. a stored
+    // width does not squeeze the words out of a narrow window.
+    #[test]
+    fn a_narrow_window_shows_the_sidebar_while_it_has_the_keys() {
+        let mut app = crate::fixture::app();
+        assert!(!frame_text_at(&app, 30, 20).contains("announcements"));
+        app.focus = Focus::Sidebar;
+        app.cursor = 0;
+        for width in [30, 60, 79] {
+            let frame = frame_text_at(&app, width, 20);
+            assert!(frame.contains("announcements"), "{width}:\n{frame}");
+            assert!(frame.contains("\u{258c} # pxl"), "{width}:\n{frame}");
+        }
+        app.ui.set_i64("sidebar width", 30);
+        assert_eq!(sidebar_width(30, &app), 0);
+        assert_eq!(sidebar_width(44, &app), 0);
+        assert_eq!(sidebar_width(45, &app), 18);
+        assert_eq!(sidebar_width(120, &app), 30);
+    }
+
+    // the initial is beside the team's name, in three columns or in one.
+    #[test]
+    fn the_rail_is_one_column_in_a_narrow_window() {
+        let app = crate::fixture::app();
+        assert!(frame_text_at(&app, 80, 20).starts_with("\u{258e}H "));
+        assert!(frame_text_at(&app, 59, 20).starts_with('H'));
+        assert_eq!((rail_width(59), rail_width(60)), (1, 3));
+    }
+
+    // the rule over the composer is one quiet line in every state, and a transfer fills it.
+    #[test]
+    fn the_composers_rule_is_quiet_and_fills_with_a_transfer() {
+        let _turn = crate::palette::test_lock::take();
+        // at 80x20 the composer is rows 16 to 18, after three columns of rail and 18 of sidebar.
+        let rule = |app: &App| -> Vec<_> {
+            let buf = frame_buffer_at(app, 80, 20);
+            (21..80)
+                .map(|x| {
+                    assert_eq!(buf[(x, 16)].symbol(), "\u{2500}");
+                    buf[(x, 16)].fg
+                })
+                .collect()
+        };
+        let states: [fn(&mut App); 7] = [
+            |_| (),
+            |a| a.filtering = true,
+            |a| a.searching = true,
+            |a| a.search_open = true,
+            |a| a.picking = true,
+            |a| a.reacting = true,
+            |a| a.path_prompt = true,
+        ];
+        for (i, open) in states.iter().enumerate() {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            let inks = rule(&app);
+            assert!(inks.iter().all(|ink| *ink == palette::line()), "state {i}");
+        }
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("a.png".to_string());
+        app.upload_percent = 40;
+        let inks = rule(&app);
+        assert!(inks[..23].iter().all(|ink| *ink == palette::accent()));
+        assert!(inks[23..].iter().all(|ink| *ink == palette::line()));
+    }
+
+    // the composer's block is lit only while a key would land there.
+    #[test]
+    fn the_composer_is_accent_only_while_it_has_the_keys() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        for (typing, ink) in [(true, palette::accent()), (false, palette::dim())] {
+            app.composer_focus = typing;
+            let buf = frame_buffer_at(&app, 80, 20);
+            assert_eq!(buf[cell_of(&buf, "\u{258c} Message #general")].fg, ink);
+        }
+    }
+
+    // the counts end where the pane does whatever the topic is, and the name outlives a long filter.
+    #[test]
+    fn the_header_keeps_its_counts_at_the_edge_and_its_name() {
+        let mut app = crate::fixture::app();
+        app.head_members = 48;
+        let long = "a long topic ".repeat(20);
+        for topic in ["", "short", long.as_str()] {
+            app.head_topic = topic.to_string();
+            let frame = frame_text_at(&app, 140, 20);
+            let head = frame.lines().next().unwrap_or_default();
+            assert!(head.ends_with(" 48 members "), "{head:?}");
+        }
+        app.filter = "a filter with a great many words in it, more than fit".to_string();
+        let frame = frame_text(&app);
+        let head = frame.lines().next().unwrap_or_default();
+        assert!(head.contains("#general"), "{head:?}");
+    }
+
+    // the thread reads as the list does: runs, the edited mark, and the button at its foot.
+    #[test]
+    fn the_thread_reads_as_the_list_does() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = a_thread(4);
+        app.thread_messages[1].edited_ts = Some("1766700009.000100".to_string());
+        app.new_replies = 2;
+        let name = |at: usize| thread_row(&app, at, 60)[0].spans[1].style.fg;
+        assert_eq!(name(1), Some(palette::text()), "the first reply is named");
+        assert_eq!(name(2), Some(palette::faint()), "and the rest of the run is not");
+        let buf = frame_buffer_at(&app, 140, 30);
+        cell_of(&buf, "R01 (edited)");
+        let (x, y) = cell_of(&buf, "2 new replies");
+        assert_eq!(buf[(x, y)].bg, palette::raised());
+        assert_eq!(buf[(139, y)].bg, palette::raised());
+    }
+
+    // a look draws its boxes and its file cards with round corners, and the built-in palettes keep the
+    // square ones (review-log 712).
+    #[test]
+    fn a_box_has_the_looks_corners() {
+        let _turn = crate::palette::test_lock::take();
+        let mut boxed = crate::fixture::app();
+        boxed.set_messages(Vec::new());
+        boxed.person_open = true;
+        let mut card = crate::fixture::app();
+        let mut m = said(1, "shot");
+        m.files.push(oblak_store::FileRef {
+            id: "F1".into(),
+            name: "screen.png".into(),
+            ..Default::default()
+        });
+        card.set_messages(vec![m]);
+        card.expanded = Some("1766700001.000100".to_string());
+        for app in [&mut boxed, &mut card] {
+            app.motion.set(false);
+            app.wear("koi");
+            let frame = frame_text(app);
+            assert!(!frame.contains('\u{250c}'), "{frame}");
+            for corner in ['\u{256d}', '\u{256e}', '\u{2570}', '\u{256f}'] {
+                assert!(frame.contains(corner), "{corner}:\n{frame}");
+            }
+            app.wear("slack dark");
+            let frame = frame_text(app);
+            assert!(frame.contains('\u{250c}'), "{frame}");
+            assert!(!frame.contains('\u{256d}'), "{frame}");
+        }
+    }
+
+    // every box says what it is in its border. the switcher is the one whose first row is what is typed.
+    #[test]
+    fn every_box_is_named_in_its_border() {
+        for (name, open) in BOXES {
+            let mut app = crate::fixture::app();
+            open(&mut app);
+            let titled = frame_text(&app).contains("\u{250c} ");
+            assert_eq!(titled, name != "switcher", "{name}");
+        }
+    }
+
+    // the cursor is the same row in every list: `raised`, with the block in `accent`.
+    #[test]
+    fn the_cursor_is_one_style_in_every_box() {
+        let _turn = crate::palette::test_lock::take();
+        let row = "row-00".to_string();
+        let mut app = crate::fixture::app();
+        app.groups = vec![("S1".to_string(), row.clone(), String::new())];
+        app.members = vec![row.clone()];
+        app.files = vec![crate::app::ChannelFile {
+            name: row.clone(),
+            ..Default::default()
+        }];
+        app.pick_entries = vec![row];
+        let lists: [(fn(&mut App, bool), &str); 4] = [
+            (|a, on| a.groups_open = on, "\u{258c} @row-00"),
+            (|a, on| a.files_open = on, "\u{258c} row-00"),
+            (|a, on| (a.info_open, a.members_open) = (on, on), "\u{258c} row-00"),
+            (|a, on| a.picking = on, "\u{258c} row-00"),
+        ];
+        for (i, (open, words)) in lists.into_iter().enumerate() {
+            open(&mut app, true);
+            let buf = frame_buffer_at(&app, 80, 20);
+            let (x, y) = cell_of(&buf, words);
+            assert_eq!(buf[(x, y)].fg, palette::accent(), "list {i}");
+            assert_eq!(buf[(x, y)].bg, palette::raised(), "list {i}");
+            assert_eq!(buf[(x + 3, y)].fg, palette::text(), "list {i}");
+            open(&mut app, false);
+        }
+    }
+
+    // the lit row of a narrowed file list is the one enter takes.
+    #[test]
+    fn a_narrowed_file_picker_lights_the_row_enter_takes() {
+        let mut app = crate::fixture::app();
+        app.picking = true;
+        app.pick_entries = ["docs/", "a.txt", "b.log"].map(String::from).to_vec();
+        app.pick_query = "lo".to_string();
+        let frame = frame_text(&app);
+        assert!(frame.contains("\u{258c} b.log"), "{frame}");
     }
 
     // What a scene has painted is not bare, so filling leaves it as it is.

@@ -11781,6 +11781,240 @@ Remains:
 - An edit put away whose message is deleted while nothing is listening, as in 706.
 - What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
 
+## 708. the message list: runs by ink, one time column, one rule for a new day and `new`, and nothing a long message can cut off
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. The frames in 708 to 712 were drawn by hand from the code. 705 to 707 are not through the
+gate either, and these five build on them. 708 to 712 are one visual pass over the main screen, in the order he asked
+for: the list, the sidebar, the header and composer, the thread, the boxes. No key does anything new.
+
+Before, in koi, 80 columns of list:
+
+```
+ ada          did the deploy finish                                      14:02
+ ada          the log says it stopped at the third step and then…        14:02
+── Today ──────────────────────────────────────────────────────────────────────
+ new ──────────────────────────────────────────────────────────────────────────
+ zoe          it did                                          14:05 (edited)
+  👍 2 +≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈
+```
+
+After (`≈` is the scene; the inks are named on the right):
+
+```
+ ada          did the deploy finish                                      14:02    name text, time dim
+ ada          the log says it stopped at…  📎 run.log 4 KB  ↳ 3 replies  14:02    name faint, time faint
+ new ── Today ─────────────────────────────────────────────────────────────────    `new` accent, day dim, rule line
+ zoe          it did (edited)                                            14:05    his own name accent
+              👍 2 +                                                               paper to the edge
+```
+
+Changed:
+
+- a run of messages from one person. Before: every name in the same ink. After: the first is `text`, or `accent` when
+  it is his own (4.2), and the rest are `faint`. No bold, because 4.1 keeps bold for unread channels. A day, the
+  unread divider or a system line starts a new run; under compact density a name could be left out below one of those,
+  with nothing above it to say who spoke.
+- the time. A column as wide as the widest time on the screen, set to the right. The same time again in a run is
+  `faint`. A two-column glyph cut at the end of the words used to push the time one column over; it is measured now.
+- the day rule and the unread divider. Both are `line` (`rule_line`), and when they fall in one place they are one
+  row. The day was a full stroke of `faint`.
+- files, `(edited)` and replies. Before: files and replies were part of the words, so a long message cut them off
+  first, and `(edited)` came after the time and moved it. After: a `dim` tail after the words. When fewer than
+  `TAIL_WORDS` (16) columns of words would be left, the files and replies have a row of their own.
+- reactions, link cards, the buttons note and the file row start under the words, or at the left when there are fewer
+  than `UNDER_ROOM` (40) columns for them.
+- a reply that was also sent to the channel says `↳ from a thread`. One reply is `↳ 1 reply`.
+- the scene against words, from the defect list. Every row that says something is paper to the edge, selected or not.
+  The scene is where nothing is said: under a short list, and behind the composer.
+
+For the owner:
+
+- Comfortable density still names every row. If the quiet names are still too much, compact leaves them out.
+
+Tests written, not run, with literals for what they expect: `a_long_message_keeps_its_files_and_its_replies`,
+`a_reply_in_the_channel_says_where_it_is_from`, `a_new_day_and_the_unread_divider_are_one_row`,
+`a_run_of_messages_is_told_by_the_ink_of_its_names`, `a_cut_wide_glyph_does_not_move_the_time`,
+`a_reaction_is_under_the_words`, `a_message_is_on_the_paper_to_the_edge_under_a_look`.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 712.
+- 4.4 and 10.3 used to ask for a run to end after five minutes and for a blank line between runs. Neither is drawn:
+  the line costs a row of words, and the time is on every row. The spec says so now.
+
+## 709. the sidebar: quiet heads, one accent block, a closed section's count, and a sidebar you can see at 30 columns
+
+30 dec. Checked by reading only, as in 708.
+
+Before and after at 80 columns, with the keys in the sidebar, the cursor on `pxl` and `general` open:
+
+```
+ ▎  hackclub · zoe  │         ▎H  hackclub · zoe │     team text, account dim
+ H  ▾ Priority      │            ▾ Priority      │     head faint
+   ▌ # pxl          │           ▌ # pxl          │     ▌ accent: the cursor
+   ▌ # general     1│           ▌ # general    1 │     ▌ faint: the open channel. 1 in mention
+     ● alice       •│             ● alice      • │     ● ok, • text
+    ▸ Channels      │            ▸ Channels   12 │     closed, 12 unread inside
+```
+
+At 30 columns after `ctrl+b`. Before, the message list stayed and nothing showed where the cursor was. After:
+
+```
+H  hackclub                  │
+  ▾ Priority                 │
+ ▌ # pxl                     │
+   # general               1 │
+```
+
+Changed:
+
+- a defect: below 80 columns `ctrl+b` moved a cursor that was not drawn. The sidebar is over the conversation now
+  while it has the keys (5.2 rule 3) and goes when they do. It takes the whole pane when fewer than `SIDEBAR_PEEK`
+  (10) columns would be left beside it. The composer's rows stay, because they name the keys.
+- a defect: a stored sidebar width left nine columns of words in a 30-column window. It gives way until the
+  conversation has `SIDEBAR_LEAVES` (24), and below its minimum it is hidden.
+- the rail is one column below 60 (5.2 rule 4 asked for it), and the initial is on the heading's own row.
+- section heads are `faint`, under the `dim` of a channel's name. A closed section shows its mentions, or else its
+  unread, in the badge's column. Muted channels count only for mentions.
+- the ▌ of the cursor is `accent` and the open channel's is `faint`. They were the same row twice.
+- only a mention is in the mention's colour. The unread dot is `text`, the muted mark `faint`, and somebody who is
+  here is `ok`.
+- the edge between panes is `line` when it does not have the keys, here and at the thread. It was `faint`, which is an
+  ink for words in every look. 5.3 asked for `faint` and says `line` now.
+
+Tests written, not run: `a_closed_section_counts_what_is_in_it`, `the_sidebars_cursor_is_not_the_open_channels_mark`,
+`a_narrow_window_shows_the_sidebar_while_it_has_the_keys`, `the_rail_is_one_column_in_a_narrow_window`.
+`the_sidebar_edge_is_accent_only_while_it_has_the_keys` and `the_thread_pane_edge_is_accent_only_while_it_has_the_keys`
+expect `line` now.
+
+Remains:
+
+- The rail still draws one workspace. More than one is 8.2's `1..9`, which is not bound.
+
+## 710. the header and the composer: counts that stay put, one quiet rule, and an accent that means the keys
+
+30 dec. Checked by reading only, as in 708.
+
+The header, before and after:
+
+```
+ #general   ship it friday  ⊙ 1 · 48 members · 2 pins
+ #general   ship it friday                       ⊙ 1 · 48 members · 2 pins     topic faint, counts at the edge
+```
+
+The composer with an upload at 40%, before and after (`━` stands for the `accent` part; the glyph is `─` in both):
+
+```
+────────────────────────────────────────      the whole rule faint
+ ⇡ plan.pdf  40%
+ uploading
+
+━━━━━━━━━━━━━━━━────────────────────────      40% of the rule accent, the rest line
+ ⇡ plan.pdf  40%                              ⇡ accent
+ uploading
+```
+
+Changed:
+
+- the counts end at the pane's right edge. With a short topic they stood beside it, in another place in each channel.
+- the topic is `faint`, under the counts, which change.
+- the name keeps `HEAD_NAME` (24) columns before the counts do. A filter and four counts could leave a narrow header
+  with no name. The counts go from the front, so the filter goes last.
+- the rule over the composer is `line` in every state (`composer_rule`). It was `faint` in filter, search, attach,
+  upload and prompts, so opening one lit a stroke across the pane.
+- the finished share of an upload or a save is `accent` on that rule. A progress bar with no row of its own.
+- the block and the label are `accent` only while the keys go to the draft, and `dim` otherwise. The mark of a filter,
+  a search, a prompt or a transfer is `accent`, and the words `text`.
+- two small cuts: the caret went off the end of a long name under `new channel`, and `100%` lost its last column.
+
+Tests written, not run: `the_header_keeps_its_counts_at_the_edge_and_its_name`,
+`the_composers_rule_is_quiet_and_fills_with_a_transfer`, `the_composer_is_accent_only_while_it_has_the_keys`.
+
+Remains:
+
+- The composer still invites typing in a channel he has not joined (`docs/ui-defects.md`).
+
+## 711. the thread reads as the list does
+
+30 dec. Checked by reading only, as in 708.
+
+Before and after, the pane beside the list:
+
+```
+│ thread · 3 replies · following              │ thread · 3 replies · following     `thread` text, the rest dim
+│ zoe        did it ship              14:02   │ zoe        did it ship              14:02   raised, his name accent
+│ ada        yes, an hour ago         14:05   │ ada        yes, an hour ago         14:05   name text
+│ ada        the log is clean         14:05   │ ada        the log is clean (edited) 14:05  name and time faint
+│  👍 2 +                                     │            👍 2 +
+│ ↓ 2 new replies · ⏎ jumps                   │ ↓ 2 new replies · ⏎ jumps          raised to the edge, accent
+```
+
+Changed:
+
+- runs, his own name and a repeated time are inked as in the list. The first reply always has its name in full.
+- `(edited)` is shown. The list said a message was changed, and the same message in its thread did not.
+- a reaction starts under the words when there are `THREAD_UNDER` (20) columns for it.
+- the head has its name in `text` and its counts in `dim`, as the channel's header does, and one reply is `1 reply`.
+- the line that counts new replies is on the lit tone to the pane's edge. In `accent` alone it read as a name.
+- every row is paper to the edge.
+
+Not changed: 10.4 sketched a `── 4 replies ──` rule under the root. The root's band ends there and the count is in the
+head, so the rule would cost a reply and say nothing. The spec says so now.
+
+Tests written, not run: `the_thread_reads_as_the_list_does`. `the_thread_header_counts_the_whole_thread_when_it_can`
+expects `1 reply` now.
+
+## 712. one box: its name in the border, one cursor, and the look's own line
+
+30 dec. Checked by reading only, as in 708.
+
+The workspaces box in koi, before and after:
+
+```
+┌ workspaces ─────────────────────┐        ╭ workspaces · 2 ─────────────────╮
+│  workspaces · 2                 │        │ ▌● hackclub             zoe     │   ▌ accent, row raised
+│  ● hackclub             zoe     │        │    second one           zoe     │
+│    second one           zoe     │        │  enter switches · esc closes    │
+│  enter switches · esc closes    │        ╰─────────────────────────────────╯
+└─────────────────────────────────┘
+```
+
+Changed:
+
+- the line. In a look a box is drawn with that look's own line (`paint::restroke`), which in koi is a plain stroke
+  with round corners. The two built-in palettes keep square corners. The file card in an expanded message follows the
+  same rule, and its edge is `line` and not `faint`.
+- one name, in the border, with its counts: workspaces, reactions, the channel browser, the person card, the action
+  list, the message detail, both emoji grids and the attach picker. Each had a head row inside, some of them under a
+  border that said the same. The row goes back to the list. A long title is cut with `…`.
+- three keep a first row, because it is not a name: the switcher's `jump to:` is what is typed, activity's row is its
+  counts, and help's is its page.
+- one cursor (`list_row`): the row on `raised`, `▌` in `accent` in the first column. Groups, files, members and invites
+  had a solid bar of `accent`. Settings and workspaces had no `▌`. In the action list and in `@` and `#` completion it
+  was one column in and in the ink of the words.
+- a defect found on the way: in the attach picker, typing to narrow the list lit another row than the one enter takes,
+  or none. The drawing counted rows of the whole directory and the keys count the rows that are shown.
+- the help text for `r` is `react: enter adds, backspace removes`. It never said what it added.
+
+For the owner:
+
+- Other looks draw their boxes with their own strokes too, double or dotted for some. If one is too much round a box,
+  `box_draw` is the one place that asks for it.
+
+Tests written, not run: `a_box_has_the_looks_corners`, `every_box_is_named_in_its_border`,
+`the_cursor_is_one_style_in_every_box`, `a_narrowed_file_picker_lights_the_row_enter_takes`. The tests that count a box's
+rows expect one fewer: `the_workspace_picker_is_in_a_box_sized_to_its_rows`,
+`the_react_picker_sizes_its_box_and_does_not_say_actions`, `the_browser_and_the_file_picker_size_their_boxes`,
+`the_person_card_and_the_emoji_grid_size_their_boxes`, `the_reaction_detail_box_is_as_tall_as_its_rows`.
+`the_reactions_box_says_its_name_once` looks for the name in the border. `a_box_is_capped_and_one_tone` and
+`the_box_is_flat_under_a_look` no longer expect an unlit row under the border, and the second looks for round corners.
+
+Remains:
+
+- Somebody has to look at koi. Every choice of ink here was made from the palette's numbers and not from a screen.
+- A message row under an expanded activity row still has its `▌` in the ink of the words.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

@@ -140,17 +140,26 @@ All three were closed in review-log 704, checked by reading only.
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).
-- Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`).
+- Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`). closed in 712, by reading only
+
+## Found by the visual pass, 708 to 712. closed
+All by reading only.
+- Below 80 columns `ctrl+b` moved a sidebar cursor that was not drawn. closed in 709
+- A stored sidebar width left nine columns of words in a 30-column window. closed in 709
+- A long message cut off its own files and reply count. closed in 708
+- A thread did not say that a message was edited. closed in 711
+- The attach picker lit another row than enter took once its list was narrowed. closed in 712
 
 ## Suspect, not sure
+Settled by the visual pass, by reading only, except the last.
 - Scene against words: in a look, unselected reaction and card rows are not filled to the edge
-  (`:4362`, `:4372`). May be deliberate.
+  (`:4362`, `:4372`). May be deliberate. settled in 708: a row with words is paper to the edge
 - The composer rule changes from `line` to the brighter `faint` in filter, search, attach and upload
-  (`:5352`, `:5398`, `:5416`, `:5450`, `:5531`).
+  (`:5352`, `:5398`, `:5416`, `:5450`, `:5531`). settled in 710: `line` in every state
 - `faint` is a readable text ink in every look, so the full-height sidebar and thread edges may be too
-  strong. Spec 5.3 asks for that colour.
-- Each look has its own line style, but overlays use plain square borders (`:769`). Spec 4.3 asks for
-  square, and it predates the looks.
+  strong. Spec 5.3 asked for that colour. settled in 709: `line`, and 5.3 says so
+- Each look has its own line style, but overlays use plain square borders (`:769`). Spec 4.3 asked for
+  square, and it predates the looks. settled in 712: the look's line, and square in the built-in palettes
 - The help text for `r` says `enter adds, backspace removes` and never mentions reacting
-  (`app.rs:86`).
+  (`app.rs:86`). settled in 712
 - Nothing appears to clear `app.status` after a while, but not every path was traced.

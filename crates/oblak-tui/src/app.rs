@@ -83,7 +83,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("G", "the last loaded message"),
     ("ctrl+u / ctrl+d", "up or down one screen"),
     ("t", "thread"),
-    ("r", "enter adds, backspace removes"),
+    ("r", "react: enter adds, backspace removes"),
     ("R", "who reacted with what"),
     ("e", "edit your own message"),
     ("d / backspace", "delete your own message (press twice)"),

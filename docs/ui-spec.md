@@ -88,8 +88,8 @@ These are local, and the UI says so where it could confuse:
 
 ### 4.1 What the screen is made of
 
-A character grid. No gradients, no shadows, no rounded corners, no images in
-chrome. The design comes from alignment, spacing, colour weight and one accent
+A character grid. No gradients, no shadows, no images in chrome. Corners are square, except
+that a look draws its boxes with its own line (4.3). The design comes from alignment, spacing, colour weight and one accent
 per job.
 
 - **Slack's dark palette, not a new one.** He knows Slack's colours; matching
@@ -148,6 +148,10 @@ Rules:
 - Sender names are never coloured by identity. Own name `accent`, others `text`.
 - Colour never carries meaning alone. Every state that uses colour also has a
   glyph or a word.
+- `faint` is an ink for words in every look, so no stroke is drawn in it: a rule, a pane's
+  edge and a box are `line` (review-log 709, 710).
+- A look's scene is behind the conversation only where nothing is said. A row with words is
+  on the paper to the pane's edge (review-log 708).
 
 ### 4.3 Glyphs
 
@@ -163,22 +167,25 @@ Single width only. The allowed set for chrome:
 ↑ older       ↓ newer      ⏎ send         ⌫ delete (twice)
 ```
 
-Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
+Box drawing for overlay frames and file cards: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
+A look draws a box with its own line instead, which in koi is `╭ ╮ ╰ ╯ ─ │`, and a file card
+with round corners (review-log 712).
 
 ### 4.4 Spacing and rhythm
 
 - One blank column of `ground` between panes.
 - List rows are one line, no inner padding, starting at the pane's first column.
-- Message rows: a two-column gutter for the avatar/initial, then the body. Grouped
-  messages (same sender within 5 minutes) reuse the gutter with spaces and show
-  no name, exactly like Slack.
-- One blank line between message groups, never between messages in a group.
+- Message rows: the edge, the sender's name in a column of its own, the words, the time. A
+  run of messages from one sender is told by the ink of the names (10.3).
+- No blank line between messages or between runs: it costs a row of words
+  (review-log 708).
 - The composer sits at the bottom of the message pane with a one-line `line`
   divider above it.
 
 ### 4.5 Time and dates
 
-- Timestamps in the message gutter: `14:32` today, `Tue 14:32` this week,
+- Timestamps in a column at the right of the message, as wide as the widest on the
+  screen: `14:32` today, `Tue 14:32` this week,
   `12/18` older, `12/18/25` across years. Right-aligned.
 - Day dividers: `Today`, `Yesterday`, `Tuesday, 23 December`.
 - Everything in the machine's local timezone. Slack sends epoch seconds; the UI
@@ -210,8 +217,8 @@ Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `li
    ▲ status line: connection, typing, unread total, rate limit            ▲
 ```
 
-- **Rail** (3 columns): one glyph per workspace, the active one marked with a
-  `▌` edge and its initial. `1`-`9` jump. A workspace with any mention shows a
+- **Rail** (3 columns, 1 below 60): one glyph per workspace, the active one marked with a
+  `▎` edge and its initial, on the row of the sidebar's heading. `1`-`9` jump. A workspace with any mention shows a
   dot above its glyph.
 - **Sidebar** (default 28, min 18, max 40): sections in Slack's own order, each
   with its channels; then DMs.
@@ -234,12 +241,15 @@ order:
 1. Below 120 columns: the thread pane opens *over* the main pane instead of
    beside it, and closes back to it.
 2. Below 100 columns: the sidebar collapses to 18 columns and channel names
-   truncate; section headers lose their counts.
-3. Below 80 columns: the sidebar hides entirely; `Ctrl+B` toggles it back over
-   the main pane.
+   truncate. A closed section keeps its count.
+3. Below 80 columns: the sidebar hides entirely; `Ctrl+B` brings it back over
+   the main pane for as long as it has the keys, with the composer's rows left in
+   view. It takes the whole pane when fewer than 10 columns would be left beside it.
+   A width he has set hides the same way once the conversation would have fewer than
+   24 columns (review-log 709).
 4. Below 60 columns: the rail collapses to 1 column with the active workspace
-   only; timestamps move from the gutter to a dim suffix on the first line of a
-   group.
+   only; timestamps move from their column to a dim suffix on the first line of a
+   run.
 5. Below 40 columns: the channel header drops the topic, badges become counts
    without labels, and the composer shows one line with a `↵` marker. Nothing
    else is removed, because everything left is load-bearing.
@@ -272,8 +282,8 @@ never a separate focus.)
 - Inside the thread pane, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G` move its own
   cursor over the replies; `r`, `e`, `⌫` and `i` act on the reply it is on; `Esc`
   takes focus back to the main list and leaves the thread open.
-- Two panes draw an edge, and it is `accent` while that pane has the keys and `faint`
-  otherwise: the sidebar's last column, and the thread pane's left column. Both sit
+- Two panes draw an edge, and it is `accent` while that pane has the keys and `line`
+  otherwise (it was `faint` until review-log 709): the sidebar's last column, and the thread pane's left column. Both sit
   inside the pane they belong to, so neither moves a column of anything beside it.
   The main list draws no edge: an edge there would cost a column of every message,
   and its focus already has a signal the other panes do not - the selection, a
@@ -334,6 +344,11 @@ Rules:
   347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
+- A box says what it is once, in its border, with its counts: `╭ workspaces · 2 ──`. There is
+  no head row under it with the same words. A first row inside is for something else: what
+  is typed in the switcher, the counts in activity, the page in help (review-log 712).
+- The cursor is the same in every list in a box: the row on `raised` to the edge, with `▌` in
+  `accent` in its first column. In an emoji grid the cell is lit that way and not the row.
 - In a pane too short for a box - under three rows, which is 20x6 - there is no interior
   to draw in, and every overlay draws one line instead: ` widen the window`. A frame that
   is two borders and nothing between says nothing, and eight panes drew exactly that
@@ -703,19 +718,23 @@ window is the sidecar's business; the UI only reports what the sidecar says.
     ⊞ design team
 ```
 
-- A section header is `▾`/`▸` plus its name, `dim`; collapsed sections keep their
-  unread total on the right.
+- A section header is `▾`/`▸` plus its name, `faint`. A closed section with something in it
+  is `dim` with a number on the right: its mentions in `mention`, or else its unread in
+  `dim`. A muted channel counts only for its mentions (review-log 709).
 - A channel row: one-column glyph, name, and on the right either a mention pill
   (`mention` on `badge_bg`) or a `•` for unreads with no mention, or `⌦` when
   muted.
-- The open channel's row is `raised` with an `accent` edge.
+- The open channel's row is `raised` with a `faint` `▌`. The cursor's is `raised` with an
+  `accent` one, so with the keys in the sidebar the two are told apart. The unread dot is
+  `text` and a presence of active is `ok`: only a mention is in `mention`.
 - A DM row shows presence (`●` active, `○` away, `◌` dnd, `?` unknown) and the
   other person's display name.
 - `More (12)` is a row, not a truncation: it opens the channel browser filtered to
   that section. Nothing is hidden silently.
 
-**Header** (one line): `# general` in `text`, the topic in `dim` truncated, then
-on the right: member count, `⚑ n` when pinned, `⊙ n` when unread mentions, `⋯`.
+**Header** (one line): `# general` in `text`, the topic in `faint` truncated, then
+at the pane's right edge: member count, `⚑ n` when pinned, `⊙ n` when unread mentions, `⋯`.
+The counts give way before the name does, the filter last (review-log 710).
 In a DM: presence glyph, name, status emoji and text. In a thread: `# general ›
 thread` and a `✕` hint.
 
@@ -766,12 +785,16 @@ Rules that matter:
 - **Day dividers.** The sketch above draws `Today` with a rule under it; the client draws
   the same thing on one line, `── Today ──`, with `Today` and `Yesterday` spelled out and
   older days dated by the same formatter the timestamps use. It appears only where the day
-  changes, never above the first message on the screen (review-log 476).
-- **Grouping.** Same sender within 5 minutes: one header, following lines aligned
-  under the body. A different day, a different sender, or more than 5 minutes
-  starts a new group with name and time.
-- **The gutter.** Two columns: the sender's initial in a `raised` cell, or the
-  avatar's first letter. No image avatars in the message list; avatars are a
+  changes, never above the first message on the screen (review-log 476). The rule is `line` and
+  the day `dim`. Where the unread divider falls in the same place the two are one row:
+  ` new ── Today ──` (review-log 708).
+- **Runs.** One row per message, name first, not the header over a body that the sketch
+  draws: it costs a row for each run. The first name of a run is `text`, or `accent` when it
+  is his own, and the rest are `faint`. Compact density leaves the rest out. A different
+  sender, a new day, the unread divider or a system line starts a new run
+  (review-log 708).
+- **The time.** `dim`, and `faint` when it is the same as the row above in the run.
+- **No avatars** in the message list, and no column for an initial; avatars are a
   person-card thing (10.9). This is a deliberate memory and alignment decision.
 - **Body.** Slack mrkdwn rendered: `*bold*`, `_italic_` as plain (no italics in
   terminals), `` `code` ``, fenced blocks with a `│` edge and a dim language
@@ -779,11 +802,13 @@ Rules that matter:
   underneath in `dim` when it differs, `<@U123>` as `@name`, `<#C123|general>` as
   `#general`, emoji shortcodes as the emoji when the terminal width allows and as
   `:name:` otherwise.
-- **Threads.** A message with replies shows a thread summary row under it: `↳ 4
-  replies  last reply 2h ago`, `accent` when unread. Enter opens it.
-- **Reactions.** One line under the body: each reaction as `emoji count`, ours in
-  `accent`, others `dim`, then `+`.
-- **Edits and deletes.** `(edited)` in `dim` after the time. A deleted message
+- **Threads and files.** `↳ 4 replies` and a file's name and size are `dim`, after the words,
+  and a long message is cut before they are. With fewer than 16 columns left for the words
+  they have a row of their own under them. Enter opens the thread. A reply that was also
+  sent to the channel says `↳ from a thread` (review-log 708).
+- **Reactions.** One line under the body, starting in the words' column when it has 40
+  columns there: each reaction as `emoji count`, ours in `accent`, others `dim`, then `+`.
+- **Edits and deletes.** `(edited)` in `dim` after the words, in the list and in a thread. A deleted message
   becomes `this message was deleted` in `faint` and stays in place.
 - **System messages** (`X joined`, `X set the topic`): one centred line in `dim`,
   no gutter, no timestamp on the right.
@@ -839,7 +864,10 @@ names the root and a composer at its foot.
 
 - The root is always drawn at the top, even when scrolled down, in a `raised`
   band so it is never lost.
-- Replies page upward like the main list; the same grouping rules apply.
+- There is no `── 4 replies ──` rule under the root, though the sketch has one: the band ends
+  there and the header has the count, so it would cost a reply (review-log 711).
+- Replies page upward like the main list; names, times, `(edited)` and reactions are inked
+  and placed as they are there (10.3).
 - A reply is wrapped and never cut, with its time on its first line. A root longer than half
   the pane is cut with a count of the lines left out, until the cursor is on it (review-log 702).
 - A message taller than the pane is read by line: `j`/`k` scroll it while the cursor is on it, and
@@ -856,7 +884,8 @@ names the root and a composer at its foot.
   default-size pane shows and the shortest form is only what a genuinely narrow window gets.
   Above the floor the share decides the split as before (review-log 545).
 - New replies while open append at the bottom if you are at the bottom; otherwise
-  a `↓ 3 new replies` line appears above the composer and Enter jumps.
+  a `↓ 3 new replies` line appears above the composer, `accent` on `raised` to the
+  pane's edge, and Enter jumps.
 
 **States**: `no replies` shows only the root and `no replies yet` in `faint`.
 `root deleted` shows the root as deleted and keeps replies. `closed` returns focus
@@ -885,6 +914,9 @@ follows and unfollows from either focus. `Enter` in the composer sends to the th
     0/4000        Ctrl+O attach · ⏎ send · ⇧⏎ newline
 ```
 
+- The rule above it is `line` in every state. During an upload or a save the share that has
+  gone is `accent` on that rule (review-log 710).
+- Its `▌` and label are `accent` while the keys go to the draft and `dim` while they do not.
 - One line tall until the text wraps, then grows to at most 8 lines, then
   scrolls internally with a `↑ 3 more lines` marker.
 - A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
@@ -938,7 +970,8 @@ same rows (review-log 552). Recent emoji
 first, then the ones this workspace uses most, then categories by name search.
 
 - Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
-  same overlay; the header says `React` or `Insert`. Insertion mode opens on an empty
+  same overlay; the title in its border says `react` or `insert`, with the shortcode under
+  the cursor. Insertion mode opens on an empty
   draft only: with words in the draft `:` is a colon and the picker stays shut, because a
   composer key that always opened a picker would steal a character (review-log 534).
 - Typing a name filters by substring across the emoji table already loaded.

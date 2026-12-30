@@ -226,6 +226,35 @@ pub fn outline(buf: &mut Buffer, theme: &Theme, area: Rect, color: Color) {
     put(right, bottom, corners[3]);
 }
 
+/// a plain border already drawn round a rectangle, put into the look's hand. only the glyphs change: the
+/// colours are the palette's, which a terminal of 256 colours can draw, and a title keeps its place
+pub fn restroke(buf: &mut Buffer, theme: &Theme, area: Rect) {
+    let area = area.intersection(buf.area);
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+    let stroke = theme.look().recipe().stroke;
+    let corners = hand(stroke, 0).2;
+    let (right, bottom) = (area.right() - 1, area.bottom() - 1);
+    for y in area.y..=bottom {
+        for x in area.x..=right {
+            if x != area.x && x != right && y != area.y && y != bottom {
+                continue;
+            }
+            let glyph = match buf[(x, y)].symbol() {
+                "\u{2500}" => hand(stroke, x).0,
+                "\u{2502}" => hand(stroke, y).1,
+                "\u{250c}" => corners[0],
+                "\u{2510}" => corners[1],
+                "\u{2514}" => corners[2],
+                "\u{2518}" => corners[3],
+                _ => continue,
+            };
+            buf[(x, y)].set_symbol(glyph);
+        }
+    }
+}
+
 /// a line across a card at `y`, joined to its sides, and what is under it edged in the same
 /// colour: a part of the card that is for something else than the rest of it
 pub fn shelf(buf: &mut Buffer, theme: &Theme, card: Rect, y: u16, color: Color) {
