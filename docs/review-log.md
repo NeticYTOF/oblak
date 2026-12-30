@@ -12853,3 +12853,19 @@ against a 40 MiB UI budget and 70 MiB whole-app.
 
 Method note worth keeping: `--dump-frame` is too short a process for a 1 ms sampler - one `perf_200` run
 read 2.6 MiB that way, which is the sampler missing it. The `--frame-time 100` rows are the ones to trust.
+
+## 740. startup to first frame, today's binary
+
+Re-ran the 26 dec startup rows on the release binary rebuilt 31 dec, same command (`--fake <fixture>
+--dump-frame 80x20`, wall time from process start to exit), five runs each:
+
+| fixture | 26 dec | 31 dec |
+| --- | --- | --- |
+| `perf_0` | 138.8, 60.5, 69.9, 57.0, 118.5 | 83.7, 79.0, 66.8, 76.0, 70.4 |
+| `perf_200` | 74.8, 63.2, 88.9, 70.5, 68.1 | 78.7, 68.6, 79.0, 87.0, 76.0 |
+| `perf_2000` | 69.2, 86.2, 79.5, 63.3, 90.4 | 144.9, 133.6, 138.9, 159.9, 138.4 |
+
+Empty and 200 are the same band as before, 67 to 87 ms. The 2,000-message one is about twice the 26 dec
+reading, and the honest caveat is that the fixtures were regenerated on 27 dec, so it is not like for
+like. A real channel page is 200 messages, which is the 69 to 87 row. No startup budget exists in 9.1, so
+this is a reading, not a pass or a fail.

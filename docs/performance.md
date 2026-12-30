@@ -432,3 +432,23 @@ parse rather than in the rows, but that is a hypothesis and not measured.
 
 Against the budgets in `docs/memory.md`: the UI budget is 40 MiB idle with one channel open and the
 whole-app budget is 70 MiB. The worst reading here is 11.02 MiB, and the empty channel is 2.6.
+
+## 31 dec, round 740: startup to first frame, today's binary
+
+Same shape as the 26 dec rows and the same command - `--fake fixtures\<fixture>.jsonl --dump-frame 80x20`,
+wall time from process start to exit, five runs each - on the release binary rebuilt 31 dec:
+
+| fixture | messages | 26 dec | 31 dec |
+| --- | --- | --- | --- |
+| `perf_0` | 0 | 138.8, 60.5, 69.9, 57.0, 118.5 | 83.7, 79.0, 66.8, 76.0, 70.4 |
+| `perf_200` | 200 | 74.8, 63.2, 88.9, 70.5, 68.1 | 78.7, 68.6, 79.0, 87.0, 76.0 |
+| `perf_2000` | 2000 | 69.2, 86.2, 79.5, 63.3, 90.4 | 144.9, 133.6, 138.9, 159.9, 138.4 |
+
+The empty and 200-message channels are the same band as they were, 67 to 87 ms. The 2,000-message channel
+is about twice the 26 dec reading, 134 to 160 ms against 63 to 90. That is not a like-for-like comparison:
+the fixtures were regenerated on 27 dec with 60-character messages, so today's `perf_2000` is a heavier
+file than the one the 26 dec row ran. It is written down because it is the one row that moved, and a
+channel page in real use is 200 messages, which is the 69 to 87 ms row.
+
+There is no startup budget in `docs/ui-spec.md` 9.1, so nothing here is over or under one. The number is
+recorded so the next person does not have to guess whether startup grew.
