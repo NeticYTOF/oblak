@@ -2616,6 +2616,11 @@ impl App {
     /// A list Slack did not cut says whether we are in its count. Where that is not what we were just
     /// told, the page is from before our reaction, and its count is put right by one (review-log 725).
     /// This cannot be done for a cut list: one that leaves us out may still have us in its count.
+    ///
+    /// An emoji that is not on the message at all is a stronger sign than a count that disagrees. A
+    /// count can be off for somebody else's reaction, and a cut list can have ours without naming us,
+    /// but a page from after ours has the emoji with at least one on it. So one we were just told we
+    /// added, and that is not there, was the first of its emoji, and is put there (review-log 726).
     pub(crate) fn settle_reactions(&self, page: &mut [Message]) {
         for m in page.iter_mut() {
             let mut emptied = false;
@@ -2648,6 +2653,36 @@ impl App {
             // the row never shows a reaction nobody has, as when the event takes the last one off.
             if emptied {
                 m.reactions.retain(|r| r.count > 0);
+            }
+            for (i, told) in self.reacted.iter().enumerate() {
+                if !told.added
+                    || told.channel != m.channel_id
+                    || told.ts != m.ts
+                    || told.at.elapsed() >= Self::ECHO_WAIT
+                {
+                    continue;
+                }
+                // one emoji can have two names: the picker sends `thumbsup`, and slack can answer with
+                // `+1`. by name alone ours would be put beside itself on a page that has it.
+                let glyph = emoji_by_name(&told.emoji);
+                let same = |name: &str| {
+                    name == told.emoji || (glyph.is_some() && emoji_by_name(name) == glyph)
+                };
+                // what was told last about an emoji is what counts, under either name.
+                let told_later = self.reacted[i + 1..]
+                    .iter()
+                    .any(|t| t.channel == told.channel && t.ts == told.ts && same(&t.emoji));
+                // once it is there it is found here, so a second look adds nothing.
+                if told_later || m.reactions.iter().any(|r| same(&r.name)) {
+                    continue;
+                }
+                m.reactions.push(oblak_store::Reaction {
+                    name: told.emoji.clone(),
+                    count: 1,
+                    mine: true,
+                    maybe_mine: false,
+                    cut: false,
+                });
             }
         }
     }

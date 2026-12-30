@@ -12519,6 +12519,34 @@ Tests written, not run, with literals: `a_whole_list_from_before_our_reaction_is
 
 Remains: the gate and the frames, at 4am.
 
+## 726. the first reaction of an emoji is put on a page from before it
+
+31 dec. By reading only: nothing compiled, no test run, no formatter run. 705 to 725 are not through the gate
+either, and this builds on them.
+
+- **Told add, and the message has no such emoji** (`settle_reactions`, `app.rs`): the row gets it with a count of
+  one, ours, not cut, after the ones the page has. A page from after our reaction has the emoji with at least one
+  on it, so one without it is from before. A count that disagrees says less, since it can be off for somebody else.
+- **Applied twice** it changes nothing: the emoji is there the second time. The echo finds it there and ours, and
+  adds nothing.
+- **Told remove, and the page has the emoji**: no new code. 725 already takes one off with the mark, only where the
+  page names us, and takes the emoji off the row at zero. The new test has both cases as well.
+- **A cut list** has the emoji, so this rule does not reach it.
+- **Two names for one emoji**, not in the brief. The picker sends `thumbsup`, and Slack can have it on the page as
+  `+1`. By name alone a page that already had our reaction would have got a second one beside it. So an emoji is
+  absent only if no name on the row draws the same glyph, and where we were told under both names the last one
+  counts. That Slack uses `+1` is from memory and was not checked.
+
+As in 725, the client believes what it was told for a minute. If the reaction is taken off on another device in
+that minute and the event is lost, a page without it is given it back, until a page after the minute.
+
+Left, under `Found by round 726` in `docs/ui-defects.md`: between the echo and the next page the two names can still
+be two reactions on the row. That was there before this round.
+
+Test written, not run, with literals: `the_first_of_an_emoji_is_put_on_a_page_from_before_it`.
+
+Remains: the gate and the frames, at 4am.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

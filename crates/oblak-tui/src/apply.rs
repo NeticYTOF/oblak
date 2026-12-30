@@ -6424,6 +6424,125 @@ mod tests {
         }
     }
 
+    // a page from before our reaction has no such emoji when ours was the first of it, so it is put
+    // there with one, ours. one taken back is still put right by one, and goes when nobody is left. the
+    // same page again changes nothing, before the echo or after it, in the list and in the thread
+    // (review-log 726).
+    #[test]
+    fn the_first_of_an_emoji_is_put_on_a_page_from_before_it() {
+        let heart = r#"{"name":"heart","count":2,"users":["U1","U2"]}"#;
+        let tada3 = r#"{"name":"tada","count":3,"users":["U1","U2","U9"]}"#;
+        let both = r#"{"name":"heart","count":2,"users":["U1","U2"]},{"name":"tada","count":1,"users":["U9"]}"#;
+        let cut = r#"{"name":"tada","count":900,"users":["U1","U2"]}"#;
+        let plus = r#"{"name":"+1","count":1,"users":["U9"]}"#;
+        // what the page has, what we were told first and second, and what the row says when the page
+        // lands after each of the two.
+        for (list, tellings, wants) in [
+            (
+                "",
+                [("tada", "added"), ("tada", "added")],
+                [vec![("tada", 1, true)], vec![("tada", 1, true)]],
+            ),
+            (
+                heart,
+                [("tada", "added"), ("tada", "added")],
+                [
+                    vec![("heart", 2, false), ("tada", 1, true)],
+                    vec![("heart", 2, false), ("tada", 1, true)],
+                ],
+            ),
+            // taken back at once: the page without it is right.
+            (
+                "",
+                [("tada", "added"), ("tada", "removed")],
+                [vec![("tada", 1, true)], vec![]],
+            ),
+            (
+                tada3,
+                [("tada", "removed"), ("tada", "removed")],
+                [vec![("tada", 2, false)], vec![("tada", 2, false)]],
+            ),
+            (
+                both,
+                [("tada", "removed"), ("tada", "removed")],
+                [vec![("heart", 2, false)], vec![("heart", 2, false)]],
+            ),
+            // a cut list has the emoji, so nothing is put there and its count stays. the mark is the
+            // rule of 716: ours until the echo, and open again after it.
+            (
+                cut,
+                [("tada", "added"), ("tada", "added")],
+                [vec![("tada", 900, true)], vec![("tada", 900, false)]],
+            ),
+            // the same emoji under slack's other name: on the page already, told last, or taken off.
+            (
+                plus,
+                [("thumbsup", "added"), ("+1", "added")],
+                [vec![("+1", 1, true)], vec![("+1", 1, true)]],
+            ),
+            (
+                "",
+                [("thumbsup", "added"), ("+1", "added")],
+                [vec![("thumbsup", 1, true)], vec![("+1", 1, true)]],
+            ),
+            (
+                "",
+                [("thumbsup", "added"), ("+1", "removed")],
+                [vec![("thumbsup", 1, true)], vec![]],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            // the second message was not reacted to, and stays as the page has it.
+            let rows = format!(
+                r#"[{{"ts":"5.0","text":"green","reactions":[{}]}},{{"ts":"6.0","text":"blue"}}]"#,
+                list
+            );
+            let seen = |rows: &[oblak_store::Message]| {
+                assert!(rows[1].reactions.is_empty());
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.name.clone(), r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            for ((emoji, action), want) in tellings.into_iter().zip(wants) {
+                let want: Vec<(String, u32, bool)> = want
+                    .into_iter()
+                    .map(|(name, count, mine)| (name.to_string(), count, mine))
+                    .collect();
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"{}","action":"{}"}}"#,
+                    emoji, action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                for _ in 0..2 {
+                    apply_line(
+                        &mut app,
+                        &line(&format!(
+                            r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":{}}}}}"#,
+                            rows
+                        )),
+                    );
+                    assert_eq!(seen(app.messages()), want, "{} {}", list, data);
+                    app.thread_asked = Some("5.0".to_string());
+                    apply_line(
+                        &mut app,
+                        &line(&format!(
+                            r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":{},"participants":[]}}}}"#,
+                            rows
+                        )),
+                    );
+                    assert_eq!(seen(&app.thread_messages), want, "{} {}", list, data);
+                }
+                // the rows it has put right already, looked at again.
+                let mut again = app.messages().to_vec();
+                app.settle_reactions(&mut again);
+                assert_eq!(seen(&again), want, "{} {}", list, data);
+            }
+        }
+    }
+
     // a cut list keeps the count slack gave it, whichever way we were told and whether or not it names
     // us: only the mark is settled, and only until the echo (review-log 716, 725).
     #[test]

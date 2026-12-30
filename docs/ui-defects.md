@@ -241,7 +241,14 @@ All three were closed in review-log 704, checked by reading only.
 ## Found by round 725. open
 - When yours is the first of an emoji on a message, a page made before it has no such emoji and no list to put
   right, so it lands without your reaction until the next page (`settle_reactions`, `app.rs`). The client could add
-  the emoji with a count of one, from what it was just told. 725 was for the lists that are there
+  the emoji with a count of one, from what it was just told. 725 was for the lists that are there. closed in 726,
+  by reading only: it does that, for a minute after the reaction
+
+## Found by round 726. open
+- The picker sends `thumbsup`, and Slack can call the same emoji `+1`. If its echo does, your one reaction is on the
+  row under both names until the next page (`reactions_changed`, `apply.rs`), and `own_reaction` (`app.rs`) keeps two
+  notes of it. 726 compares the emoji and not the name, but only where it puts one on a page: the rest of
+  `settle_reactions` still goes by name. That Slack answers with `+1` was not checked here
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading
