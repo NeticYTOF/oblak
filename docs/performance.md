@@ -260,8 +260,15 @@ binary's 11.9 ms is why the release numbers are the ones that count.
 
 ```
 cargo build --release
-powershell -NoProfile -ExecutionPolicy Bypass -File C:\Github\Code etc v2\perf.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf.ps1 -Frames 100 -Runs 3
 ```
+
+`scripts\perf.ps1` is the script the 31 dec rows were taken with, in the tree so the numbers can be
+taken again: `-Frames 0` (the default) uses `--dump-frame`, which is the 26 dec method, and `-Frames 100`
+draws a hundred frames so the 1 ms working-set sampler cannot miss the process (739). The 26 dec rows
+came from a copy of the same idea kept outside the repository, at `C:\Github\Code etc v2\perf.ps1`,
+which is why this page cited a path nobody else has.
 
 `perf.ps1` runs each fixture five times, times `Start-Process ... -WaitForExit` with a
 stopwatch, and polls `WorkingSet64` every millisecond while the process lives. The fixtures
