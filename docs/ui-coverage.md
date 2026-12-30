@@ -68,6 +68,18 @@ before it, so none of them shows how these surfaces look now. No surface was add
 | 7.1, 10.6, 10.16 to 10.18 | the boxes with a line to type on | `typed_line`, `emoji_line`, `draw_channel_info`, `draw_switch`, `draw_help`, `draw_emoji`, `draw_react` | one mark for that line, the emoji search's there from the start, the switcher named in its border (718) | `a_line_being_typed_on_is_marked_one_way`, `the_emoji_search_shows_its_line_before_a_letter`, `a_typed_line_keeps_its_caret`, `every_box_is_named_in_its_border` |
 | 4.2, 7.1 | rail, workspaces, settings, help, members | `draw_rail`, `draw_workspaces`, `draw_settings`, `draw_help`, `draw_channel_info` | `accent` only where the keys go, rows in `text` (718) | `accent_is_not_on_a_head_or_on_what_is_open`, `workspace_and_settings_rows_are_text` |
 
+## The states added in 713 to 716
+
+Read only, as above. They came without a row here and got one in 723. No guard asks for them: it looks for
+`draw_` functions, and these are new sentences on old surfaces.
+
+| spec | surface | drawn by | what is new | held by, not run |
+| --- | --- | --- | --- | --- |
+| 10.1 | signed out, the whole pane | `draw_dead`, `signed_out_sentence` | `signed out. r looks for another workspace.` in place of `couldn't reach slack`; `r` sends `session`, the stored list, and connects to one that is in it (713) | `the_signed_out_pane_offers_another_workspace`, `after_a_sign_out_the_keys_say_what_works`, `r_after_a_sign_out_asks_for_what_is_still_stored` |
+| 10.1 | first run | `draw_first_run` | `⏎` sends `session` and connects to a workspace it finds; it sent `workspaces`, which only fills the picker (714) | `enter_on_the_first_run_screen_connects_to_a_new_login` |
+| 10.3, 10.5 | composer in a channel not joined | `draw_composer` | `Join #general`; `⏎` sends `join`, and then the words once it has worked (714 to 716) | `the_composer_says_join_in_a_channel_he_has_not_joined`, `enter_in_the_composer_of_a_channel_you_are_not_in_joins_it`, `enter_sends_once_the_join_works` |
+| 10.5 | a send lost with the sidecar | `draw_status` | `a send to #general may not have gone` (713) | `a_send_lost_with_the_connection_is_said`, `a_lost_send_is_said_until_he_is_back_at_the_keys` |
+
 ## What the sidecar answers and the client never asks
 
 74 commands are wired on the sidecar side. 14 of them are never sent by this client, counted on

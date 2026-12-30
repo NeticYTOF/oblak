@@ -199,7 +199,10 @@ All three were closed in review-log 704, checked by reading only.
   once more, and kept only if nothing crossed that ask
 - When Slack refuses the second ask for a page, the first is shown, and the reaction count on it can still be one
   too low until the next page (`settledPage`, `runtime.go`). still open after 719, on purpose: the page cannot say
-  which side of the reaction it is from. It is not kept, so the next open asks again
+  which side of the reaction it is from. It is not kept, so the next open asks again. read again in 723 and left
+  open: that is true only where Slack cut the list of who reacted. A whole list says whether you are on it, so
+  there the count could be put right from the page, as `withReaction` (`cache.go`) does for a kept one. That is
+  half of the case, so it was not done alone. The other half is the one under `Found by round 719`
 
 ## Found by round 719. open
 - A page, a thread or a list asked for before a switch of workspace landed in the one after it: only events named
@@ -214,7 +217,13 @@ All three were closed in review-log 704, checked by reading only.
   `conversationOpen`, `runtime.go`). left open on purpose in 720: the event and the page are written on different
   goroutines, and the page's line is written after its own last look, so nothing the sidecar holds closes it
 - On a message with so many reactions that Slack cuts the list, a page Slack made without your reaction, though it
-  was asked for after it, still shows one too few until the next page (`settle_reactions`, `app.rs`)
+  was asked for after it, still shows one too few until the next page (`settle_reactions`, `app.rs`). read again in
+  723 and left open: nothing on such a page tells it from one that has your reaction. `reactions.get` might: the
+  sidecar asks it with `full=true` (`reactionsGet`, `api.go`), and a list that is really whole would settle both
+  this and the refused second ask above. Whether Slack sends a whole one is not known here. To find out, press `R`
+  on a message with very many reactions: the box counts the people Slack named, the row has Slack's own count, and
+  if the two are the same the list is whole. It would cost one more request for such a message, after your own
+  reaction only
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`). closed in 715 and 716, by reading

@@ -12422,6 +12422,30 @@ His word, through main, 30 dec. Nothing compiled, nothing run.
 Remains: the frames and the gate, which wait for 4am, and the two reaction-count cases that cannot be closed
 without Slack saying which side of a reaction a page is from.
 
+## 723. 705 to 722 read as the compiler would, and the guards by hand: nothing found that stops the build
+
+30 dec. By reading and searching only: nothing compiled, no test run. No code changed, only docs.
+
+- **The build.** Every rust and go change from 705 to 722 was read for names, arity, fields, moves and borrows,
+  the 2024 edition's rules in `oblak-tui`, imports, and the signatures of the test helpers. Nothing was found that
+  would not compile. That is a reading, not a build.
+- **The guards.** The seven named in the brief, and the others that read source or docs (the actions, the sidecar's
+  commands, the parity page, the event payloads and type blocks of `protocol.md`), were compared with the tree by
+  hand. None was found that would fail: no `draw_` function, numbered screen or bound key is without its row, no
+  `sleep(` comes before a file's test module, and the lines fit their widths.
+- **Rows that were missing, though no guard asks for them.** `docs/ui-coverage.md` has a table for the states of 713
+  to 716: signed out, first run, the composer of a channel not joined, a lost send. `docs/key-audit.md` has
+  `enter` in the composer of a channel not joined, and its row for `r` on a dead session says what 713 made it do.
+- **The two reaction counts.** Both left open, with what was learned in `docs/ui-defects.md`. When the second ask is
+  refused and Slack did not cut the list, the page does say whether you are on it, which 719 and 722 denied; that
+  is half of one case and was not done alone. For a cut list `reactions.get` with `full=true` might close both.
+
+For the owner: press `R` on a message with very many reactions and compare the box's number with the row's. The
+same number means the list is whole and both cases can be closed; a smaller one means they cannot.
+
+Remains: the gate and the frames, at 4am. rustfmt would probably join one chain in
+`a_reply_told_while_the_page_is_on_its_way_is_still_in_the_pane` (`apply.rs`); the gate does not run it.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
