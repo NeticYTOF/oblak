@@ -439,7 +439,8 @@ than one column per workspace, so the picker is the way to switch until those la
 → ←           expand section / collapse, or into a section
 Enter         open channel
 n / N         next/previous row with something unread
-Alt+↑ Alt+↓   the same, for a hand that is already on the arrows
+Alt+↑ Alt+↓   the same, for a hand that is already on the arrows. Only while the sidebar has the
+              keys: elsewhere its cursor is not drawn (review-log 704)
 m             mark read
 x             leave channel (twice, which is the confirm)
 X             archive channel (twice)
@@ -842,7 +843,8 @@ names the root and a composer at its foot.
 - A reply is wrapped and never cut, with its time on its first line. A root longer than half
   the pane is cut with a count of the lines left out, until the cursor is on it (review-log 702).
 - A message taller than the pane is read by line: `j`/`k` scroll it while the cursor is on it, and
-  move to the next message at its end (review-log 703).
+  move to the next message at its end (review-log 703). `k` from the message below comes in at
+  its last line (review-log 704).
 - Following state: `following` / `not following` in the thread header, toggled
   with `f`. Threads you were mentioned in are followed by default, as in Slack.
 - A narrow thread pane drops the header's facts in one order: the participant count first,

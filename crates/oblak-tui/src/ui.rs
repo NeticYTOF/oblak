@@ -3836,7 +3836,12 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
             (false, true) => ": g g shows them",
             _ => "",
         };
-        let from = if picked { app.thread_line.get() } else { 0 };
+        let from = match picked {
+            // past the end on purpose: `thread_part` cuts it to the last pane-full.
+            true if app.thread_end.take() => usize::MAX,
+            true => app.thread_line.get(),
+            false => 0,
+        };
         let bg = thread_row_bg(app, 0);
         let (at, below) = thread_part(&mut lines, from, share.max(2), how, width, bg);
         if picked {
@@ -3867,7 +3872,11 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
                 ""
             };
             let bg = thread_row_bg(app, idx);
-            let from = app.thread_line.get();
+            let from = if app.thread_end.take() {
+                usize::MAX
+            } else {
+                app.thread_line.get()
+            };
             let (at, below) = thread_part(&mut row, from, room, how, width, bg);
             app.thread_line.set(at);
             app.thread_below.set(below);
@@ -11261,6 +11270,48 @@ mod tests {
             }
             assert_eq!(app.thread_cursor, at + 1, "and past its end is the next");
         }
+    }
+
+    // `k` comes into a long message at its last line, the root and a reply, and `g g` still comes in at
+    // the first. two presses between two frames are two messages (review-log 704).
+    #[test]
+    fn k_enters_a_long_message_at_its_last_line() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let press = |app: &mut App, c: char| {
+            crate::keymap::handle(app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        };
+        for at in [0, 2] {
+            let mut app = a_thread(5);
+            app.thread_messages[at].text = numbered(300);
+            app.focus = Focus::Thread;
+            app.composer_focus = false;
+            app.thread_cursor = at + 1;
+            frame_text_at(&app, 140, 30);
+            press(&mut app, 'k');
+            let frame = frame_text_at(&app, 140, 30);
+            assert_eq!(app.thread_cursor, at);
+            assert!(frame.contains("w299"), "{frame}");
+            assert!(!frame.contains("w000"), "{frame}");
+            assert!(!frame.contains("more lines"), "{frame}");
+            press(&mut app, 'k');
+            let frame = frame_text_at(&app, 140, 30);
+            assert_eq!(app.thread_cursor, at, "the next one is a line up in it");
+            assert!(!frame.contains("w299"), "{frame}");
+            press(&mut app, 'g');
+            press(&mut app, 'g');
+            let frame = frame_text_at(&app, 140, 30);
+            assert_eq!(app.thread_cursor, 0);
+            let first = if at == 0 { "w000" } else { "ROOT" };
+            assert!(frame.contains(first), "{frame}");
+        }
+        let mut app = a_thread(5);
+        app.thread_messages[2].text = numbered(300);
+        app.focus = Focus::Thread;
+        app.composer_focus = false;
+        app.thread_cursor = 3;
+        press(&mut app, 'k');
+        press(&mut app, 'k');
+        assert_eq!(app.thread_cursor, 1);
     }
 
     // the cursor's row and the way out are both in the box, wherever the cursor is in forty rows.

@@ -99,9 +99,16 @@ Not in the review's list. All five were closed in review-log 703, checked by rea
 - A reply taller than the thread pane showed only its first pane-full. closed
 - A custom emoji's name was cut in a narrow grid instead of falling back to `⌗`. closed
 
-## Found by round 703. open
-- `e` on your own deleted message puts its text in the composer (`keymap.rs`, the list's arm and the
-  thread's).
+## Left after round 703. closed
+All three were closed in review-log 704, checked by reading only.
+- `e` on your own deleted message put its text in the composer. closed
+- `k` into a long reply from below landed on its first line and not its last. closed
+- `Alt+↑` and `Alt+↓` moved the sidebar's cursor from panes where it is not drawn (found by 700). closed
+
+## Found by round 704. open
+- A refused send loses its words when newer ones are kept at the same place (`send_refused`, `app.rs`).
+  Review-log 704 says what a fix would look like.
+- `y` on a deleted message copies the words its row withholds (`keymap.rs`).
 
 ## Just below the cut
 - The composer still invites typing in a channel you have not joined (`:5593`).

@@ -371,20 +371,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         _ => {}
     }
 
-    // Alt+up and Alt+down are the spec's next and previous unread channel, and they are
-    // global because the sidebar is not always where the hand is.
-    if key.modifiers.contains(KeyModifiers::ALT) {
-        match key.code {
-            KeyCode::Up => {
-                app.move_unread(false);
-                return Action::None;
-            }
-            KeyCode::Down => {
-                app.move_unread(true);
-                return Action::None;
-            }
-            _ => {}
+    // Alt+up and Alt+down are `N` and `n` for a hand on the arrows (8.3), so they need the sidebar's
+    // keys: its cursor is drawn only then, and moving it unseen looks like a dead key. elsewhere they
+    // stop here, because a plain up in an empty composer edits the last message (review-log 704).
+    if key.modifiers.contains(KeyModifiers::ALT) && matches!(key.code, KeyCode::Up | KeyCode::Down)
+    {
+        if app.focus == Focus::Sidebar {
+            app.move_unread(key.code == KeyCode::Down);
+        } else {
+            app.status = "alt with the arrows is for the sidebar: ctrl+b first".into();
         }
+        return Action::None;
     }
 
     // Ctrl+, is settings, from anywhere a person can be: it is about the app rather than
@@ -696,7 +693,10 @@ fn open_picker(app: &mut App) {
 /// Fill the composer with the last message you sent, in edit mode. One body for two keys - `Ctrl+E`
 /// from the list and `\u{2191}` on an empty composer - so the two cannot drift (review-log 397).
 fn edit_last_message(app: &mut App) -> Action {
-    match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
+    // a deleted one is passed over: there is nothing left of it to edit (review-log 704).
+    let mut own = app.messages().iter().rev().filter(|m| app.mine(m));
+    let last = own.find(|m| !m.is_deleted).cloned();
+    match last {
         Some(m) => {
             app.begin_edit(&m);
             app.status = "editing your last message".into();
@@ -2449,6 +2449,8 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                 return thread_older(app);
             }
             app.thread_to(app.thread_cursor.saturating_sub(1));
+            // reading upward, the line above is the last one of the message above (review-log 704).
+            app.thread_end.set(true);
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
@@ -2560,6 +2562,11 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         KeyCode::Char('e') => match app.thread_messages.get(app.thread_cursor).cloned() {
             Some(m) if !app.mine(&m) => {
                 app.status = "not your message".into();
+                Action::None
+            }
+            // its row withholds the words, so the composer must not show them (review-log 704).
+            Some(m) if m.is_deleted => {
+                app.status = "this message was deleted".into();
                 Action::None
             }
             Some(m) => {
@@ -3262,6 +3269,8 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             let row = app.messages().get(app.msg_cursor).cloned();
             match row {
                 Some(m) if !app.mine(&m) => app.status = "not your message".into(),
+                // its row withholds the words, so the composer must not show them (review-log 704).
+                Some(m) if m.is_deleted => app.status = "this message was deleted".into(),
                 Some(m) => {
                     app.begin_edit(&m);
                     app.status = "editing · ⏎ saves · esc cancels".into();
@@ -5033,6 +5042,41 @@ mod tests {
         assert!(app.composer_focus);
     }
 
+    // a deleted message of ours is not put back in the composer, from the list or the thread, and
+    // `ctrl+e` passes over it to the last one still there (review-log 704).
+    #[test]
+    fn a_deleted_message_is_not_edited() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
+        for (at, m) in app.messages_mut().iter_mut().enumerate() {
+            m.user_id = Some(if at == 0 || at == 3 { "U9" } else { "U7" }.to_string());
+        }
+        app.messages_mut()[0].text = "still here".to_string();
+        app.messages_mut()[3].text = "gone words".to_string();
+        app.messages_mut()[3].is_deleted = true;
+        app.thread_messages = app.messages().to_vec();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.msg_cursor = 3;
+        app.thread_cursor = 3;
+        for focus in [Focus::Main, Focus::Thread] {
+            app.focus = focus;
+            app.status.clear();
+            handle(&mut app, key(KeyCode::Char('e')));
+            assert_eq!(app.status, "this message was deleted");
+            assert_eq!(app.draft, "");
+            assert_eq!(app.editing, None);
+            assert_eq!(app.focus, focus, "the keys stay in the pane");
+            assert!(!app.composer_focus);
+        }
+        app.focus = Focus::Main;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+        );
+        assert_eq!(app.draft, "still here");
+    }
+
     // 10.4 lists `i` among the thread pane's keys, and with the pane focused it is the reply under
     // the cursor that the card is about (review-log 487).
     #[test]
@@ -6470,19 +6514,44 @@ mod tests {
         assert!(!app.drafts_open);
     }
 
-    // The spec's next and previous unread channel are Alt+down and Alt+up, and they work
-    // from wherever the hand is.
+    // Alt+down and Alt+up walk the unread channels while the sidebar has the keys. from the list, the
+    // composer and the thread its cursor is not drawn, so it stays and the status line says why
+    // (review-log 704).
     #[test]
     fn alt_down_walks_the_unread_channels() {
         let mut app = fixture::app();
-        app.focus = Focus::Main;
-        app.composer_focus = false;
+        app.focus = Focus::Sidebar;
         app.cursor = 0;
-        handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::ALT));
-        assert!(app.current_row().unwrap().unread > 0);
-        let first = app.cursor;
-        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
-        assert_ne!(app.cursor, first, "alt+up goes back to another unread row");
+        for (code, id) in [
+            (KeyCode::Down, "C2"),
+            (KeyCode::Down, "D1"),
+            (KeyCode::Up, "C2"),
+        ] {
+            handle(&mut app, KeyEvent::new(code, KeyModifiers::ALT));
+            assert_eq!(app.current_row().unwrap().id, id);
+        }
+
+        // a message of ours, so an alt+up that fell through to the composer would edit it.
+        app.self_id = "U9".to_string();
+        app.messages_mut()[0].user_id = Some("U9".to_string());
+        for (focus, composing) in [
+            (Focus::Main, false),
+            (Focus::Main, true),
+            (Focus::Thread, false),
+        ] {
+            for code in [KeyCode::Down, KeyCode::Up] {
+                app.focus = focus;
+                app.composer_focus = composing;
+                app.status.clear();
+                handle(&mut app, KeyEvent::new(code, KeyModifiers::ALT));
+                assert_eq!(app.current_row().unwrap().id, "C2");
+                assert_eq!(app.editing, None);
+                assert_eq!(
+                    app.status,
+                    "alt with the arrows is for the sidebar: ctrl+b first"
+                );
+            }
+        }
     }
 
     // Backspace on a message arms the same confirm `d` does, because that is the key the

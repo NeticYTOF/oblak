@@ -11566,6 +11566,49 @@ Remains:
 Found on the way and not fixed, from reading: `e` on your own deleted message, in the list or the thread, puts its
 text in the composer, so the words the row withholds are on the screen again.
 
+## 704. a deleted message is not edited, k enters a long reply at its end, and alt with the arrows belongs to the sidebar
+
+30 dec. The three wrong behaviours left after 703. Everything here was checked by reading only: nothing was
+compiled, no test was run, and no frame was looked at.
+
+Changed:
+
+- `e` on your own deleted message, in the list and in the thread. Before: its text came back in the composer.
+  After: nothing opens, the keys stay in the pane, and the status line says `this message was deleted`. `ctrl+e`,
+  and `↑` in an empty composer, had the same fault through `edit_last_message`; they now pass over a deleted
+  message to the last one of yours still there.
+- `k` in the thread, into a reply or a root taller than the pane. Before: its first line. After: its last
+  pane-full, and `k` goes on up from there. `thread_end` in `app.rs` asks the next draw for it, because only the
+  draw knows how the words wrapped. `g g`, `G`, `j` and the page keys still come in at the first line. Two
+  presses of `k` between two frames are two messages, as before.
+- `Alt+↑` and `Alt+↓`. Before: they moved the sidebar's cursor from any pane, unseen. After: they act only while
+  the sidebar has the keys. Elsewhere the cursor stays and the status line says `alt with the arrows is for the
+  sidebar: ctrl+b first`. Chosen over drawing the row from every pane because 8.3 lists them as the sidebar's
+  keys, and a second lit row beside the open channel's would read as two channels open. They do not fall through
+  to the pane: `Alt+↑` in an empty composer would edit the last message. The help list has them under `sidebar`.
+
+Tests written, not run, with literals for what they expect: `a_deleted_message_is_not_edited`,
+`k_enters_a_long_message_at_its_last_line`. `alt_down_walks_the_unread_channels` expected the keys to work from
+the message list and now expects the new rule, in the sidebar and in the three other places.
+
+Not started, `send_refused`. It keeps refused words only when nothing is kept at their place, so otherwise they
+are lost. A fix would keep them apart from the draft: a list of refused words by place next to `drafts`, given
+back when the composer is next empty at that place, with the status line saying they wait. `send_failed` drops
+them the same way when the composer has words, and would use the same list. It is not small, because the composer
+empties in several places (a send, a saved edit, a cleared line), and each has to look at the list without the
+words becoming the channel's cloud draft. Joining the two texts is a few lines but wrong: one enter would send
+both.
+
+Remains:
+
+- A run of the tests, and a look at a frame of the thread after `k` into a long reply.
+- `send_refused`, as above.
+- What 700 lists as remaining, and the two short lists at the end of `docs/ui-defects.md`.
+
+Found on the way and not fixed, from reading: `y` on a deleted message copies the words its row withholds. An edit
+already open when its message is deleted stays open. And an edit refused because its message is gone says its words
+are kept with the message, where `e` no longer reaches them.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

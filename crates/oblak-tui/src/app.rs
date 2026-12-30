@@ -50,7 +50,6 @@ pub const KEYS: &[(&str, &str)] = &[
     ("ctrl+g", "the message the last toast was about"),
     ("ctrl+b", "focus the sidebar or the message pane"),
     ("ctrl+shift+l", "every channel, join from here"),
-    ("alt+down / alt+up", "next / previous unread channel"),
     ("esc", "back one level"),
     ("?", "this list"),
     ("/", "search the keymap; filter a channel"),
@@ -65,6 +64,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("m", "mark this channel read"),
     ("alt+m", "mute or unmute this channel"),
     ("n / N", "next / previous unread row"),
+    ("alt+down / alt+up", "the same, on the arrows"),
     ("x", "leave this channel, with a confirm"),
     ("T", "set the topic of this channel"),
     ("E", "rename this channel"),
@@ -442,6 +442,9 @@ pub struct App {
     /// many lines are still below. the draw sets both, because only it knows how the words wrapped.
     pub thread_line: std::cell::Cell<usize>,
     pub thread_below: std::cell::Cell<usize>,
+    /// the cursor came up from below, so the next draw starts that message at its last lines. a flag and
+    /// not a line number, because only the draw knows how many lines there are (review-log 704).
+    pub thread_end: std::cell::Cell<bool>,
     /// Replies that landed in the open thread while the pane was not at its end. 10.4 puts them on
     /// a line above the composer with `Enter` jumping to them, so a reply cannot move the window
     /// under someone reading the top of a long thread (review-log 499).
@@ -1706,6 +1709,7 @@ impl App {
             thread_cursor: 0,
             thread_line: std::cell::Cell::new(0),
             thread_below: std::cell::Cell::new(0),
+            thread_end: std::cell::Cell::new(false),
             new_replies: 0,
             thread_next: None,
             thread_paging: false,
@@ -2009,6 +2013,7 @@ impl App {
         self.thread_cursor = idx;
         self.thread_line.set(0);
         self.thread_below.set(0);
+        self.thread_end.set(false);
     }
 
     pub fn open(&mut self, row_index: usize) {
