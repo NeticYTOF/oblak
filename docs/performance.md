@@ -361,7 +361,7 @@ message. Both are small beside the 2,026 bytes a row, and neither is done yet.
 
 ## 31 dec, round 738: the channel switch is 2 ms on the release binary, not 21
 
-The per-key table above and the sentence after it - "a page costs about 21 ms per 200 rows and is paid
+The hold/no-hold rows above, the per-key table and the sentence after it - "a page costs about 21 ms per 200 rows and is paid
 again on the way back: there is no cache, and that is the number a cache would save" - are readings from
 the DEBUG binary. `docs/ui-spec.md` says so in the budget row; this page did not, and read as a property
 of the product.
