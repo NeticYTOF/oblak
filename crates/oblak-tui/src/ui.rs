@@ -9400,6 +9400,7 @@ mod tests {
             name: "thumbsup".to_string(),
             count: 2,
             mine: true,
+            maybe_mine: false,
         }];
         app.set_messages(vec![m]);
         let frame = frame_text(&app);
@@ -9453,6 +9454,7 @@ mod tests {
             name: "tada".to_string(),
             count: 1,
             mine: false,
+            maybe_mine: false,
         }];
         app.thread_open = true;
         app.thread_root = Some(m.ts.clone());
@@ -9474,11 +9476,13 @@ mod tests {
             name: "thumbsup".to_string(),
             count: 2,
             mine: true,
+            maybe_mine: false,
         };
         let theirs = oblak_store::Reaction {
             name: "tada".to_string(),
             count: 1,
             mine: false,
+            maybe_mine: false,
         };
         let list = vec![mine, theirs];
         let spans = reaction_line(&list, palette::ground());
@@ -10441,6 +10445,7 @@ mod tests {
             name: "tada".to_string(),
             count: 2,
             mine: false,
+            maybe_mine: false,
         }];
         app.set_messages(vec![m]);
         let frame = frame_text(&app);
@@ -11811,6 +11816,7 @@ mod tests {
             name: "thumbsup".to_string(),
             count: 2,
             mine: true,
+            maybe_mine: false,
         }]
     }
 

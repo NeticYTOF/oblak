@@ -1224,12 +1224,7 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Workspaces => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send("workspaces", serde_json::json!({}));
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::Workspaces => ask_stored(app, side.ipc(), &mut done),
                     Action::SwitchWorkspace(team_id) => {
                         // The whole client moves: forget the old workspace's state first, so
                         // a frame drawn before the new sidebar arrives cannot show one
@@ -1271,17 +1266,7 @@ where
                     },
                     // 10.1's `r`: ask the sidecar to connect again. It re-runs the same `connect`
                     // the boot does, which is what starts a fresh socket (review-log 611).
-                    Action::Retry => match side.ipc() {
-                        Some(c) => {
-                            let (cmd, args) = retry_request(app, &mut done);
-                            let _ = c.send(cmd, args);
-                        }
-                        // nothing was asked, so nothing is connecting: the pane that offers `r` stays.
-                        None => {
-                            app.state = oblak_protocol::SessionState::Dead;
-                            app.status = "no sidecar".into();
-                        }
-                    },
+                    Action::Retry => ask_retry(app, side.ipc(), &mut done),
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
                             let _ = c
@@ -2022,13 +2007,46 @@ struct Connected {
 /// asked again for it, as after a restart (review-log 713).
 fn retry_request(app: &oblak_tui::App, done: &mut Connected) -> (&'static str, serde_json::Value) {
     if app.is_signed_out() {
-        *done = Connected {
-            reopen: true,
-            ..Connected::default()
-        };
-        return ("session", serde_json::json!({}));
+        return stored_request(done);
     }
     ("connect", serde_json::json!({ "team_id": app.team_id }))
+}
+
+/// The question whose answer picks a workspace, with everything that follows a pick to be asked again.
+/// `workspaces` only fills the picker's list.
+fn stored_request(done: &mut Connected) -> (&'static str, serde_json::Value) {
+    *done = Connected {
+        reopen: true,
+        ..Connected::default()
+    };
+    ("session", serde_json::json!({}))
+}
+
+/// `r` in a dead session.
+fn ask_retry(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, done: &mut Connected) {
+    match conn {
+        Some(c) => {
+            let (cmd, args) = retry_request(app, done);
+            let _ = c.send(cmd, args);
+        }
+        // nothing was asked, so nothing is connecting: the pane that offers `r` stays.
+        None => {
+            app.state = oblak_protocol::SessionState::Dead;
+            app.status = "no sidecar".into();
+        }
+    }
+}
+
+/// `⏎` on the first-run screen. It asked for the picker's list, which connects to nothing, so a login
+/// made in a terminal meanwhile was found and not used until oblak was started again (review-log 714).
+fn ask_stored(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, done: &mut Connected) {
+    match conn {
+        Some(c) => {
+            let (cmd, args) = stored_request(done);
+            let _ = c.send(cmd, args);
+        }
+        None => app.status = "no sidecar".into(),
+    }
 }
 
 fn connect_requests(
@@ -3715,6 +3733,128 @@ mod tests {
             ("connect", serde_json::json!({ "team_id": "T1" }))
         );
         assert!(done.connect && done.sidebar && done.workspaces);
+    }
+
+    // the commands a connection was given, by name and arguments.
+    fn sent(written: &std::sync::Mutex<Vec<u8>>) -> Vec<(String, serde_json::Value)> {
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        out.lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not {:?}", other),
+            })
+            .collect()
+    }
+
+    // `⏎` on the first-run screen connects to a login made since, without a new start. with still none
+    // it stays where it was, and the key works again (review-log 714).
+    #[test]
+    fn enter_on_the_first_run_screen_connects_to_a_new_login() {
+        let mut app = oblak_tui::App::new("oblak");
+        let mut done = Connected::default();
+        assert_eq!(
+            connect_requests(&app, &mut done),
+            vec![("workspaces", serde_json::json!({}))]
+        );
+        let none = serde_json::json!({ "sessions": [], "unreadable": 0 });
+        answer(&mut app, none.clone());
+        answer(
+            &mut app,
+            serde_json::json!({ "workspaces": [], "unreadable": 0 }),
+        );
+        let one = serde_json::json!({
+            "sessions": [{ "team_id": "T1", "team_name": "hackclub" }],
+            "unreadable": 0,
+        });
+        for (stored, team_id, connect) in [
+            (none, "", vec![]),
+            (
+                one,
+                "T1",
+                vec![("connect", serde_json::json!({ "team_id": "T1" }))],
+            ),
+        ] {
+            assert_eq!(press(&mut app, KeyCode::Enter), Action::Workspaces);
+            let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+            ask_stored(&mut app, Some(&mut c), &mut done);
+            assert_eq!(
+                sent(&written),
+                vec![("session".to_string(), serde_json::json!({}))]
+            );
+            // the picker's list was read before the login too.
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))]
+            );
+            answer(&mut app, stored);
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(connect_requests(&app, &mut done), connect);
+        }
+        assert_eq!(app.team, "hackclub");
+        app.state = oblak_protocol::SessionState::Live;
+        assert_eq!(
+            connect_requests(&app, &mut done),
+            vec![("sidebar", serde_json::json!({ "team_id": "T1" }))]
+        );
+    }
+
+    // `r` with no sidecar running asks nobody, so the client is not connecting and the pane that offers
+    // `r` stays. with one it is asked to connect (review-log 713, 714).
+    #[test]
+    fn r_with_no_sidecar_stays_dead_and_says_so() {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        let mut done = Connected::default();
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        ask_retry(&mut app, None, &mut done);
+        assert_eq!(app.state, oblak_protocol::SessionState::Dead);
+        assert_eq!(app.status, "no sidecar");
+
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        ask_retry(&mut app, Some(&mut c), &mut done);
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        assert_eq!(
+            sent(&written),
+            vec![(
+                "connect".to_string(),
+                serde_json::json!({ "team_id": "T1" })
+            )]
+        );
+    }
+
+    // the loop itself ages the status line. one turn of it takes down a sentence that was first seen
+    // eight seconds ago and leaves one it has not seen before (review-log 714).
+    #[test]
+    fn a_turn_of_the_loop_takes_an_old_status_down() {
+        for (seen, left) in [(true, ""), (false, "marked read")] {
+            let mut app = fixture::app();
+            app.status = "marked read".to_string();
+            if seen {
+                let then = std::time::Instant::now()
+                    .checked_sub(oblak_tui::App::STATUS_STAYS)
+                    .expect("the machine has been up for eight seconds");
+                app.tend_status(then);
+            }
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).expect("a size");
+            // a script with no keys in it ends after the first frame.
+            run(
+                &mut terminal,
+                &mut app,
+                sidecar::Sidecar::new(String::new()),
+                Vec::new(),
+                false,
+                false,
+                false,
+                true,
+                Vec::new(),
+            )
+            .expect("the loop ends");
+            assert_eq!(app.status, left);
+        }
     }
 
     // The reader drops a line when the queue is full, and the loop has to hear about it: a

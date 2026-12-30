@@ -171,7 +171,9 @@ struct WireMessage {
     thread_ts: Option<String>,
     #[serde(default, deserialize_with = "lenient_u32")]
     reply_count: u32,
-    #[serde(default)]
+    // the sidecar's name for it. read under our own, a message deleted before its page was loaded came in
+    // as one with no words (review-log 714).
+    #[serde(default, rename = "deleted")]
     is_deleted: bool,
     #[serde(default)]
     is_system: bool,
@@ -1987,7 +1989,8 @@ fn apply_one(app: &mut App, line: &Line) {
             // takes one off and drops the name at zero, so the row never shows a
             // reaction nobody has. it is ours only when it names us, and ours is told twice,
             // by the command and by slack's echo, so the second changes nothing
-            // (review-log 713).
+            // (review-log 713). a page that could not say whether it is ours has not told it once: read as
+            // if it had, taking ours back was dropped along with its echo (review-log 714).
             "reactions_changed" => {
                 let channel = data
                     .get("channel_id")
@@ -2006,11 +2009,12 @@ fn apply_one(app: &mut App, line: &Line) {
                 fn react(m: &mut oblak_store::Message, emoji: &str, added: bool, ours: bool) {
                     match m.reactions.iter_mut().find(|r| r.name == emoji) {
                         // the row has this one already.
-                        Some(r) if ours && r.mine == added => {}
+                        Some(r) if ours && !r.maybe_mine && r.mine == added => {}
                         Some(r) => {
                             // somebody else's says nothing about whether we have reacted.
                             if ours {
                                 r.mine = added;
+                                r.maybe_mine = false;
                             }
                             if added {
                                 r.count += 1;
@@ -2026,6 +2030,7 @@ fn apply_one(app: &mut App, line: &Line) {
                                     name: emoji.to_string(),
                                     count: 1,
                                     mine: ours,
+                                    maybe_mine: false,
                                 });
                             }
                         }
@@ -2175,14 +2180,19 @@ fn cards_of(list: Vec<WireCard>) -> Vec<oblak_store::Card> {
         .collect()
 }
 
-/// A reaction as the row stores it: the name and how many people used it.
+/// A reaction as the row stores it: the name, how many people used it, and whether we are one of them,
+/// as far as the list of who reacted can say.
 fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction> {
     list.into_iter()
         .filter(|r| !r.name.is_empty())
-        .map(|r| oblak_store::Reaction {
-            mine: !me.is_empty() && r.users.iter().any(|u| u == me),
-            name: r.name,
-            count: r.count,
+        .map(|r| {
+            let mine = !me.is_empty() && r.users.iter().any(|u| u == me);
+            oblak_store::Reaction {
+                mine,
+                maybe_mine: !mine && (r.users.len() as u32) < r.count,
+                name: r.name,
+                count: r.count,
+            }
         })
         .collect()
 }
@@ -2210,6 +2220,12 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             cards: cards_of(m.cards),
         })
         .collect();
+    // whether or not anybody still waits for it, the page knows which replies there are.
+    let more = data.get("next_cursor").and_then(|v| v.as_str());
+    let newest = !older && more.unwrap_or_default().is_empty();
+    if !payload.root_ts.is_empty() {
+        app.edits_gone_from(&channel, &payload.root_ts, &page, newest);
+    }
     // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
     // reopen it, and one for another thread must not take the pane over (review-log 677).
     let asked_root = if payload.root_ts.is_empty() {
@@ -2479,6 +2495,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     let asked = app.opening.as_deref() == Some(id.as_str());
     let nothing_yet = app.opening.is_none() && app.open_channel.is_none();
     if !(was_open || asked || nothing_yet) {
+        app.edits_gone_from(&id, "", &messages, true);
         for m in messages {
             app.store.channel_mut(&id).insert(m);
         }
@@ -2576,6 +2593,8 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             .unwrap_or_else(|| messages.len().saturating_sub(1)),
         None => messages.len().saturating_sub(1),
     };
+    // after the page's own lines, because what became of his words is the more important one.
+    app.edits_gone_from(&id, "", &messages, true);
     app.set_messages(messages);
     app.msg_cursor = cursor;
 }
@@ -2592,7 +2611,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             user_id: m.user_id,
             text: m.text,
             reply_count: m.reply_count,
-            is_deleted: false,
+            is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions, &me),
@@ -5077,6 +5096,135 @@ mod tests {
         );
     }
 
+    // a message deleted before its page was loaded is a deleted one in all three pages it can come in:
+    // the channel's first, an older one and a thread's (review-log 714).
+    #[test]
+    fn a_page_says_which_messages_are_deleted() {
+        let mut app = crate::fixture::app();
+        let stone = r#"{"ts":"1766000100.000100","user_id":"bob","text":"","deleted":true}"#;
+        let live = r#"{"ts":"1766000200.000100","user_id":"bob","text":"still here"}"#;
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{},{}]}}}}"#,
+                stone, live
+            )),
+        );
+        let flags = |rows: &[oblak_store::Message]| -> Vec<bool> {
+            rows.iter().map(|m| m.is_deleted).collect()
+        };
+        assert_eq!(flags(app.messages()), vec![true, false]);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"1766000050.000100","user_id":"bob","text":"","deleted":true}],"reached_start":true}}"#,
+            ),
+        );
+        assert_eq!(flags(app.messages()), vec![true, true, false]);
+        app.thread_asked = Some("1766000100.000100".to_string());
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"reply","id":3,"ok":true,"data":{{"channel_id":"C2","root_ts":"1766000100.000100","replies":[{},{}],"participants":[]}}}}"#,
+                stone, live
+            )),
+        );
+        assert_eq!(flags(&app.thread_messages), vec![true, false]);
+    }
+
+    // slack does not repeat a delete made while nothing was listening, so the next page is what says it:
+    // a message it should hold and does not is gone, and the words of its edit go where they can be
+    // reached. one from before the page, or newer than the page, may well be there (review-log 714).
+    #[test]
+    fn a_page_without_the_edited_message_gives_its_words_back() {
+        let old = r#"{"ts":"1766000000.000100","user_id":"alice","text":"morning all"}"#;
+        let next = r#"{"ts":"1766000360.000600","user_id":"bob","text":"later"}"#;
+        let same = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"on it"}"#;
+        let stone = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"","deleted":true}"#;
+        for (ts, rows, gone) in [
+            ("1766000300.000400", vec![old, next], true),
+            ("1766000300.000400", vec![old, stone, next], true),
+            // it was the newest of all, so nothing on the page is newer.
+            ("1766000300.000400", vec![old], true),
+            ("1766000300.000400", vec![old, same], false),
+            ("1766000300.000400", vec![next], false),
+            ("1766000300.000400", vec![], false),
+            // sent while the page was on its way.
+            ("9999999999.000100", vec![old, next], false),
+        ] {
+            for open in [true, false] {
+                let mut app = crate::fixture::app();
+                let mut m = app.messages()[3].clone();
+                m.ts = ts.to_string();
+                app.begin_edit(&m);
+                app.draft_set("on it now");
+                if !open {
+                    app.end_edit();
+                    assert_eq!(app.draft, "");
+                }
+                apply_line(
+                    &mut app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        rows.join(",")
+                    )),
+                );
+                let still = open && !gone;
+                assert_eq!(app.editing.is_some(), still, "{} {:?} {}", ts, rows, open);
+                let words = if open || gone { "on it now" } else { "" };
+                assert_eq!(app.draft, words, "{} {:?} {}", ts, rows, open);
+                if gone {
+                    assert_eq!(app.words_key().as_deref(), Some("C2"));
+                    let said = if open {
+                        "the message was deleted · the words are in its channel's composer"
+                    } else {
+                        "a message you were editing was deleted · the words are in its channel's composer"
+                    };
+                    assert_eq!(app.status, said);
+                }
+            }
+        }
+    }
+
+    // a channel's page does not hold the replies of its threads, so only the thread's own page can say
+    // that one is gone (review-log 714).
+    #[test]
+    fn only_the_threads_page_says_a_reply_is_gone() {
+        let mut app = crate::fixture::app();
+        let mut reply = app.messages()[3].clone();
+        reply.ts = "1766000200.000500".to_string();
+        reply.thread_ts = Some("1766000000.000100".to_string());
+        app.begin_edit(&reply);
+        app.draft_set("on it now");
+        app.end_edit();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1766000000.000100","text":"morning all"},{"ts":"1766000300.000400","text":"on it"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.drafts,
+            vec![(
+                "C2/edit/1766000200.000500".to_string(),
+                "on it now".to_string()
+            )]
+        );
+        app.thread_asked = Some("1766000000.000100".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","root_ts":"1766000000.000100","replies":[{"ts":"1766000000.000100","text":"morning all"},{"ts":"1766000100.000100","text":"one"},{"ts":"1766000250.000100","text":"two"}],"participants":[]}}"#,
+            ),
+        );
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(
+            app.status,
+            "a message you were editing was deleted · the words are in its thread's composer"
+        );
+    }
+
     // a refused edit waits with its message only while `e` can open that message. once it is deleted
     // the words go to the channel, open or not, and the line says so (review-log 705).
     #[test]
@@ -5481,6 +5629,7 @@ mod tests {
             name: name.to_string(),
             count,
             mine,
+            maybe_mine: false,
         };
         apply_line(
             &mut app,
@@ -5532,6 +5681,62 @@ mod tests {
             apply_line(&mut app, &event("reactions_changed", &data));
         }
         assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 4, false)]);
+    }
+
+    // slack names only some of the people on a reaction with very many, so a page can leave ours out.
+    // the first event of ours counts then, whichever way it goes, and its echo still does not. a list
+    // that names everybody is believed (review-log 714).
+    #[test]
+    fn our_own_reaction_counts_once_when_the_page_did_not_name_us() {
+        for (count, steps) in [
+            (
+                900,
+                [
+                    ("removed", 899, false),
+                    ("removed", 899, false),
+                    ("added", 900, true),
+                    ("added", 900, true),
+                ],
+            ),
+            (
+                900,
+                [
+                    ("added", 901, true),
+                    ("added", 901, true),
+                    ("removed", 900, false),
+                    ("removed", 900, false),
+                ],
+            ),
+            (
+                2,
+                [
+                    ("removed", 2, false),
+                    ("removed", 2, false),
+                    ("added", 3, true),
+                    ("added", 3, true),
+                ],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":["U1","U2"]}}]}}]}}}}"#,
+                    count
+                )),
+            );
+            assert_eq!(app.messages()[0].reactions[0].count, count);
+            for (action, want, mine) in steps {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                let r = &app.messages()[0].reactions[0];
+                assert_eq!((r.count, r.mine), (want, mine), "{} {}", count, action);
+            }
+        }
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The

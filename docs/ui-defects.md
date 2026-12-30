@@ -113,7 +113,7 @@ All three were closed in review-log 704, checked by reading only.
 - An edit refused because its message was gone said its words were kept with the message, where `e` does not
   reach them. closed in 705, by reading only
 
-## Found by round 705. open
+## Found by round 705. closed
 - Words of an edit that is not open when its message is deleted stayed with it, out of reach (`edit_lost`,
   `app.rs`). closed in 706, by reading only, for every delete the client is told about
 - A delete made outside this client left the row and its words on screen (`apply.rs`). closed in 705, by
@@ -123,10 +123,11 @@ All three were closed in review-log 704, checked by reading only.
 - A reaction, a read mark, typing or presence in a background workspace landed on the open one. closed in 706, by
   reading only
 
-## Found by round 706. open
+## Found by round 706. closed
 - A dm the sidebar does not list showed its id as its name (first noted in 698). closed in 706, by reading only
 - An edit put away stays out of reach when its message is deleted while the socket is down or its workspace is not
-  connected: nothing tells the client.
+  connected: nothing tells the client. closed in 714, by reading only: the next page of its channel or thread
+  does. What such a page cannot tell is under `Found by round 714`
 - Anyone's added reaction is marked as yours, and your own is counted twice when Slack's echo arrives
   (`reactions_changed`, `apply.rs`). closed in 713, by reading only
 
@@ -140,14 +141,29 @@ All three were closed in review-log 704, checked by reading only.
 - A message on its way when the sidecar dies is forgotten, and nothing says so (`connection_lost`, `app.rs`).
   closed in 713, by reading only: still forgotten, by his ruling, and the status line says so
 
-## Found by round 713. open
+## Found by round 713. closed
 - `⏎` on the first-run screen asks which workspaces are stored and does not connect to one it finds: after a
-  login in a terminal, oblak has to be started again (`apply_workspaces`, `apply.rs`).
+  login in a terminal, oblak has to be started again (`apply_workspaces`, `apply.rs`). closed in 714, by reading
+  only
 - Taking back your own reaction leaves the count one too high when the page's list of who reacted did not name
-  you, which can happen on a message with very many (`reactions_changed`, `apply.rs`).
+  you, which can happen on a message with very many (`reactions_changed`, `apply.rs`). closed in 714, by reading
+  only
+- The same sentence said again while it is still up did not start its eight seconds again (`tend_status`,
+  `app.rs`). closed in 714, by reading only
+
+## Found by round 714. open
+- A message deleted before its page was loaded was drawn as one with no words: the client read `is_deleted` and
+  the sidecar sends `deleted` (`WireMessage`, `apply.rs`). closed in 714, by reading only
+- `⏎` in the composer of a channel you have not joined did not join it, as the pane says it does: with words it
+  tried to send them, and without any it did nothing (`keymap.rs`). closed in 714, by reading only
+- An edit put away stays with its deleted message when the page cannot show that it is gone: the message was
+  older than everything on the page, or nothing else is left on it (`edits_gone_from`, `app.rs`).
+- On a message with very many reactions, a page that lands between your own reaction and Slack's echo of it
+  makes the echo count as well (`reactions_changed`, `apply.rs`).
 
 ## Just below the cut
-- The composer still invites typing in a channel you have not joined (`:5593`).
+- The composer still invites typing in a channel you have not joined (`:5593`). Since 714 `⏎` there joins and
+  keeps the words. The label is left, because it is a visual choice.
 - Emoji, attach and workspaces each show two titles (`:3234`, `:3300`, `:670`). closed in 712, by reading only
 
 ## Found by the visual pass, 708 to 712. closed

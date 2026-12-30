@@ -12073,6 +12073,57 @@ Remains:
 - The two under `Found by round 713` in `docs/ui-defects.md`.
 - An edit put away whose message is deleted while nothing is listening, as in 706.
 
+## 714. `⏎` on the first run connects, a reaction taken back is counted, a sentence said again stays, and a page says what was deleted
+
+30 dec. Everything here was checked by reading only: nothing was compiled, no test was run, no formatter was run,
+and no frame was looked at. 705 to 713 are not through the gate either, and this builds on them. No visual work.
+
+Changed:
+
+- `⏎` on the first-run screen (613). Before: it asked for `workspaces`, which only fills the picker's list, so a
+  login made in a terminal was found and not used. After: it asks for `session`, as `r` after a sign-out does
+  (713), and the answer picks the workspace and connects. The picker's list is asked again too. The sidecar reads
+  both from disk each time. Verified by reading only.
+- taking back your own reaction (713). Before: the count stayed one too high when the page had not named you. After:
+  a reaction whose list of people is shorter than its count, and does not name you, is kept as not known
+  (`maybe_mine`). Your first event settles it and counts, and its echo does not. Verified by reading only.
+  The cause is related to the double add of 713 and not the same. Both come from your own being told twice, by the
+  command and by the echo. The double add was that nothing recognised the second. This was 713's own rule for that:
+  it read `mine` as whether the event had been counted, and on a cut list `mine` was false from the start.
+- the same sentence said again. Before: its eight seconds ran on from the first time. After: they start again. The
+  loop keeps the sentence it has seen in a string with 4096 bytes to spare, and every place that writes `status` puts a new
+  string there, so a write shows even when the words are equal. Verified by reading only.
+- `Retry` and `Workspaces` in the loop are two functions now (`ask_retry`, `ask_stored`), beside `ask_open` and
+  `ask_dm`. The harness could not reach them: a scripted key is answered from the `--answers` file and never gets
+  to the arms that send.
+- an edit put away whose message was deleted while nothing listened (706). Before: its words stayed with it, out
+  of reach. After: a page that should hold the message and does not, or holds it as deleted, gives them to the
+  channel's or the thread's composer, and the line says so. A channel's page says nothing about replies. Verified
+  by reading only.
+- a deleted message on a loaded page, found on the way. Before: the client read `is_deleted`, the sidecar and
+  `protocol.md` say `deleted`, and an older page set it to false whatever came, so such a message was drawn with no
+  words. After: it is a deleted one in all three pages. Verified by reading only.
+- `⏎` in the composer of a channel you have not joined. The pane says `press ↵ to join`, and opening a channel puts
+  the keys in the composer, where it did nothing, or sent words Slack refuses. After: it joins, and words that were
+  typed stay for the next press. The label is not changed. Verified by reading only.
+
+For the owner:
+
+- `⏎` in a channel you are not in never sends now, it joins. The line says so when there are words.
+
+Tests written, not run, with literals for what they expect: `enter_on_the_first_run_screen_connects_to_a_new_login`,
+`our_own_reaction_counts_once_when_the_page_did_not_name_us`, `a_status_said_again_starts_its_eight_seconds_again`,
+`a_turn_of_the_loop_takes_an_old_status_down`, `r_with_no_sidecar_stays_dead_and_says_so`,
+`a_page_without_the_edited_message_gives_its_words_back`, `only_the_threads_page_says_a_reply_is_gone`,
+`a_page_says_which_messages_are_deleted`, `enter_in_the_composer_of_a_channel_you_are_not_in_joins_it`.
+The status test runs the loop itself for one turn. The one for `r` calls `ask_retry`, so the arm's one line that calls
+it, and the one for `⏎`, are still under no test.
+
+Remains:
+
+- A run of the tests and both formatters, for 705 to 714.
+- The two still open under `Found by round 714` in `docs/ui-defects.md`, and the composer's label.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept

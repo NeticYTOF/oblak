@@ -325,7 +325,8 @@ Rules:
   is not re-printed.
 - A sentence on the status line goes after 8 seconds. It stays while a confirm waits for
   its second press, and while there is no session, because then it is the reason
-  (review-log 713).
+  (review-log 713). Said again while it is up, it has 8 seconds from then
+  (review-log 714).
 - Anything that can be fixed by an action shows the action's key.
 - Nothing is announced in a toast if it belongs in the status line, and nothing
   is announced twice in two places.
@@ -689,7 +690,8 @@ After login, a workspace picker, because a person can be in several:
 - `signed out`: `signed out. r looks for another workspace.` `r` asks for the stored
   list and connects to one that is in it (review-log 713).
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
-  again.`
+  again.` `↵` asks for the stored list and connects to one that is in it
+  (review-log 714).
 
 **Keys**: `↵` sign in / add selected, `␣` toggle, `Esc` cancel, `r` retry, `q`
 quit.

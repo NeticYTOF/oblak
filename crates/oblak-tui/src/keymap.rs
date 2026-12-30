@@ -880,6 +880,18 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             if let Some(ts) = app.editing.clone() {
                 return save_edit(app, ts);
             }
+            // the pane says that this key joins, and opening a channel puts the keys here and not in the
+            // list. slack takes no words from somebody who is not in the channel, so they wait for the
+            // next press. a reply goes to the thread's own channel, which can be another one
+            // (review-log 714).
+            if app.thread_root.is_none() && !app.open_member() {
+                if let Some(id) = app.open_row().map(|r| r.id.clone()) {
+                    if !app.draft.trim().is_empty() {
+                        app.status = "joining first: enter again sends the words".into();
+                    }
+                    return Action::Join(id);
+                }
+            }
             let text = std::mem::take(&mut app.draft);
             if text.trim().is_empty() {
                 return Action::None;
@@ -4027,6 +4039,34 @@ mod tests {
         assert_eq!(app.status, "");
     }
 
+    // the same sentence said again while it is still up has eight seconds from then, also when another
+    // one came between them before the loop looked. looking at it is not saying it (review-log 714).
+    #[test]
+    fn a_status_said_again_starts_its_eight_seconds_again() {
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let says: [fn(&mut App); 3] = [
+            |app| app.status = "nothing unread".into(),
+            |app| app.status = format!("nothing {}", "unread"),
+            |app| {
+                app.status = "marked read".into();
+                app.status = "nothing unread".into();
+            },
+        ];
+        for (i, say) in says.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            say(&mut app);
+            app.tend_status(at(0));
+            app.tend_status(at(5));
+            say(&mut app);
+            app.tend_status(at(6));
+            app.tend_status(at(13));
+            assert_eq!(app.status, "nothing unread", "{}", i);
+            app.tend_status(at(14));
+            assert_eq!(app.status, "", "{}", i);
+        }
+    }
+
     // a line that says what a second press does stays while the press is waited for, and so does the
     // reason there is no connection. once it is settled the eight seconds start (review-log 713).
     #[test]
@@ -5185,6 +5225,33 @@ mod tests {
             Action::FollowThread(_, _, follow) => assert!(!follow, "and to unfollow when it is"),
             other => panic!("f should unfollow the thread, got {other:?}"),
         }
+    }
+
+    // opening a channel puts the keys in the composer, and enter joins from there too, as the pane says.
+    // what was typed is not sent to a channel that would refuse it, and is still there to send once we
+    // are in (review-log 714).
+    #[test]
+    fn enter_in_the_composer_of_a_channel_you_are_not_in_joins_it() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Join("C2".to_string())
+        );
+        assert_eq!(app.status, "3 unread · 1 mention");
+        app.draft_set("hello");
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Join("C2".to_string())
+        );
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.status, "joining first: enter again sends the words");
+        app.rows[1].member = true;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("hello".to_string())
+        );
     }
 
     // 6's state table: enter in a channel this user is not in asks to join it, and in one they are

@@ -2280,6 +2280,53 @@ impl App {
         }
     }
 
+    /// How old a message has to be, in seconds, before a page that ends before it says it is gone. One
+    /// sent while the page was on its way is not on it either, and a request is given up after thirty.
+    const SETTLED: f64 = 60.0;
+
+    /// A page has come, and an edit of a message it should hold and does not has lost its message: Slack
+    /// does not send a delete again that was made while nothing was listening. `root` is the thread the
+    /// page is of, or empty for a channel's own, which has no replies on it. `newest` says that nothing
+    /// comes after the page. What is older than its first message it says nothing about (review-log 714).
+    pub(crate) fn edits_gone_from(
+        &mut self,
+        channel: &str,
+        root: &str,
+        page: &[Message],
+        newest: bool,
+    ) {
+        // the root heads every page of its thread, however far down the replies on it start.
+        let rows: Vec<&Message> = page.iter().filter(|m| m.ts != root).collect();
+        let first = rows.iter().map(|m| m.order_key()).reduce(f64::min);
+        let last = rows.iter().map(|m| m.order_key()).reduce(f64::max);
+        let (Some(first), Some(last)) = (first, last) else {
+            return;
+        };
+        let now = chrono::Local::now().timestamp() as f64;
+        let place = self.edit_key(channel, "");
+        let lost: Vec<String> = self
+            .edits
+            .iter()
+            .filter(|e| {
+                let Some(ts) = e.key.strip_prefix(place.as_str()) else {
+                    return false;
+                };
+                let at: f64 = ts.parse().unwrap_or(0.0);
+                // a thread's root names itself, and it is on the channel's page.
+                let home = if e.root == ts { "" } else { e.root.as_str() };
+                !e.gone
+                    && home == root
+                    && at >= first
+                    && (at <= last || (newest && now - at > Self::SETTLED))
+                    && !rows.iter().any(|m| m.ts == ts && !m.is_deleted)
+            })
+            .map(|e| e.key.clone())
+            .collect();
+        for edit in lost {
+            self.edit_lost(&edit);
+        }
+    }
+
     /// Whether the message of the edit at this place is known to be deleted.
     fn edit_is_gone(&self, edit: &str) -> bool {
         if self.edits.iter().any(|e| e.key == edit && e.gone) {
@@ -3485,11 +3532,21 @@ impl App {
             || self.deleting.is_some()
     }
 
+    /// The spare room a sentence is given once the loop has seen it. No sentence is made with as much.
+    const SEEN_ROOM: usize = 4096;
+
+    /// Whether the status was written since the loop last looked. The same words written again are equal
+    /// to the ones before them, and `status` is written in too many places to count each time, but every
+    /// one of them puts a new string there, without the room (review-log 714).
+    fn status_said(&self) -> bool {
+        self.status.capacity() < self.status.len() + Self::SEEN_ROOM
+    }
+
     /// Take the status line down when it has been up long enough. The loop asks once a turn, before it
     /// draws (review-log 713).
     pub fn tend_status(&mut self, now: std::time::Instant) {
         let since = match &self.status_seen {
-            Some((was, at)) if *was == self.status => Some(*at),
+            Some((was, at)) if *was == self.status && !self.status_said() => Some(*at),
             _ => None,
         };
         match since {
@@ -3500,7 +3557,14 @@ impl App {
                     self.status_seen = None;
                 }
             }
-            _ => self.status_seen = Some((self.status.clone(), now)),
+            _ => {
+                self.status_seen = Some((self.status.clone(), now));
+                if self.status_said() {
+                    let mut seen = String::with_capacity(self.status.len() + Self::SEEN_ROOM);
+                    seen.push_str(&self.status);
+                    self.status = seen;
+                }
+            }
         }
         if self.lost.is_empty() {
             return;
