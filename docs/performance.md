@@ -94,6 +94,21 @@ counted as painting. Release binary, 1,000 frames at 200x60 (the size 9.1 budget
 | `perf_200.jsonl` | 200 | 0.239 ms | 0.446 ms | 0.743 ms |
 | `perf_2000.jsonl` | 2000 | 0.236 ms | 0.333 ms | 0.400 ms |
 
+Measured again on 31 dec at `8bbaafc`, after the visual pass (708 to 729), same binary, same size, same
+count:
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 0.224 ms | 0.494 ms | 0.919 ms |
+| `perf_200.jsonl` | 200 | 0.686 ms | 1.382 ms | 1.905 ms |
+| `perf_2000.jsonl` | 2000 | 0.636 ms | 1.230 ms | 1.490 ms |
+
+The empty frame is unchanged, so the cost is the row loop: a row is now built as a styled line with its
+run, its time column and its reactions instead of being written straight into the buffer, which is the
+same change that took the frame's allocation from 81,251 to 112,311 bytes (`docs/memory.md`). The worst
+frame is 1.91 ms against a 16 ms budget, so it is eight times inside it and the visual pass is affordable;
+the row loop is the thing to watch from here, as it was after 292.
+
 The budget is 16 ms at 200x60. The worst frame measured is 0.74 ms, which is twenty-two
 times inside it, and a 2,000-message page draws no slower than an empty one - the list is
 virtual, so the draw walks the visible rows and not the page.

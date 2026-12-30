@@ -12655,6 +12655,22 @@ What is still open, and why: a pair neither the client nor the sidecar knows is 
 workspace's own emoji with a crate-known name still counts as the crate's glyph. Both are guesses about what Slack
 sends, and the way to settle them is to react from the picker and read the name in Slack's echo.
 
+## 731. the frame loop measured again after the visual pass
+
+Release binary, 1,000 frames at 200x60, the same run `docs/performance.md` already records, at `8bbaafc`:
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0` | 0 | 0.224 ms | 0.494 ms | 0.919 ms |
+| `perf_200` | 200 | 0.686 ms | 1.382 ms | 1.905 ms |
+| `perf_2000` | 2000 | 0.636 ms | 1.230 ms | 1.490 ms |
+
+The empty frame is unchanged from the 26 dec reading; the row loop is about 2.7 times slower, because a
+row is now a styled line with its run, its time column and its reactions rather than text written into the
+buffer. That is the same change that raised the frame allocation from 81,251 to 112,311 bytes. The worst
+frame is 1.91 ms against a 16 ms budget, so it is eight times inside it and the pass is affordable; the
+row loop is what to watch next. Both tables and the reason are in `docs/performance.md`.
+
 ## process note, 24 dec
 
 Two writers in one worktree collided twice tonight: a blanket `git add -A` swept
