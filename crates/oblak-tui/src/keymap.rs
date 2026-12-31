@@ -765,7 +765,7 @@ fn save_edit(app: &mut App, ts: String) -> Action {
 }
 
 /// Slack's own limit on a message, in characters. 471.
-const MAX_MESSAGE_CHARS: usize = 4000;
+pub(crate) const MAX_MESSAGE_CHARS: usize = 4000;
 
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,

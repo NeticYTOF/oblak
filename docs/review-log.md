@@ -12956,3 +12956,39 @@ Left alone, because each has a decision behind it or needs one the spec does not
 Tests with literals, green in the gate at 06:39 (oblak-tui 683, oblak 83, 2, 15, 3): `the_settings_groups_are_in_the_specs_order` is new.
 `a_settings_row_promises_only_what_it_does` expects the arrows and reads a taller frame, because the density row is
 further down, and `a_count_in_a_box_has_the_sidebars_ink` finds the counts against the box's right border.
+
+## 744. a long draft is counted, the key row says what enter does, and the status line names the team as 6 does
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where the composer, its key row and the status line were not what `docs/ui-spec.md` draws.
+
+- 10.5, the character count. It was not drawn at all, so the limit was first heard of when enter refused. Past 3500
+  characters the key row starts with `3501/4000`, in the row's `faint`, and in `danger` past 4000. It counts what
+  enter counts (471). It stays when somebody is typing and the keys give way to their name.
+- 10.5, `editing` and `not a member`. The row said `⏎ send` for both, and enter saves the one and joins for the
+  other. It says `⏎ save` and `⏎ join to post` now, in the order the label has (715). With the keys in the list
+  during an edit it said `⏎ thread`, and enter still saves there: it says `⏎ save · esc cancel`.
+- 6, the left of the status line. It said `● live · hackclub` and `⟳ connecting · hackclub` where the table has
+  `● <team>` and `connecting to <team>…`. It says those now. On the first run there is no team, and the line read
+  `connecting ·  · no workspace stored`. With no team the word stands alone. The other states keep their word and
+  the team, and the short form a narrow window falls back to (646) is as it was.
+
+Left alone, because each has a decision behind it or needs one the spec does not make:
+
+- 10.5 has `esc` cancel an edit. From the composer the first `esc` goes to the list, as 8.5 says, and the second
+  cancels, while the status line says `esc cancels`. 8.5 and 10.5 disagree, so the row names `esc` only in the list,
+  where one press is enough.
+- 10.3 has `⚠ reconnecting, messages may be behind` above the composer. The status line says `⚠ reconnecting`
+  already, and 6 says nothing is announced in two places.
+- 10.5 has a composer that grows to 8 lines, a `↩ alice: morning all` line and attachment chips. None is built, so
+  they are features and not fixes. 400 made the one row say that there are lines above it.
+- 10.5 replaces the composer with one line in a channel he has not joined. 715 and 716 keep it, because the words
+  typed there are sent once the join works.
+- 10.5 draws the attach key first in the key row. 432 chose the order, so that what a narrow row drops is the attach.
+- 10.5 has at most 8 rows of completion. There are 6, which is within it, and 702 kept the number.
+- 4.2 has everything but the command in `text` on the first run. The sentences are `dim` and `faint`, and 722 read
+  them and kept them. 619 chose the words of that screen over 10.1's sketch.
+
+Tests written, not run, with literals: `the_composer_counts_a_long_draft`, `the_key_row_says_what_enter_does`,
+`the_status_line_names_the_team_as_the_table_does`. `the_status_line_drops_the_count_when_there_is_no_room` reads a
+frame of 20 columns and not 25: the left end is shorter, and at 25 the whole count fits.

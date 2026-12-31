@@ -6341,19 +6341,37 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
         }
     }
 
-    let hint = app
-        .typing_hint()
-        .unwrap_or_else(|| pane_hint(app, area.width as usize));
+    // the count is paid for first: over the limit it is why enter refuses (review-log 744).
+    let (count, over) = draft_count(&app.draft).unwrap_or_default();
+    let room = (area.width as usize).saturating_sub(crate::text::width(&count));
+    let hint = app.typing_hint().unwrap_or_else(|| pane_hint(app, room));
     if help.height > 0 {
+        let faint = Style::default().fg(palette::faint());
+        let ink = if over { faint.fg(palette::danger()) } else { faint };
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!(" {}", fit(&hint, area.width as usize - 1)),
-                Style::default().fg(palette::faint()),
-            )))
+            Paragraph::new(Line::from(vec![
+                Span::styled(count, ink),
+                Span::styled(format!(" {}", fit(&hint, room.saturating_sub(1))), faint),
+            ]))
             .style(Style::default().bg(palette::ground())),
             help,
         );
     }
+}
+
+/// how many characters a draft has before its count is said (10.5).
+const COUNT_FROM: usize = 3500;
+
+/// the draft's count against slack's limit, and whether it is over it. nothing for a draft that is not
+/// near it. counted as enter counts it, in characters and not in columns (review-log 744).
+fn draft_count(draft: &str) -> Option<(String, bool)> {
+    // there are never more characters than bytes, so a short draft is not walked on every frame.
+    if draft.len() <= COUNT_FROM {
+        return None;
+    }
+    let n = draft.chars().count();
+    let limit = crate::keymap::MAX_MESSAGE_CHARS;
+    (n > COUNT_FROM).then(|| (format!(" {}/{}", n, limit), n > limit))
 }
 
 /// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
@@ -6489,10 +6507,20 @@ fn archived_shut(app: &App) -> bool {
 /// them. It used to answer only "composer or not", so a person with the sidebar focused was told
 /// what the message list's keys do, and a narrow window cut the line mid-key (review-log 562).
 fn pane_hint(app: &App, width: usize) -> String {
+    // in the order enter decides, as the label is: an edit is saved, a reply is sent, and a channel he
+    // is not in is joined. the row said `send` for all three (review-log 744).
+    let enter = if app.editing.is_some() {
+        "⏎ save"
+    } else if app.thread_root.is_none() && !app.open_member() {
+        "⏎ join to post"
+    } else {
+        "⏎ send"
+    };
+    let composer = [enter, "⇧⏎ newline", "tab to the list", "ctrl+o attach"];
     let keys: &[&str] = if app.composer_focus && archived_shut(app) {
         &["tab to the list"]
     } else if app.composer_focus {
-        &["⏎ send", "⇧⏎ newline", "tab to the list", "ctrl+o attach"]
+        &composer
     } else {
         match app.focus {
             crate::app::Focus::Sidebar => &[
@@ -6504,6 +6532,8 @@ fn pane_hint(app: &App, width: usize) -> String {
                 "tab to type",
             ],
             crate::app::Focus::Thread => &["esc back", "tab to type"],
+            // an edit keeps enter and esc for itself after the keys have gone to the list.
+            crate::app::Focus::Main if app.editing.is_some() => &["⏎ save", "esc cancel"],
             crate::app::Focus::Main => {
                 &["⏎ thread", "u unread", "r react", "i person", "tab to type"]
             }
@@ -6540,13 +6570,16 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
         ),
         SessionState::Dead => (glyph::FAILED, palette::danger(), "disconnected".to_string()),
     };
-    let left = format!(
-        " {} {} · {}{} ",
-        mark,
-        word,
-        app.team,
-        dnd_status(app.dnd_on)
-    );
+    // 6's words: a live session is its mark and its team, and a connecting one says to what. before
+    // there is a team the word stands alone, with no separator after it (review-log 744).
+    let state = match app.state {
+        SessionState::Connecting if app.team.is_empty() => "connecting…".to_string(),
+        SessionState::Connecting => format!("connecting to {}…", app.team),
+        _ if app.team.is_empty() => word.clone(),
+        SessionState::Live => app.team.clone(),
+        _ => format!("{} · {}", word, app.team),
+    };
+    let left = format!(" {} {}{} ", mark, state, dnd_status(app.dnd_on));
     let right = format!(" {} unread ", app.unread_total());
     // The status line says what just happened; without a separator it ran into the
     // team name and read as one word.
@@ -7445,6 +7478,84 @@ mod tests {
         let frame = frame_text(&app);
         assert!(frame.contains("Join #"), "{}", frame);
         assert!(!frame.contains("Message #"), "{}", frame);
+    }
+
+    // 10.5: the count is there only past 3500 characters, and in `danger` past slack's 4000. characters
+    // and not bytes, because that is what enter refuses (review-log 744).
+    #[test]
+    fn the_composer_counts_a_long_draft() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        for draft in ["x".repeat(3500), "é".repeat(3500)] {
+            app.draft_set(draft);
+            let frame = frame_text(&app);
+            assert!(!frame.contains("/4000"), "{frame}");
+        }
+        for (n, words, ink) in [
+            (3501, "3501/4000", palette::faint()),
+            (4000, "4000/4000", palette::faint()),
+            (4001, "4001/4000", palette::danger()),
+        ] {
+            app.draft_set("é".repeat(n));
+            let buf = frame_buffer_at(&app, 80, 20);
+            let (x, y) = cell_of(&buf, words);
+            assert_eq!(y, 18, "{words}");
+            assert_eq!(buf[(x, y)].fg, ink, "{words}");
+            let frame = frame_text(&app);
+            let row = frame.lines().nth(18).unwrap_or_default();
+            assert!(row.contains("⏎ send"), "the keys are beside it: {row:?}");
+        }
+    }
+
+    // 10.5: the key row says what enter does to an edit and in a channel he has not joined, and not
+    // `send` for everything (review-log 744).
+    #[test]
+    fn the_key_row_says_what_enter_does() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        assert!(pane_hint(&app, 80).starts_with(" ⏎ send · ⇧⏎ newline"));
+        app.rows[1].member = false;
+        assert!(pane_hint(&app, 80).starts_with(" ⏎ join to post · ⇧⏎ newline"));
+        // a reply goes to its thread, so there enter sends.
+        app.thread_root = Some("100.0".to_string());
+        assert!(pane_hint(&app, 80).starts_with(" ⏎ send · ⇧⏎ newline"));
+        // an edit comes before both.
+        app.editing = Some("100.0".to_string());
+        assert!(pane_hint(&app, 80).starts_with(" ⏎ save · ⇧⏎ newline"));
+        app.composer_focus = false;
+        assert_eq!(pane_hint(&app, 80), " ⏎ save · esc cancel");
+    }
+
+    // 6: a live session is its mark and its team, a connecting one says to what, and with no team there
+    // is no separator with nothing after it (review-log 744).
+    #[test]
+    fn the_status_line_names_the_team_as_the_table_does() {
+        let mut app = crate::fixture::app();
+        app.status = "asked again".into();
+        let last = |app: &App| {
+            let frame = frame_text(app);
+            frame.lines().last().unwrap_or_default().to_string()
+        };
+        let line = last(&app);
+        assert!(line.starts_with(" ● hackclub · asked again"), "{line:?}");
+        app.state = SessionState::Connecting;
+        let line = last(&app);
+        assert!(
+            line.starts_with(" ⟳ connecting to hackclub… · asked again"),
+            "{line:?}"
+        );
+        app.state = SessionState::Reconnecting;
+        let line = last(&app);
+        assert!(
+            line.starts_with(" ⚠ reconnecting · hackclub · asked again"),
+            "{line:?}"
+        );
+        // the first run has no team yet.
+        app.team.clear();
+        app.state = SessionState::Connecting;
+        let line = last(&app);
+        assert!(line.starts_with(" ⟳ connecting… · asked again"), "{line:?}");
     }
 
     // 10.3: an archived channel says so in the header, and in place of the composer while there are no
@@ -9616,9 +9727,9 @@ mod tests {
         if let Some(row) = app.rows.first_mut() {
             row.unread = 7;
         }
-        // 25 columns is where ` ● live · hackclub` leaves room for exactly ` 7 unr` of
+        // 20 columns is where ` ● hackclub ` leaves room for exactly ` 7 unrea` of
         // ` 7 unread `: half a word at the edge, which is what the rule prevents.
-        let frame = frame_text_at(&app, 25, 10);
+        let frame = frame_text_at(&app, 20, 10);
         let last = frame
             .lines()
             .rev()

@@ -946,7 +946,10 @@ follows and unfollows from either focus. `Enter` in the composer sends to the th
 - A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
   drop it.
 - Attachment chips on their own line above the input: `screenshot.png 412 KB ✕`.
-- The character count appears only past 3500 of Slack's 4000.
+- The character count appears only past 3500 of Slack's 4000. It is on the key row, before the
+  keys, so below 40 columns, where that row is not drawn, there is none (review-log 744).
+- The key row says what `⏎` does: `⏎ send`, `⏎ save` during an edit, and `⏎ join to post` in a
+  channel he has not joined (review-log 744).
 - Formatting is Slack's own syntax typed directly: `*bold*`, `_italic_`,
   `` `code` ``, `>` quote, ```` ``` ```` blocks, `:emoji:`. There is no toolbar;
   a terminal toolbar is slower than typing the marker. A `format help` line is in
