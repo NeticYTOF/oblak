@@ -12897,3 +12897,29 @@ Refusing those keys is a change in `keymap.rs` and is not decided here.
 
 Tests with literals, green in the gate at 06:18 (oblak-tui 679, oblak 83, 2, 15, 3): `an_archived_channel_says_so_in_the_header_and_the_composer`,
 `the_header_draws_pins_as_a_flag_and_a_number`, `the_empty_note_is_in_the_middle_of_the_message_area`.
+
+## 742. an archived channel is marked in the sidebar, an unknown presence is a `?`, and a root alone says so
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where the sidebar and the thread pane were not what `docs/ui-spec.md` draws.
+
+- 10.2, `archived`. 741 said it in the conversation pane; the sidebar row still read as any other. It has `⌦` in the
+  badge's column now and its name is `faint`. A mention keeps its count there, as on a muted row. An unread name
+  stays bold and the open one `text`, because 4.2 gives those inks and 10.2 does not take them back.
+- 10.2 and 4.3, a dm whose presence is not known. The row had a blank where both ask for `?`, so it looked the same
+  as one with `show presence in sidebar` off. The settings row has had the `?` since 596.
+- 10.4, `no replies`. The sentence was drawn only while the pane had no rows at all, so it went as soon as the page
+  landed with the root on it. It is under the root now. It is not said when the root counts replies that are not
+  loaded, or when the one row is a reply and not the root.
+
+Left alone, because each needs a decision the spec does not make:
+
+- 10.4's sketch has `in # general` and a `✕` in the thread's header. The bullets and 544 give the order in which its
+  facts are dropped and name neither.
+- 5.1 puts a dot above a workspace's glyph on the rail when it has a mention. 709 put the glyph on the first row, so
+  there is no row above it.
+- 10.2's sketch has `Threads`, `Mentions`, `Drafts & sent`, `More (12)`, `⚙` and a `+` on the dm head. They are rows
+  and actions that are not built, so drawing them is a feature and not a fix.
+
+Tests with literals, green in the gate at 06:26 (oblak-tui 682, oblak 83, 2, 15, 3): `an_archived_channel_is_faint_and_marked_in_the_sidebar`,
+`a_dm_of_unknown_presence_has_a_question_mark`, `a_root_with_no_replies_says_so_under_it`.

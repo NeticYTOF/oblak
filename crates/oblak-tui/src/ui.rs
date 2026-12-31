@@ -522,7 +522,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
                     Presence::Active => glyph::ACTIVE,
                     Presence::Away => glyph::AWAY,
                     Presence::Dnd => glyph::DND,
-                    Presence::Unknown => " ",
+                    // 10.2: not known is a mark too. blank is what the setting turned off looks like
+                    // (review-log 742).
+                    Presence::Unknown => glyph::UNKNOWN,
                 }
             } else {
                 " "
@@ -541,6 +543,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             } else if is_open {
                 // 4.2: the open channel is `text`. not bold, because bold is what says unread.
                 Style::default().fg(palette::text()).bg(bg)
+            } else if row.archived {
+                // 10.2: under the `dim` of a channel that still takes words (review-log 742).
+                Style::default().fg(palette::faint()).bg(bg)
             } else {
                 Style::default().fg(palette::dim()).bg(bg)
             };
@@ -552,7 +557,8 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
             // somebody was waiting in differed by a glyph.
             let (badge, badge_ink) = if row.mention > 0 {
                 (format!("{} ", row.mention), palette::mention())
-            } else if muted {
+            } else if muted || row.archived {
+                // 10.2 gives an archived channel the same mark (review-log 742).
                 (format!("{} ", glyph::MUTED), palette::faint())
             } else if row.unread > 0 {
                 (format!("{} ", glyph::DOT), palette::text())
@@ -3945,13 +3951,14 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     // set again below when the cursor's message is taller than its room.
     app.thread_below.set(0);
+    // Cut to the pane like every other line here: a sentence clipped mid-word reads as a bug,
+    // which is what `no replies y` was (review-log 382).
+    let none = Line::from(Span::styled(
+        fit("  no replies yet", width),
+        Style::default().fg(palette::faint()),
+    ));
     if app.thread_messages.is_empty() {
-        // Cut to the pane like every other line here: a sentence clipped mid-word reads as a bug,
-        // which is what `no replies y` was (review-log 382).
-        lines.push(Line::from(Span::styled(
-            fit("  no replies yet", width),
-            Style::default().fg(palette::faint()),
-        )));
+        lines.push(none);
     } else {
         // The root stays on the top line and the replies scroll under it: a thread whose root has
         // scrolled away is a list of replies to nothing.
@@ -3975,6 +3982,16 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
         if picked {
             app.thread_line.set(at);
             app.thread_below.set(below);
+        }
+        // 10.4: a root with nothing under it says so. not when it counts replies that are not here, and
+        // not under a lone reply whose root is gone (review-log 742).
+        let root = &app.thread_messages[0];
+        if app.thread_messages.len() == 1
+            && root.reply_count == 0
+            && app.thread_root.as_deref() == Some(root.ts.as_str())
+            && lines.len() < height
+        {
+            lines.push(none);
         }
     }
     // the window is counted in lines and filled from the newest reply up, so what does not fit goes
@@ -12512,6 +12529,45 @@ mod tests {
         assert_eq!(count(&app, "Channels"), (String::new(), None));
     }
 
+    // 10.2: an archived channel has the muted mark and a `faint` name, and a mention in it still counts
+    // (review-log 742).
+    #[test]
+    fn an_archived_channel_is_faint_and_marked_in_the_sidebar() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = crate::fixture::app();
+        let row = |app: &App| {
+            let buf = frame_buffer_at(app, 140, 20);
+            let (x, y) = cell_of(&buf, "\u{2317} leadership");
+            let words: String = (x..31).map(|x| buf[(x, y)].symbol()).collect();
+            (words, buf[(x + 2, y)].fg)
+        };
+        let (words, ink) = row(&app);
+        assert!(!words.contains('\u{2326}'), "{words:?}");
+        assert_eq!(ink, palette::dim());
+        app.rows[3].archived = true;
+        let (words, ink) = row(&app);
+        assert!(words.contains('\u{2326}'), "{words:?}");
+        assert_eq!(ink, palette::faint());
+        app.rows[3].mention = 2;
+        let (words, _) = row(&app);
+        assert!(words.contains('2'), "{words:?}");
+        assert!(!words.contains('\u{2326}'), "{words:?}");
+    }
+
+    // 10.2: a dm whose presence is not known says `?`, and nothing when the marks are turned off
+    // (review-log 742).
+    #[test]
+    fn a_dm_of_unknown_presence_has_a_question_mark() {
+        let mut app = crate::fixture::app();
+        app.rows[5].presence = crate::app::Presence::Unknown;
+        let frame = frame_text(&app);
+        assert!(frame.contains("? bob"), "{frame}");
+        app.ui.set_i64("show presence in sidebar", 0);
+        let frame = frame_text(&app);
+        assert!(frame.contains("bob"), "{frame}");
+        assert!(!frame.contains("? bob"), "{frame}");
+    }
+
     // with the keys in the sidebar the cursor and the open channel are two different rows.
     #[test]
     fn the_sidebars_cursor_is_not_the_open_channels_mark() {
@@ -12618,6 +12674,27 @@ mod tests {
         let frame = frame_text(&app);
         let head = frame.lines().next().unwrap_or_default();
         assert!(head.contains("#general"), "{head:?}");
+    }
+
+    // 10.4: a thread that is only its root says so under it, and says nothing when there are replies, when
+    // the root counts some that are not here, or when the one row is a reply (review-log 742).
+    #[test]
+    fn a_root_with_no_replies_says_so_under_it() {
+        let _turn = crate::palette::test_lock::take();
+        let mut app = a_thread(1);
+        let buf = frame_buffer_at(&app, 140, 30);
+        let (x, y) = cell_of(&buf, "no replies yet");
+        assert_eq!(y, row_of(&buf, "ROOT") + 1);
+        assert_eq!(buf[(x, y)].fg, palette::faint());
+        app.thread_messages[0].reply_count = 4;
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(!frame.contains("no replies yet"), "{frame}");
+        app.thread_messages[0].reply_count = 0;
+        app.thread_root = Some("1766600000.000100".to_string());
+        let frame = frame_text_at(&app, 140, 30);
+        assert!(!frame.contains("no replies yet"), "{frame}");
+        let frame = frame_text_at(&a_thread(2), 140, 30);
+        assert!(!frame.contains("no replies yet"), "{frame}");
     }
 
     // the thread reads as the list does: runs, the edited mark, and the button at its foot.

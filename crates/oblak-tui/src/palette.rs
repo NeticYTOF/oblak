@@ -477,6 +477,7 @@ pub mod glyph {
     pub const ACTIVE: &str = "●";
     pub const AWAY: &str = "○";
     pub const DND: &str = "◌";
+    pub const UNKNOWN: &str = "?";
     pub const CHANNEL: &str = "#";
     pub const PRIVATE: &str = "⌗";
     pub const PERSON: &str = "@";
