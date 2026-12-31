@@ -254,3 +254,59 @@ func TestPeopleSkipWhatIsEmptyAndWhatIsABot(t *testing.T) {
 		t.Fatalf("people = %q", got)
 	}
 }
+
+func TestAnEditSaysSoWithoutTheSocket(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"chat.update": `{"ok":true,"channel":"C1","ts":"1700000000.000100","text":"the new words"}`,
+	})
+	var buf bytes.Buffer
+	w := aWorkspaceFor(srv.URL)
+	w.out = newConn(&buf)
+	w.who = session{UserID: "U01"}
+
+	reply, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Text: "the new words"})
+	if err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if reply != nil {
+		t.Errorf("edit answered %v, and the client reads nothing from it", reply)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "chat.update" {
+		t.Fatalf("edit posted %+v", all)
+	}
+	for field, want := range map[string]string{"channel": "C1", "ts": "1700000000.000100", "text": "the new words"} {
+		if v := all[0].form.Get(field); v != want {
+			t.Errorf("edit sent %s=%q, wanted %q", field, v, want)
+		}
+	}
+	said := eventsOf(t, &buf)
+	if len(said) != 1 || said[0].Event != "message_changed" {
+		t.Fatalf("edit said %+v, wanted one message_changed", said)
+	}
+	for field, want := range map[string]string{"channel_id": "C1", "ts": "1700000000.000100", "text": "the new words", "user_id": "U01"} {
+		if got := said[0].Data[field]; got != want {
+			t.Errorf("the event carries %s=%v, wanted %q", field, got, want)
+		}
+	}
+	if got, _ := said[0].Data["edited_ts"].(string); got == "" {
+		t.Error("the event does not say it is an edit")
+	}
+}
+
+func TestAnEditSlackRefusesSaysNothing(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, map[string]string{
+		"chat.update": `{"ok":false,"error":"cant_update_message"}`,
+	})
+	var buf bytes.Buffer
+	w := aWorkspaceFor(srv.URL)
+	w.out = newConn(&buf)
+	w.who = session{UserID: "U01"}
+
+	if _, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1.1", Text: "no"}); err == nil {
+		t.Fatal("a refused edit came back as done")
+	}
+	if said := eventsOf(t, &buf); len(said) != 0 {
+		t.Errorf("a refused edit said %+v", said)
+	}
+}

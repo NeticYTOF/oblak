@@ -172,9 +172,10 @@ their place:
   answer is an empty acknowledgement, and an error would still reach `refused()`. Dropping it loses nothing.
 - `login_cancel` (`keymap.rs:154`): the same, and the sign-in state arrives again as `login`, `error` and `elsewhere`
   events.
-- `edit` (`complete.rs:407`): this one carries the edited message and nothing reads it. The change appears only when
-  `message_changed` comes back over the socket. With the socket down, an edit is accepted and shows nothing - the one
-  place in this list where the drop can be seen.
+- `edit` (`complete.rs:407`): the client still drops the reply, but as of 31 dec that is no longer a hole. The
+  sidecar emits `message_changed` for the edited message itself, the shape the socket sends, right after
+  `chat.update` succeeds, so the change appears whether or not the socket is up. The reply stays dropped because
+  the event carries the same message and the client has one path for an edit instead of two.
 
 Test: none for the mapping. The only test near it is apply.rs:1478, which asserts that the Pinned card asks `pins`.
 What would hold this is a list of the commands the client sends, sitting beside `answered()`, and a test that walks it
@@ -234,7 +235,7 @@ What a reader can be:
 | `delete` | the card it opened |
 | `delete_section` | `answered()` |
 | `directory` | `answered()` |
-| `edit` | nothing |
+| `edit` | nothing; the sidecar says `message_changed` itself |
 | `emoji` | `answered()` |
 | `files` | the card it opened |
 | `finish_reminder` | the card it opened |
@@ -290,9 +291,9 @@ What a reader can be:
 | `usergroups` | `answered()` |
 
 The four with nothing are `edit`, `mark_read`, `mark_thread` and `typing`. Three of them answer with an empty
-acknowledgement and an error would still reach `refused()`. `edit` is the one that carries something a person would
-want - the edited message - and it is dropped; the change appears only when `message_changed` comes back over the
-socket, so with the socket down an edit is accepted and shows nothing.
+acknowledgement and an error would still reach `refused()`. `edit` used to be the one that carried something a person
+would want - the edited message - and dropped it, so with the socket down an edit showed nothing. Since 31 dec the
+sidecar says `message_changed` itself and the drop costs nothing.
 
 Test: none. A list of commands and the reader each expects, held beside `answered()`, would catch a new command added
 with neither an arm nor a card. That is a change inside the UI crate, so it is written down and not made.

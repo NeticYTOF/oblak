@@ -757,8 +757,40 @@ func (w *workspace) send(ctx context.Context, in args) (interface{}, error) {
 	return obj{"message": m.wire(in.ChannelID), "client_id": in.ClientID}, nil
 }
 
+// edit changes a message and then says so itself. The socket sends message_changed
+// for an edit too, but only while it is up, so with the socket down an edit was
+// accepted and showed nothing. The sidecar now emits the event the socket would,
+// and the client sees the new words either way.
 func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
-	return done(w.call(ctx, "chat.update", form("channel", in.ChannelID, "ts", in.TS, "text", in.Text), nil))
+	var got struct {
+		Channel string       `json:"channel"`
+		TS      string       `json:"ts"`
+		Text    string       `json:"text"`
+		Message slackMessage `json:"message"`
+	}
+	if err := w.call(ctx, "chat.update", form("channel", in.ChannelID, "ts", in.TS, "text", in.Text), &got); err != nil {
+		return done(err)
+	}
+	m := got.Message
+	if m.TS == "" {
+		m.TS = in.TS
+	}
+	if m.Text == "" {
+		m.Text = in.Text
+	}
+	if m.User == "" {
+		m.User = w.who.UserID
+	}
+	channel := got.Channel
+	if channel == "" {
+		channel = in.ChannelID
+	}
+	said := m.wire(channel)
+	if said.EditedTS == "" {
+		said.EditedTS = strconv.FormatFloat(float64(time.Now().UnixNano())/1e9, 'f', 6, 64)
+	}
+	w.emit("message_changed", said)
+	return done(nil)
 }
 
 func (w *workspace) remove(ctx context.Context, in args) (interface{}, error) {
