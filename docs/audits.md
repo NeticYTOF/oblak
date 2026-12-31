@@ -437,6 +437,25 @@ What holds outright: "the surfaces of all four are built and run against `--demo
 5. **A pass over `docs/ui-spec.md`** for the claims that are about the protocol rather than the drawing - the fields a
    screen reads - and leave everything that is about how it looks alone.
 
+## 10. docs/ui-spec.md, the commands and fields only, done 31 dec
+
+Only the protocol side of it was read: which commands a screen sends and which fields it reads. Nothing about how
+anything looks was touched, and nothing in that document was changed.
+
+Five command names in it are not in this tree's table (`sidecar/commands.go:36`):
+
+- `conversation_open` (ui-spec 584, 658) - opening a channel here is `channel_info`;
+- `upload_begin` and `upload_finish` (748, 800) - one `upload` does both: `uploadOne` gets the URL and posts the
+  bytes, then `files.completeUploadExternal` finishes it (`commands.go:181-195`);
+- `notify_settings_get` and `notify_settings_set` (982) - one `notify` does both (`commands.go:1251`).
+
+Every other command it names is in the table: `mark_read`, `set_presence`, `subscribe_thread`, `snooze`, `save_file`,
+`directory`, `history`, `edit`.
+
+`expires_at` (ui-spec 947) is not a field of anything on the wire. The sidecar sends `typing_start` with `channel_id`,
+`thread_ts` and `user_id` (`live.go`), and the client keeps its own clock - `TYPING`, six seconds, in `apply.rs`. So a
+screen cannot read an expiry; it is local.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
