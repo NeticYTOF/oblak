@@ -575,6 +575,52 @@ Two things that are design, not bugs, and both worth knowing:
 What cannot be checked without a real account: whether Slack answers our pings (if it does not, a healthy connection
 reconnects every 60 seconds), and whether it replays anything after a reconnect.
 
+## 13. the local store, read line by line, done 31 dec
+
+There is less of it than the phrase suggests. Everything oblak writes to disk is in three places: `kept.rs`
+(`crates/oblak/src/kept.rs`), `theme::keep` (`crates/oblak-tui/src/theme.rs:452`), and oblak's own Windows Terminal
+fragment (`main.rs:368`). There is no disk cache of messages, channels or files anywhere in the tree, which answers
+one of the questions before it can be asked.
+
+**How it is written.** `Kept::save` (`kept.rs:63`) builds the whole state, returns early if nothing changed, writes
+it to `state.json.new` and renames it over `state.json` (`kept.rs:75-78`). That is atomic, and the in-memory state is
+only replaced when the write succeeded (`kept.rs:79`). The comment on it - "whole or not at all: a file that is half
+written is no file" - is true of this file. It is not true of the other two: `theme::keep` reads the file, patches one
+top level key and writes it back in place with `std::fs::write`, which truncates first. A crash in between leaves a
+truncated `theme.toml`.
+
+Five things worth knowing, none of them fixed tonight.
+
+1. **A state file that cannot be read is treated as no state, and then overwritten.** `Kept::read` (`kept.rs:41`)
+   does `read_to_string(...).ok()` and then `from_str(...).ok()`, and falls back to the defaults. Corrupt is handled
+   the same as absent, and so is unreadable - a file held open by a backup tool, or one whose permissions changed.
+   The first save after that (on exit, `main.rs:92`; on focus loss, `main.rs:275`; on a channel change, `main.rs:288`)
+   writes the defaults over it. Every draft, the last channel, the folded sections and the recent emoji are gone, with
+   no message and no copy left behind. The half-written case is handled properly and this one is not, which is the
+   asymmetry to fix.
+2. **A failed save is silent.** `save` returns nothing; `written.is_ok()` only decides whether the in-memory copy is
+   updated. A read-only profile folder, a full disk, or a rename refused because something else holds the file: drafts
+   stop being kept and nothing says so, this run or the next.
+3. **Drafts are saved on focus loss, on a channel change and on exit - not on typing.** Those are the three call
+   sites (`main.rs:92`, `275`, `288`). A message half written and then a kill, a crash or a power cut takes the draft
+   with it. Saving on every keystroke would be wrong, since each save rewrites the whole file; a debounce after a few
+   seconds of quiet is the shape.
+4. **`pictures` defaults to true only when the file is missing.** `State` carries `#[serde(default)]` (`kept.rs:10`),
+   so a `state.json` written before that field existed parses `pictures` as `false`, while a missing or corrupt file
+   gets `true` (`kept.rs:44`). Upgrading therefore turns pictures off for exactly the people who used oblak before,
+   which is backwards.
+5. **Two writers, two policies.** `kept.rs` writes atomically and `theme::keep` does not. The theme case is not
+   silent - `load` reports `theme <path>: <toml error>` as a warning and uses the default (`theme.rs:286-291`) - but
+   the person's whole theme is gone and there is no `.new` to recover. `main.rs:368` writes oblak's Windows Terminal
+   fragment in place as well; that one is a file of oblak's own in the Fragments folder, not the user's settings, so
+   the worst case is a missing menu entry.
+
+**Can a stale cache be drawn as current before `hello`?** No, and the reason is that nothing is cached. What survives
+a restart is the last channel id per workspace, the drafts, the folded sections, the recent emoji and the pictures
+flag. The last channel is only honoured when the sidebar already has a row for it (`apply.rs:538`), which is after
+`boot`/`sidebar` has come back over IPC, so the file cannot put a channel on screen before the sidecar has spoken.
+`Kept::load` runs before `wire.start` (`main.rs:64-65`), which is exactly why that guard in `apply.rs` matters.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
