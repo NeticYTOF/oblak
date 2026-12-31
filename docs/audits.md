@@ -479,6 +479,14 @@ screen cannot read an expiry; it is local.
    reaches today.
 5. **`threads`' shape**: the root message with its unread replies, which no test reads.
 
+## The five after that one
+
+1. **`thread`'s shape**: `conversations.replies` turned into a root and its replies, with the count the client draws.
+2. **The three writes with no test**: `edit`, `delete` and `forward`, each a form of its own.
+3. **`react` and `unreact`**: the name and the timestamp, and that they are two methods.
+4. **`pin` and `unpin`**: `pins.add` and `pins.remove`, and which timestamp they carry.
+5. **`directory`'s two shapes**: users and channels, with and without a cursor.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
