@@ -423,6 +423,20 @@ validates, without asking. That last one was also in `backend.md`, and both page
 What holds outright: "the surfaces of all four are built and run against `--demo`" - both binaries take a demo flag
 (`sidecar/main.go:48`, `crates/oblak/src/main.rs:45`), and "no tier is done by its own test yet" is still true.
 
+## The next five, again
+
+1. **Every remaining say-and-forget command's form.** `forms_test.go` holds five of them (topic, purpose, leave,
+   mark_read, invite). The rest are the same shape and the same risk: mute, notify, star, set_presence, snooze,
+   subscribe_thread, save, unsave, schedule, unschedule, set_keywords, set_status, set_profile, kick, archive,
+   close_dm, add_bookmark, remove_bookmark, remind, finish_reminder.
+2. **The three that go through `changed`** - join, create, rename - which also fetch the channel and emit
+   `channel_upsert`, so their test needs a workspace with somewhere for that event to go.
+3. **`search`'s arguments**: `query`, `kind` and `page`, and that a page below one is asked for as one.
+4. **`api.go`'s `history` arguments**: `limit`, `oldest`, `latest` and `cursor` as the client sends them, which the
+   paging test only covers from the client's end.
+5. **A pass over `docs/ui-spec.md`** for the claims that are about the protocol rather than the drawing - the fields a
+   screen reads - and leave everything that is about how it looks alone.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
