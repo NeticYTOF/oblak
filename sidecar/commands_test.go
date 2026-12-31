@@ -6,6 +6,8 @@ package main
 // which errors are worth trying again, and a comma-written list.
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -176,5 +178,79 @@ func TestListedKeepsTheWordsAndDropsTheCommas(t *testing.T) {
 	}
 	if got := listed(" , ,, "); len(got) != 0 {
 		t.Fatalf("commas alone came back as %q", got)
+	}
+}
+
+func TestADirectMessageIsNamedAfterThePersonInIt(t *testing.T) {
+	var buf bytes.Buffer
+	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
+
+	w.meet(wireUser{ID: "U02", Name: "bob.smith", DisplayName: "bob"})
+	if got := w.named(wireChannel{Kind: "dm", UserID: "U02"}); got.Name != "bob" {
+		t.Fatalf("a dm is named %q", got.Name)
+	}
+}
+
+func TestADirectMessageFallsBackToTheirRealName(t *testing.T) {
+	var buf bytes.Buffer
+	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
+
+	w.meet(wireUser{ID: "U02", Name: "bob.smith"})
+	if got := w.named(wireChannel{Kind: "dm", UserID: "U02"}); got.Name != "bob.smith" {
+		t.Fatalf("a dm is named %q", got.Name)
+	}
+}
+
+func TestSomebodyWhoLeftIsMarkedGone(t *testing.T) {
+	var buf bytes.Buffer
+	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
+
+	w.meet(wireUser{ID: "U02", Name: "bob", DisplayName: "bob", IsDeleted: true})
+	if got := w.named(wireChannel{Kind: "dm", UserID: "U02"}); got.Name != "bob (gone)" {
+		t.Fatalf("a dm to somebody who left is named %q", got.Name)
+	}
+}
+
+func TestADirectMessageToSomebodyWeDoNotKnowIsNamedByTheirId(t *testing.T) {
+	var buf bytes.Buffer
+	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
+
+	if got := w.named(wireChannel{Kind: "dm", UserID: "U09"}); got.Name != "U09" {
+		t.Fatalf("a dm to a stranger is named %q", got.Name)
+	}
+}
+
+func TestAChannelIsNotRenamed(t *testing.T) {
+	var buf bytes.Buffer
+	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
+
+	if got := w.named(wireChannel{Kind: "channel", Name: "general"}); got.Name != "general" {
+		t.Fatalf("a channel was renamed %q", got.Name)
+	}
+}
+
+func TestPeopleAreThePeopleInTheMessages(t *testing.T) {
+	got := people([]wireMessage{
+		{UserID: "U01", Text: "hi <@U02> and <@U03>, and again <@U02>"},
+		{UserID: "U01", ReplyUsers: []string{"U04", "U05", "U06", "U07"},
+			Reactions: []wireReaction{{Name: "tada", Users: []string{"U08", "U09", "U10", "U11", "U12", "U13", "U14"}}}},
+	})
+
+	want := []string{"U01", "U02", "U03", "U04", "U05", "U06", "U08", "U09", "U10", "U11", "U12", "U13"}
+	if len(got) != len(want) {
+		t.Fatalf("people = %q, wanted %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("people = %q, wanted %q", got, want)
+		}
+	}
+}
+
+func TestPeopleSkipWhatIsEmptyAndWhatIsABot(t *testing.T) {
+	got := people([]wireMessage{{UserID: "", Text: "no mentions here"}, {UserID: "U02", BotName: "deploybot"}})
+
+	if len(got) != 1 || got[0] != "U02" {
+		t.Fatalf("people = %q", got)
 	}
 }

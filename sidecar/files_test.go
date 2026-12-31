@@ -311,3 +311,63 @@ func TestShadeReadsHexAndFallsBackToWhite(t *testing.T) {
 		}
 	}
 }
+
+func aFlatPicture(wide, tall int, c color.Color) image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, wide, tall))
+	for x := range wide {
+		for y := range tall {
+			img.Set(x, y, c)
+		}
+	}
+	return img
+}
+
+func TestAPictureShrinksToTheBoxItIsGiven(t *testing.T) {
+	wide, tall, rgb := shrink(aFlatPicture(4, 4, color.RGBA{R: 0xff, A: 0xff}), 2, 2, [3]uint64{})
+
+	if wide != 2 || tall != 2 {
+		t.Fatalf("shrank to %d by %d, wanted 2 by 2", wide, tall)
+	}
+	if len(rgb) != 2*2*3 {
+		t.Fatalf("%d bytes of colour, wanted %d", len(rgb), 2*2*3)
+	}
+	for i := 0; i < len(rgb); i += 3 {
+		if rgb[i] != 0xff || rgb[i+1] != 0 || rgb[i+2] != 0 {
+			t.Fatalf("pixel %d is %v", i/3, rgb[i:i+3])
+		}
+	}
+}
+
+func TestAWidePictureKeepsItsShape(t *testing.T) {
+	wide, tall, _ := shrink(aFlatPicture(8, 4, color.RGBA{A: 0xff}), 4, 4, [3]uint64{})
+
+	if wide != 4 || tall != 2 {
+		t.Fatalf("8 by 4 shrank to %d by %d, wanted 4 by 2", wide, tall)
+	}
+}
+
+func TestATallPictureKeepsItsShape(t *testing.T) {
+	wide, tall, _ := shrink(aFlatPicture(2, 8, color.RGBA{A: 0xff}), 4, 4, [3]uint64{})
+
+	if wide != 1 || tall != 4 {
+		t.Fatalf("2 by 8 shrank to %d by %d, wanted 1 by 4", wide, tall)
+	}
+}
+
+func TestAHoleIsFilledWithWhatIsUnderIt(t *testing.T) {
+	_, _, rgb := shrink(aFlatPicture(2, 2, color.RGBA{}), 2, 2, [3]uint64{0xff, 0xff, 0xff})
+
+	for i := 0; i < len(rgb); i += 3 {
+		if rgb[i] != 0xff || rgb[i+1] != 0xff || rgb[i+2] != 0xff {
+			t.Fatalf("a hole came out as %v", rgb[i:i+3])
+		}
+	}
+}
+
+func TestAnEmptyPictureIsNothing(t *testing.T) {
+	wide, tall, rgb := shrink(image.NewRGBA(image.Rect(0, 0, 0, 0)), 4, 4, [3]uint64{})
+
+	if wide != 0 || tall != 0 || rgb != nil {
+		t.Fatalf("an empty picture gave %d by %d and %d bytes", wide, tall, len(rgb))
+	}
+}
