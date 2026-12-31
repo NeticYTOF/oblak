@@ -1258,3 +1258,168 @@ func TestForwardingSendsTheLinkToTheOtherChannel(t *testing.T) {
 		t.Fatalf("forwarded text = %q", got)
 	}
 }
+
+// readCommands reads the command list back through JSON, because the list is a
+// type made inside the handler and cannot be named here.
+func readCommands(t *testing.T, got interface{}) []struct {
+	Name  string `json:"name"`
+	Desc  string `json:"desc"`
+	Usage string `json:"usage"`
+} {
+	t.Helper()
+	answered, ok := got.(obj)
+	if !ok {
+		t.Fatalf("answered with %T", got)
+	}
+	raw, err := json.Marshal(answered["commands"])
+	if err != nil {
+		t.Fatalf("the command list will not marshal: %v", err)
+	}
+	var list []struct {
+		Name  string `json:"name"`
+		Desc  string `json:"desc"`
+		Usage string `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatalf("the command list is not a list: %v (%s)", err, raw)
+	}
+	return list
+}
+
+func TestTheCommandListIsReadAsAListOrAsAMap(t *testing.T) {
+	t.Run("a list", func(t *testing.T) {
+		srv, seen := aSlackThatAnswers(t, map[string]string{
+			"commands.list": `{"ok":true,"commands":[
+				{"name":"/away","desc":"set yourself away","usage":"/away"},
+				{"name":"remind","desc":"remind me"},
+				{"name":""}]}`,
+		})
+		w := aWorkspaceFor(srv.URL)
+
+		got, err := w.slashList(context.Background(), args{})
+		if err != nil {
+			t.Fatalf("slashList: %v", err)
+		}
+		if all := seen(); len(all) != 1 || all[0].method != "commands.list" {
+			t.Fatalf("posted %+v", all)
+		}
+		list := readCommands(t, got)
+		if len(list) != 2 || list[0].Name != "away" || list[1].Name != "remind" {
+			t.Fatalf("commands = %+v", list)
+		}
+	})
+
+	t.Run("a map", func(t *testing.T) {
+		srv, _ := aSlackThatAnswers(t, map[string]string{
+			"commands.list": `{"ok":true,"commands":{"/away":{"desc":"set yourself away"},"remind":{"desc":"remind me"}}}`,
+		})
+		w := aWorkspaceFor(srv.URL)
+
+		got, err := w.slashList(context.Background(), args{})
+		if err != nil {
+			t.Fatalf("slashList: %v", err)
+		}
+		list := readCommands(t, got)
+		if len(list) != 2 || list[0].Name != "away" || list[1].Name != "remind" {
+			t.Fatalf("commands = %+v", list)
+		}
+		if list[0].Desc != "set yourself away" {
+			t.Fatalf("the description was lost: %+v", list[0])
+		}
+	})
+}
+
+func TestTypingWithNoSocketIsNotAFailure(t *testing.T) {
+	w := aWorkspaceFor("http://127.0.0.1:1")
+
+	got, err := w.typing(context.Background(), args{ChannelID: "C1", ThreadTS: "1700000000.000100"})
+	if err != nil {
+		t.Fatalf("typing with no socket came back as %v", err)
+	}
+	if got != nil {
+		t.Fatalf("typing answered %v", got)
+	}
+}
+
+func TestBootTakesWhatIsMutedAndWhatMakesANoiseFromThePrefs(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"client.userBoot": `{"ok":true,
+			"channels":[{"id":"C1","name":"general","is_member":true},{"id":"C2","name":"quiet","is_member":true}],
+			"ims":[{"id":"D1","user":"U02"}],
+			"starred":["C1"],
+			"prefs":{
+				"muted_channels":"C1,C2",
+				"highlight_words":" ferry, notes ",
+				"all_notifications_prefs":"{\"channels\":{\"C3\":{\"muted\":true,\"desktop\":\"mentions\"}},\"global\":{\"global_desktop\":\"everything\"}}"
+			},
+			"subteams":{"self":["S1"]}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	channels, set, err := w.boot(context.Background())
+	if err != nil {
+		t.Fatalf("boot: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "client.userBoot" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("version_all_channels") != "false" || all[0].form.Get("return_all_relevant_mpdms") != "true" {
+		t.Fatalf("asked with %v", all[0].form)
+	}
+
+	if len(channels) != 3 {
+		t.Fatalf("%d channels and ims, wanted 3", len(channels))
+	}
+	if !channels[2].IsIM {
+		t.Fatalf("the im was not marked as one: %+v", channels[2])
+	}
+	for _, id := range []string{"C1", "C2", "C3"} {
+		if !set.muted[id] {
+			t.Errorf("%s is not muted", id)
+		}
+	}
+	if set.notify["C3"] != "mentions" {
+		t.Errorf("C3 makes a noise for %q", set.notify["C3"])
+	}
+	if set.usual != "everything" {
+		t.Errorf("the usual is %q", set.usual)
+	}
+	if len(set.keywords) != 2 || set.keywords[0] != "ferry" || set.keywords[1] != "notes" {
+		t.Errorf("keywords = %v", set.keywords)
+	}
+	if len(set.groups) != 1 || set.groups[0] != "S1" {
+		t.Errorf("groups = %v", set.groups)
+	}
+	if len(set.starred) != 1 || set.starred[0] != "C1" {
+		t.Errorf("starred = %v", set.starred)
+	}
+}
+
+func TestARefusedBootFallsBackToTheDocumentedWayAndKeepsWhatItHas(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"client.userBoot": `{"ok":false,"error":"missing_scope"}`,
+		"users.conversations": `{"ok":true,"channels":[{"id":"C1","name":"general"}],
+			"response_metadata":{"next_cursor":""}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	channels, set, err := w.boot(context.Background())
+	if err != nil {
+		t.Fatalf("boot: %v", err)
+	}
+	all := seen()
+	if len(all) != 2 || all[1].method != "users.conversations" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[1].form.Get("limit") != "200" || all[1].form.Get("types") != "public_channel,private_channel,mpim,im" {
+		t.Fatalf("asked with %v", all[1].form)
+	}
+	if len(channels) != 1 || channels[0].ID != "C1" {
+		t.Fatalf("channels = %+v", channels)
+	}
+	// the documented way knows no mutes, and the maps are still usable
+	if set.muted == nil || set.notify == nil {
+		t.Fatalf("the habits came back with nothing in them: %+v", set)
+	}
+}
