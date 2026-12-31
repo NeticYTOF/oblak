@@ -13,7 +13,7 @@ mismatch rather than as a page that still reads well. Run on 31 dec against this
 | frame limit 8 MiB both directions | `maxLineBytes`, `maxResponseBytes` | `sidecar/ipc.go:17`, `sidecar/api.go:21`; both are now held by `sidecar/ipc_test.go` (the frame over the limit refused, the frame at it written) and `sidecar/files_test.go` (a response over `maxResponseBytes` refused) |
 | history page 200 maximum | the request's `limit` is clamped to 200 | `sidecar/api_test.go:105` asserts the clamp |
 | uploads 1 GiB, thumbnails 6 MiB, 4096 a side | `maxUpload = 1 << 30`, `maxThumbBytes = 6 << 20`, `maxThumbSide = 4096` | `sidecar/files.go:27-31`; held by `sidecar/files_test.go`, the upload refusals and the picture tests |
-| the boot commands, and nothing else | `BOOT` | test `test_boot_commands`, `crates/oblak/src/apply.rs` |
+| the boot commands, and nothing else | `BOOT` | test `test_boot_commands`, `crates/oblak-tui/src/apply.rs:1285` (this row used to name `crates/oblak/src/apply.rs`, which is not a path in this tree) |
 
 The one claim no constant can hold is the heap reading - that is a measurement from a run, and it stays a
 measurement.

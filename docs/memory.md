@@ -7,7 +7,9 @@ one lives, and how a test catches it.
 
 **On this branch, 31 dec:** four of the bounds below name modules that are not in
 this tree - the image cache, the sidecar's fixed-size caches, the notifier and the
-socket's frame queue - and eight of the test names below have no function here.
+socket's frame queue - and eight of the test names below have no function here. The
+perf readings in the table at the end have no producer on this branch either: there is
+no `--frame-time` and no rss flag in `crates/oblak/src/main.rs`.
 `docs/audits.md` says which, and what a green run on this branch does and does not
 prove. The rules have not changed; the tree has not caught up with them.
 
@@ -23,7 +25,9 @@ prove. The rules have not changed; the tree has not caught up with them.
 ### 2. History is fetched one page at a time, on demand
 
 - 50 by default, 200 maximum, one page per request.
-- Enforced in the sidecar's `history` handler and in the UI's `load_older`.
+- Enforced in the sidecar's `history` handler (`clampPage`, `api.go`) and in the UI at `apply.rs:1118`, which asks
+  for one page with `before` when the top of the list is reached. There is no function called `load_older` in this
+  tree; the page says so because this line used to name one.
 - Test: `test_page_cap` in the sidecar, `test_no_prefetch` in the UI (a fake
   sidecar asserts exactly one `history` command per scroll to the top).
 
@@ -61,7 +65,8 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Event queue: 4096 frames. On overflow, coalesce counts and presence, and mark
   channels stale rather than growing.
 - Frame limit: 8 MiB both directions; over that is fatal.
-- Enforced in `crates/oblak/src/ipc/queue.rs` and the sidecar's `ipc` package.
+- Enforced in `crates/oblak/src/ipc.rs` (`QUEUE_DEPTH = 4096`, line 12) and the sidecar's `ipc.go`. This line used to
+  name `crates/oblak/src/ipc/queue.rs`, which is not a path in this tree.
 - Test: `test_queue_overflow`, `test_frame_limit`.
 
 ### 7. Paint allocates per frame
