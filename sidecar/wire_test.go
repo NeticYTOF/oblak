@@ -345,3 +345,66 @@ func TestThePublicSessionCarriesNoTokenAndNoCookie(t *testing.T) {
 		t.Fatalf("public session = %+v", p)
 	}
 }
+
+func TestARichTextListKeepsItsItemsAndLosesTheBulletCharacter(t *testing.T) {
+	var m slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_list","elements":[
+			{"type":"rich_text_section","elements":[{"type":"text","text":"one"}]},
+			{"type":"rich_text_section","elements":[{"type":"text","text":"two"}]}]}]}]}`, &m)
+
+	want := "\u2022 one\n\u2022 two"
+	if w := m.wire("C01"); w.Text != want {
+		t.Fatalf("text = %q, wanted %q", w.Text, want)
+	}
+}
+
+func TestAQuoteAndAPreformattedBlockKeepTheirMarks(t *testing.T) {
+	var quoted slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_quote","elements":[{"type":"text","text":"what they said"}]}]}]}`, &quoted)
+	if got, want := quoted.wire("C01").Text, "&gt; what they said"; got != want {
+		t.Fatalf("quote = %q, wanted %q", got, want)
+	}
+
+	var code slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_preformatted","elements":[{"type":"text","text":"cargo check"}]}]}]}`, &code)
+	if got, want := code.wire("C01").Text, "```cargo check```"; got != want {
+		t.Fatalf("preformatted = %q, wanted %q", got, want)
+	}
+}
+
+func TestAContextElementIsTheWordsInIt(t *testing.T) {
+	var m slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"context","elements":[
+		{"type":"plain_text","text":"posted by a bot"},
+		{"type":"mrkdwn","text":"in #general"}]}]}`, &m)
+
+	if got, want := m.wire("C01").Text, "posted by a bot  in #general"; got != want {
+		t.Fatalf("text = %q, wanted %q", got, want)
+	}
+}
+
+func TestAnAttachmentWithAServiceAndAPretextReadsTopToBottom(t *testing.T) {
+	var m slackMessage
+	parse(t, `{"type":"message","user":"U01","ts":"1","attachments":[
+		{"service_name":"github","pretext":"via the app","title":"a title","text":"the body"}]}`, &m)
+
+	want := "&gt; *github*\n&gt; via the app\n&gt; *a title*\n&gt; the body"
+	if got := m.wire("C01").Text; got != want {
+		t.Fatalf("text = %q, wanted %q", got, want)
+	}
+}
+
+func TestTheWireChannelDoesNotInventNotifyOrPresence(t *testing.T) {
+	var ch slackChannel
+	parse(t, `{"id":"C01","name":"general"}`, &ch)
+
+	// commands.go fills Notify from what somebody set and Presence from the
+	// socket; the conversion itself must not make either up.
+	w := ch.wire()
+	if w.Notify != "" || w.Presence != "" {
+		t.Fatalf("channel = %+v", w)
+	}
+}
