@@ -427,7 +427,7 @@ names where it is enforced and how a test catches it.
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
-| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
+| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
 | Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
 | Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
 | Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |

@@ -11,7 +11,7 @@ one lives, and how a test catches it.
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
 - Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
-- Test: `test_window_cap` inserts 5000 and asserts both the length and that the
+- Test: `test_window_cap_keeps_the_newest_and_drops_the_oldest` inserts 5000 and asserts both the length and that the
   oldest are gone.
 
 ### 2. History is fetched one page at a time, on demand
