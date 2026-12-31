@@ -1210,7 +1210,7 @@ func TestACustomEmojiListIsSplitIntoNamesAndAliases(t *testing.T) {
 }
 
 func TestAPersonIsTheirProfileAndWhetherTheyAreHere(t *testing.T) {
-	srv, seen := aSlackThatAnswers(t, map[string]string{
+	srv, _ := aSlackThatAnswers(t, map[string]string{
 		"users.info":        `{"ok":true,"user":{"id":"U02","name":"bob","profile":{"display_name":"bob","real_name":"Bob Smith","title":"engineer"}}}`,
 		"users.getPresence": `{"ok":true,"presence":"away"}`,
 		"dnd.info":          `{"ok":true,"dnd_enabled":false,"snooze_enabled":false}`,
