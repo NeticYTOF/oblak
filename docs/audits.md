@@ -54,10 +54,28 @@ whoever owns the merge, not to this page.
   command that nothing implements, and `crates/oblak/tests/commands.rs` fails when the client sends a command the
   page never names. Forty-nine commands are sent and every one is named.
 
+## 1. Error codes, done 31 dec
+
+Every code the sidecar can put on the wire, against what the client says for it. The sidecar's own codes here are
+`no_session`, `unknown_cmd`, `login_already_open`, `message_not_found`, `bad_args`, `unknown_field`,
+`not_a_slack_file`, `file_has_no_download`, `no_files`, `not_a_slack_upload` and `not_a_picture`
+(`client.go`, `commands.go`, `files.go`), plus Slack's own codes carried through unchanged.
+
+The client answers with `words()` (`crates/oblak-tui/src/apply.rs:370`), which has a sentence for thirty of them
+and two fallbacks: the code with its underscores turned into spaces when there is no message, and Slack's own
+message otherwise. **No code reaches a person as silence.** The sidecar codes that take the fallback are
+`unknown_cmd`, `bad_args`, `unknown_field`, `no_files`, `not_a_slack_upload` and `not_a_picture`. Three of those
+are programmer errors a person cannot cause; the other three are reachable - pressing `o` on a message with no
+files says `no files`, and a file that is not a picture says `not a picture`. The worst-reading of them is
+`not_a_slack_upload`, which arrives as those four words. That is a wording question for whoever owns the UI, not
+a defect this page can fix, and it is written here rather than acted on.
+
+Test: none. `words()` has no test of its own on this branch; the mapping is data, and a table test over every
+code the sidecar can emit would hold it. That is the next thing to write here if the mapping is to be kept.
+
 ## Next, in order
 
-1. **Error codes.** Every `code` the sidecar can put on the wire, against what the client does with it here. A
-   code nothing handles is a failure that reaches a person as silence or as a bare word.
+1. ~~**Error codes.**~~ Done above.
 2. **The paging merge rule.** `memory.md` 2 says a page arriving drops the newest rows and never the row being
    read. Find where that lives in this tree and whether anything asserts it.
 3. **The sidecar's own tests.** Which of its files have a test beside them and which have none - `client.go`,
