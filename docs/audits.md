@@ -10,7 +10,7 @@ mismatch rather than as a page that still reads well. Run on 31 dec against this
 |---|---|---|
 | 200 messages per channel, 2000 hard cap | `DEFAULT_CAP = 200`, `HARD_CAP = 2000` | `crates/oblak-store/src/window.rs`, test `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
 | event queue 4096 frames | `QUEUE_DEPTH = 4096` | `crates/oblak/src/ipc.rs:12` |
-| frame limit 8 MiB both directions | `maxLineBytes`, `maxResponseBytes` | `sidecar/ipc.go:17`, `sidecar/api.go:21`, test `test_frame_limit` |
+| frame limit 8 MiB both directions | `maxLineBytes`, `maxResponseBytes` | `sidecar/ipc.go:17`, `sidecar/api.go:21`; the limit is tested on the client side only (`test_frame_limit`, `crates/oblak/src/ipc.rs:159`), the sidecar's own check at `ipc.go:72` has no Go test |
 | history page 200 maximum | the request's `limit` is clamped to 200 | `sidecar/api_test.go:105` asserts the clamp |
 | uploads 1 GiB, thumbnails 6 MiB | `maxUpload = 1 << 30`, `maxThumbBytes = 6 << 20` | `sidecar/files.go:27,28` |
 | the boot commands, and nothing else | `BOOT` | test `test_boot_commands`, `crates/oblak/src/apply.rs` |
@@ -100,12 +100,47 @@ into `held`, which keeps 8 channels (app.rs:330). Staying in one channel and pag
 Whether that is a memory problem is for whoever owns app.rs; it is noted here and not changed, because app.rs is the
 UI crate.
 
+## 3. The sidecar's own tests, done 31 dec
+
+Fifteen Go source files under `sidecar/`. Four have a test beside them, and between them 24 test functions:
+
+- `api_test.go` (6): the token and cookie go on the call, a dead session and a rate limit each come back as their
+  code, an HTML body is refused rather than parsed, history pages and clamps `limit` to 200, and the base URL is
+  worked out from the session.
+- `client_test.go` (6): six flows end to end against a fake Slack - nothing works before a session, session and
+  sidebar and history, writing and reacting and replying, channels and people and oneself, files both ways, and a
+  session that goes nowhere else.
+- `quiet_test.go` (8): the other workspace heard without being open, a failed switch leaving nothing open behind it,
+  how much is told and which words count, a held-up sidebar saying so, a troubled Slack not being a dead session, a
+  quiet socket kept open by our own ping, events going out in the order they are numbered, and what is seen through
+  showing what is under it.
+- `socket_test.go` (4): the client fingerprint in the socket URL, the frame envelope, frames delivered in order with
+  the cookie, and backoff capped.
+
+Eleven have no test at all. By what a test could hold without his account:
+
+| file | functions | what a test could take |
+|---|---|---|
+| `wire.go` | 21 | the conversions from Slack's JSON to ours: `slackMessage.wire`, `slackAttachment.text`, `blocksText`, `richText`, `system`, and the four `wire()` methods. No network, no account. This is where the tolerant field-by-field decoding rule lives, so it is the cheapest and the most valuable. |
+| `commands.go` | 88 | most of it is `func (w *workspace) x(ctx, args)` over the client, and `client_test.go`'s six flows already drive those end to end against a fake Slack. The pure helpers - `said`, `done`, `inOrder`, `level`, `passing`, `listed` - have no test of their own, and they are what a new test should take first. |
+| `session.go` | 6 | `loadAllSessions`, `saveSession`, `deleteSession`, `sessionDir`, `sessionPath`: a temp directory and a round trip. Nothing today checks that a session saved comes back or that delete removes it. |
+| `session_crypto_windows.go`, `session_crypto_other.go` | 3, 2 | encryption at rest, split by platform, with no test on either side. |
+| `ipc.go` | 9 | `conn.put` refuses a frame over `maxLineBytes` (ipc.go:72) and `serve` reads with that buffer (ipc.go:136). The limit is tested on the client side (`test_frame_limit`, `crates/oblak/src/ipc.rs:159`) and not on the sidecar's, so an oversized emit is covered on one side of the wire only. |
+| `files.go` | 11 | `maxUpload` and `maxThumbBytes` and the upload path; files going both ways are covered through the fake in `client_test.go`, the two limits are not. |
+| `live.go` | 9 | the socket's loop over the client, which `quiet_test.go` drives from the outside. |
+| `login.go` | 11 | needs a real sign-in, which stays his to run. The cookie-to-token step could be held if it were split out; as written the file is not testable without an account. |
+| `demo.go` | 27 | the demo workspace, which is not the shipped path. |
+| `main.go` | 1 | flag parsing. |
+
+Test: none for those eleven, by definition. The one to write first is `wire.go`, because the decoding rule is the
+thing most likely to break without a sound, and a fixture from Slack's own documentation costs nothing to hold. The
+sidecar's frame limit (`ipc.go:72`) is the second, because it is the one bound with a test on only one side.
+
 ## Next, in order
 
 1. ~~**Error codes.**~~ Done above.
 2. ~~**The paging merge rule.**~~ Done above.
-3. **The sidecar's own tests.** Which of its files have a test beside them and which have none - `client.go`,
-   `login.go`, `live.go` and `commands.go` are the ones to look at.
+3. ~~**The sidecar's own tests.**~~ Done above.
 4. **Replies the client parses.** Every reply shape it reads against every command it sends, so a command whose
    answer nothing reads is visible.
 5. **The login path.** `backend-gaps.md` (on the other branch) calls the IPC `login` a gap by design that answers
