@@ -1423,3 +1423,136 @@ func TestARefusedBootFallsBackToTheDocumentedWayAndKeepsWhatItHas(t *testing.T) 
 		t.Fatalf("the habits came back with nothing in them: %+v", set)
 	}
 }
+
+func TestActivitySaysWhyEachThingIsThere(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"activity.feed": `{"ok":true,"items":[
+			{"item":{"type":"message_reaction","message":{"channel":"C1","ts":"1700000000.000100"},
+				"reaction":{"user":"U02","name":"tada"}}},
+			{"item":{"type":"thread_reply","message":{"channel":"C2","ts":"1700000000.000200"}}},
+			{"item":{"type":"at_user","message":{"channel":"C3","ts":"1700000000.000300"}}},
+			{"item":{"type":"at_user","message":{"channel":"","ts":""}}}]}`,
+		"conversations.replies": `{"ok":true,"messages":[{"ts":"1700000000.000100","text":"one","user":"U03"}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.activity(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("activity: %v", err)
+	}
+	all := seen()
+	if len(all) == 0 || all[0].method != "activity.feed" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("limit") != "25" || all[0].form.Get("mode") != "chrono_reads_and_unreads" {
+		t.Fatalf("asked with %v", all[0].form)
+	}
+
+	answered := got.(obj)
+	why, ok := answered["why"].(map[string]string)
+	if !ok {
+		t.Fatalf("why = %v", answered["why"])
+	}
+	if why["1700000000.000100"] != "<@U02> reacted :tada:" {
+		t.Errorf("a reaction reads %q", why["1700000000.000100"])
+	}
+	if why["1700000000.000200"] != "replied" {
+		t.Errorf("a reply reads %q", why["1700000000.000200"])
+	}
+	if why["1700000000.000300"] != "mentioned you" {
+		t.Errorf("a mention reads %q", why["1700000000.000300"])
+	}
+	if _, wrong := why[""]; wrong {
+		t.Errorf("an item with no message was counted: %v", why)
+	}
+}
+
+func TestARefusedActivityFeedFallsBackToTheMentions(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"activity.feed":   `{"ok":false,"error":"unknown_method"}`,
+		"search.messages": `{"ok":true,"messages":{"total":0,"matches":[]}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+	w.who.UserID = "U01"
+
+	if _, err := w.activity(context.Background(), args{}); err != nil {
+		t.Fatalf("activity: %v", err)
+	}
+	all := seen()
+	if len(all) != 2 || all[1].method != "search.messages" {
+		t.Fatalf("posted %+v", all)
+	}
+	if q := all[1].form.Get("query"); q != "<@U01>" {
+		t.Fatalf("the fallback searched for %q", q)
+	}
+}
+
+func TestSavedMessagesComeWithWhatTheyAreDue(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"saved.list": `{"ok":true,"saved_items":[
+			{"item_type":"message","item_id":"C1","ts":"1700000000.000100","date_due":1700000000},
+			{"item_type":"message","item_id":"C1","ts":"1700000000.000200","date_due":0},
+			{"item_type":"file","item_id":"F1","ts":"1700000000.000300"}]}`,
+		"conversations.replies": `{"ok":true,"messages":[{"ts":"1700000000.000100","text":"kept","user":"U03"}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.saved(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("saved: %v", err)
+	}
+	all := seen()
+	if len(all) == 0 || all[0].method != "saved.list" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("filter") != "saved" || all[0].form.Get("limit") != "40" {
+		t.Fatalf("asked with %v", all[0].form)
+	}
+	answered := got.(obj)
+	due, ok := answered["due"].(map[string]int64)
+	if !ok {
+		t.Fatalf("due = %v", answered["due"])
+	}
+	if due["1700000000.000100"] != 1700000000 {
+		t.Errorf("due = %v", due)
+	}
+	if _, wrong := due["1700000000.000200"]; wrong {
+		t.Errorf("a message with no due date is in the due map: %v", due)
+	}
+	found, ok := answered["found"].([]wireMessage)
+	if !ok || len(found) != 2 {
+		t.Fatalf("found = %v", answered["found"])
+	}
+}
+
+func TestBookmarksAndUserGroupsComeBackAsTheFieldsTheCardDraws(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"bookmarks.list":  `{"ok":true,"bookmarks":[{"id":"Bk1","title":"the plan","link":"https://example.com/plan","emoji":"clipboard"}]}`,
+		"usergroups.list": `{"ok":true,"usergroups":[{"id":"S01","handle":"on-call","name":"On call"}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.bookmarks(context.Background(), args{ChannelID: "C1"})
+	if err != nil {
+		t.Fatalf("bookmarks: %v", err)
+	}
+	marks := got.(obj)["bookmarks"].([]obj)
+	if len(marks) != 1 {
+		t.Fatalf("bookmarks = %v", got)
+	}
+	if marks[0]["id"] != "Bk1" || marks[0]["title"] != "the plan" || marks[0]["url"] != "https://example.com/plan" || marks[0]["emoji"] != "clipboard" {
+		t.Fatalf("a bookmark reads %v", marks[0])
+	}
+
+	groups, err := w.usergroups(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("usergroups: %v", err)
+	}
+	list := groups.(obj)["usergroups"].([]obj)
+	if len(list) != 1 || list[0]["handle"] != "on-call" || list[0]["name"] != "On call" {
+		t.Fatalf("usergroups = %v", groups)
+	}
+	if all := seen(); len(all) != 2 || all[0].form.Get("channel_id") != "C1" {
+		t.Fatalf("posted %+v", all)
+	}
+}
