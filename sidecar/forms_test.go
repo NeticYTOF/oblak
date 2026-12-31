@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -436,5 +437,208 @@ func TestHistoryClampsWhatIsTooBigAndKeepsWhatIsAskedFor(t *testing.T) {
 		if _, sent := all[0].form["latest"]; sent {
 			t.Errorf("history %d sent a latest it was not asked for", c.asked)
 		}
+	}
+}
+
+func TestWhatIsToldAboutNotifications(t *testing.T) {
+	cases := []struct {
+		name string
+		send func(*workspace, context.Context) error
+		want map[string]string
+	}{
+		{
+			name: "mute",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.mute(ctx, args{ChannelID: "C1", On: true})
+				return err
+			},
+			want: map[string]string{"name": "muted", "value": "true", "channel_id": "C1", "global": "false", "sync": "false"},
+		},
+		{
+			name: "unmute",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.mute(ctx, args{ChannelID: "C1", On: false})
+				return err
+			},
+			want: map[string]string{"name": "muted", "value": "false"},
+		},
+		{
+			name: "notify",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.notify(ctx, args{ChannelID: "C1", Name: "mentions"})
+				return err
+			},
+			want: map[string]string{"name": "desktop", "value": "mentions", "channel_id": "C1"},
+		},
+		{
+			name: "notify back to the default",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.notify(ctx, args{ChannelID: "C1", Name: "default"})
+				return err
+			},
+			want: map[string]string{"name": "desktop", "value": "default"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv, seen := aSlackThatAnswers(t, nil)
+			w := aWorkspaceFor(srv.URL)
+
+			if err := c.send(w, context.Background()); err != nil {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+			all := seen()
+			if len(all) != 1 || all[0].method != "users.prefs.setNotifications" {
+				t.Fatalf("%s posted %+v", c.name, all)
+			}
+			for field, want := range c.want {
+				if got := all[0].form.Get(field); got != want {
+					t.Errorf("%s sent %s=%q, wanted %q", c.name, field, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestANotifyLevelSlackDoesNotKnowIsRefusedBeforeAnythingIsSent(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	_, err := w.notify(context.Background(), args{ChannelID: "C1", Name: "loud"})
+	if err == nil {
+		t.Fatal("a level Slack does not know was accepted")
+	}
+	if !said(err, "bad_args") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+	if all := seen(); len(all) != 0 {
+		t.Fatalf("it was sent anyway: %+v", all)
+	}
+}
+
+func TestKeywordsAreSentAsOneCommaWrittenList(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.setKeywords(context.Background(), args{Text: " ferry, notes ,, later "})
+	if err != nil {
+		t.Fatalf("setKeywords: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "users.prefs.set" {
+		t.Fatalf("setKeywords posted %+v", all)
+	}
+	if name, value := all[0].form.Get("name"), all[0].form.Get("value"); name != "highlight_words" || value != "ferry,notes,later" {
+		t.Fatalf("sent %s=%q", name, value)
+	}
+	if list, ok := got.(obj)["keywords"].([]string); !ok || len(list) != 3 {
+		t.Fatalf("answered with %v", got)
+	}
+}
+
+func TestStarringAndFollowingAskTheTwoMethods(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		send   func(*workspace, context.Context) error
+		method string
+		want   map[string]string
+	}{
+		{
+			name: "star", method: "stars.add",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.star(ctx, args{ChannelID: "C1", On: true})
+				return err
+			},
+			want: map[string]string{"channel": "C1"},
+		},
+		{
+			name: "unstar", method: "stars.remove",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.star(ctx, args{ChannelID: "C1", On: false})
+				return err
+			},
+			want: map[string]string{"channel": "C1"},
+		},
+		{
+			name: "follow", method: "subscriptions.thread.add",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.subscribe(ctx, args{ChannelID: "C1", RootTS: "1700000000.000100", TS: "1700000000.000200", On: true})
+				return err
+			},
+			want: map[string]string{"channel": "C1", "thread_ts": "1700000000.000100", "last_read": "1700000000.000200"},
+		},
+		{
+			name: "unfollow", method: "subscriptions.thread.remove",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.subscribe(ctx, args{ChannelID: "C1", RootTS: "1700000000.000100", On: false})
+				return err
+			},
+			want: map[string]string{"thread_ts": "1700000000.000100"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv, seen := aSlackThatAnswers(t, nil)
+			w := aWorkspaceFor(srv.URL)
+
+			if err := c.send(w, context.Background()); err != nil {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+			all := seen()
+			if len(all) != 1 || all[0].method != c.method {
+				t.Fatalf("%s posted %+v, wanted %s", c.name, all, c.method)
+			}
+			for field, want := range c.want {
+				if got := all[0].form.Get(field); got != want {
+					t.Errorf("%s sent %s=%q, wanted %q", c.name, field, got, want)
+				}
+			}
+		})
+	}
+}
+
+func aProfile(t *testing.T, w *workspace, send func(*workspace, context.Context) error, seen func() []posted) map[string]interface{} {
+	t.Helper()
+	srv, recorded := aSlackThatAnswers(t, nil)
+	w = aWorkspaceFor(srv.URL)
+	if err := send(w, context.Background()); err != nil {
+		t.Fatalf("%v", err)
+	}
+	all := recorded()
+	if len(all) != 1 || all[0].method != "users.profile.set" {
+		t.Fatalf("posted %+v", all)
+	}
+	var profile map[string]interface{}
+	if err := json.Unmarshal([]byte(all[0].form.Get("profile")), &profile); err != nil {
+		t.Fatalf("the profile is not JSON: %v", err)
+	}
+	return profile
+}
+
+func TestAStatusGoesAsTextAndAnEmojiWithItsColons(t *testing.T) {
+	profile := aProfile(t, nil, func(w *workspace, ctx context.Context) error {
+		_, err := w.setStatus(ctx, args{Text: "back soon", Emoji: "wave", At: 1700000000})
+		return err
+	}, nil)
+
+	if profile["status_text"] != "back soon" {
+		t.Errorf("status_text = %v", profile["status_text"])
+	}
+	if profile["status_emoji"] != ":wave:" {
+		t.Errorf("status_emoji = %v", profile["status_emoji"])
+	}
+	if profile["status_expiration"] != float64(1700000000) {
+		t.Errorf("status_expiration = %v", profile["status_expiration"])
+	}
+}
+
+func TestAProfileFieldGoesAsItsOwnName(t *testing.T) {
+	profile := aProfile(t, nil, func(w *workspace, ctx context.Context) error {
+		_, err := w.setProfile(ctx, args{Name: "display_name", Text: "Aarav"})
+		return err
+	}, nil)
+
+	if len(profile) != 1 || profile["display_name"] != "Aarav" {
+		t.Fatalf("profile = %v", profile)
 	}
 }
