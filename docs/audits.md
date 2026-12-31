@@ -222,6 +222,10 @@ All of these are writing, in the sidecar or in a page, none of them in a UI crat
    reads its answer, so a command with no reader is visible without reading `apply.rs`. Then the count of the nine
    left over is settled instead of being a floor.
 
+Written on 31 dec and not yet run: `sidecar/wire_test.go` (24 tests), `sidecar/ipc_test.go` (10) and
+`sidecar/session_test.go` (8) are on this branch. They parse and are gofmt clean, which is not the same as compiling;
+`go test ./...` in `sidecar/` at 04:00 is their first run and its output belongs here.
+
 The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, which is the UI crate.
 
 ## What no check can settle here
