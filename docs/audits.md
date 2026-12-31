@@ -549,9 +549,11 @@ the tree that already exists.
    the buffered event queue with coalescing that `ui-spec` 9.1 calls `ipc::queue` and this tree does not have.
 2. **A dead session looks like a bad network, for as long as the app is open.** `keep` treats every error the same:
    a refused upgrade (401, dead token) and a dropped connection both go to `lost()` and a retry, capped at 30 seconds,
-   never giving up. `expired` is emitted only when an API call comes back with a dead session (`client.go:171`), and a
-   user sitting on one channel makes no such call, so the client is told `reconnecting` every 30 seconds indefinitely
-   and has no way to learn it must sign in again.
+   never giving up. `expired` is emitted only when something asks Slack and is refused: a command that comes back with
+   a dead session (`client.go:171`), or `authTest` at connect time (`client.go:216`). A user sitting on one channel
+   makes neither call, so the client is told `reconnecting` every 30 seconds indefinitely and has no way to learn it
+   must sign in again. The comment at `client.go:221` - "no answer is not a dead session: the socket keeps trying" -
+   is the intent, and it is right for a bad network; the loop just cannot tell the two apart.
 3. **A send into a dead-but-unnoticed connection is lost and reported as success.** `say` (`live.go:73`) writes on
    whatever socket is set. On a connection that died without a FIN - a network change, a laptop lid - `WriteJSON` can
    succeed into the kernel buffer and the frame is gone. The window is up to the read deadline (60 seconds,
