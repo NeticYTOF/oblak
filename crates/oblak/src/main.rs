@@ -10,6 +10,7 @@ use ipc::{Input, Ipc};
 use oblak_tui::app::Effect;
 use oblak_tui::theme::{self, Dissolve, Theme};
 use oblak_tui::{App, Look, backdrop, fixture, handle, ui};
+use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, Event, KeyEventKind, MouseButton, MouseEventKind};
 use ratatui::crossterm::{execute, queue, terminal as term};
 use std::hash::{BuildHasher, RandomState};
@@ -66,7 +67,9 @@ fn main() -> std::io::Result<()> {
 
     app.arrange((lot >> 32) as usize % 1000);
     app.motion.set(app.theme.motion);
-    let mut terminal = ratatui::init();
+    ratatui::init();
+    let out = std::io::BufWriter::with_capacity(256 * 1024, std::io::stdout());
+    let mut terminal = ratatui::Terminal::new(CrosstermBackend::new(out))?;
     // a panic gives the terminal back as well as leaving does
     let loud = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |about| {
@@ -174,14 +177,43 @@ fn dress(app: &mut App, args: &[String], lot: Option<u64>) -> std::io::Result<Ve
 
 /// While something moves on its own there is a frame this often. A key does not
 /// wait for it.
-const FRAME: Duration = Duration::from_millis(33);
-/// A look or a card on its way is worth twice that.
-const QUICK: Duration = Duration::from_millis(16);
+const FRAME: Duration = Duration::from_micros(16_667);
+/// A terminal that cannot take that many is given fewer, but never fewer than this.
+const SLOWEST: Duration = Duration::from_millis(50);
+/// What the scenery is given in a terminal that is a page in an app. What a key does is
+/// still drawn at once.
+const PAGE: Duration = Duration::from_millis(66);
 /// With nothing moving there is nothing to draw until something happens.
 const STILL: Duration = Duration::from_secs(60);
 
+/// A frame is thousands of small writes, which reach the terminal as one.
+type Screen = ratatui::Terminal<CrosstermBackend<std::io::BufWriter<std::io::Stdout>>>;
+
+/// Windows wakes a program up 64 times a second unless it is asked for better, which
+/// is too coarse to wait for a frame with.
+#[cfg(windows)]
+fn fine_clock() {
+    #[link(name = "winmm")]
+    extern "system" {
+        fn timeBeginPeriod(ms: u32) -> u32;
+    }
+    // SAFETY: it takes a number, and what it sets ends with the process
+    unsafe {
+        timeBeginPeriod(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn fine_clock() {}
+
+/// How long from one frame to the next, when one takes this long to make and to hand
+/// over: a third of the time is left for everything else.
+fn pace(cost: Duration) -> Duration {
+    (cost * 3 / 2).clamp(FRAME, SLOWEST)
+}
+
 fn run(
-    terminal: &mut ratatui::DefaultTerminal,
+    terminal: &mut Screen,
     app: &mut App,
     wire: &mut Wire,
     rx: &Receiver<Input>,
@@ -190,32 +222,43 @@ fn run(
     let mut worn = String::new();
     let mut title = String::new();
     let mut dissolve = Dissolve::default();
+    let mut cost = Duration::ZERO;
+    let mut due = Instant::now();
+    let page = backdrop::page_here();
+    fine_clock();
     while !app.quit {
         let started = Instant::now();
         app.tick();
         wire.pump(app);
         effects(app, wire, &mut title)?;
-        queue!(std::io::stdout(), term::BeginSynchronizedUpdate)?;
+        queue!(terminal.backend_mut(), term::BeginSynchronizedUpdate)?;
         dissolve.during(app, |app| {
             let paper = backdrop::wear(&app.theme);
             if paper != worn {
+                Write::flush(terminal.backend_mut())?;
                 backdrop::send(&paper);
                 worn = paper;
             }
             terminal.draw(|f| ui::draw(f, app)).map(|_| ())
         })?;
-        execute!(std::io::stdout(), term::EndSynchronizedUpdate)?;
+        execute!(terminal.backend_mut(), term::EndSynchronizedUpdate)?;
+        // one slow frame is an accident and a row of them is a slow terminal
+        cost = (cost * 7 + started.elapsed()) / 8;
         // the frame says which pictures it is missing, and which page comes next
         app.tick();
         wire.pump(app);
 
         // a window nobody is looking at stands still, and costs nothing
+        let scenery = app.focused && app.theme.scenery && app.motion.on();
         let every = match () {
-            () if dissolve.moving() || app.motion.wait() <= QUICK => QUICK,
-            () if app.focused && app.theme.scenery && app.motion.on() => FRAME,
+            () if dissolve.moving() || app.motion.wait() < FRAME => pace(cost).max(if page { FRAME * 2 } else { FRAME }),
+            () if scenery => pace(cost).max(if page { PAGE } else { FRAME }),
             () => STILL,
         };
-        let wait = every.saturating_sub(started.elapsed()).min(app.wait().unwrap_or(STILL));
+        // counted from when the last one was due and not from when it came, or every
+        // wait that is a little long would make all of the rest late
+        due = (due + every).max(started + every / 2).min(started + every);
+        let wait = due.saturating_duration_since(Instant::now()).min(app.wait().unwrap_or(STILL));
         let first = match rx.recv_timeout(wait) {
             Ok(first) => first,
             Err(RecvTimeoutError::Timeout) => continue,

@@ -25,13 +25,39 @@ pub const GIVE_BACK: &str = "\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\";
 
 /// whether the terminal is one known not to change its background when it is asked. there
 /// the paper is painted, because dark ink on somebody's black window cannot be read
-pub fn deaf(program: Option<&str>, term: Option<&str>) -> bool {
-    program == Some("Apple_Terminal") || matches!(term, Some("linux" | "dumb"))
+///
+/// on windows everything a program says goes through the system's console first, which
+/// keeps the question to itself unless the terminal brought a newer one of its own
+pub fn deaf(windows: bool, listens: bool, program: Option<&str>, term: Option<&str>) -> bool {
+    matches!(program, Some("Apple_Terminal" | "claude-desktop")) || matches!(term, Some("linux" | "dumb")) || windows && !listens
+}
+
+/// whether a terminal is a page in an app, which draws each frame several times slower
+/// than a terminal does. given more than it can show, it shows less
+pub fn page(program: &str) -> bool {
+    matches!(program, "claude-desktop" | "vscode" | "Hyper" | "Tabby")
+}
+
+/// the name a terminal goes by. Windows Terminal gives none, and one that was started from
+/// another terminal still carries that one's name, which is not its own
+pub fn named(windows_terminal: bool, program: Option<String>) -> Option<String> {
+    program.filter(|_| !windows_terminal)
+}
+
+fn named_here() -> Option<String> {
+    named(std::env::var_os("WT_SESSION").is_some(), std::env::var("TERM_PROGRAM").ok())
+}
+
+/// the same, for the terminal oblak is in
+pub fn page_here() -> bool {
+    page(&named_here().unwrap_or_default())
 }
 
 /// the same, for the terminal oblak is in
 pub fn deaf_here() -> bool {
-    deaf(std::env::var("TERM_PROGRAM").ok().as_deref(), std::env::var("TERM").ok().as_deref())
+    let program = named_here();
+    let listens = std::env::var_os("WT_SESSION").is_some() || matches!(program.as_deref(), Some("WezTerm" | "ghostty"));
+    deaf(cfg!(windows), listens, program.as_deref(), std::env::var("TERM").ok().as_deref())
 }
 
 /// write one of the above to the terminal
@@ -117,9 +143,17 @@ mod tests {
 
     #[test]
     fn a_terminal_that_does_not_listen_is_known() {
-        assert!(deaf(Some("Apple_Terminal"), None));
-        assert!(deaf(None, Some("linux")));
-        assert!(!deaf(None, None));
-        assert!(!deaf(Some("ghostty"), Some("xterm-256color")));
+        assert!(deaf(false, false, Some("Apple_Terminal"), None));
+        assert!(deaf(false, false, None, Some("linux")));
+        assert!(!deaf(false, false, None, None));
+        assert!(!deaf(false, false, Some("ghostty"), Some("xterm-256color")));
+        // windows: only the ones known to pass it on
+        assert!(!deaf(true, true, None, None));
+        assert!(deaf(true, false, None, None));
+        assert!(deaf(true, false, Some("claude-desktop"), Some("xterm-256color")));
+        // Windows Terminal, opened from the panel in the claude app
+        assert_eq!(named(true, Some("claude-desktop".into())), None);
+        assert_eq!(named(false, Some("claude-desktop".into())).as_deref(), Some("claude-desktop"));
+        assert!(page("claude-desktop") && !page("WezTerm") && !page(""));
     }
 }

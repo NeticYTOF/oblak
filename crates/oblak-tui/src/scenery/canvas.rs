@@ -6,6 +6,9 @@
 //! them out. A colour that is the paper is left to the terminal.
 
 use std::f32::consts::TAU;
+use std::sync::LazyLock;
+
+use rayon::prelude::*;
 
 pub(super) type Rgb = [f32; 3];
 pub(super) type Point = (f32, f32);
@@ -61,14 +64,25 @@ pub(super) fn share<T: Send>(list: &mut [T], row: usize, worth: usize, work: imp
         work(0, list);
         return;
     }
-    let hands = std::thread::available_parallelism().map_or(1, |n| n.get().min(12));
-    let piece = (list.len() / row).div_ceil(hands).max(1) * row;
-    std::thread::scope(|scope| {
-        for (at, part) in list.chunks_mut(piece).enumerate() {
-            let work = &work;
-            scope.spawn(move || work(at * piece, part));
-        }
-    });
+    let Some(pool) = &*HANDS else { return work(0, list) };
+    let piece = (list.len() / row).div_ceil(pool.current_num_threads()).max(1) * row;
+    pool.install(|| list.par_chunks_mut(piece).enumerate().for_each(|(at, part)| work(at * piece, part)));
+}
+
+/// they are kept, since there are several lists to a frame and calling new ones for each
+/// takes longer than the painting does. where there are none it is all done by one
+static HANDS: LazyLock<Option<rayon::ThreadPool>> = LazyLock::new(|| {
+    let hands = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    rayon::ThreadPoolBuilder::new().num_threads(hands).build().ok()
+});
+
+/// the last frame's canvas, so there is not a new one of a megabyte or more for every frame
+#[derive(Debug, Default)]
+pub(super) struct Spare {
+    dots: Vec<Rgb>,
+    veil: Vec<f32>,
+    /// what the veil was worked out from
+    open: Vec<f32>,
 }
 
 pub(super) struct Canvas {
@@ -84,10 +98,20 @@ pub(super) struct Canvas {
 
 impl Canvas {
     /// `open` is how clear of words each cell is, nought to one
-    pub fn new(cells: (usize, usize), paper: Rgb, open: &[f32]) -> Self {
+    pub fn new(cells: (usize, usize), paper: Rgb, open: &[f32], spare: &mut Spare) -> Self {
         let (columns, rows) = cells;
         let (w, h) = (columns * 2, rows * 4);
-        let mut veil = vec![0.0; w * h];
+        let (mut dots, mut veil) = (std::mem::take(&mut spare.dots), std::mem::take(&mut spare.veil));
+        dots.clear();
+        dots.resize(w * h, paper);
+        // words mostly stay where they are, and then so does what is round them
+        if veil.len() == w * h && spare.open == open {
+            return Self { w: w as f32, h: h as f32, paper, dots, within: (0, 0, w as i32, h as i32), veil };
+        }
+        spare.open.clear();
+        spare.open.extend_from_slice(open);
+        veil.clear();
+        veil.resize(w * h, 0.0);
         share(&mut veil, w, 40_000, |first, veil| {
             for (line, veil) in veil.chunks_mut(w).enumerate() {
                 let y = first / w + line;
@@ -108,7 +132,12 @@ impl Canvas {
                 }
             }
         });
-        Self { w: w as f32, h: h as f32, paper, dots: vec![paper; w * h], within: (0, 0, w as i32, h as i32), veil }
+        Self { w: w as f32, h: h as f32, paper, dots, within: (0, 0, w as i32, h as i32), veil }
+    }
+
+    /// it has been looked at, and what it is made of is for the next one
+    pub fn done(self, spare: &mut Spare) {
+        (spare.dots, spare.veil) = (self.dots, self.veil);
     }
 
     /// how clear of words a stretch of it is, nought to one

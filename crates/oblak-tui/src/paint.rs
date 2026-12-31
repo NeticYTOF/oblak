@@ -5,6 +5,8 @@
 //! field is a slab whose top and bottom edges are half a cell tall. Everything that knows
 //! how to do that to a buffer is here.
 
+use std::sync::LazyLock;
+
 use ratatui::buffer::{Buffer, Cell, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -43,10 +45,14 @@ pub fn mix(from: Color, to: Color, share: f32) -> Color {
 }
 
 fn luminance((r, g, b): (u8, u8, u8)) -> f32 {
-    let one = |v: u8| {
-        let v = v as f32 / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
+    // asked for several times for every cell of every frame, and a power is slow
+    static LIGHT: LazyLock<[f32; 256]> = LazyLock::new(|| {
+        std::array::from_fn(|v| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        })
+    });
+    let one = |v: u8| LIGHT[usize::from(v)];
     0.2126 * one(r) + 0.7152 * one(g) + 0.0722 * one(b)
 }
 
