@@ -371,3 +371,28 @@ func TestAnEmptyPictureIsNothing(t *testing.T) {
 		t.Fatalf("an empty picture gave %d by %d and %d bytes", wide, tall, len(rgb))
 	}
 }
+
+func TestAThousandFilesOfTheSameNameIsWhereItStops(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Downloads")
+
+	for n := range 1000 {
+		f, err := place(dir, "plan.md")
+		if err != nil {
+			t.Fatalf("file %d: %v", n, err)
+		}
+		f.Close()
+	}
+
+	if _, err := place(dir, "plan.md"); err == nil {
+		t.Fatal("a thousand and first file of the same name was made anyway")
+	} else if !strings.Contains(err.Error(), "too many files") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+
+	// and a different name is still fine
+	other, err := place(dir, "other.md")
+	if err != nil {
+		t.Fatalf("a different name was refused too: %v", err)
+	}
+	other.Close()
+}

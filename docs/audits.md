@@ -473,8 +473,8 @@ screen cannot read an expiry; it is local.
    rollover into the second below, and a ts that is not shaped right coming back unchanged.
 2. **`clientCounts` and `authTest`**: the fields each reads, through a recording server, so a renamed field in Slack's
    answer is a failing test rather than an unread count that quietly stops moving.
-3. **`boot`'s parse of `client.userBoot`**: the channels, the ims and the prefs, and that a channel nobody is in stays
-   out of the sidebar while one only prefs mention does not.
+3. ~~**`boot`'s parse of `client.userBoot`.**~~ Already covered by `TestSessionSidebarAndHistory`, which reads the
+   sidebar back after a boot: the sections, the conversations, a channel nobody joined left out.
 4. **`place`'s refusal** after a thousand files of the same name, which is the one branch of the download path nothing
    reaches today.
 5. **`threads`' shape**: the root message with its unread replies, which no test reads.
