@@ -35,9 +35,11 @@ lock; nothing about them changes.
 
 ### what it holds
 
-a fixed ring of 1024 slots, allocated once. a slot is the event's name and its data as handed over. marshalling
-happens in the writer, not the reader, because the reader is the goroutine being protected. nothing in a payload
-is written after it is queued: wire messages are built per event, and a slice handed in is not touched again.
+a fixed ring of 1024 slots, allocated once. it is a ring, not a promise: big enough that a slow paint never fills
+it, small enough that a client which has genuinely stopped costs a few hundred kilobytes. a slot is the event's
+name and its data as handed over. marshalling happens in the writer, not the reader, because the reader is the
+goroutine being protected. nothing in a payload is written after it is queued: wire messages are built per event,
+and a slice handed in is not touched again.
 
 ### what coalesces
 
@@ -63,6 +65,9 @@ this is the part with no clean answer today, and it should be decided before it 
 
 - a coalescable event, full: merged. it never grows the queue.
 - anything else, full: the oldest queued event is dropped and counted.
+
+decided 31 dec: drop and count, never block. blocking is the bug this queue exists to fix; a queue that blocks is
+the same bug with more memory.
 
 dropping is only acceptable if the client is told, and the client can only be told with an event it already
 understands. `apply.rs:696` handles `stale` with `what` of `sidebar` or `emoji` and ignores everything else. so
@@ -152,11 +157,23 @@ class, and a `return` instead of another round when the class is refused.
 - whether a refused upgrade arrives as 401, 403 or a redirect. all three are refused and the design does not care
   which.
 
-## open for review
+## decided, 31 dec
 
-- the queue's size. 1024 events is about a minute of a busy channel. is that the right bound, or should it be set
-  against the client's own redraw time?
-- dropping with one `error` line against blocking: this note picks dropping, because a blocked reader kills the
-  socket. is the status line the right place for it, or is silence better until the UI can say it properly?
-- whether `stale: "all"` is worth asking Opus for now, or whether the `error` line is enough until the client is
-  rebuilt.
+- the queue is 1024 slots, a ring rather than a promise, sized so a slow paint never fills it and a client that
+  has stopped costs a few hundred kilobytes.
+- it drops and counts, and never blocks.
+- the dead-session classification above stands as written: two refused upgrades before `expired`, unknown close
+  codes staying network forever, Slack's own word carried through. signing someone out on a flaky line is the
+  worse of the two errors.
+- v1 ships on the `error` line. `stale: "all"` is not being asked for now.
+
+## for the handover page
+
+`docs/live-session-handover.md` is the page Opus reads, and it lives on `theme/koi-port`, not on this branch, so
+the item below is written here to be pasted in when the branches meet rather than added there by this branch.
+
+> **optional, one arm in `apply.rs`.** `apply.rs:696` handles `stale` with `what` of `sidebar` or `emoji` and
+> ignores the rest. adding `"all" => app.reload()` plus `app.ask("sidebar", {})` would let the sidecar say "you
+> missed events, ask again for what is on screen" instead of putting a line on the status bar. until then the
+> sidecar sends an `error` line naming the count, which is honest and uglier. no other change is needed on the
+> sidecar side: it sends `stale` with `what: "all"` only once this arm exists.
