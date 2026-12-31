@@ -591,6 +591,14 @@ The window is one attempt per tree, so the order of what to do with an answer ma
    attempt at the same tree with a different flag set hides whether the first failure was real.
 5. **Green**: the PR body's unrun count becomes a run count, and the four unknowns above stay open. Green says the
    tests pass; it says nothing about whether they test the right thing, and nothing at all about Slack.
+6. **Then the first piece of real work: the event queue.** Section 12's first bug - a client that stops reading
+   blocks the socket reader, and with it every command behind the same lock - is fixed by a buffered queue between
+   the socket and the writer, with coalescing for what can be dropped (`stale` and presence can; `message_new` and
+   `message_changed` cannot). That is the shape `ui-spec` 9.1 already calls `ipc::queue`. It is not a patch: it
+   changes the order events reach the client, and it needs a test that fills the pipe and watches the reader keep
+   reading.
+7. **Section 12's second bug** is a design question, not a patch: what a person is shown when a session dies while
+   they are idle, and when a retry becomes a sign-in prompt. It waits until there is a screen to answer it on.
 
 ## What no check can settle here
 
