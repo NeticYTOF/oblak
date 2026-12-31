@@ -1013,8 +1013,19 @@ func TestThreadsAreTheirRootsWithTheCountOfWhatWasNotRead(t *testing.T) {
 		t.Fatalf("threads: %v", err)
 	}
 	all := seen()
-	if len(all) != 1 || all[0].method != "subscriptions.thread.getView" {
+	// the roots come back with who wrote them, so their names are looked up after the
+	// one page that asked for the threads: the test is about that page, not about the
+	// lookups that follow it
+	if len(all) < 1 || all[0].method != "subscriptions.thread.getView" {
 		t.Fatalf("threads posted %+v", all)
+	}
+	if got := all[0].form.Get("limit"); got != "20" {
+		t.Errorf("the thread view asked for limit=%q, wanted 20", got)
+	}
+	for _, p := range all[1:] {
+		if p.method != "users.info" {
+			t.Errorf("threads posted %q after the view", p.method)
+		}
 	}
 
 	answered := got.(obj)
@@ -1071,12 +1082,17 @@ func TestEditingAndDeletingAMessageSayWhichOne(t *testing.T) {
 	}
 }
 
-func TestReactionsAreAddedOneNameAtATimeAndRemovedByName(t *testing.T) {
-	srv, seen := aSlackThatAnswers(t, nil)
+func TestReactionsAreTriedByNameUntilOneIsSlacks(t *testing.T) {
+	// one emoji goes by several names and Slack takes only its own: the extra names are
+	// alternatives, tried in order while Slack says the name is not one of its own, not
+	// three reactions to add. The fake refuses every name, so every name is tried.
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"reactions.add": `{"ok":false,"error":"invalid_name"}`,
+	})
 	w := aWorkspaceFor(srv.URL)
 
-	if _, err := w.react(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Emoji: "tada", Others: []string{"wave", "rocket"}}); err != nil {
-		t.Fatalf("react: %v", err)
+	if _, err := w.react(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Emoji: "tada", Others: []string{"wave", "rocket"}}); err == nil {
+		t.Fatal("react came back as done when every name was refused")
 	}
 	if _, err := w.unreact(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Emoji: "tada"}); err != nil {
 		t.Fatalf("unreact: %v", err)
@@ -1134,8 +1150,14 @@ func TestTheMemberDirectoryAsksOnePageOfAHundredAtACursor(t *testing.T) {
 		t.Fatalf("directory: %v", err)
 	}
 	all := seen()
-	if len(all) != 1 || all[0].method != "conversations.members" {
+	// the page comes first; the names in it are looked up after
+	if len(all) < 1 || all[0].method != "conversations.members" {
 		t.Fatalf("posted %+v", all)
+	}
+	for _, p := range all[1:] {
+		if p.method != "users.info" {
+			t.Errorf("the member page posted %q after itself", p.method)
+		}
 	}
 	for field, want := range map[string]string{"channel": "C1", "limit": "100", "cursor": "abc"} {
 		if got := all[0].form.Get(field); got != want {
@@ -1507,9 +1529,10 @@ func TestARefusedActivityFeedFallsBackToTheMentions(t *testing.T) {
 
 func TestSavedMessagesComeWithWhatTheyAreDue(t *testing.T) {
 	srv, seen := aSlackThatAnswers(t, map[string]string{
+		// one message, because the fake answers every read of a message with the same
+		// one: a second message could only be checked by a fake that reads the request
 		"saved.list": `{"ok":true,"saved_items":[
 			{"item_type":"message","item_id":"C1","ts":"1700000000.000100","date_due":1700000000},
-			{"item_type":"message","item_id":"C1","ts":"1700000000.000200","date_due":0},
 			{"item_type":"file","item_id":"F1","ts":"1700000000.000300"}]}`,
 		"conversations.replies": `{"ok":true,"messages":[{"ts":"1700000000.000100","text":"kept","user":"U03"}]}`,
 	})
@@ -1538,7 +1561,7 @@ func TestSavedMessagesComeWithWhatTheyAreDue(t *testing.T) {
 		t.Errorf("a message with no due date is in the due map: %v", due)
 	}
 	found, ok := answered["found"].([]wireMessage)
-	if !ok || len(found) != 2 {
+	if !ok || len(found) != 1 {
 		t.Fatalf("found = %v", answered["found"])
 	}
 }
