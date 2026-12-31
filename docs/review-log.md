@@ -12989,7 +12989,7 @@ Left alone, because each has a decision behind it or needs one the spec does not
 - 4.2 has everything but the command in `text` on the first run. The sentences are `dim` and `faint`, and 722 read
   them and kept them. 619 chose the words of that screen over 10.1's sketch.
 
-Tests written, not run, with literals: `the_composer_counts_a_long_draft`, `the_key_row_says_what_enter_does`,
+Tests with literals, green in the gate at 06:44 (oblak-tui 686, oblak 83, 2, 15, 3): `the_composer_counts_a_long_draft`, `the_key_row_says_what_enter_does`,
 `the_status_line_names_the_team_as_the_table_does`. `the_status_line_drops_the_count_when_there_is_no_room` reads a
 frame of 20 columns and not 25: the left end is shorter, and at 25 the whole count fits.
 
@@ -13032,6 +13032,6 @@ Seen and not fixed, because the round takes three:
 - enter on the typed line still sends Slack a search for people or channels. The answer is not drawn, but it puts the
   cursor back on the first row when it lands.
 
-Tests written, not run, with literals: `a_local_kind_never_says_it_is_searching`,
+Tests with literals, green in the gate at 06:51 (oblak-tui 689, oblak 83, 2, 15, 3): `a_local_kind_never_says_it_is_searching`,
 `a_hit_has_the_mark_of_the_place_it_is_from`, `a_search_with_no_rows_says_so_in_the_middle`.
 `a_narrow_search_row_spends_its_width_on_the_answer` passes the mark that `search_row` takes now.

@@ -848,6 +848,17 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         return completion_keys(app, key);
     }
     match key.code {
+        // An edit open in the composer is cancelled by the first esc and the keys stay where they
+        // are: one press must not both throw the edit away and take the composer out from under it.
+        // The second esc leaves (his call, 31 dec, review-log 746).
+        KeyCode::Esc if app.editing.is_some() => {
+            app.draft.clear();
+            app.caret = None;
+            app.anchor = None;
+            app.end_edit();
+            app.status = "edit cancelled".into();
+            Action::None
+        }
         // Out of the composer and into the message list: the words stay where they are.
         KeyCode::Esc | KeyCode::Tab => {
             app.composer_focus = false;
@@ -3882,6 +3893,21 @@ mod tests {
             );
             assert_eq!(app.draft, "");
         }
+    }
+
+    // his call, 31 dec: the first esc cancels the edit and leaves the composer where it is, the
+    // second leaves the composer. one press never both drops an edit and takes the keys away.
+    #[test]
+    fn the_first_esc_cancels_an_edit_and_the_second_leaves_the_composer() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.editing = Some("100.0".to_string());
+        app.draft_set("changed words");
+        let _ = handle(&mut app, key(KeyCode::Esc));
+        assert_eq!(app.editing, None, "the edit is cancelled");
+        assert!(app.composer_focus, "the composer keeps the keys");
+        let _ = handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.composer_focus, "the second press leaves the composer");
     }
 
     // 472: the same limit on an edit, and the edit stays armed so the words are not stranded in

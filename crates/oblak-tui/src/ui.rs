@@ -6538,7 +6538,14 @@ fn pane_hint(app: &App, width: usize) -> String {
     } else {
         "⏎ send"
     };
-    let composer = [enter, "⇧⏎ newline", "tab to the list", "ctrl+o attach"];
+    // what esc will do in this state: cancel the edit the composer is holding, or leave it. one
+    // press does one of the two, never both (review-log 746).
+    let esc = if app.editing.is_some() {
+        "esc cancels"
+    } else {
+        "esc leaves"
+    };
+    let composer = [enter, "⇧⏎ newline", esc, "tab to the list", "ctrl+o attach"];
     let keys: &[&str] = if app.composer_focus && archived_shut(app) {
         &["tab to the list"]
     } else if app.composer_focus {
@@ -6555,7 +6562,7 @@ fn pane_hint(app: &App, width: usize) -> String {
             ],
             crate::app::Focus::Thread => &["esc back", "tab to type"],
             // an edit keeps enter and esc for itself after the keys have gone to the list.
-            crate::app::Focus::Main if app.editing.is_some() => &["⏎ save", "esc cancel"],
+            crate::app::Focus::Main if app.editing.is_some() => &["⏎ save", "esc cancels"],
             crate::app::Focus::Main => {
                 &["⏎ thread", "u unread", "r react", "i person", "tab to type"]
             }
@@ -7538,16 +7545,19 @@ mod tests {
         let mut app = crate::fixture::app();
         app.composer_focus = true;
         assert!(pane_hint(&app, 80).starts_with(" ⏎ send · ⇧⏎ newline"));
+        // 746: with nothing being edited the row says esc leaves, because that is what it does.
+        assert!(pane_hint(&app, 80).contains("esc leaves"));
         app.rows[1].member = false;
         assert!(pane_hint(&app, 80).starts_with(" ⏎ join to post · ⇧⏎ newline"));
         // a reply goes to its thread, so there enter sends.
         app.thread_root = Some("100.0".to_string());
         assert!(pane_hint(&app, 80).starts_with(" ⏎ send · ⇧⏎ newline"));
-        // an edit comes before both.
+        // an edit comes before both, and esc cancels it rather than leaving.
         app.editing = Some("100.0".to_string());
         assert!(pane_hint(&app, 80).starts_with(" ⏎ save · ⇧⏎ newline"));
+        assert!(pane_hint(&app, 80).contains("esc cancels"));
         app.composer_focus = false;
-        assert_eq!(pane_hint(&app, 80), " ⏎ save · esc cancel");
+        assert_eq!(pane_hint(&app, 80), " ⏎ save · esc cancels");
     }
 
     // 6: a live session is its mark and its team, a connecting one says to what, and with no team there

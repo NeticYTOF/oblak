@@ -532,7 +532,9 @@ Home / End    the start or the end of the draft
 ↑             edit the last message you sent (Slack's behaviour), and only while the draft is
               empty - with words in it the arrow belongs to the cursor (review-log 397), and `↑`
               and `↓` move the caret a line at a time and keep the column (review-log 443)
-Esc           leave composer, keep the draft
+Esc           with an edit open, cancel the edit and stay in the composer; otherwise leave
+              the composer, keeping the draft. One press does one of the two, never both, and
+              the key row says which it will be (review-log 746). The second press leaves
 Tab           accept completion; with no completion open it leaves the composer like
               Esc, and the draft stays (review-log 402)
 ```
@@ -976,7 +978,9 @@ the store, and schedules a directory page when the filter has no match.
 - `uploading`: per-file progress `⇡ 42%` on the chip; cancel with `Esc` on the
   chip.
 - `editing`: the composer replaces the target message in place, header says
-  `Editing`, `Esc` cancels, `Enter` saves.
+  `Editing`, `Esc` cancels, `Enter` saves. The first `Esc` cancels and leaves the composer in
+  place, with what it held before the edit put back; the second leaves the composer, as it does
+  when nothing is being edited (review-log 746).
 - `not a member / archived / read-only`: the composer is replaced by one line
   saying why, and the reason is a key: `↵ join to post`.
 
