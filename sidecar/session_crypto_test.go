@@ -49,3 +49,46 @@ func TestBytesThatWereNotSealedHereAreRefused(t *testing.T) {
 		t.Fatal("bytes that were never sealed were unsealed")
 	}
 }
+
+func TestTwoPayloadsAreSealedAndOpenedApartFromEachOther(t *testing.T) {
+	first := []byte(`{"team_id":"T01","token":"xoxc-first"}`)
+	second := []byte(`{"team_id":"T02","token":"xoxc-second"}`)
+
+	sealedFirst, err := protect(first)
+	if err != nil {
+		t.Fatalf("protect first: %v", err)
+	}
+	sealedSecond, err := protect(second)
+	if err != nil {
+		t.Fatalf("protect second: %v", err)
+	}
+
+	backFirst, err := unprotect(sealedFirst)
+	if err != nil {
+		t.Fatalf("unprotect first: %v", err)
+	}
+	backSecond, err := unprotect(sealedSecond)
+	if err != nil {
+		t.Fatalf("unprotect second: %v", err)
+	}
+	if !bytes.Equal(backFirst, first) {
+		t.Fatalf("the first came back as %q", backFirst)
+	}
+	if !bytes.Equal(backSecond, second) {
+		t.Fatalf("the second came back as %q", backSecond)
+	}
+}
+
+func TestASealedBlobWithOneByteChangedIsRefused(t *testing.T) {
+	sealed, err := protect([]byte(`{"team_id":"T01","token":"xoxc-a-token"}`))
+	if err != nil {
+		t.Fatalf("protect: %v", err)
+	}
+
+	broken := append([]byte(nil), sealed...)
+	broken[len(broken)/2] ^= 0x01
+
+	if _, err := unprotect(broken); err == nil {
+		t.Fatal("a sealed blob with a changed byte was opened anyway")
+	}
+}

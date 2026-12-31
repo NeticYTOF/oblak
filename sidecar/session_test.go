@@ -160,3 +160,33 @@ func TestNoSessionsAtAllIsAnEmptyList(t *testing.T) {
 		t.Fatalf("loaded %+v from a directory that does not exist yet", got)
 	}
 }
+
+func TestTwoWorkspacesAreTwoFilesAndBothComeBack(t *testing.T) {
+	dir := tempSessions(t)
+	if err := saveSession(aSession("T01", "xoxc-first")); err != nil {
+		t.Fatalf("save first: %v", err)
+	}
+	if err := saveSession(aSession("T02", "xoxc-second")); err != nil {
+		t.Fatalf("save second: %v", err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("readdir: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("%d records on disk, wanted 2", len(entries))
+	}
+
+	got := loadAllSessions()
+	if len(got) != 2 {
+		t.Fatalf("loaded %d sessions, wanted 2", len(got))
+	}
+	byTeam := map[string]string{}
+	for _, s := range got {
+		byTeam[s.TeamID] = s.Token
+	}
+	if byTeam["T01"] != "xoxc-first" || byTeam["T02"] != "xoxc-second" {
+		t.Fatalf("loaded %v", byTeam)
+	}
+}
