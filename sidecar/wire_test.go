@@ -408,3 +408,45 @@ func TestTheWireChannelDoesNotInventNotifyOrPresence(t *testing.T) {
 		t.Fatalf("channel = %+v", w)
 	}
 }
+
+func TestUsersChannelsAndBroadcastsKeepTheirMarks(t *testing.T) {
+	var m slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_section","elements":[
+			{"type":"user","user_id":"U01"},
+			{"type":"text","text":" and "},
+			{"type":"channel","channel_id":"C01"},
+			{"type":"broadcast","range":"here"}]}]}]}`, &m)
+
+	want := "<@U01> and <#C01><!here>"
+	if got := m.wire("C01").Text; got != want {
+		t.Fatalf("text = %q, wanted %q", got, want)
+	}
+}
+
+func TestStruckAndCodedTextKeepTheirMarks(t *testing.T) {
+	var struck slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_section","elements":[{"type":"text","text":"gone","style":{"strike":true}}]}]}]}`, &struck)
+	if got, want := struck.wire("C01").Text, "~gone~"; got != want {
+		t.Fatalf("struck = %q, wanted %q", got, want)
+	}
+
+	var coded slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_section","elements":[{"type":"text","text":"cargo check","style":{"code":true}}]}]}]}`, &coded)
+	if got, want := coded.wire("C01").Text, "`cargo check`"; got != want {
+		t.Fatalf("coded = %q, wanted %q", got, want)
+	}
+}
+
+func TestStyledTextWithSpacesRoundItIsLeftAsItWas(t *testing.T) {
+	// the marks would land inside the spaces and read as a broken word
+	var m slackMessage
+	parse(t, `{"type":"message","ts":"1","blocks":[{"type":"rich_text","elements":[
+		{"type":"rich_text_section","elements":[{"type":"text","text":" padded ","style":{"bold":true}}]}]}]}`, &m)
+
+	if got, want := m.wire("C01").Text, " padded "; got != want {
+		t.Fatalf("text = %q, wanted %q", got, want)
+	}
+}
