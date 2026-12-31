@@ -757,10 +757,10 @@ func (w *workspace) send(ctx context.Context, in args) (interface{}, error) {
 	return obj{"message": m.wire(in.ChannelID), "client_id": in.ClientID}, nil
 }
 
-// edit changes a message and then says so itself. The socket sends message_changed
-// for an edit too, but only while it is up, so with the socket down an edit was
-// accepted and showed nothing. The sidecar now emits the event the socket would,
-// and the client sees the new words either way.
+// edit changes a message and, when no socket is up to say so, says so itself. Slack
+// sends message_changed for an edit while the socket is open, and that stays Slack's
+// job: emitting as well would draw the edit twice. With the socket down an edit used
+// to be accepted and show nothing, which is what this covers.
 func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
 	var got struct {
 		Channel string       `json:"channel"`
@@ -784,6 +784,9 @@ func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
 	channel := got.Channel
 	if channel == "" {
 		channel = in.ChannelID
+	}
+	if w.listening() {
+		return done(nil)
 	}
 	said := m.wire(channel)
 	if said.EditedTS == "" {

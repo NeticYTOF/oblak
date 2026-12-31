@@ -310,3 +310,21 @@ func TestAnEditSlackRefusesSaysNothing(t *testing.T) {
 		t.Errorf("a refused edit said %+v", said)
 	}
 }
+
+func TestAnEditWithTheSocketUpLeavesItToSlack(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, map[string]string{
+		"chat.update": `{"ok":true,"channel":"C1","ts":"1700000000.000100","text":"the new words"}`,
+	})
+	var buf bytes.Buffer
+	w := aWorkspaceFor(srv.URL)
+	w.out = newConn(&buf)
+	w.who = session{UserID: "U01"}
+	w.sock = &socket{}
+
+	if _, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Text: "the new words"}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if said := eventsOf(t, &buf); len(said) != 0 {
+		t.Errorf("with a socket up the edit said %+v, and Slack will say it too", said)
+	}
+}

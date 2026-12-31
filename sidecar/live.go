@@ -53,6 +53,16 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 	}
 }
 
+// listening says whether a socket is up. It is what decides whether an edit has to
+// say message_changed itself: with the socket up, Slack says it, and two of them is
+// one too many.
+func (w *workspace) listening() bool {
+	w.mu.Lock()
+	sock := w.sock
+	w.mu.Unlock()
+	return sock != nil
+}
+
 func (w *workspace) say(v obj) error {
 	w.mu.Lock()
 	sock := w.sock
