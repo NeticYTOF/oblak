@@ -1,6 +1,6 @@
 # oblak docs
 
-Seven documents, in the order someone should read them.
+Eight documents, in the order someone should read them.
 
 | File | What it answers |
 |---|---|
@@ -11,6 +11,7 @@ Seven documents, in the order someone should read them.
 | [memory.md](memory.md) | Every limit in the app and where it is enforced: message caps, queue depth, upload size, line length, cache sizes. |
 | [roadmap.md](roadmap.md) | What is built, what is next, and what is deliberately not being built. |
 | [audits.md](audits.md) | What was checked against the tree, on what date, and what the other pages get wrong. Read it before trusting a number anywhere else. |
+| [design-queue-and-session.md](design-queue-and-session.md) | The two fixes after the first green build, designed: the event queue between the socket and the writer, and telling a dead session from a bad network. |
 
 Rules for changing these:
 
