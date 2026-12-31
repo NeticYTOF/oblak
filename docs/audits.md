@@ -321,9 +321,9 @@ The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, 
 2. **A direct test of the crypto split.** `protect` then `unprotect` gives the plaintext back, the sealed bytes are
    not the plaintext, and an empty input is refused rather than sealed. Today it is only covered through
    `saveSession`.
-3. **The rest of `wire.go`.** `rich_text_list`, `rich_text_preformatted` and `rich_text_quote`; a channel's presence
-   and notify fields; an attachment with a service line and a pretext; and a message whose blocks hold a context
-   element.
+3. ~~**The rest of `wire.go`.**~~ Written: five more cases in `wire_test.go`, now 29 tests. One thing they pin:
+   `wireChannel.Presence` is never filled by the conversion, and `commands.go` fills `Notify` at line 288 and
+   `wireUser.Presence` at 722 - so the channel's own presence field has no producer in this tree.
 4. **A claim sweep of `docs/backend.md`** against this tree, the way `docs/memory.md` was done: every constant, path
    and test name it names, with the line that holds it, and the ones that name something this branch does not have.
 5. **The store's dead paging path.** `Window::insert_older` (`window.rs:58`) has no caller on this branch, and the
