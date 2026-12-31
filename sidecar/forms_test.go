@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type posted struct {
@@ -1121,5 +1123,138 @@ func TestTheMemberDirectoryAsksOnePageOfAHundredAtACursor(t *testing.T) {
 		if got := all[0].form.Get(field); got != want {
 			t.Errorf("directory sent %s=%q, wanted %q", field, got, want)
 		}
+	}
+}
+
+func TestAThreadIsItsRootAndItsRepliesAcrossPages(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"conversations.replies": `{"ok":true,"has_more":false,"messages":[
+			{"ts":"1700000000.000100","text":"the root","user":"U01"},
+			{"ts":"1700000000.000200","text":"first reply","user":"U02"},
+			{"ts":"1700000000.000300","text":"second reply","user":"U03"}]}`,
+		"users.info": `{"ok":true,"user":{"id":"U01","name":"aarav"}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.thread(context.Background(), args{ChannelID: "C1", RootTS: "1700000000.000100"})
+	if err != nil {
+		t.Fatalf("thread: %v", err)
+	}
+	// the people in the thread are looked up after it is read, so the replies
+	// call is first and the users.info calls follow it
+	all := seen()
+	if len(all) == 0 || all[0].method != "conversations.replies" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("ts") != "1700000000.000100" || all[0].form.Get("limit") != "200" {
+		t.Fatalf("asked for %v", all[0].form)
+	}
+
+	answered := got.(obj)
+	root, ok := answered["root"].(wireMessage)
+	if !ok || root.TS != "1700000000.000100" || root.Text != "the root" {
+		t.Fatalf("root = %v", answered["root"])
+	}
+	replies, ok := answered["replies"].([]wireMessage)
+	if !ok || len(replies) != 2 {
+		t.Fatalf("replies = %v", answered["replies"])
+	}
+	if replies[0].TS != "1700000000.000200" || replies[1].TS != "1700000000.000300" {
+		t.Fatalf("replies = %+v", replies)
+	}
+	if answered["channel_id"] != "C1" || answered["root_ts"] != "1700000000.000100" {
+		t.Fatalf("answered %v", answered)
+	}
+}
+
+func TestACustomEmojiListIsSplitIntoNamesAndAliases(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"emoji.list": `{"ok":true,"emoji":{"tada":"https://emoji.slack-edge.com/1/tada.png","zzz":"https://e/zzz.png","party":"alias:tada"}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.emojiList(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("emojiList: %v", err)
+	}
+	if all := seen(); len(all) != 1 || all[0].method != "emoji.list" {
+		t.Fatalf("posted %+v", all)
+	}
+	answered := got.(obj)
+	names, ok := answered["names"].([]string)
+	if !ok || len(names) != 2 || names[0] != "tada" || names[1] != "zzz" {
+		t.Fatalf("names = %v", answered["names"])
+	}
+	aliases, ok := answered["aliases"].(map[string]string)
+	if !ok || len(aliases) != 1 || aliases["party"] != "tada" {
+		t.Fatalf("aliases = %v", answered["aliases"])
+	}
+}
+
+func TestAPersonIsTheirProfileAndWhetherTheyAreHere(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"users.info":        `{"ok":true,"user":{"id":"U02","name":"bob","profile":{"display_name":"bob","real_name":"Bob Smith","title":"engineer"}}}`,
+		"users.getPresence": `{"ok":true,"presence":"away"}`,
+		"dnd.info":          `{"ok":true,"dnd_enabled":false,"snooze_enabled":false}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.person(context.Background(), args{UserID: "U02"})
+	if err != nil {
+		t.Fatalf("person: %v", err)
+	}
+	answered := got.(obj)
+	u, ok := answered["user"].(wireUser)
+	if !ok {
+		t.Fatalf("user = %v", answered["user"])
+	}
+	if u.ID != "U02" || u.DisplayName != "bob" || u.RealName != "Bob Smith" || u.Title != "engineer" {
+		t.Fatalf("user = %+v", u)
+	}
+	if u.Presence != "away" {
+		t.Fatalf("presence = %q", u.Presence)
+	}
+}
+
+func TestSomebodyInDoNotDisturbIsShownAsSuch(t *testing.T) {
+	now := time.Now().Unix()
+	srv, _ := aSlackThatAnswers(t, map[string]string{
+		"users.info":        `{"ok":true,"user":{"id":"U02","name":"bob"}}`,
+		"users.getPresence": `{"ok":true,"presence":"active"}`,
+		"dnd.info":          fmt.Sprintf(`{"ok":true,"dnd_enabled":true,"next_dnd_start_ts":%d,"next_dnd_end_ts":%d,"snooze_enabled":false}`, now-60, now+3600),
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.person(context.Background(), args{UserID: "U02"})
+	if err != nil {
+		t.Fatalf("person: %v", err)
+	}
+	if u := got.(obj)["user"].(wireUser); u.Presence != "dnd" {
+		t.Fatalf("presence = %q, wanted dnd", u.Presence)
+	}
+}
+
+func TestForwardingSendsTheLinkToTheOtherChannel(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"chat.getPermalink": `{"ok":true,"permalink":"https://acme.slack.com/archives/C1/p1700000000000100"}`,
+		"chat.postMessage":  `{"ok":true,"ts":"1700000000.000900"}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.forward(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", To: "C2", Text: "look"}); err != nil {
+		t.Fatalf("forward: %v", err)
+	}
+	all := seen()
+	if len(all) != 2 || all[0].method != "chat.getPermalink" || all[1].method != "chat.postMessage" {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("channel") != "C1" || all[0].form.Get("message_ts") != "1700000000.000100" {
+		t.Fatalf("the permalink was asked for with %v", all[0].form)
+	}
+	if all[1].form.Get("channel") != "C2" {
+		t.Fatalf("forwarded to %q, wanted C2", all[1].form.Get("channel"))
+	}
+	if got := all[1].form.Get("text"); got != "look\n<https://acme.slack.com/archives/C1/p1700000000000100>" {
+		t.Fatalf("forwarded text = %q", got)
 	}
 }
