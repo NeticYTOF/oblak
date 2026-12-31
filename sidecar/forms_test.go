@@ -975,3 +975,45 @@ func TestAuthTestGivesTheTeamAndTheBaseToAskOn(t *testing.T) {
 		t.Fatalf("the base worked out from %q is %q", info.URL, got)
 	}
 }
+
+func TestThreadsAreTheirRootsWithTheCountOfWhatWasNotRead(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"subscriptions.thread.getView": `{"ok":true,"threads":[
+			{"root_msg":{"ts":"1700000000.000100","text":"the root","channel":"C1","user":"U02"},
+			 "unread_replies":[{"ts":"1700000000.000200"},{"ts":"1700000000.000300"}]},
+			{"root_msg":{"ts":"1700000000.000400","text":"all read","channel":"C2","user":"U03"},
+			 "unread_replies":[]}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.threads(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("threads: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "subscriptions.thread.getView" {
+		t.Fatalf("threads posted %+v", all)
+	}
+
+	answered := got.(obj)
+	found, ok := answered["found"].([]wireMessage)
+	if !ok || len(found) != 2 {
+		t.Fatalf("found = %v", answered["found"])
+	}
+	if found[0].TS != "1700000000.000100" || found[0].ThreadTS != found[0].TS {
+		t.Fatalf("a thread's root is not its own root: %+v", found[0])
+	}
+	if found[0].ChannelID != "C1" || found[0].Text != "the root" || found[0].UserID != "U02" {
+		t.Fatalf("root = %+v", found[0])
+	}
+	unread, ok := answered["unread"].(map[string]int)
+	if !ok {
+		t.Fatalf("unread = %v", answered["unread"])
+	}
+	if unread["1700000000.000100"] != 2 {
+		t.Fatalf("unread = %v", unread)
+	}
+	if _, wrong := unread["1700000000.000400"]; wrong {
+		t.Fatalf("a thread with nothing unread is in the unread map: %v", unread)
+	}
+}
