@@ -54,6 +54,21 @@ whoever owns the merge, not to this page.
   command that nothing implements, and `crates/oblak/tests/commands.rs` fails when the client sends a command the
   page never names. Forty-nine commands are sent and every one is named.
 
+## Next, in order
+
+1. **Error codes.** Every `code` the sidecar can put on the wire, against what the client does with it here. A
+   code nothing handles is a failure that reaches a person as silence or as a bare word.
+2. **The paging merge rule.** `memory.md` 2 says a page arriving drops the newest rows and never the row being
+   read. Find where that lives in this tree and whether anything asserts it.
+3. **The sidecar's own tests.** Which of its files have a test beside them and which have none - `client.go`,
+   `login.go`, `live.go` and `commands.go` are the ones to look at.
+4. **Replies the client parses.** Every reply shape it reads against every command it sends, so a command whose
+   answer nothing reads is visible.
+5. **The login path.** `backend-gaps.md` (on the other branch) calls the IPC `login` a gap by design that answers
+   `use_cli`; confirm that is what this tree does rather than assume it.
+
+Each item ends either with a test named, or with a line here saying there is none and why.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
