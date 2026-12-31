@@ -1,0 +1,180 @@
+package main
+
+// The small helpers in commands.go that need no account and no network: how a
+// Slack error is recognised, what a command with nothing to say answers, the
+// order a list of sections is followed in, Slack's word for how much to say,
+// which errors are worth trying again, and a comma-written list.
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"testing"
+)
+
+func TestSaidRecognisesSlacksOwnCodes(t *testing.T) {
+	err := &apiError{Code: "channel_not_found"}
+
+	if !said(err, "channel_not_found") {
+		t.Fatal("a Slack code that was asked for was not recognised")
+	}
+	if said(err, "not_in_channel") {
+		t.Fatal("a code that was not asked for was recognised")
+	}
+	if !said(err, "not_in_channel", "channel_not_found") {
+		t.Fatal("the second of two codes was not recognised")
+	}
+	if said(errors.New("a plain error"), "channel_not_found") {
+		t.Fatal("an error that is not Slack's was taken as Slack's")
+	}
+	if said(nil, "channel_not_found") {
+		t.Fatal("no error at all was taken as a Slack code")
+	}
+}
+
+func TestSaidFindsACodeInsideAWrappedError(t *testing.T) {
+	err := fmt.Errorf("while opening the channel: %w", &apiError{Code: "channel_not_found"})
+
+	if !said(err, "channel_not_found") {
+		t.Fatal("a wrapped Slack code was not found")
+	}
+}
+
+func TestSaidWithNoCodesIsAnySlackCode(t *testing.T) {
+	if !said(&apiError{Code: "anything_at_all"}) {
+		t.Fatal("a Slack error with no code asked for was not recognised")
+	}
+	if said(errors.New("a plain error")) {
+		t.Fatal("an error that is not Slack's was taken as Slack's")
+	}
+}
+
+func TestDoneForgivesWhatWasAlreadySo(t *testing.T) {
+	if data, err := done(nil); data != nil || err != nil {
+		t.Fatalf("done of nothing = %v, %v", data, err)
+	}
+
+	already := &apiError{Code: "already_in_channel"}
+	if data, err := done(already, "already_in_channel"); data != nil || err != nil {
+		t.Fatalf("done of what was already so = %v, %v", data, err)
+	}
+
+	refused := &apiError{Code: "not_allowed"}
+	data, err := done(refused, "already_in_channel")
+	if data != nil || err == nil {
+		t.Fatalf("a refusal was forgiven: %v, %v", data, err)
+	}
+	if !errors.Is(err, refused) {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+}
+
+func section(id, next string) slackSection {
+	return slackSection{ID: id, Next: next}
+}
+
+func TestInOrderFollowsTheChainEachSectionHolds(t *testing.T) {
+	got := inOrder([]slackSection{section("s3", ""), section("s1", "s2"), section("s2", "s3")})
+
+	if len(got) != 3 {
+		t.Fatalf("%d sections, wanted 3", len(got))
+	}
+	for i, want := range []string{"s1", "s2", "s3"} {
+		if got[i].ID != want {
+			t.Fatalf("position %d is %q, wanted %q", i, got[i].ID, want)
+		}
+	}
+}
+
+func TestInOrderLosesNothingWhenTheChainIsBroken(t *testing.T) {
+	// b points at a section that is not in the list, and c is not in any chain
+	got := inOrder([]slackSection{section("a", "b"), section("b", "gone"), section("c", "")})
+
+	seen := map[string]bool{}
+	for _, s := range got {
+		seen[s.ID] = true
+	}
+	for _, want := range []string{"a", "b", "c"} {
+		if !seen[want] {
+			t.Fatalf("%q was lost: %+v", want, got)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("%d sections came back, wanted 3", len(got))
+	}
+}
+
+func TestInOrderLosesNothingInACircle(t *testing.T) {
+	got := inOrder([]slackSection{section("a", "b"), section("b", "a")})
+
+	if len(got) != 2 {
+		t.Fatalf("%d sections came back, wanted 2: %+v", len(got), got)
+	}
+	seen := map[string]bool{}
+	for _, s := range got {
+		if seen[s.ID] {
+			t.Fatalf("%q came back twice", s.ID)
+		}
+		seen[s.ID] = true
+	}
+}
+
+func TestInOrderOfNothingIsNothing(t *testing.T) {
+	if got := inOrder(nil); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestLevelIsOneOfThreeOrNothing(t *testing.T) {
+	for word, want := range map[string]string{
+		"everything":   "everything",
+		"all":          "everything",
+		"mentions":     "mentions",
+		"mentions_dms": "mentions",
+		"nothing":      "nothing",
+		"none":         "nothing",
+		"":             "",
+		"loud":         "",
+	} {
+		if got := level(word); got != want {
+			t.Errorf("level(%q) = %q, wanted %q", word, got, want)
+		}
+	}
+}
+
+func TestPassingIsWhatWillNotBeThereNextTime(t *testing.T) {
+	if passing(nil) != nil {
+		t.Fatal("no error was taken as worth trying again")
+	}
+	if passing(&rateLimit{3}) == nil {
+		t.Fatal("a rate limit was not taken as worth trying again")
+	}
+	if passing(&url.Error{Op: "Post", URL: "https://acme.slack.com/api", Err: errors.New("no route")}) == nil {
+		t.Fatal("a lost connection was not taken as worth trying again")
+	}
+	if passing(errSessionDead) == nil {
+		t.Fatal("a dead session was not taken as worth trying again")
+	}
+	if passing(&apiError{Code: "channel_not_found"}) != nil {
+		t.Fatal("a plain refusal was taken as worth trying again")
+	}
+}
+
+func TestListedKeepsTheWordsAndDropsTheCommas(t *testing.T) {
+	got := listed(" ferry, notes ,, later ")
+	want := []string{"ferry", "notes", "later"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q, wanted %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %q, wanted %q", got, want)
+		}
+	}
+	if got := listed(""); len(got) != 0 {
+		t.Fatalf("an empty list came back as %q", got)
+	}
+	if got := listed(" , ,, "); len(got) != 0 {
+		t.Fatalf("commas alone came back as %q", got)
+	}
+}
