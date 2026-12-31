@@ -31,9 +31,30 @@ run, and it stays a measurement.
   `,omitempty` (`sidecar/runtime.go`), so a strict quoted-string check misses it - the edit marker is real and
   carried on the wire.
 - **Test names**: `test_window_cap` was cited in `memory.md` and `ui-spec.md` while the function is
-  `test_window_cap_keeps_the_newest_and_drops_the_oldest`; corrected in both. `test_page_cap`,
-  `test_queue_overflow` and `test_sidecar_cache_cap` are written under other names, which 9.1 already says.
-  `test_boot_commands` and `test_frame_limit` exist. The `perf_*` names in 9.1 are targets, and the page says so.
+  `test_window_cap_keeps_the_newest_and_drops_the_oldest`; corrected in both. `test_boot_commands` and
+  `test_frame_limit` exist. The `perf_*` names in 9.1 are targets, and the page says so.
+
+## Test names this tree does not have
+
+Eight names the pages cite have no function anywhere in this tree. They are listed here rather than quietly
+corrected, because a page promising a test is a page promising coverage, and this tree does not have it:
+
+| cited | where | in this tree |
+|---|---|---|
+| `test_image_budget` | `memory.md`, `ui-spec.md` 9.1 | absent |
+| `test_no_timers` | `memory.md` | absent |
+| `test_no_prefetch` | `memory.md` | absent |
+| `test_cache_cap` | `memory.md` | absent |
+| `test_page_cap` | `memory.md`, `ui-spec.md` 9.1 | absent |
+| `test_queue_overflow` | `memory.md`, `ui-spec.md` 9.1 | absent |
+| `test_sidecar_cache_cap` | `ui-spec.md` 9.1 | absent |
+
+(The eighth is the short form of the window-cap name above, which is now written in full.)
+
+These are not mysteries: they were written on the branch that has been adding tests since the 24th, and this
+branch does not carry that work. What matters for anyone reading this branch is the direction of the gap - the
+pages here promise coverage this tree does not have, so a green run on this branch is not the coverage the pages
+describe. Either the tests come here, or the pages say which claims are unproven on this branch.
 - **Protocol coverage**, in both directions: the sidecar's own `docevents_test.go` and `doccommands_test.go`
   fail when `docs/protocol.md` names an event or command that nothing implements, and
   `crates/oblak/tests/commands.rs` fails when the client sends a command the page never names. Forty-nine
