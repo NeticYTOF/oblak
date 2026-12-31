@@ -86,6 +86,94 @@ func TestWhatTheSayAndForgetCommandsPutInTheForm(t *testing.T) {
 			},
 			want: map[string]string{"channel": "C1", "users": "U02,U03"},
 		},
+		{
+			name: "set_presence", method: "users.setPresence",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.setPresence(ctx, args{State: "away"})
+				return err
+			},
+			want: map[string]string{"presence": "away"},
+		},
+		{
+			name: "snooze", method: "dnd.setSnooze",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.snooze(ctx, args{Minutes: 30})
+				return err
+			},
+			want: map[string]string{"num_minutes": "30"},
+		},
+		{
+			name: "unschedule", method: "chat.deleteScheduledMessage",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.unschedule(ctx, args{ChannelID: "C1", ID: "Q1"})
+				return err
+			},
+			want: map[string]string{"channel": "C1", "scheduled_message_id": "Q1"},
+		},
+		{
+			name: "kick", method: "conversations.kick",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.kick(ctx, args{ChannelID: "C1", UserID: "U02"})
+				return err
+			},
+			want: map[string]string{"channel": "C1", "user": "U02"},
+		},
+		{
+			name: "archive", method: "conversations.archive",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.archive(ctx, args{ChannelID: "C1"})
+				return err
+			},
+			want: map[string]string{"channel": "C1"},
+		},
+		{
+			name: "close_dm", method: "conversations.close",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.closeDM(ctx, args{ChannelID: "D1"})
+				return err
+			},
+			want: map[string]string{"channel": "D1"},
+		},
+		{
+			name: "add_bookmark", method: "bookmarks.add",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.addBookmark(ctx, args{ChannelID: "C1", Name: "the plan", URL: "https://example.com/plan"})
+				return err
+			},
+			want: map[string]string{"channel_id": "C1", "title": "the plan", "link": "https://example.com/plan", "type": "link"},
+		},
+		{
+			name: "remove_bookmark", method: "bookmarks.remove",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.removeBookmark(ctx, args{ChannelID: "C1", ID: "Bk1"})
+				return err
+			},
+			want: map[string]string{"channel_id": "C1", "bookmark_id": "Bk1"},
+		},
+		{
+			name: "remind", method: "reminders.add",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.remind(ctx, args{Text: "stand up", At: 1700000000})
+				return err
+			},
+			want: map[string]string{"text": "stand up", "time": "1700000000"},
+		},
+		{
+			name: "finish_reminder", method: "reminders.complete",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.finishReminder(ctx, args{ID: "Rm1"})
+				return err
+			},
+			want: map[string]string{"reminder": "Rm1"},
+		},
+		{
+			name: "unsave", method: "saved.delete",
+			send: func(w *workspace, ctx context.Context) error {
+				_, err := w.unsave(ctx, args{ChannelID: "C1", TS: "1700000000.000100"})
+				return err
+			},
+			want: map[string]string{"item_type": "message", "item_id": "C1", "ts": "1700000000.000100"},
+		},
 	}
 
 	for _, c := range cases {
@@ -112,6 +200,19 @@ func TestWhatTheSayAndForgetCommandsPutInTheForm(t *testing.T) {
 				t.Errorf("%s did not send the token", c.name)
 			}
 		})
+	}
+}
+
+func TestSnoozeForNoMinutesEndsTheSnoozeInstead(t *testing.T) {
+	srv, seen := recordingSlack(t)
+	w := &workspace{api: newAPI(srv.URL+"/api", "xoxc-a-token", "d=xoxd-a-cookie")}
+
+	if _, err := w.snooze(context.Background(), args{Minutes: 0}); err != nil {
+		t.Fatalf("snooze: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "dnd.endSnooze" {
+		t.Fatalf("snooze for no minutes posted %+v, wanted one dnd.endSnooze", all)
 	}
 }
 
