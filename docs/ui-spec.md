@@ -357,6 +357,7 @@ Rules:
 - A box says what it is once, in its border, with its counts: `╭ workspaces · 2 ──`. There is
   no head row under it with the same words. A first row inside is for something else: what
   is typed in the switcher, the counts in activity, the page in help (review-log 712).
+  A count that has to be asked for is `?` until its answer lands (review-log 747).
 - The cursor is the same in every list in a box: the row on `raised` to the edge, with `▌` in
   `accent` in its first column. In an emoji grid the cell is lit that way and not the row.
   While the cursor is on a message inside an open activity row, that row keeps a `faint` `▌`

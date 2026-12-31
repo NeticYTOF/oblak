@@ -13035,3 +13035,62 @@ Seen and not fixed, because the round takes three:
 Tests with literals, green in the gate at 06:51 (oblak-tui 689, oblak 83, 2, 15, 3): `a_local_kind_never_says_it_is_searching`,
 `a_hit_has_the_mark_of_the_place_it_is_from`, `a_search_with_no_rows_says_so_in_the_middle`.
 `a_narrow_search_row_spends_its_width_on_the_answer` passes the mark that `search_row` takes now.
+
+## 747. a workspace's own emoji is spelled once, and the pins and bookmarks count after their answer and say empty once
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where the emoji, pins and bookmarks boxes were not what `docs/ui-spec.md` draws. The file
+picker and the first-run screen were read too and nothing in them was changed.
+
+- 10.6, the shortcode in the border. A workspace's own emoji has its colons in its row, because the cell carries
+  `:name:` (550), and the title put a second pair round it: `emoji · react · ::shipit::`. It is `:shipit:` now, in
+  both modes and in the shorter title.
+- 7.1, the count in the border. The pins and the bookmarks said `pinned · 0` over `loading`, which is a number nobody
+  had yet. It is `?` until the answer lands, which is 230's rule and what the drafts, the browser and activity do.
+  193 and 387 saw the `0` and did not decide it. 7.1 says the rule now.
+- 6, nothing is said in two places. An empty answer said `nothing pinned here` or `no bookmarks here` in the box and
+  on the status line under it. It is in the box alone. The answer is dropped when the box is closed (678), so the
+  status line was never the only place.
+
+Left alone, because each has a decision behind it or needs one the spec does not make:
+
+- 7.1 has a footer in every list box. The file picker's keys are on the composer's row (719, 743).
+- 7.1 has boxes drawn to their rows. The pins and bookmarks keep the full 80% (527, 743).
+- 7.1's footer says `↑↓ move`, and the pins and bookmarks say `j/k move`. Both work, and the browser says it the
+  same way, so it is one choice for all of them.
+- 10.6 has recent and most used emoji first, and `emoji  name` in each cell (550, 743).
+- 10.6 has the footer name every key. In react mode it does not say that the arrows move: 603 put the way out before
+  the extras, and at 40 columns its two rows have no room for one more.
+- 10.7 has `recent`, several files at once and a chip for each. None is built, so they are features and not fixes.
+- 10.1's sketch has a rule under `oblak` and a menu with `sign in with a browser`. The client never signs in, 619
+  chose the words of the screen, and 722 kept its inks.
+
+Seen and not fixed, because the round takes three:
+
+- 4.6: a pin's row takes the name's bytes and not its columns from the room for the words, so after a name like
+  `山田` the words are cut early, and a name longer than the box is clipped with no `…`.
+- 4.6: the file picker's `nothing matches` line is clipped at the edge with no `…` when what was typed is long.
+- the pins and bookmarks of the channel before are drawn, under a `?`, until the answer for this one lands: they are
+  cleared on a change of workspace and not of channel.
+- the drafts, the browser and activity put a word for an empty answer on the status line too, as these two did.
+
+Tests written, not run, with literals: `the_emoji_title_spells_a_custom_emoji_once`,
+`the_pins_and_bookmarks_count_after_the_answer_and_say_empty_once`.
+
+
+## 746. the first esc cancels an edit and the second leaves the composer
+
+His call, 31 dec. 10.5 said esc cancels an edit and 8.5 said esc leaves the composer, and the code did
+both in that order while the key row said nothing about either. One press now does one thing: with an edit
+open the first esc cancels it, puts back what the composer held before, and keeps the keys; the second esc
+leaves the composer as it does when nothing is being edited. The key row follows the state - `esc cancels`
+while editing, `esc leaves` when not - so it is never promising the wrong one.
+
+8.5's key table and 10.5's `editing` bullet say the same, and the test presses esc twice: the edit is gone
+after the first, the composer still has the keys, and the second leaves. Frames: `esc,k,e` shows `Edit
+#general` with `esc cancels` in the row, one more esc shows `Message #general` with `esc leaves` and the
+status line reading `edit cancelled`.
+
+Green in the gate at 08:06 (oblak-tui 690, oblak 83, 2, 15, 3). The first gate run caught 744's
+`the_key_row_says_what_enter_does` asserting the whole row; the literal was updated and it now asserts the
+esc word in both states.

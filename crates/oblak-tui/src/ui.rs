@@ -3184,12 +3184,23 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// the count in the border of the pins and the bookmarks: `?` until the answer that carries it, as the
+/// drafts and the browser have it. it said `0` over `loading` (review-log 230, 747).
+fn answered_count(answered: bool, count: usize) -> String {
+    if answered {
+        count.to_string()
+    } else {
+        "?".to_string()
+    }
+}
+
 /// The bookmarks list: title and where it goes, the cursor one marked.
 fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
     // 7.1: an overlay is a box. The title carries the count the header row used to, so the body
     // gets every row it had and the pane stops being one of the interim full-pane views
     // (review-log 527).
-    let box_title = format!("bookmarks · {}", app.bookmarks.len());
+    let count = answered_count(app.bookmarks_loaded, app.bookmarks.len());
+    let box_title = format!("bookmarks · {}", count);
     // Round the box, as in the drafts pane.
     dim_behind(f, area, app);
     let area = box_draw(f, box_rect(area, None), app, Some(&box_title));
@@ -3261,7 +3272,8 @@ fn draw_bookmarks(f: &mut Frame, area: Rect, app: &App) {
 fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     // 7.1: a box, like the bookmarks view beside it, with the count in the title where the header
     // row used to put it (review-log 527).
-    let box_title = format!("pinned · {}", app.pins.len());
+    let count = answered_count(app.pins_loaded, app.pins.len());
+    let box_title = format!("pinned · {}", count);
     // Round the box, as in the drafts pane.
     dim_behind(f, area, app);
     let area = box_draw(f, box_rect(area, None), app, Some(&box_title));
@@ -3500,8 +3512,14 @@ fn draw_react(f: &mut Frame, area: Rect, app: &App) {
 /// so a pick is never a guess at a glyph (ui-spec 10.6, review-log 417).
 fn emoji_title(app: &App, width: usize) -> String {
     let mode = if app.reacting { "react" } else { "insert" };
+    // a workspace's own emoji has its colons in its row already, and the title read `::shipit::`
+    // (review-log 747).
     let full = match app.emoji_rows().get(app.react_cursor) {
-        Some((name, _)) => format!("emoji \u{00b7} {} \u{00b7} :{}:", mode, name),
+        Some((name, _)) => format!(
+            "emoji \u{00b7} {} \u{00b7} :{}:",
+            mode,
+            name.trim_matches(':')
+        ),
         None => format!("emoji \u{00b7} {}", mode),
     };
     if crate::text::width(&full) + 1 <= width {
@@ -3509,7 +3527,7 @@ fn emoji_title(app: &App, width: usize) -> String {
     }
     // `emoji` is the word the box can spare; the mode and the shortcode are what a pick depends on.
     let named = match app.emoji_rows().get(app.react_cursor) {
-        Some((name, _)) => format!("{} \u{00b7} :{}:", mode, name),
+        Some((name, _)) => format!("{} \u{00b7} :{}:", mode, name.trim_matches(':')),
         None => mode.to_string(),
     };
     if crate::text::width(&named) + 1 <= width {
@@ -7066,6 +7084,41 @@ mod tests {
             "an answered empty list says so:\n{}",
             frame
         );
+    }
+
+    // 6 and 7.1: the pins and the bookmarks do not count before their answer, and an empty answer is
+    // said in the box and not on the status line as well (review-log 747).
+    #[test]
+    fn the_pins_and_bookmarks_count_after_the_answer_and_say_empty_once() {
+        let boxes: [(fn(&mut App), &str, &str, &str, &str); 2] = [
+            (
+                |a| a.pins_open = true,
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","pins":[]}}"#,
+                "\u{250c} pinned · ? \u{2500}",
+                "\u{250c} pinned · 0 \u{2500}",
+                "nothing pinned here",
+            ),
+            (
+                |a| a.bookmarks_open = true,
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C1","bookmarks":[]}}"#,
+                "\u{250c} bookmarks · ? \u{2500}",
+                "\u{250c} bookmarks · 0 \u{2500}",
+                "no bookmarks here",
+            ),
+        ];
+        for (open, answer, before, after, empty) in boxes {
+            let mut app = crate::fixture::app();
+            app.status.clear();
+            open(&mut app);
+            let frame = frame_text(&app);
+            assert!(frame.contains(before), "{frame}");
+            let l: oblak_protocol::Line = serde_json::from_str(answer).expect("line");
+            crate::apply::apply_line(&mut app, &l);
+            let frame = frame_text(&app);
+            assert!(frame.contains(after), "{frame}");
+            assert_eq!(frame.matches(empty).count(), 1, "{frame}");
+            assert_eq!(app.status, "");
+        }
     }
 
     // docs/memory.md rule 7: 96 KiB per frame, which is a measurement rather than a target. Measured
@@ -11229,6 +11282,21 @@ mod tests {
                 width
             );
         }
+    }
+
+    // 10.6: the title has the shortcode under the cursor, and a workspace's own emoji is spelled with
+    // one colon at each end like the others (review-log 747).
+    #[test]
+    fn the_emoji_title_spells_a_custom_emoji_once() {
+        let mut app = crate::fixture::app();
+        app.custom_emoji = vec![("shipit".to_string(), "https://x/s.png".to_string())];
+        app.emoji_query = "shipit".to_string();
+        app.reacting = true;
+        assert_eq!(
+            emoji_title(&app, 80),
+            " emoji \u{00b7} react \u{00b7} :shipit:"
+        );
+        assert_eq!(emoji_title(&app, 20), " react \u{00b7} :shipit:");
     }
 
     #[test]

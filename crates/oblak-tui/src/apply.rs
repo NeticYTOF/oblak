@@ -990,10 +990,8 @@ fn apply_bookmarks(app: &mut App, payload: BookmarksPayload) {
         .collect();
     app.bookmarks_loaded = true;
     app.bookmarks_open = true;
+    // an empty answer is said in the box, which is open here, and nowhere else (6, review-log 747).
     app.bookmark_cursor = 0;
-    if app.bookmarks.is_empty() {
-        app.status = "no bookmarks here".into();
-    }
 }
 
 fn apply_pins(app: &mut App, payload: PinsPayload) {
@@ -1020,10 +1018,8 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
         .collect();
     app.pins_loaded = true;
     app.pins_open = true;
+    // said in the box alone when it is empty, as the bookmarks are (review-log 747).
     app.pin_cursor = 0;
-    if app.pins.is_empty() {
-        app.status = "nothing pinned here".into();
-    }
 }
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
