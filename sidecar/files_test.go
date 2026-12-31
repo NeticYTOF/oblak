@@ -5,7 +5,12 @@ package main
 // file of the same name goes, and the two size limits.
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -183,5 +188,126 @@ func TestAResponseOverTheLimitIsRefusedRatherThanRead(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "response over") {
 		t.Fatalf("the refusal does not name the limit: %v", err)
+	}
+}
+
+func TestUploadRefusesWhatItCannotSendBeforeAskingSlack(t *testing.T) {
+	dir := t.TempDir()
+	w := aWorkspace("http://127.0.0.1:1/api") // nothing listens here: a check that got past these would fail loudly
+
+	if _, err := w.uploadOne(context.Background(), dir); err == nil || !strings.Contains(err.Error(), "not a file") {
+		t.Fatalf("a directory came back as %v", err)
+	}
+
+	empty := filepath.Join(dir, "empty.txt")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if _, err := w.uploadOne(context.Background(), empty); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("an empty file came back as %v", err)
+	}
+
+	big := filepath.Join(dir, "big.bin")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := f.Truncate(maxUpload + 1); err != nil {
+		f.Close()
+		t.Skipf("this disk will not make a file of %d bytes: %v", maxUpload+1, err)
+	}
+	f.Close()
+	if _, err := w.uploadOne(context.Background(), big); err == nil || !strings.Contains(err.Error(), "gigabyte") {
+		t.Fatalf("a file over the limit came back as %v", err)
+	}
+}
+
+// aPicture is a png of the given size, encoded here so the test needs no file.
+func aPicture(t *testing.T, wide, tall int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, wide, tall))
+	for x := range wide {
+		for y := range tall {
+			img.Set(x, y, color.RGBA{R: uint8(x), G: uint8(y), B: 0x40, A: 0xff})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func serving(t *testing.T, body []byte) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = rw.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAPictureComesBackAsRowsOfColour(t *testing.T) {
+	srv := serving(t, aPicture(t, 4, 2))
+	w := aWorkspace(srv.URL + "/api")
+
+	got, err := w.thumb(context.Background(), args{URL: srv.URL + "/picture.png", ID: "F01", Width: 4, Height: 2})
+	if err != nil {
+		t.Fatalf("thumb: %v", err)
+	}
+	pic, ok := got.(obj)
+	if !ok {
+		t.Fatalf("thumb answered with %T", got)
+	}
+	if pic["width"] != 4 || pic["height"] != 2 {
+		t.Fatalf("size = %v by %v", pic["width"], pic["height"])
+	}
+	rgb, err := base64.StdEncoding.DecodeString(pic["rgb"].(string))
+	if err != nil {
+		t.Fatalf("rgb is not base64: %v", err)
+	}
+	if len(rgb) != 4*2*3 {
+		t.Fatalf("%d bytes of colour for 4 by 2, wanted %d", len(rgb), 4*2*3)
+	}
+}
+
+func TestSomethingThatIsNotAPictureSaysSo(t *testing.T) {
+	srv := serving(t, []byte("this is not a png"))
+	w := aWorkspace(srv.URL + "/api")
+
+	_, err := w.thumb(context.Background(), args{URL: srv.URL + "/notes.txt", ID: "F02", Width: 10, Height: 10})
+	if err == nil {
+		t.Fatal("a text file was drawn as a picture")
+	}
+	if !said(err, "not_a_picture") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+}
+
+func TestAPictureWiderThanTheLimitSaysSo(t *testing.T) {
+	srv := serving(t, aPicture(t, maxThumbSide+1, 1))
+	w := aWorkspace(srv.URL + "/api")
+
+	_, err := w.thumb(context.Background(), args{URL: srv.URL + "/wide.png", ID: "F03", Width: 10, Height: 10})
+	if err == nil {
+		t.Fatal("a picture over the side limit was drawn")
+	}
+	if !said(err, "picture_too_large") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+}
+
+func TestShadeReadsHexAndFallsBackToWhite(t *testing.T) {
+	for hex, want := range map[string][3]uint64{
+		"ff0000": {255, 0, 0},
+		"00ff00": {0, 255, 0},
+		"0000ff": {0, 0, 255},
+		"zzzzzz": {255, 255, 255},
+		"fff":    {255, 255, 255},
+		"":       {255, 255, 255},
+	} {
+		if got := shade(hex); got != want {
+			t.Errorf("shade(%q) = %v, wanted %v", hex, got, want)
+		}
 	}
 }
