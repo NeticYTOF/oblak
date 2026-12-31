@@ -35,6 +35,12 @@ Eight test names the pages cite have no function anywhere in this tree either: `
 `test_sidecar_cache_cap`, and the short form of the window-cap name (now written in full above, in
 `memory.md` and in `ui-spec.md` 9.1).
 
+Two of those names are names only, and the behaviour they promise is tested here under other ones:
+`memory.md` 2 asks for `test_page_cap` and `test_no_prefetch`; the sidecar's clamp is asserted in `api_test.go`
+(a request for 9999 comes back as 200), and the client's "one page per scroll, nothing else" is asserted in
+`crates/oblak-tui/src/apply.rs` where the outbox is read back as exactly `["history"]`. So the paging claim holds
+here; the names in the page do not.
+
 **What that means, plainly.** A green run on this branch is not the coverage these pages describe. It is this
 branch's own suite - which is smaller - plus one new test. The gap is not a mistake to rename away: either the
 tests and modules come to this branch, or the pages say which claims are unproven here. That decision belongs to
