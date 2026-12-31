@@ -1556,3 +1556,76 @@ func TestBookmarksAndUserGroupsComeBackAsTheFieldsTheCardDraws(t *testing.T) {
 		t.Fatalf("posted %+v", all)
 	}
 }
+
+func TestOneMessageIsAskedForInclusivelyAndKeptOnlyIfItIsTheOne(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"conversations.replies": `{"ok":true,"messages":[
+			{"ts":"1700000000.000050","text":"a neighbour"},
+			{"ts":"1700000000.000100","text":"the one","user":"U01"}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.one(context.Background(), "C1", "1700000000.000100")
+	if err != nil {
+		t.Fatalf("one: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "conversations.replies" {
+		t.Fatalf("posted %+v", all)
+	}
+	for field, want := range map[string]string{"channel": "C1", "ts": "1700000000.000100", "limit": "1", "inclusive": "true"} {
+		if v := all[0].form.Get(field); v != want {
+			t.Errorf("asked for %s=%q, wanted %q", field, v, want)
+		}
+	}
+	if got.TS != "1700000000.000100" || got.Text != "the one" || got.UserID != "U01" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAMessageThatIsNotInItsOwnAnswerIsNotFound(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, map[string]string{
+		"conversations.replies": `{"ok":true,"messages":[{"ts":"1700000000.000050","text":"a neighbour"}]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	_, err := w.one(context.Background(), "C1", "1700000000.000100")
+	if err == nil {
+		t.Fatal("a message that was not in the answer came back as found")
+	}
+	if !said(err, "message_not_found") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+}
+
+func TestEachLeavesOutWhatItCannotRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		rw.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "conversations.replies") {
+			ts := r.PostForm.Get("ts")
+			if ts == "1700000000.000200" {
+				_, _ = rw.Write([]byte(`{"ok":false,"error":"message_not_found"}`))
+				return
+			}
+			_, _ = rw.Write([]byte(`{"ok":true,"messages":[{"ts":"` + ts + `","text":"here","user":"U01"}]}`))
+			return
+		}
+		_, _ = rw.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	w := aWorkspaceFor(srv.URL)
+
+	got := w.each(context.Background(), [][2]string{
+		{"C1", "1700000000.000100"},
+		{"C1", "1700000000.000200"},
+		{"C1", "1700000000.000300"},
+	})
+
+	if len(got) != 2 {
+		t.Fatalf("%d messages came back, wanted the two that could be read: %+v", len(got), got)
+	}
+	if got[0].TS != "1700000000.000100" || got[1].TS != "1700000000.000300" {
+		t.Fatalf("kept %+v", got)
+	}
+}
