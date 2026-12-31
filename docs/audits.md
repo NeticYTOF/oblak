@@ -170,9 +170,9 @@ What would hold this is a list of the commands the client sends, sitting beside 
 so a new command with neither an arm nor a card is caught where it is written. That is a change inside the UI crate
 and it is not mine to make.
 
-For completeness: the sidecar's table has 66 commands (`sidecar/commands.go:36`). The client names 57 of them in
-literals, which is a floor - some are passed through tables rather than written at the call - so at most nine are
-reachable from the socket and not yet from the UI. The exact remainder was not chased.
+For completeness: the sidecar's table has 66 commands (`sidecar/commands.go:36`). A sweep of literals in the client
+named 57 of them, which is a floor - several are passed through variables rather than written at the call. Section 6
+settles it: all 66 are reachable, none is left over.
 
 ## 5. The login path, done 31 dec
 
@@ -194,6 +194,98 @@ run, which is his to do.
 Test: `TestNothingWorksBeforeASession` (`client_test.go`) covers the state before a sign-in. Nothing covers `runLogin`
 itself, because it needs a real browser and a real account. That is the limit, not an omission.
 
+## 6. Every command, and what reads its answer, done 31 dec
+
+All 66 commands in `sidecar/commands.go:36` are reachable from the UI, and every one of their answers has somewhere
+to go. This corrects section 4: the count there was a floor taken from a sweep of literals written at the call, and
+the true answer is that nothing is left over.
+
+What a reader can be:
+
+- `answered()` - a named arm in `apply.rs:224`, which reads the payload itself;
+- the card it opened - the command is asked from a card (`Do::Ask`, `asked`, `searched`, or `ask_and` on a card), so
+  its answer fills that card through `fill_card` (`cards.rs:276`);
+- the status line - the ask carried its own words ("archived", "saved, and due ...", "unpinned"), which `answered()`
+  shows before the match, and the payload is dropped on purpose;
+- nothing - the ask carried neither a card nor words.
+
+| command | what reads its answer |
+|---|---|
+| `activity` | the card it opened |
+| `add_bookmark` | the card it opened |
+| `archive` | the card it opened |
+| `bookmarks` | the card it opened |
+| `channel_info` | `answered()` |
+| `close_dm` | the card it opened |
+| `commands` | `answered()` |
+| `create` | `answered()` |
+| `create_section` | `answered()` |
+| `delete` | the card it opened |
+| `delete_section` | `answered()` |
+| `directory` | `answered()` |
+| `edit` | nothing |
+| `emoji` | `answered()` |
+| `files` | the card it opened |
+| `finish_reminder` | the card it opened |
+| `forward` | `answered()` |
+| `history` | `answered()` |
+| `invite` | the card it opened |
+| `join` | `answered()` |
+| `kick` | the card it opened |
+| `leave` | the card it opened |
+| `mark_read` | nothing |
+| `mark_thread` | nothing |
+| `mark_unread` | `answered()` |
+| `move` | `answered()` |
+| `mute` | `answered()` |
+| `notify` | `answered()` |
+| `open_dm` | `answered()` |
+| `permalink` | `answered()` |
+| `person` | `answered()` |
+| `pin` | the status line |
+| `pins` | the card it opened |
+| `react` | the status line |
+| `remind` | the card it opened |
+| `reminders` | the card it opened |
+| `remove_bookmark` | the card it opened |
+| `rename` | `answered()` |
+| `save` | the card it opened |
+| `save_file` | `answered()` |
+| `saved` | the card it opened |
+| `schedule` | the card it opened |
+| `scheduled` | the card it opened |
+| `search` | the card it opened |
+| `send` | `answered()` |
+| `set_keywords` | `answered()` |
+| `set_presence` | the card it opened |
+| `set_profile` | the card it opened |
+| `set_purpose` | the card it opened |
+| `set_status` | the card it opened |
+| `set_topic` | the card it opened |
+| `sidebar` | `answered()` |
+| `slash` | `answered()` |
+| `snooze` | the card it opened |
+| `star` | `answered()` |
+| `subscribe_thread` | the card it opened |
+| `thread` | `answered()` |
+| `threads` | the card it opened |
+| `thumb` | `answered()` |
+| `typing` | nothing |
+| `unpin` | the card it opened |
+| `unreact` | the status line |
+| `unsave` | the card it opened |
+| `unschedule` | the card it opened |
+| `upload` | the card it opened |
+| `usergroups` | `answered()` |
+
+The four with nothing are `edit`, `mark_read`, `mark_thread` and `typing`. Three of them answer with an empty
+acknowledgement and an error would still reach `refused()`. `edit` is the one that carries something a person would
+want - the edited message - and it is dropped; the change appears only when `message_changed` comes back over the
+socket, so with the socket down an edit is accepted and shows nothing.
+
+Test: none. A list of commands and the reader each expects, held beside `answered()`, would catch a new command added
+with neither an arm nor a card. That is a change inside the UI crate, so it is written down and not made.
+
 ## Next, in order
 
 1. ~~**Error codes.**~~ Done above.
@@ -208,23 +300,16 @@ Each item ends either with a test named, or with a line here saying there is non
 
 All of these are writing, in the sidecar or in a page, none of them in a UI crate.
 
-1. **`sidecar/wire_test.go`.** The conversions from Slack's JSON to ours: `slackMessage.wire`, `slackAttachment.text`,
-   `blocksText`, `richText`, `system`, and the four `wire()` methods. Fixtures written by hand from Slack's own
-   documentation, never from our own parser, so a tolerant field that stops being tolerated shows up.
-2. **`sidecar/ipc_test.go`.** `conn.put` refusing a frame over `maxLineBytes` (`ipc.go:72`), which today is tested on
-   the client side only, and `serve` answering a line that is not JSON with one `error` event and carrying on
-   (`ipc.go:157-160`).
-3. **`sidecar/session_test.go`.** Save, load and delete a session in a temporary directory, and the crypto split
-   (`session_crypto_windows.go`, `session_crypto_other.go`) proving a saved file is not the token in the clear.
-4. **`commands.go`'s pure helpers.** `said`, `done`, `inOrder`, `level`, `passing`, `listed`: no network, no account,
-   and no test of their own today.
-5. **A command-to-reader table.** The doc form of item 4: every command in `commands.go` with the arm or card that
-   reads its answer, so a command with no reader is visible without reading `apply.rs`. Then the count of the nine
-   left over is settled instead of being a floor.
+1. ~~**`sidecar/wire_test.go`.**~~ Written: 24 tests, hand-written Slack fixtures.
+2. ~~**`sidecar/ipc_test.go`.**~~ Written: 10 tests, the frame limit and the bad-JSON line.
+3. ~~**`sidecar/session_test.go`.**~~ Written: 8 tests, the round trip and one bad record.
+4. ~~**`commands.go`'s pure helpers.**~~ Written: 11 tests in `sidecar/commands_test.go`.
+5. ~~**A command-to-reader table.**~~ Done in section 6, which also settles the count: all 66 are reachable.
 
-Written on 31 dec and not yet run: `sidecar/wire_test.go` (24 tests), `sidecar/ipc_test.go` (10) and
-`sidecar/session_test.go` (8) are on this branch. They parse and are gofmt clean, which is not the same as compiling;
-`go test ./...` in `sidecar/` at 04:00 is their first run and its output belongs here.
+All five are done and written on 31 dec. The four test files - `wire_test.go` (24), `ipc_test.go` (10),
+`session_test.go` (8) and `commands_test.go` (11) - are on this branch and have never been run. They parse and are
+gofmt clean, which is not the same as compiling; `go test ./...` in `sidecar/` at 04:00 is their first run, and its
+output belongs here.
 
 The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, which is the UI crate.
 
