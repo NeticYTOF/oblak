@@ -8,7 +8,7 @@ mod ipc;
 mod open;
 mod sidecar;
 
-use oblak_tui::{fixture, handle, ui, Action};
+use oblak_tui::{backdrop, fixture, handle, palette, ui, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::time::Duration;
 
@@ -41,9 +41,43 @@ fn main() -> std::io::Result<()> {
         }
         app.ui_path = Some(path);
         // The theme is read before the first frame, so a person who chose the light one
-        // never sees a dark flash at start-up.
-        oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
+        // never sees a dark flash at start-up. A look chosen in settings comes back the same way.
+        let kept = app.ui.get_or("theme", "slack dark").to_string();
+        app.wear(&kept);
     }
+
+    // A look from `looks.rs`, worn for this run. `--theme koi` takes the colours from the
+    // recipe and draws its pond behind the messages. Without it the client wears what the
+    // settings kept, and a `--fake` dump and a test, which have no settings, look as they did.
+    if let Some(name) = arg_value(&args, "--theme") {
+        match oblak_tui::Look::named(&name) {
+            Some(look) => app.wear(look.name()),
+            None => {
+                let known = oblak_tui::Look::ALL.map(oblak_tui::Look::name).join(", ");
+                app.status = format!("there is no theme called {name}; there are {known}");
+            }
+        }
+    }
+    // Motion stays off until the loop turns it on: a dumped frame and a test see the end of
+    // every animation, which is what makes the same picture twice (motion.rs says so too).
+    let dumped = args.iter().any(|a| a == "--cells" || a == "--dump-frame");
+    if !dumped {
+        app.may_move = true;
+        app.motion.set(app.theme.motion);
+        // a dump keeps the fine scenery wherever it is taken: it is not this terminal that shows it.
+        app.theme.coarse = !backdrop::fine_here();
+    }
+    // `fill` is the one switch between painting a look's paper and asking the terminal for it: the
+    // loop asks only while it is off, and the frame paints only while it is on. a dump and a
+    // `--size` run have no terminal to ask. one short of 24-bit colour is painted too, because the
+    // paper it was asked for would not match the nearest colour the panes are drawn in
+    // (review-log 688).
+    app.theme.fill |= dumped
+        || args.iter().any(|a| a == "--size")
+        || backdrop::deaf_here()
+        || palette::depth() != palette::Depth::True;
+    // The same number is the same picture: a frame taken twice shows the same pond.
+    app.place_scene(0);
 
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
     // says after a copy or a save, so a dump asks for it by name.
@@ -241,6 +275,13 @@ fn main() -> std::io::Result<()> {
         return out;
     }
     let mut terminal = ratatui::init();
+    // ratatui's own hook gives the screen back and knows nothing of the background, so this goes in
+    // front of it. a release build aborts on a panic, so nothing after `run` could do it instead.
+    let restore = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        backdrop::change(String::new());
+        restore(info);
+    }));
     // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
     // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
     // - which is what stops a pasted three-line block from typing its own newlines and sending the
@@ -249,6 +290,11 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::EnableBracketedPaste
     );
+    // here and not in `run`, which a `--size` harness runs too. a dump can come this way as well,
+    // with `--script`, and it has no frames to wait for.
+    if !dumped {
+        fine_clock();
+    }
     let result = run(
         &mut terminal,
         &mut app,
@@ -270,8 +316,58 @@ fn main() -> std::io::Result<()> {
         std::io::stdout(),
         ratatui::crossterm::event::DisableBracketedPaste
     );
+    // every way out of `run` comes past here, an error included. if nothing was asked for, this
+    // says nothing.
+    backdrop::change(String::new());
     ratatui::restore();
     result
+}
+
+/// while something moves on its own there is a frame this often. a key does not wait for it
+const FRAME: Duration = Duration::from_micros(16_667);
+/// a terminal that cannot take that many is given fewer, but never fewer than this
+const SLOWEST: Duration = Duration::from_millis(50);
+/// what the scenery is given in a terminal that is a page in an app. what a key does is still
+/// drawn at once
+const PAGE: Duration = Duration::from_millis(66);
+/// with nothing moving there is nothing to draw until something happens
+const STILL: Duration = Duration::from_secs(60);
+/// the longest the loop waits whatever the frame clock says. only a key wakes the poll: the
+/// sidecar's lines, the draft clock and a respawn are looked at when the loop turns, so a wait of
+/// `STILL` would leave a reply unread for a minute
+const LISTEN: Duration = Duration::from_millis(80);
+
+/// windows wakes a program up 64 times a second unless it is asked for better, which is too
+/// coarse to wait for a frame with
+#[cfg(windows)]
+fn fine_clock() {
+    #[link(name = "winmm")]
+    extern "system" {
+        fn timeBeginPeriod(ms: u32) -> u32;
+    }
+    // SAFETY: it takes a number, and what it sets ends with the process
+    unsafe {
+        timeBeginPeriod(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn fine_clock() {}
+
+/// how long from one frame to the next, when one takes this long to make and to hand over: a
+/// third of the time is left for everything else
+fn pace(cost: Duration) -> Duration {
+    (cost * 3 / 2).clamp(FRAME, SLOWEST)
+}
+
+/// when the next frame is due. counted from when the last one was due and not from when it came,
+/// or every wait that is a little long would make all of the rest late
+fn next_due(
+    due: std::time::Instant,
+    started: std::time::Instant,
+    every: Duration,
+) -> std::time::Instant {
+    (due + every).max(started + every / 2).min(started + every)
 }
 
 fn run<B>(
@@ -311,6 +407,9 @@ where
     // leaving it to be inferred from a median over several (review-log 669).
     let mut key_names: Vec<String> = Vec::new();
     let mut pending_name: Option<String> = None;
+    let mut cost = Duration::ZERO;
+    let mut frame_due = std::time::Instant::now();
+    let page = backdrop::page_here();
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
@@ -347,6 +446,9 @@ where
             if let Some(id) = app.last_channel() {
                 if let Some(at) = app.rows.iter().position(|r| r.id == id) {
                     app.open(at);
+                    // the page this asks for no longer moves the keys, and after a workspace switch
+                    // they can still be in the message list (review-log 700).
+                    app.composer_focus = true;
                     done.reopen = true;
                 }
             }
@@ -371,6 +473,9 @@ where
                 app.history_asked = false;
                 app.upload_name = None;
                 app.upload_percent = 0;
+                // the lost line can be a join's answer. its words are still in the composer, and with
+                // nothing waiting the next enter asks again (review-log 716).
+                app.joining.clear();
             }
             // A line the reader could not read costs that line and says so. It is not a
             // disconnect: the frame boundary is the newline, so the stream after it is sound.
@@ -479,6 +584,14 @@ where
                 let _ = c.send("sidebar", serde_json::json!({ "team_id": app.team_id }));
             }
         }
+        // slack has said which channel a dm is, so its page is asked for (review-log 699).
+        if let Some(id) = app.open_wanted.take() {
+            ask_open(app, side.ipc(), id);
+        }
+        // words whose channel he has just been let into (review-log 716).
+        for j in std::mem::take(&mut app.join_sends) {
+            send_joined(app, side.ipc(), j);
+        }
         // Cloud drafts are asked for once per open: one request, and the reply fills
         // the composer if Slack has something half-written for that channel.
         if app.drafts_wanted {
@@ -488,18 +601,18 @@ where
             }
         }
         // A page whose authors nobody has named asks for their names once. The
-        // sidecar takes at most fifty ids a call and caches what it has resolved, so
-        // this is one request per page at most.
+        // sidecar caches what it has resolved, and refuses a call with more than fifty ids
+        // whole, which a page and a thread together can be, so they go fifty at a time.
         if app.names_wanted {
             let ids = app.unnamed();
             app.names_wanted = false;
-            if !ids.is_empty() {
-                if let Some(c) = side.ipc() {
+            if let Some(c) = side.ipc() {
+                for some in ids.chunks(50) {
                     let _ = c.send(
                         "people",
                         serde_json::json!({
                             "team_id": app.team_id,
-                            "user_ids": ids,
+                            "user_ids": some,
                         }),
                     );
                 }
@@ -515,6 +628,17 @@ where
             app.thread_typing.clear();
             app.typing_at = None;
         }
+        // the same for the status line: a sentence nobody replaced used to stay for hours
+        // (review-log 713).
+        app.tend_status(std::time::Instant::now());
+        // the look's paper, asked for when it changes and only then. the two slack palettes ask for
+        // nothing, which gives back what a look before them asked for: `app.theme` is the default
+        // look under them, and its paper is not theirs (review-log 688).
+        backdrop::change(if app.theme.fill || !palette::wearing_look() {
+            String::new()
+        } else {
+            backdrop::wear(&app.theme)
+        });
         let started = std::time::Instant::now();
         terminal
             .draw(|f| ui::draw(f, app))
@@ -522,6 +646,8 @@ where
         // Key to paint is the promise this client is measured by, so it is measured: the draw and its
         // flush, not the loop around it (review-log 451).
         app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
+        // one slow frame is an accident and a row of them is a slow terminal
+        cost = (cost * 7 + started.elapsed()) / 8;
         // The frame that answers a key has just been drawn and flushed: that is the interval 9.1
         // budgets, and it is taken here rather than around the draw alone (9.3).
         if let Some(at) = key_at.take() {
@@ -584,7 +710,21 @@ where
             }
             return Ok(());
         }
-        if event::poll(Duration::from_millis(16))? {
+        // the same question `ui::draw` asks before it paints a scene: the two slack palettes have
+        // none, whatever the look under them says
+        let scenery = app.theme.scenery && palette::wearing_look() && app.motion.on();
+        let every = if app.motion.wait() < FRAME {
+            pace(cost).max(if page { FRAME * 2 } else { FRAME })
+        } else if scenery {
+            pace(cost).max(if page { PAGE } else { FRAME })
+        } else {
+            STILL
+        };
+        frame_due = next_due(frame_due, started, every);
+        let wait = frame_due
+            .saturating_duration_since(std::time::Instant::now())
+            .min(LISTEN);
+        if event::poll(wait)? {
             match event::read()? {
                 // A paste arrives as text, and used to be dropped: the loop answered key presses
                 // only (review-log 424, 425). It goes to whichever line has the keys and sends
@@ -598,58 +738,22 @@ where
                         // silently dropping what was typed.
                         // With a thread open, the words go into it: that is what the
                         // composer is pointing at while the pane is on screen.
-                        match (send_args(&app, &text), side.ipc()) {
-                            (Ok(args), Some(c)) => {
-                                // 474: keep the request id and the words, so a refusal from
-                                // Slack can put them back where they came from.
-                                match c.send("send", args) {
-                                    Ok(id) => app.send_wait = Some((id, text.clone())),
-                                    Err(why) => app.send_failed(&text, &why.to_string()),
-                                }
+                        match send_args(&app, &text) {
+                            Ok(args) => {
+                                let place = app.words_key();
+                                send_words(app, side.ipc(), "send", args, text, place);
                             }
-                            // 473: the words go back into the composer rather than being
-                            // dropped: a send that never left is not a sent message.
-                            (Ok(_), None) => app.send_failed(&text, "no sidecar"),
-                            (Err(why), _) => app.send_failed(&text, &why),
+                            Err(why) => app.send_failed(&text, &why),
                         }
                     }
-                    Action::SendToThread(text, root) => {
-                        match (send_args(&app, &text), side.ipc()) {
-                            (Ok(mut args), Some(c)) => {
-                                // The thread is named by the action rather than by the pane, which is
-                                // what makes `Alt+Enter` work with the pane closed (review-log 398).
-                                args["thread_ts"] = serde_json::Value::String(root);
-                                let _ = c.send("send", args);
-                            }
-                            (Ok(_), None) => app.status = "no sidecar".into(),
-                            (Err(why), _) => app.status = why.into(),
-                        }
+                    Action::SendToThread(text, channel, root) => {
+                        // The thread is named by the action rather than by the pane, which is
+                        // what makes `Alt+Enter` work with the pane closed (review-log 398).
+                        let args = reply_args(&app, &text, &channel, &root);
+                        let place = Some(app.reply_key(&channel, &root));
+                        send_words(app, side.ipc(), "send", args, text, place);
                     }
-                    Action::OpenChannel(id) => {
-                        // The composer's text belongs to the channel it was typed in,
-                        // so it is kept before the open replaces it.
-                        if let Some(from) = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
-                        {
-                            app.stash_draft(&from);
-                        }
-                        // Which channel the next open reply should be for: a reply naming another
-                        // channel is one nobody is waiting for (review-log 676).
-                        app.opening = Some(id.clone());
-                        match side.ipc() {
-                            Some(c) => {
-                                let _ = c.send(
-                                    "conversation_open",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": id,
-                                    }),
-                                );
-                            }
-                            None => app.status = "no sidecar".into(),
-                        }
-                    }
+                    Action::OpenChannel(id) => ask_open(app, side.ipc(), id),
                     Action::Search(query) => match side.ipc() {
                         Some(c) => {
                             let kind = app.search_kind.clone();
@@ -694,23 +798,13 @@ where
                         }
                     }
                     Action::Upload(path) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
-                            (Some(channel_id), Some(c)) => {
+                        match (upload_args(&app, &path), side.ipc()) {
+                            (Ok(args), Some(c)) => {
                                 app.upload_name = Some(path.clone());
                                 app.upload_percent = 0;
-                                let _ = c.send(
-                                    "upload",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": channel_id,
-                                        "paths": [path],
-                                    }),
-                                );
+                                let _ = c.send("upload", args);
                             }
-                            (None, _) => app.status = "open a channel first".into(),
+                            (Err(why), _) => app.status = why.into(),
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
@@ -719,7 +813,7 @@ where
                             // Which root the next page is for: a page naming another is one nobody
                             // is waiting for (review-log 677).
                             app.thread_asked = Some(root_ts.clone());
-                            let _ = c.send(
+                            let sent = c.send(
                                 "thread",
                                 serde_json::json!({
                                     "team_id": app.team_id,
@@ -727,38 +821,14 @@ where
                                     "root_ts": root_ts,
                                 }),
                             );
+                            app.thread_request = sent.ok().map(|id| (id, channel_id, root_ts));
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::ThreadOlder(channel_id, root_ts, cursor) => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "thread",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                    "root_ts": root_ts,
-                                    "cursor": cursor,
-                                }),
-                            );
-                        }
-                        None => {
-                            app.thread_paging = false;
-                            app.status = "no sidecar".into();
-                        }
-                    },
-                    Action::Join(channel_id) => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "join",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                }),
-                            );
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::ThreadOlder(channel_id, root_ts, cursor) => {
+                        ask_thread_older(app, side.ipc(), &channel_id, &root_ts, &cursor)
+                    }
+                    Action::Join(channel_id) => ask_join(app, side.ipc(), &channel_id),
                     Action::Logout(team) => match side.ipc() {
                         Some(c) => {
                             let _ = c.send("logout", serde_json::json!({ "team_id": team }));
@@ -788,19 +858,9 @@ where
                         let gap = last_key.map(|t| now.duration_since(t));
                         last_key = Some(now);
                         let due = typing_due(last_typing, gap, now);
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
                         if due && !app.draft.is_empty() {
-                            if let (Some(channel_id), Some(c)) = (open, side.ipc()) {
-                                let mut args = serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "channel_id": channel_id,
-                                    "start": true,
-                                });
-                                if let Some(root) = app.thread_root.clone() {
-                                    args["thread_ts"] = serde_json::Value::String(root);
-                                }
+                            if let (Ok(mut args), Some(c)) = (destination(&app), side.ipc()) {
+                                args["start"] = serde_json::json!(true);
                                 let _ = c.send("typing", args);
                                 last_typing = Some(now);
                             }
@@ -1018,31 +1078,27 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Edit(ts, text) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
-                            (Some(channel_id), Some(c)) => {
-                                let _ = c.send(
-                                    "edit",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": channel_id,
-                                        "ts": ts,
-                                        "text": text,
-                                    }),
-                                );
+                    Action::Edit(channel, ts, text) => {
+                        // the message's own channel, here and in the three below: the open one is
+                        // not it when the message is in the thread pane (review-log 698).
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match home {
+                            Some(channel_id) => {
+                                let args = serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "channel_id": channel_id,
+                                    "ts": ts,
+                                    "text": text,
+                                });
+                                let place = Some(app.edit_key(&channel_id, &ts));
+                                send_words(app, side.ipc(), "edit", args, text, place);
                             }
-                            (None, _) => app.status = "open a channel first".into(),
-                            (_, None) => app.status = "no sidecar".into(),
+                            None => app.send_failed(&text, "open a channel first"),
                         }
                     }
-                    Action::Delete(ts) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::Delete(channel, ts) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "delete",
@@ -1057,11 +1113,9 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::Unreact(ts, emoji) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::Unreact(channel, ts, emoji) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "unreact",
@@ -1077,11 +1131,9 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::React(ts, emoji) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::React(channel, ts, emoji) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "react",
@@ -1155,12 +1207,7 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Workspaces => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send("workspaces", serde_json::json!({}));
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::Workspaces => ask_stored(app, side.ipc(), &mut done),
                     Action::SwitchWorkspace(team_id) => {
                         // The whole client moves: forget the old workspace's state first, so
                         // a frame drawn before the new sidebar arrives cannot show one
@@ -1202,13 +1249,7 @@ where
                     },
                     // 10.1's `r`: ask the sidecar to connect again. It re-runs the same `connect`
                     // the boot does, which is what starts a fresh socket (review-log 611).
-                    Action::Retry => match side.ipc() {
-                        Some(c) => {
-                            let _ =
-                                c.send("connect", serde_json::json!({ "team_id": app.team_id }));
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::Retry => ask_retry(app, side.ipc(), &mut done),
                     Action::Diagnostics => match side.ipc() {
                         Some(c) => {
                             let _ = c
@@ -1400,11 +1441,9 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::FollowThread(root_ts, on) => {
-                        let open = app
-                            .open_channel
-                            .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
-                        match (open, side.ipc()) {
+                    Action::FollowThread(channel, root_ts, on) => {
+                        let home = Some(channel).filter(|c| !c.is_empty());
+                        match (home, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
                                     "follow_thread",
@@ -1425,21 +1464,7 @@ where
                             (_, None) => app.status = "no sidecar".into(),
                         }
                     }
-                    Action::OpenDm(user_id) => match side.ipc() {
-                        Some(c) => {
-                            // `open_dm` answers with the channel, the same shape an opened
-                            // channel has, so the reply opens the pane through the path that
-                            // already exists rather than a second one built for DMs.
-                            let _ = c.send(
-                                "open_dm",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "user_id": user_id,
-                                }),
-                            );
-                        }
-                        None => app.status = "no sidecar".into(),
-                    },
+                    Action::OpenDm(user_id) => ask_dm(app, side.ipc(), user_id),
                     Action::Pin(ts, on) => {
                         // The spec calls this a toggle with a toast: pin when the client does
                         // not hold the message as pinned, unpin when it does. Slack's own answer
@@ -1548,6 +1573,16 @@ fn answer_action(
             *want == name
         };
         if hit {
+            // the loop notes which channel it asked for, and a page nobody asked for does not open. a
+            // plain line answers any channel with its own page, so the id is the page's
+            // (review-log 699).
+            if let (Action::OpenChannel(_), oblak_protocol::Line::Reply(r)) = (action, reply) {
+                app.opening = r
+                    .data
+                    .as_ref()
+                    .and_then(|d| d["channel"]["id"].as_str())
+                    .map(str::to_string);
+            }
             oblak_tui::apply_line(app, reply);
             applied += 1;
         }
@@ -1783,23 +1818,176 @@ fn archive_commands(
     ]
 }
 
-/// What a message send puts on the wire: the team, the channel and the words, plus the thread when
-/// one is open - with a thread on screen the composer is pointing at it. No channel is an answer of
-/// its own rather than a command with a blank channel in it.
-fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
+/// Where the composer points, as every command that goes there says it: the team and the channel,
+/// plus the thread when one is open - with a thread on screen the composer is pointing at it. No
+/// channel is an answer of its own rather than a command with a blank channel in it. One body for a
+/// send, a typing notice and an upload, so none of them can go somewhere else (review-log 698).
+///
+/// A reply takes the thread's channel and not the open one: a thread opened from Activity can be in
+/// another channel. A thread that does not know its channel is refused, because guessing the open
+/// one is how a reply went to the wrong place (review-log 693).
+fn destination(app: &oblak_tui::App) -> Result<serde_json::Value, &'static str> {
     let channel_id = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))
         .ok_or("open a channel first")?;
-    let mut args = serde_json::json!({
+    if let Some(root) = app.thread_root.as_deref() {
+        let home = app
+            .thread_channel
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .ok_or("this thread's channel is not known, open it again")?;
+        return Ok(serde_json::json!({
+            "team_id": app.team_id,
+            "channel_id": home,
+            "thread_ts": root,
+        }));
+    }
+    Ok(serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+    }))
+}
+
+/// What a message send puts on the wire: where the composer points, and the words.
+fn send_args(app: &oblak_tui::App, text: &str) -> Result<serde_json::Value, &'static str> {
+    let mut args = destination(app)?;
+    args["text"] = serde_json::json!(text);
+    Ok(args)
+}
+
+/// What an upload puts on the wire: where the composer points, and the file.
+fn upload_args(app: &oblak_tui::App, path: &str) -> Result<serde_json::Value, &'static str> {
+    let mut args = destination(app)?;
+    args["paths"] = serde_json::json!([path]);
+    Ok(args)
+}
+
+/// A reply on the wire. The channel and the root are taken together, so neither can be filled in
+/// from somewhere else (review-log 693).
+fn reply_args(app: &oblak_tui::App, text: &str, channel_id: &str, root: &str) -> serde_json::Value {
+    serde_json::json!({
         "team_id": app.team_id,
         "channel_id": channel_id,
         "text": text,
-    });
-    if let Some(root) = app.thread_root.clone() {
-        args["thread_ts"] = serde_json::Value::String(root);
+        "thread_ts": root,
+    })
+}
+
+/// Send words somebody typed: a message, a reply or an edit. The request id is kept with the words and
+/// the place they were for, so a refusal can put them back there after he has gone somewhere else
+/// (474, review-log 698). Words that never left go back the same way (473). One body for the three,
+/// because the reply and the edit had neither (699).
+fn send_words(
+    app: &mut oblak_tui::App,
+    conn: Option<&mut ipc::Ipc>,
+    cmd: &str,
+    args: serde_json::Value,
+    text: String,
+    place: Option<String>,
+) {
+    match conn.map(|c| c.send(cmd, args)) {
+        Some(Ok(id)) => app.send_wait.push((id, text, place)),
+        Some(Err(why)) => app.send_refused(place, &text, &why.to_string()),
+        None => app.send_refused(place, &text, "no sidecar"),
     }
-    Ok(args)
+}
+
+/// Ask for the page of the open thread before the one it has. The id is kept, because a refusal names
+/// nothing else, and an ask that never left is not one to wait for (review-log 718).
+fn ask_thread_older(
+    app: &mut oblak_tui::App,
+    conn: Option<&mut ipc::Ipc>,
+    channel_id: &str,
+    root_ts: &str,
+    cursor: &str,
+) {
+    let args = serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": channel_id,
+        "root_ts": root_ts,
+        "cursor": cursor,
+    });
+    app.thread_older = match conn {
+        Some(c) => c.send("thread", args).ok(),
+        None => {
+            app.status = "no sidecar".into();
+            None
+        }
+    };
+    app.thread_paging = app.thread_older.is_some();
+}
+
+/// Ask to join a channel. The id is kept with the words that wait for the answer, if any do; a join that
+/// never left says so and leaves them where they are (review-log 716).
+fn ask_join(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, channel_id: &str) {
+    let args = serde_json::json!({ "team_id": app.team_id, "channel_id": channel_id });
+    let sent = match conn {
+        Some(c) => c.send("join", args).map_err(|e| e.to_string()),
+        None => Err("no sidecar".to_string()),
+    };
+    app.join_asked(channel_id, sent);
+}
+
+/// Send the words that waited for a join. The place is the one they were typed in and not the open one,
+/// because he can have gone somewhere else since; a refusal goes back there too (review-log 716).
+fn send_joined(
+    app: &mut oblak_tui::App,
+    mut conn: Option<&mut ipc::Ipc>,
+    j: oblak_tui::app::Joining,
+) {
+    // the loop deletes the cloud draft of the channel on screen. for one he has left it would stay, and
+    // come back as an unsent message the next time he opens it.
+    let elsewhere = app.words_key().as_deref() != Some(j.place.as_str());
+    if elsewhere && j.team == app.team_id {
+        if let (Some((draft_id, _)), Some(c)) = (app.cloud_draft(&j.channel), conn.as_deref_mut()) {
+            let _ = c.send(
+                "delete_draft",
+                serde_json::json!({ "team_id": j.team, "draft_id": draft_id }),
+            );
+        }
+    }
+    let args = serde_json::json!({
+        "team_id": j.team,
+        "channel_id": j.channel,
+        "text": j.text,
+    });
+    send_words(app, conn, "send", args, j.text, Some(j.place));
+}
+
+/// Ask for a channel he opened, from a key or from the answer that names a dm's channel.
+fn ask_open(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, id: String) {
+    // The composer's text belongs to the place it was typed for, which can be a thread or an edit, so
+    // it is kept before the open replaces it.
+    app.stash_words();
+    // Which channel the next open reply should be for: a reply naming another channel is one nobody
+    // is waiting for (review-log 676).
+    app.opening = Some(id.clone());
+    match conn {
+        Some(c) => {
+            let _ = c.send(
+                "conversation_open",
+                serde_json::json!({ "team_id": app.team_id, "channel_id": id }),
+            );
+        }
+        None => app.status = "no sidecar".into(),
+    }
+}
+
+/// Ask for the dm with a person. The answer names the channel and carries no page, so `opening` holds
+/// the person until it comes: an open he makes meanwhile replaces it, and a page from before it does
+/// not land (review-log 699).
+fn ask_dm(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, user_id: String) {
+    match conn {
+        Some(c) => {
+            let _ = c.send(
+                "open_dm",
+                serde_json::json!({ "team_id": app.team_id, "user_id": user_id }),
+            );
+            app.opening = Some(user_id);
+        }
+        None => app.status = "no sidecar".into(),
+    }
 }
 
 /// How long the composer waits after the last keystroke before the cloud draft is written:
@@ -1859,13 +2047,62 @@ struct Connected {
     reopen: bool,
 }
 
+/// What `r` asks for in a dead session: the same workspace again, or after a sign-out the stored list,
+/// because that workspace is gone. The list's answer picks the next one, and every boot question is
+/// asked again for it, as after a restart (review-log 713).
+fn retry_request(app: &oblak_tui::App, done: &mut Connected) -> (&'static str, serde_json::Value) {
+    if app.is_signed_out() {
+        return stored_request(done);
+    }
+    ("connect", serde_json::json!({ "team_id": app.team_id }))
+}
+
+/// The question whose answer picks a workspace, with everything that follows a pick to be asked again.
+/// `workspaces` only fills the picker's list.
+fn stored_request(done: &mut Connected) -> (&'static str, serde_json::Value) {
+    *done = Connected {
+        reopen: true,
+        ..Connected::default()
+    };
+    ("session", serde_json::json!({}))
+}
+
+/// `r` in a dead session.
+fn ask_retry(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, done: &mut Connected) {
+    match conn {
+        Some(c) => {
+            let (cmd, args) = retry_request(app, done);
+            let _ = c.send(cmd, args);
+        }
+        // nothing was asked, so nothing is connecting: the pane that offers `r` stays.
+        None => {
+            app.state = oblak_protocol::SessionState::Dead;
+            app.status = "no sidecar".into();
+        }
+    }
+}
+
+/// `⏎` on the first-run screen. It asked for the picker's list, which connects to nothing, so a login
+/// made in a terminal meanwhile was found and not used until oblak was started again (review-log 714).
+fn ask_stored(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>, done: &mut Connected) {
+    match conn {
+        Some(c) => {
+            let (cmd, args) = stored_request(done);
+            let _ = c.send(cmd, args);
+        }
+        None => app.status = "no sidecar".into(),
+    }
+}
+
 fn connect_requests(
     app: &oblak_tui::App,
     done: &mut Connected,
 ) -> Vec<(&'static str, serde_json::Value)> {
     let mut out = Vec::new();
     let live = app.state == oblak_protocol::SessionState::Live;
-    if !done.connect && !app.team_id.is_empty() {
+    // a workspace he signed out of cannot be connected to. the stored list, asked for when the sidecar
+    // starts, names the one that comes instead (review-log 707).
+    if !done.connect && !app.team_id.is_empty() && !app.is_signed_out() {
         out.push(("connect", serde_json::json!({ "team_id": app.team_id })));
         done.connect = true;
     }
@@ -1948,7 +2185,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     let Some(oldest) = app.messages().first().map(|m| m.ts.clone()) else {
         return;
     };
-    let _ = c.send(
+    let sent = c.send(
         "history",
         serde_json::json!({
             "team_id": app.team_id,
@@ -1957,6 +2194,7 @@ fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
             "limit": app.history_page(),
         }),
     );
+    app.history_before = sent.ok().map(|id| (id, oldest));
     app.history_asked = true;
     // 9.2 rule 3 asks the list to offer `load more` rather than fetching silently. The fetch
     // is automatic - the cursor reaching the top is the offer - but it says so, because a
@@ -2097,6 +2335,8 @@ mod tests {
         }
         let mut app = oblak_tui::App::new("oblak");
         for want in ["hackclub", "pxl", "general"] {
+            // a stored list names the workspace only while there is none (review-log 697).
+            app.team_id.clear();
             match c.next() {
                 ipc::Drain::Line(line) => oblak_tui::apply_line(&mut app, &line),
                 other => panic!("a line, not {:?}", other),
@@ -2749,6 +2989,11 @@ mod tests {
 
         app.thread_open = true;
         app.thread_root = Some("110.0".to_string());
+        assert!(
+            send_args(&app, "in the thread").is_err(),
+            "a thread with no channel is refused, not sent to the open one"
+        );
+        app.thread_channel = Some(want.clone());
         let args = send_args(&app, "in the thread").expect("a channel is open");
         assert_eq!(
             args["thread_ts"],
@@ -2762,6 +3007,572 @@ mod tests {
             "open a channel first",
             "no channel is an answer, not a command with a blank channel"
         );
+    }
+
+    // Open the thread of the message under the cursor with the key a person uses.
+    fn with_a_thread_open() -> (oblak_tui::App, String) {
+        let mut app = fixture::app();
+        let root = app.messages()[app.msg_cursor].ts.clone();
+        let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);
+        assert_eq!(
+            handle(&mut app, t),
+            Action::OpenThread("C2".into(), root.clone())
+        );
+        (app, root)
+    }
+
+    // Type a line, press Enter, and build the command the loop builds from that action.
+    fn sent_by_enter(app: &mut oblak_tui::App, words: &str) -> serde_json::Value {
+        app.composer_focus = true;
+        app.draft = words.to_string();
+        match handle(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+            Action::Send(text) => send_args(app, &text).expect("there is somewhere to send it"),
+            other => panic!("expected a send, got {:?}", other),
+        }
+    }
+
+    // A reply carries the thread's own channel and ts whatever channel is open. The open channel is
+    // moved by hand here, because a real switch also closes the thread and this half has to hold
+    // on its own if one ever does not (review-log 693).
+    #[test]
+    fn a_reply_goes_to_the_threads_channel_and_not_the_open_one() {
+        let (mut app, root) = with_a_thread_open();
+        app.open_channel = Some(0);
+        assert_eq!(app.open_channel_id(), "C1", "another channel is open");
+        let args = sent_by_enter(&mut app, "for the thread");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+        assert_eq!(args["thread_ts"], serde_json::json!(root));
+        assert_eq!(args["text"], serde_json::json!("for the thread"));
+    }
+
+    // Both ways a channel changes close the thread: the open reply, and Enter in the sidebar, which
+    // moves before any reply. The next send is then a plain message to the new channel, and a
+    // thread page that was still on its way does not bring the pane back (review-log 693).
+    #[test]
+    fn a_change_of_channel_closes_the_thread() {
+        let line = |data: serde_json::Value| {
+            let reply = serde_json::json!({ "kind": "reply", "id": 1, "ok": true, "data": data });
+            ipc::parse_line(&reply.to_string()).expect("a reply line")
+        };
+        let page = |id: &str| {
+            line(serde_json::json!({
+                "channel": { "id": id },
+                "messages": [{ "ts": "1.0", "text": "one" }],
+            }))
+        };
+        for by_sidebar in [false, true] {
+            let (mut app, root) = with_a_thread_open();
+            // the loop notes this when it asks for the page.
+            app.thread_asked = Some(root.clone());
+            oblak_tui::apply_line(&mut app, &page("C2"));
+            assert!(app.thread_open, "a reopen of the same channel keeps it");
+
+            if by_sidebar {
+                app.composer_focus = false;
+                app.focus = oblak_tui::app::Focus::Sidebar;
+                app.cursor = 0;
+                let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+                assert_eq!(handle(&mut app, enter), Action::OpenChannel("C1".into()));
+            } else {
+                app.opening = Some("C1".into());
+                oblak_tui::apply_line(&mut app, &page("C1"));
+            }
+            assert_eq!(app.open_channel_id(), "C1");
+            assert!(!app.thread_open, "the pane is closed");
+            assert!(app.thread_root.is_none(), "so the composer is not a reply");
+            assert!(app.thread_channel.is_none(), "and no channel is left over");
+
+            let late = line(serde_json::json!({
+                "channel_id": "C2",
+                "root_ts": root,
+                "replies": [{ "ts": "1.0", "text": "root" }],
+                "participants": [],
+                "next_cursor": "",
+            }));
+            oblak_tui::apply_line(&mut app, &late);
+            assert!(!app.thread_open, "a late page does not reopen it");
+
+            let args = sent_by_enter(&mut app, "for the channel");
+            assert_eq!(args["channel_id"], serde_json::json!("C1"));
+            assert!(args.get("thread_ts").is_none(), "and carries no thread");
+        }
+    }
+
+    // Words typed in one channel stay with it when Enter in the sidebar opens another: the composer
+    // takes the new channel's own draft, and the old one's comes back with it (review-log 694).
+    #[test]
+    fn a_draft_stays_with_the_channel_it_was_typed_in() {
+        let enter_on = |app: &mut oblak_tui::App, cursor: usize, id: &str| {
+            app.composer_focus = false;
+            app.focus = oblak_tui::app::Focus::Sidebar;
+            app.cursor = cursor;
+            let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(handle(app, enter), Action::OpenChannel(id.into()));
+            // the loop stashes after the key, and by then the channel has moved.
+            let open = app.open_channel_id();
+            assert_eq!(open, id);
+            app.stash_words();
+            // then the page lands.
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": { "channel": { "id": id }, "messages": [{ "ts": "1.0", "text": "one" }] },
+            });
+            let page = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &page);
+        };
+        let mut app = fixture::app();
+        assert_eq!(app.open_channel_id(), "C2");
+        app.drafts = vec![("C1".to_string(), "for pxl".to_string())];
+        app.cloud_drafts = vec![("Dr1".to_string(), "D1".to_string(), "cloud".to_string())];
+        app.draft = "for general".to_string();
+        app.draft_dirty = true;
+
+        // the fixture's first section is C1, C2, D1.
+        enter_on(&mut app, 2, "D1");
+        assert_eq!(app.draft, "", "nothing was typed for alice");
+        assert_eq!(app.kept_draft("C2"), "for general");
+        assert!(
+            app.draft_to_delete().is_none(),
+            "the empty composer does not delete alice's cloud draft"
+        );
+        enter_on(&mut app, 0, "C1");
+        assert_eq!(app.draft, "for pxl", "a channel's own draft comes back");
+        enter_on(&mut app, 1, "C2");
+        assert_eq!(app.draft, "for general");
+        assert_eq!(app.kept_draft("C1"), "for pxl");
+        assert_eq!(app.kept_draft("D1"), "");
+    }
+
+    // Words in the composer stay in the workspace they were typed in. Both workspaces have a C2
+    // here, as they do when a channel is shared, so the id alone cannot keep them apart
+    // (review-log 695).
+    #[test]
+    fn a_workspace_switch_leaves_the_words_behind() {
+        let switch = |app: &mut oblak_tui::App, at: usize, team: &str| {
+            app.ws_open = true;
+            app.ws_cursor = at;
+            let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(handle(app, enter), Action::SwitchWorkspace(team.into()));
+            // the loop's own two lines, repeated because the loop cannot be called from here.
+            app.leave_workspace();
+            app.team_id = team.to_string();
+        };
+        let sidebar = |app: &mut oblak_tui::App| {
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ["C2"] }],
+                    "channels": [{ "id": "C2", "name": "general", "kind": "channel" }],
+                    "me": { "user_name": "a", "user_id": "a" },
+                },
+            });
+            let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &line);
+        };
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.workspaces = ["T1", "T2"]
+            .iter()
+            .map(|id| oblak_tui::app::Workspace {
+                team_id: id.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        assert_eq!(app.open_channel_id(), "C2");
+        app.draft = "for the first".to_string();
+        app.draft_dirty = true;
+
+        switch(&mut app, 1, "T2");
+        assert_eq!(app.draft, "", "no channel is open and no words wait for one");
+        assert!(!app.draft_dirty, "so no cloud draft is written or deleted");
+        sidebar(&mut app);
+        app.open(0);
+        assert_eq!(app.open_channel_id(), "C2");
+        assert_eq!(app.draft, "", "nor do they come back under the same id");
+        assert!(!app.has_draft("C2"), "the sidebar does not mark it");
+        assert!(app.draft_rows().is_empty(), "the drafts list has none");
+        app.draft = "for the second".to_string();
+
+        switch(&mut app, 0, "T1");
+        assert_eq!(app.kept_draft("C2"), "for the first");
+        assert_eq!(app.draft_rows()[0].channel, "C2", "listed by its own id");
+        sidebar(&mut app);
+        app.open(0);
+        assert_eq!(app.draft, "for the first", "the channel still has them");
+
+        switch(&mut app, 1, "T2");
+        assert_eq!(app.kept_draft("C2"), "for the second");
+    }
+
+    // A refresh replaces the rows, and the open channel is a place in them. A new channel above it
+    // moves it down one, and a refresh without it must not hand its place to another channel; the
+    // send carries the same id through both (review-log 694).
+    #[test]
+    fn a_sidebar_refresh_does_not_change_where_a_send_goes() {
+        let refresh = |app: &mut oblak_tui::App, ids: &[&str]| {
+            let channels: Vec<serde_json::Value> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "id": id, "name": id, "kind": "channel" }))
+                .collect();
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ids }],
+                    "channels": channels,
+                    "me": { "user_name": "a", "user_id": "a" },
+                },
+            });
+            let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+            oblak_tui::apply_line(app, &line);
+        };
+        let mut app = fixture::app();
+        assert_eq!(app.open_channel_id(), "C2");
+
+        refresh(&mut app, &["C1", "C0", "C2", "C3"]);
+        assert_eq!(app.rows[1].id, "C0", "the new channel took the old place");
+        let args = sent_by_enter(&mut app, "still for general");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+
+        refresh(&mut app, &["C1", "C0", "C3"]);
+        let args = sent_by_enter(&mut app, "the pane still shows general");
+        assert_eq!(args["channel_id"], serde_json::json!("C2"));
+        assert!(
+            app.sections.iter().all(|s| s.rows.len() == 3),
+            "and the sidebar does not list it"
+        );
+    }
+
+    // A good answer from the sidecar, applied the way the loop applies it. Requests are numbered from
+    // one, so this one is never taken for the answer to a send (review-log 699).
+    fn answer(app: &mut oblak_tui::App, data: serde_json::Value) {
+        let reply = serde_json::json!({ "kind": "reply", "id": 0, "ok": true, "data": data });
+        let line = ipc::parse_line(&reply.to_string()).expect("a reply line");
+        oblak_tui::apply_line(app, &line);
+    }
+
+    // The page of a channel, with one message of our own in it.
+    fn page_of(id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "channel": { "id": id, "name": "faraway", "kind": "private" },
+            "messages": [{ "ts": "100.0", "user_id": "aarav", "text": "on it" }],
+        })
+    }
+
+    // He opens a channel and its page lands.
+    fn opens(app: &mut oblak_tui::App, id: &str) {
+        app.opening = Some(id.to_string());
+        answer(app, page_of(id));
+    }
+
+    // Slack refuses the request with this id.
+    fn refuse(app: &mut oblak_tui::App, id: u64) {
+        let refusal = serde_json::json!({
+            "kind": "reply", "id": id, "ok": false,
+            "error": { "code": "msg_too_long", "message": "message too long" },
+        });
+        let line = ipc::parse_line(&refusal.to_string()).expect("a reply line");
+        oblak_tui::apply_line(app, &line);
+    }
+
+    // C2 is open and the pane shows a thread of C9, as Activity can leave it.
+    fn with_a_thread_from_elsewhere() -> oblak_tui::App {
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        app.thread_asked = Some("100.0".to_string());
+        answer(
+            &mut app,
+            serde_json::json!({
+                "channel_id": "C9",
+                "root_ts": "100.0",
+                "replies": [{ "ts": "100.0", "user_id": "aarav", "text": "root" }],
+                "participants": [],
+                "next_cursor": "",
+            }),
+        );
+        assert_eq!(app.open_channel_id(), "C2");
+        assert_eq!(app.thread_channel.as_deref(), Some("C9"));
+        app
+    }
+
+    fn press(app: &mut oblak_tui::App, code: KeyCode) -> Action {
+        handle(app, KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    // 694's first fault: the pane showed a channel the sidebar does not list, and the sends went to
+    // the one before it. A page from a workspace that was left opens nothing (review-log 698).
+    #[test]
+    fn a_channel_the_sidebar_does_not_list_takes_the_sends() {
+        let mut app = fixture::app();
+        app.draft = "for general".to_string();
+        app.opening = Some("C9".to_string());
+        answer(&mut app, page_of("C9"));
+        assert_eq!(app.open_channel_id(), "C9");
+        assert_eq!(app.draft, "", "general's words did not come along");
+        assert_eq!(app.kept_draft("C2"), "for general");
+        let args = sent_by_enter(&mut app, "for the far one");
+        assert_eq!(args["channel_id"], serde_json::json!("C9"));
+
+        app.opening = Some("C8".to_string());
+        app.leave_workspace();
+        answer(&mut app, page_of("C8"));
+        assert!(app.open_channel.is_none(), "a late page opens nothing");
+        assert!(app.rows.is_empty(), "and adds no row");
+    }
+
+    // 694's second: an edit left open went on after a change of channel, so the next message there
+    // was sent as an edit (review-log 698).
+    #[test]
+    fn an_edit_ends_with_the_change_of_channel() {
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        answer(&mut app, page_of("C2"));
+        app.composer_focus = false;
+        app.draft = "half a thought".to_string();
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it");
+        app.draft = "on it now".to_string();
+
+        opens(&mut app, "C1");
+        assert!(app.editing.is_none());
+        assert_eq!(app.draft, "", "the edit's words are not C1's");
+        let args = sent_by_enter(&mut app, "a message");
+        assert_eq!(args["channel_id"], serde_json::json!("C1"));
+
+        opens(&mut app, "C2");
+        assert_eq!(app.draft, "half a thought", "the channel's own draft");
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it now", "the edit goes on where it stopped");
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Edit("C2".into(), "100.0".into(), "on it now".into())
+        );
+        assert_eq!(app.draft, "half a thought", "and gives the composer back");
+    }
+
+    // 694's third: these took the open channel's id with the ts of a message somewhere else
+    // (review-log 698).
+    #[test]
+    fn a_message_in_the_thread_pane_is_named_by_its_own_channel() {
+        let mut app = with_a_thread_from_elsewhere();
+        let to_the_pane = |app: &mut oblak_tui::App| {
+            app.focus = oblak_tui::app::Focus::Thread;
+            app.composer_focus = false;
+        };
+        to_the_pane(&mut app);
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Edit("C9".into(), "100.0".into(), "root".into())
+        );
+        to_the_pane(&mut app);
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(
+            press(&mut app, KeyCode::Char('d')),
+            Action::Delete("C9".into(), "100.0".into())
+        );
+        press(&mut app, KeyCode::Char('r'));
+        match press(&mut app, KeyCode::Enter) {
+            Action::React(channel, ts, _) => assert_eq!((&*channel, &*ts), ("C9", "100.0")),
+            other => panic!("expected a reaction, got {:?}", other),
+        }
+        press(&mut app, KeyCode::Char('r'));
+        match press(&mut app, KeyCode::Backspace) {
+            Action::Unreact(channel, ts, _) => assert_eq!((&*channel, &*ts), ("C9", "100.0")),
+            other => panic!("expected an unreact, got {:?}", other),
+        }
+    }
+
+    // 694's fourth and seventh: follow and typing paired the thread's root with the open channel, and
+    // an upload had no thread at all, so a file meant for a thread went to everybody
+    // (review-log 698).
+    #[test]
+    fn follow_typing_and_an_upload_go_where_the_composer_points() {
+        let mut app = with_a_thread_from_elsewhere();
+        app.focus = oblak_tui::app::Focus::Thread;
+        app.composer_focus = false;
+        assert_eq!(
+            press(&mut app, KeyCode::Char('f')),
+            Action::FollowThread("C9".into(), "100.0".into(), !app.thread_following)
+        );
+        // typing sends this as it is, with `start` added.
+        let typing = destination(&app).expect("a thread is open");
+        let upload = upload_args(&app, "a.png").expect("a thread is open");
+        for args in [&typing, &upload] {
+            assert_eq!(args["channel_id"], serde_json::json!("C9"));
+            assert_eq!(args["thread_ts"], serde_json::json!("100.0"));
+        }
+        assert_eq!(upload["paths"], serde_json::json!(["a.png"]));
+
+        app.thread_channel = None;
+        assert!(upload_args(&app, "a.png").is_err(), "not a guess");
+        app.close_thread();
+        let upload = upload_args(&app, "a.png").expect("a channel is open");
+        assert_eq!(upload["channel_id"], serde_json::json!("C2"));
+        assert!(upload.get("thread_ts").is_none());
+    }
+
+    // 694's fifth: a half-written reply became the channel's draft, one enter from everybody. The
+    // same for a reply Slack keeps as a cloud draft (review-log 698).
+    #[test]
+    fn a_reply_draft_stays_with_its_thread() {
+        let mut app = fixture::app();
+        app.draft = "for everybody".to_string();
+        press(&mut app, KeyCode::Char('t'));
+        assert!(app.thread_root.is_some());
+        assert_eq!(app.draft, "", "the channel's words are not a reply");
+        assert!(app.draft_to_delete().is_none());
+        app.draft = "a reply".to_string();
+        app.draft_dirty = true;
+        assert!(app.draft_to_save().is_none(), "not the channel's on Slack");
+        app.stash_words();
+        let listed = app.draft_rows();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].channel, "C2");
+
+        app.close_thread();
+        assert_eq!(app.draft, "for everybody");
+        app.focus = oblak_tui::app::Focus::Main;
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('t'));
+        assert_eq!(app.draft, "a reply", "it waited with the thread");
+
+        let mut app = fixture::app();
+        let cloud = |thread: &str| {
+            serde_json::json!({
+                "drafts": [{
+                    "id": "Dr1", "channel_id": "C2", "text": "cloud", "thread_ts": thread,
+                }],
+                "available": true,
+            })
+        };
+        answer(&mut app, cloud("100.0"));
+        assert_eq!(app.draft, "", "a reply is not restored into the channel");
+        answer(&mut app, cloud(""));
+        assert_eq!(app.draft, "cloud", "the channel's own is");
+    }
+
+    // 694's sixth: a refusal that came after a change of channel put the words in the new one's
+    // composer (review-log 698).
+    #[test]
+    fn a_refused_send_goes_back_to_where_it_was_typed() {
+        let mut app = fixture::app();
+        app.send_wait = vec![(7, "for general".to_string(), app.words_key())];
+        opens(&mut app, "C1");
+        refuse(&mut app, 7);
+        assert_eq!(app.draft, "", "C1 does not get them");
+        assert!(app.status.starts_with("message too long"), "{}", app.status);
+        assert_eq!(app.kept_draft("C2"), "for general");
+        opens(&mut app, "C2");
+        assert_eq!(app.draft, "for general", "they are where they were typed");
+    }
+
+    // An `Alt+Enter` reply is written in the channel's composer and is for the thread, so that is
+    // where a refusal puts it: back in the channel it would be one enter from everybody
+    // (review-log 699).
+    #[test]
+    fn a_refused_alt_enter_reply_waits_with_its_thread() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        for connected in [true, false] {
+            let mut app = fixture::app();
+            app.composer_focus = true;
+            app.draft = "a reply".to_string();
+            let alt_enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+            let (text, channel, root) = match handle(&mut app, alt_enter) {
+                Action::SendToThread(text, channel, root) => (text, channel, root),
+                other => panic!("expected a reply, got {:?}", other),
+            };
+            // the loop's own lines, repeated because the loop cannot be called from here.
+            let args = reply_args(&app, &text, &channel, &root);
+            let place = Some(app.reply_key(&channel, &root));
+            let conn = if connected { Some(&mut c) } else { None };
+            send_words(&mut app, conn, "send", args, text, place);
+            if connected {
+                let id = app.send_wait.last().expect("the send is waited for").0;
+                refuse(&mut app, id);
+            }
+            assert_eq!(app.draft, "", "the channel's composer does not get it");
+            assert!(app.status.contains("with their thread"), "{}", app.status);
+            app.composer_focus = false;
+            press(&mut app, KeyCode::Char('t'));
+            assert_eq!(app.draft, "a reply", "the thread has it");
+        }
+    }
+
+    // An edit has left the composer by the time it is refused. Its words wait with the message, and a
+    // message sent just before it is still waited for (review-log 699).
+    #[test]
+    fn a_refused_edit_waits_with_its_message() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.self_id = "aarav".to_string();
+        answer(&mut app, page_of("C2"));
+        let args = send_args(&app, "hello").expect("a channel is open");
+        let place = app.words_key();
+        send_words(&mut app, Some(&mut c), "send", args, "hello".into(), place);
+        let sent = app.send_wait.last().expect("the send is waited for").0;
+
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        app.draft = "on it now".to_string();
+        let (channel, ts, text) = match press(&mut app, KeyCode::Enter) {
+            Action::Edit(channel, ts, text) => (channel, ts, text),
+            other => panic!("expected an edit, got {:?}", other),
+        };
+        let place = Some(app.edit_key(&channel, &ts));
+        let args = serde_json::json!({ "channel_id": channel, "ts": ts, "text": text });
+        send_words(&mut app, Some(&mut c), "edit", args, text, place);
+        let edited = app.send_wait.last().expect("the edit is waited for").0;
+
+        opens(&mut app, "C1");
+        refuse(&mut app, edited);
+        assert_eq!(app.draft, "", "C1 does not get them");
+        assert!(app.status.contains("with their message"), "{}", app.status);
+        refuse(&mut app, sent);
+        assert_eq!(app.kept_draft("C2"), "hello", "nor is the send forgotten");
+
+        opens(&mut app, "C2");
+        app.composer_focus = false;
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.draft, "on it now", "`e` on the message brings them back");
+    }
+
+    // `open_dm` answers with a channel and no page, and nothing handled it. The channel it names is
+    // asked for and opens like any other, unless he has opened something else since
+    // (review-log 699).
+    #[test]
+    fn message_on_a_person_card_opens_the_dm() {
+        let dm = || {
+            serde_json::json!({
+                "channel_id": "D9", "name": "", "kind": "dm", "users": ["U9"],
+            })
+        };
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.draft = "for general".to_string();
+        ask_dm(&mut app, Some(&mut c), "U9".into());
+        answer(&mut app, dm());
+        assert_eq!(app.open_channel_id(), "C2", "there is no page to show yet");
+        // the loop's own two lines.
+        let id = app.open_wanted.take().expect("the page is wanted");
+        ask_open(&mut app, Some(&mut c), id);
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        let last = out.lines().last().expect("a command went out");
+        assert!(last.contains("\"conversation_open\""), "{}", last);
+        assert!(last.contains("\"D9\""), "{}", last);
+        answer(&mut app, page_of("D9"));
+        assert_eq!(app.open_channel_id(), "D9");
+        let args = sent_by_enter(&mut app, "hi");
+        assert_eq!(args["channel_id"], serde_json::json!("D9"));
+        assert_eq!(app.kept_draft("C2"), "for general");
+
+        let mut app = fixture::app();
+        ask_dm(&mut app, Some(&mut c), "U9".into());
+        ask_open(&mut app, Some(&mut c), "C1".into());
+        answer(&mut app, dm());
+        assert!(app.open_wanted.is_none(), "he went somewhere else");
+        answer(&mut app, page_of("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
     }
 
     // The two clocks the composer runs on, which are the parts of the loop nothing could test
@@ -2822,6 +3633,465 @@ mod tests {
             ),
             "a fast run of keys does not send twice"
         );
+    }
+
+    // a frame cannot show how it was paced, so the arithmetic is held here (review-log 690)
+    #[test]
+    fn the_pace_follows_what_a_frame_costs_between_two_ends() {
+        let ms = Duration::from_millis;
+        assert_eq!(pace(Duration::ZERO), FRAME, "nothing drawn yet");
+        assert_eq!(pace(ms(5)), FRAME, "a fast terminal gets no more than this");
+        assert_eq!(pace(ms(20)), ms(30), "a third of the time is left over");
+        assert_eq!(pace(ms(40)), SLOWEST, "a slow one gets no fewer than this");
+        assert_eq!(pace(Duration::from_secs(5)), SLOWEST);
+    }
+
+    #[test]
+    fn a_late_frame_is_made_up_for_and_an_early_one_is_not_waited_for_twice() {
+        let ms = Duration::from_millis;
+        let every = ms(20);
+        let due = std::time::Instant::now();
+        assert_eq!(next_due(due, due, every), due + ms(20), "on time");
+        // a little late: the one after it keeps to the beat
+        assert_eq!(next_due(due, due + ms(5), every), due + ms(20));
+        // very late: half a wait at least, so the lost frames do not all come at once
+        assert_eq!(next_due(due, due + ms(50), every), due + ms(60));
+        // early, because a key was pressed: a whole wait from when it came, and no longer
+        assert_eq!(next_due(due + ms(8), due, every), due + ms(20));
+        // something starts to move after a rest: the far end of `STILL` is not waited for
+        assert_eq!(next_due(due + STILL, due, every), due + ms(20));
+    }
+
+    // a sidecar that starts again after a sign-out connects to the first workspace still stored, and the
+    // one signed out of is not asked for. signed in to again, it is; with none stored the client is where
+    // a first run starts (review-log 707).
+    #[test]
+    fn a_restart_after_a_sign_out_connects_to_what_is_still_stored() {
+        for (stored, team_id, team) in [
+            (vec![("T2", "other"), ("T3", "third")], "T2", "other"),
+            (vec![("T2", "other"), ("T1", "first")], "T1", "first"),
+            (vec![], "", ""),
+        ] {
+            let mut app = fixture::app();
+            app.team_id = "T1".to_string();
+            app.team = "first".to_string();
+            app.draft = "half a thought".to_string();
+            answer(&mut app, serde_json::json!({ "forgotten": "T1" }));
+            assert_eq!(app.state, oblak_protocol::SessionState::Dead);
+            assert_eq!(app.team_id, "T1", "its rows are still on screen");
+
+            // the loop's own lines for a process that has started again.
+            let mut done = Connected {
+                reopen: true,
+                ..Connected::default()
+            };
+            app.state = oblak_protocol::SessionState::Connecting;
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))],
+                "nothing is connected to before the list is back"
+            );
+            let sessions: Vec<serde_json::Value> = stored
+                .iter()
+                .map(|(id, name)| serde_json::json!({ "team_id": id, "team_name": name }))
+                .collect();
+            answer(
+                &mut app,
+                serde_json::json!({ "sessions": sessions, "unreadable": 0 }),
+            );
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(app.team, team);
+            let connect = connect_requests(&app, &mut done);
+            if team_id.is_empty() {
+                assert!(connect.is_empty(), "{:?}", connect);
+                assert_eq!(
+                    app.status,
+                    "no workspace stored: run oblak-sidecar.exe login"
+                );
+                assert!(!app.sidebar_wanted);
+            } else {
+                let args = serde_json::json!({ "team_id": team_id });
+                assert_eq!(connect, vec![("connect", args)]);
+            }
+            if team_id == "T1" {
+                assert_eq!(app.open_channel_id(), "C2");
+                assert_eq!(app.draft, "half a thought");
+            } else {
+                assert!(app.rows.is_empty(), "the old workspace's channels are gone");
+                assert_eq!(app.draft, "");
+                assert_eq!(
+                    app.drafts,
+                    vec![("T1/C2".to_string(), "half a thought".to_string())]
+                );
+            }
+        }
+    }
+
+    // `r` after a sign-out asks what is stored and goes to the first of it, and never for the workspace
+    // that is gone. with none stored it is where a first run starts. a session that is only dead is asked
+    // for again (review-log 713).
+    #[test]
+    fn r_after_a_sign_out_asks_for_what_is_still_stored() {
+        // the loop has been connected all along, so its boot questions count as asked.
+        let asked = || Connected {
+            connect: true,
+            sidebar: true,
+            workspaces: true,
+            reopen: false,
+        };
+        for (sessions, team_id, connect) in [
+            (
+                serde_json::json!([{ "team_id": "T2", "team_name": "other" }]),
+                "T2",
+                vec![("connect", serde_json::json!({ "team_id": "T2" }))],
+            ),
+            (serde_json::json!([]), "", vec![]),
+        ] {
+            let mut app = fixture::app();
+            app.team_id = "T1".to_string();
+            let mut done = asked();
+            answer(&mut app, serde_json::json!({ "forgotten": "T1" }));
+            assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+            assert_eq!(
+                retry_request(&app, &mut done),
+                ("session", serde_json::json!({}))
+            );
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))],
+                "nothing is connected to before the list is back"
+            );
+            answer(
+                &mut app,
+                serde_json::json!({ "sessions": sessions, "unreadable": 0 }),
+            );
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(connect_requests(&app, &mut done), connect);
+        }
+
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        let mut done = asked();
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        assert_eq!(
+            retry_request(&app, &mut done),
+            ("connect", serde_json::json!({ "team_id": "T1" }))
+        );
+        assert!(done.connect && done.sidebar && done.workspaces);
+    }
+
+    // he is in #general without having joined it, has typed `hello` and presses enter: the join is on its
+    // way as request 1 and the words are still in the composer.
+    fn joins_with_words(conn: Option<&mut ipc::Ipc>) -> oblak_tui::App {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        app.draft_set("hello");
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Join("C2".to_string())
+        );
+        ask_join(&mut app, conn, "C2");
+        assert_eq!(app.draft, "hello");
+        app
+    }
+
+    // the join with id 1 worked, and the loop's own lines after it.
+    fn lets_him_in(app: &mut oblak_tui::App, c: &mut ipc::Ipc) {
+        let line = ipc::parse_line(r#"{"kind":"reply","id":1,"ok":true,"data":{"accepted":true}}"#)
+            .expect("a reply line");
+        oblak_tui::apply_line(app, &line);
+        for j in std::mem::take(&mut app.join_sends) {
+            send_joined(app, Some(&mut *c), j);
+        }
+    }
+
+    // one enter joins and sends. the words leave the composer when the join has worked and not before,
+    // and a send slack refuses then brings them back like any other (review-log 716).
+    #[test]
+    fn enter_sends_once_the_join_works() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        assert_eq!(app.status, "joining #general, then sending");
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(app.draft, "");
+        assert_eq!(app.status, "joined #general");
+        assert!(app.rows[1].member);
+        assert_eq!(
+            sent(&written),
+            vec![
+                (
+                    "join".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2" })
+                ),
+                (
+                    "send".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2", "text": "hello" })
+                ),
+            ]
+        );
+        refuse(&mut app, 2);
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.status, "message too long");
+    }
+
+    // he has gone to another channel before the join is answered: the words go to the one they were
+    // typed in, the composer on screen is left alone, and no draft of them stays behind
+    // (review-log 716).
+    #[test]
+    fn words_that_waited_for_a_join_go_where_they_were_typed() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        opens(&mut app, "C1");
+        app.draft_set("for pxl");
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "hello".to_string())];
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(app.open_channel_id(), "C1");
+        assert_eq!(app.draft, "for pxl");
+        assert_eq!(app.kept_draft("C2"), "");
+        assert_eq!(
+            sent(&written)[1..],
+            [
+                (
+                    "delete_draft".to_string(),
+                    serde_json::json!({ "team_id": "T1", "draft_id": "Dr1" })
+                ),
+                (
+                    "send".to_string(),
+                    serde_json::json!({ "team_id": "T1", "channel_id": "C2", "text": "hello" })
+                ),
+            ]
+        );
+    }
+
+    // words he went on typing in after enter are not the ones he sent, so they wait for another enter
+    // (review-log 716).
+    #[test]
+    fn words_changed_during_a_join_are_not_sent() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = joins_with_words(Some(&mut c));
+        app.draft_set("hello and");
+        lets_him_in(&mut app, &mut c);
+        assert_eq!(sent(&written).len(), 1, "only the join went out");
+        assert_eq!(app.draft, "hello and");
+        assert_eq!(
+            app.status,
+            "joined #general · the words have changed, enter sends them"
+        );
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            Action::Send("hello and".to_string())
+        );
+    }
+
+    // a join that fails, never leaves or dies with the sidecar sends nothing and costs no words. enter
+    // asks again (review-log 716).
+    #[test]
+    fn a_join_that_fails_leaves_the_words() {
+        let still = "could not join #general: message too long · the words are still in the composer";
+        let kept =
+            "could not join #general: message too long · the words are kept where they were typed";
+        for (moved, said) in [(false, still), (true, kept)] {
+            let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+            let mut app = joins_with_words(Some(&mut c));
+            if moved {
+                opens(&mut app, "C1");
+            }
+            refuse(&mut app, 1);
+            assert_eq!(app.status, said);
+            if moved {
+                assert_eq!(app.draft, "", "pxl does not get them");
+                opens(&mut app, "C2");
+            }
+            assert_eq!(app.draft, "hello");
+            assert_eq!(app.join_sends, vec![]);
+            assert_eq!(
+                press(&mut app, KeyCode::Enter),
+                Action::Join("C2".to_string())
+            );
+        }
+
+        let mut app = joins_with_words(None);
+        assert_eq!(
+            app.status,
+            "could not join #general: no sidecar · the words are still in the composer"
+        );
+        assert_eq!(app.joining, vec![]);
+
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        app = joins_with_words(Some(&mut c));
+        app.connection_lost();
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.joining, vec![]);
+    }
+
+    // the ask for an older page keeps its own id and the ts it asked the page to end before
+    // (review-log 716).
+    #[test]
+    fn the_older_page_is_known_by_its_request() {
+        let (mut c, _reply_tx, _written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.msg_cursor = 0;
+        history_step(&mut app, Some(&mut c));
+        assert_eq!(
+            app.history_before,
+            Some((1, "1766000000.000100".to_string()))
+        );
+    }
+
+    // the ask for an older page of a thread keeps its id. one that never left, or that died with its
+    // sidecar, is not waited for (review-log 718).
+    #[test]
+    fn an_older_page_of_a_thread_is_waited_for_only_while_it_is_on_its_way() {
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.thread_paging = true;
+        ask_thread_older(&mut app, Some(&mut c), "C2", "1.0", "abc");
+        assert_eq!((app.thread_paging, app.thread_older), (true, Some(1)));
+        assert_eq!(
+            sent(&written),
+            vec![(
+                "thread".to_string(),
+                serde_json::json!({
+                    "team_id": "T1",
+                    "channel_id": "C2",
+                    "root_ts": "1.0",
+                    "cursor": "abc",
+                })
+            )]
+        );
+        app.connection_lost();
+        assert_eq!((app.thread_paging, app.thread_older), (false, None));
+
+        app.thread_paging = true;
+        ask_thread_older(&mut app, None, "C2", "1.0", "abc");
+        assert_eq!((app.thread_paging, app.thread_older), (false, None));
+        assert_eq!(app.status, "no sidecar");
+    }
+
+    // the commands a connection was given, by name and arguments.
+    fn sent(written: &std::sync::Mutex<Vec<u8>>) -> Vec<(String, serde_json::Value)> {
+        let out = String::from_utf8(written.lock().expect("the buffer").clone()).expect("utf8");
+        out.lines()
+            .map(|l| match ipc::parse_line(l).expect("a line") {
+                oblak_protocol::Line::Cmd(cmd) => (cmd.cmd, cmd.args),
+                other => panic!("a command, not {:?}", other),
+            })
+            .collect()
+    }
+
+    // `⏎` on the first-run screen connects to a login made since, without a new start. with still none
+    // it stays where it was, and the key works again (review-log 714).
+    #[test]
+    fn enter_on_the_first_run_screen_connects_to_a_new_login() {
+        let mut app = oblak_tui::App::new("oblak");
+        let mut done = Connected::default();
+        assert_eq!(
+            connect_requests(&app, &mut done),
+            vec![("workspaces", serde_json::json!({}))]
+        );
+        let none = serde_json::json!({ "sessions": [], "unreadable": 0 });
+        answer(&mut app, none.clone());
+        answer(
+            &mut app,
+            serde_json::json!({ "workspaces": [], "unreadable": 0 }),
+        );
+        let one = serde_json::json!({
+            "sessions": [{ "team_id": "T1", "team_name": "hackclub" }],
+            "unreadable": 0,
+        });
+        for (stored, team_id, connect) in [
+            (none, "", vec![]),
+            (
+                one,
+                "T1",
+                vec![("connect", serde_json::json!({ "team_id": "T1" }))],
+            ),
+        ] {
+            assert_eq!(press(&mut app, KeyCode::Enter), Action::Workspaces);
+            let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+            ask_stored(&mut app, Some(&mut c), &mut done);
+            assert_eq!(
+                sent(&written),
+                vec![("session".to_string(), serde_json::json!({}))]
+            );
+            // the picker's list was read before the login too.
+            assert_eq!(
+                connect_requests(&app, &mut done),
+                vec![("workspaces", serde_json::json!({}))]
+            );
+            answer(&mut app, stored);
+            assert_eq!(app.team_id, team_id);
+            assert_eq!(connect_requests(&app, &mut done), connect);
+        }
+        assert_eq!(app.team, "hackclub");
+        app.state = oblak_protocol::SessionState::Live;
+        assert_eq!(
+            connect_requests(&app, &mut done),
+            vec![("sidebar", serde_json::json!({ "team_id": "T1" }))]
+        );
+    }
+
+    // `r` with no sidecar running asks nobody, so the client is not connecting and the pane that offers
+    // `r` stays. with one it is asked to connect (review-log 713, 714).
+    #[test]
+    fn r_with_no_sidecar_stays_dead_and_says_so() {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        let mut done = Connected::default();
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        ask_retry(&mut app, None, &mut done);
+        assert_eq!(app.state, oblak_protocol::SessionState::Dead);
+        assert_eq!(app.status, "no sidecar");
+
+        assert_eq!(press(&mut app, KeyCode::Char('r')), Action::Retry);
+        let (mut c, _reply_tx, written) = ipc::Ipc::without_a_process();
+        ask_retry(&mut app, Some(&mut c), &mut done);
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
+        assert_eq!(
+            sent(&written),
+            vec![(
+                "connect".to_string(),
+                serde_json::json!({ "team_id": "T1" })
+            )]
+        );
+    }
+
+    // the loop itself ages the status line. one turn of it takes down a sentence that was first seen
+    // eight seconds ago and leaves one it has not seen before (review-log 714).
+    #[test]
+    fn a_turn_of_the_loop_takes_an_old_status_down() {
+        for (seen, left) in [(true, ""), (false, "marked read")] {
+            let mut app = fixture::app();
+            app.status = "marked read".to_string();
+            if seen {
+                let then = std::time::Instant::now()
+                    .checked_sub(oblak_tui::App::STATUS_STAYS)
+                    .expect("the machine has been up for eight seconds");
+                app.tend_status(then);
+            }
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).expect("a size");
+            // a script with no keys in it ends after the first frame.
+            run(
+                &mut terminal,
+                &mut app,
+                sidecar::Sidecar::new(String::new()),
+                Vec::new(),
+                false,
+                false,
+                false,
+                true,
+                Vec::new(),
+            )
+            .expect("the loop ends");
+            assert_eq!(app.status, left);
+        }
     }
 
     // The reader drops a line when the queue is full, and the loop has to hear about it: a

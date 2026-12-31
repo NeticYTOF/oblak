@@ -16,8 +16,9 @@ pub enum Action {
     Pin(String, bool),
     /// Open (or create) the DM with a person, from their card.
     OpenDm(String),
-    /// Follow or unfollow a thread: the root ts, and whether it should end up followed.
-    FollowThread(String, bool),
+    /// Follow or unfollow a thread: its own channel, the root ts, and whether it should end up
+    /// followed.
+    FollowThread(String, String, bool),
     /// Set our own status, from the settings prompt. Empty clears it.
     SetStatus(String),
     /// Set the topic of the channel on screen, from the prompt. Empty clears it.
@@ -38,11 +39,13 @@ pub enum Action {
     SaveFile(String, String),
     /// Stop an upload that is moving, by the file id the progress line carried (review-log 377).
     CancelUpload(String),
-    React(String, String),
+    /// These four name the message by its own channel first, then its ts: a message in the thread pane
+    /// can be in another channel than the open one (review-log 698).
+    React(String, String, String),
     Typing,
-    Unreact(String, String),
-    Edit(String, String),
-    Delete(String),
+    Unreact(String, String, String),
+    Edit(String, String, String),
+    Delete(String, String),
     Pins,
     Bookmarks,
     OpenLink(String),
@@ -57,8 +60,8 @@ pub enum Action {
     /// the first page).
     Files(String),
     /// Send the draft into a thread without opening its pane: `Alt+Enter` on a message, with the
-    /// root ts it belongs to (review-log 398).
-    SendToThread(String, String),
+    /// channel and the root ts it belongs to (review-log 398, 693).
+    SendToThread(String, String, String),
     JoinChannel(String),
     Drafts,
     Copy(String),
@@ -138,7 +141,20 @@ fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// One key, and then the words that waited for the composer to be empty (review-log 707).
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    // he is at the keys, so what the line says about a lost send has been in front of him.
+    app.lost_read = true;
+    let action = dispatch(app, key);
+    if app.give_back() && key.code == KeyCode::Backspace {
+        // the key that cleared the line may still be held down, and at the end of these words it would
+        // go on and delete them. at the start there is nothing before the caret to delete.
+        app.caret = Some(0);
+    }
+    action
+}
+
+fn dispatch(app: &mut App, key: KeyEvent) -> Action {
     // The detail overlay is read-only, so any key closes it: there is nothing to move in it and a
     // person closing it should not have to find the one key that does (review-log 446).
     if app.detail_open {
@@ -168,16 +184,22 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         return Action::Workspaces;
     }
     // 10.1: a dead session takes the keys, because nothing in the panes behind it can do anything.
-    // `r` retries and `ctrl+q` quits; every other key is nothing (review-log 611).
+    // `r` retries and `ctrl+q` quits; every other key says so (review-log 611, 713).
     if app.state == oblak_protocol::SessionState::Dead {
         if key.code == KeyCode::Char('r') && !ctrl && !shift {
             app.state = oblak_protocol::SessionState::Connecting;
-            app.status = "connecting".into();
+            // the workspace signed out of cannot be connected to: the loop asks which are stored.
+            app.status = if app.is_signed_out() {
+                "looking for another workspace".into()
+            } else {
+                "connecting".into()
+            };
             return Action::Retry;
         }
         if key.code == KeyCode::Char('q') && ctrl {
             return Action::Quit;
         }
+        no_key_here(app);
         return Action::None;
     }
     // 5.4's resize keys come first: they are about the frame rather than about whichever pane has
@@ -368,20 +390,17 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         _ => {}
     }
 
-    // Alt+up and Alt+down are the spec's next and previous unread channel, and they are
-    // global because the sidebar is not always where the hand is.
-    if key.modifiers.contains(KeyModifiers::ALT) {
-        match key.code {
-            KeyCode::Up => {
-                app.move_unread(false);
-                return Action::None;
-            }
-            KeyCode::Down => {
-                app.move_unread(true);
-                return Action::None;
-            }
-            _ => {}
+    // Alt+up and Alt+down are `N` and `n` for a hand on the arrows (8.3), so they need the sidebar's
+    // keys: its cursor is drawn only then, and moving it unseen looks like a dead key. elsewhere they
+    // stop here, because a plain up in an empty composer edits the last message (review-log 704).
+    if key.modifiers.contains(KeyModifiers::ALT) && matches!(key.code, KeyCode::Up | KeyCode::Down)
+    {
+        if app.focus == Focus::Sidebar {
+            app.move_unread(key.code == KeyCode::Down);
+        } else {
+            app.status = "alt with the arrows is for the sidebar: ctrl+b first".into();
         }
+        return Action::None;
     }
 
     // Ctrl+, is settings, from anywhere a person can be: it is about the app rather than
@@ -489,6 +508,29 @@ pub fn handle(app: &mut App, key: KeyEvent) -> Action {
         Focus::Sidebar => sidebar_keys(app, key),
         Focus::Main => main_keys(app, key, shift),
         Focus::Thread => thread_keys(app, key),
+    }
+}
+
+/// A key pressed in a dead session: say why it did nothing. When the connection is what is gone the
+/// reason already on the line stays behind it, because it says when the next try is (review-log 713).
+fn no_key_here(app: &mut App) {
+    if app.is_signed_out() {
+        let team = if app.team.is_empty() {
+            &app.team_id
+        } else {
+            &app.team
+        };
+        app.status = format!(
+            "signed out of {}: r looks for another workspace, ctrl+q quits",
+            team
+        );
+        return;
+    }
+    let why = "not connected: only r and ctrl+q work";
+    if app.status.is_empty() {
+        app.status = why.to_string();
+    } else if !app.status.starts_with(why) {
+        app.status = format!("{} · {}", why, app.status);
     }
 }
 
@@ -693,11 +735,12 @@ fn open_picker(app: &mut App) {
 /// Fill the composer with the last message you sent, in edit mode. One body for two keys - `Ctrl+E`
 /// from the list and `\u{2191}` on an empty composer - so the two cannot drift (review-log 397).
 fn edit_last_message(app: &mut App) -> Action {
-    match app.messages().iter().rev().find(|m| app.mine(m)).cloned() {
+    // a deleted one is passed over: there is nothing left of it to edit (review-log 704).
+    let mut own = app.messages().iter().rev().filter(|m| app.mine(m));
+    let last = own.find(|m| !m.is_deleted).cloned();
+    match last {
         Some(m) => {
-            app.editing = Some(m.ts.clone());
-            app.draft_set(m.text.clone());
-            app.composer_focus = true;
+            app.begin_edit(&m);
             app.status = "editing your last message".into();
         }
         None => app.status = "you have not sent anything here".into(),
@@ -705,16 +748,37 @@ fn edit_last_message(app: &mut App) -> Action {
     Action::None
 }
 
+/// Enter while editing. One body for the composer and the list.
+fn save_edit(app: &mut App, ts: String) -> Action {
+    // 472: an edit is a message too, so the 4000-character refusal applies to it and
+    // leaves the edit armed rather than stranding the words.
+    let n = app.draft.chars().count();
+    if n > MAX_MESSAGE_CHARS {
+        app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+        return Action::None;
+    }
+    let channel = app.editing_channel.clone().unwrap_or_default();
+    let text = std::mem::take(&mut app.draft);
+    app.end_edit();
+    app.status = String::new();
+    Action::Edit(channel, ts, text)
+}
+
 /// Slack's own limit on a message, in characters. 471.
-const MAX_MESSAGE_CHARS: usize = 4000;
+pub(crate) const MAX_MESSAGE_CHARS: usize = 4000;
 
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
     // which is 8.5's "send to thread". The other half of that line - quoting the selection - is not
     // built, and `functional-gaps.md` says so (review-log 398).
     if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
-        let root = match app.messages().get(app.msg_cursor) {
-            Some(m) => m.thread_ts.clone().unwrap_or_else(|| m.ts.clone()),
+        // the channel is the message's own, as it is when `t` opens the thread: the pane may be
+        // showing a thread from another channel (review-log 693).
+        let (channel, root) = match app.messages().get(app.msg_cursor) {
+            Some(m) => (
+                m.channel_id.clone(),
+                m.thread_ts.clone().unwrap_or_else(|| m.ts.clone()),
+            ),
             None => {
                 app.status = "open a channel first".into();
                 return Action::None;
@@ -751,7 +815,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         app.draft_dirty = true;
         app.status = format!("sent into the thread {}", root);
-        return Action::SendToThread(text, root);
+        return Action::SendToThread(text, channel, root);
     }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
@@ -784,6 +848,17 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         return completion_keys(app, key);
     }
     match key.code {
+        // An edit open in the composer is cancelled by the first esc and the keys stay where they
+        // are: one press must not both throw the edit away and take the composer out from under it.
+        // The second esc leaves (his call, 31 dec, review-log 746).
+        KeyCode::Esc if app.editing.is_some() => {
+            app.draft.clear();
+            app.caret = None;
+            app.anchor = None;
+            app.end_edit();
+            app.status = "edit cancelled".into();
+            Action::None
+        }
         // Out of the composer and into the message list: the words stay where they are.
         KeyCode::Esc | KeyCode::Tab => {
             app.composer_focus = false;
@@ -813,31 +888,37 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             Action::Typing
         }
         KeyCode::Enter => {
-            if let Some(ts) = app.editing.take() {
-                let text = std::mem::take(&mut app.draft);
-                // 472: an edit is a message too, so the 4000-character refusal applies to it and
-                // leaves the edit armed rather than stranding the words.
-                let n = text.chars().count();
-                if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
-                    app.editing = Some(ts);
-                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
-                    return Action::None;
-                }
-                app.status = String::new();
-                return Action::Edit(ts, text);
-            }
-            let text = std::mem::take(&mut app.draft);
-            if text.trim().is_empty() {
-                return Action::None;
+            if let Some(ts) = app.editing.clone() {
+                return save_edit(app, ts);
             }
             // 471: Slack refuses anything over 4000 characters, and the client sent it anyway:
             // the refusal came back as an error and the words were gone with the draft. The
             // send is refused here instead, with the count, and the draft stays where it is.
-            let n = text.chars().count();
-            if n > MAX_MESSAGE_CHARS {
-                app.draft = text;
+            // before the join, because a channel is not joined for words that cannot go to it (716).
+            let n = app.draft.chars().count();
+            if n > MAX_MESSAGE_CHARS && !app.draft.trim().is_empty() {
                 app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
+                return Action::None;
+            }
+            // the pane says that this key joins, and opening a channel puts the keys here and not in the
+            // list. slack takes no words from somebody who is not in the channel, so they go once the
+            // join has worked, and stay in the composer until then. a reply goes to the thread's own
+            // channel, which can be another one (review-log 714, 716).
+            if app.thread_root.is_none() && !app.open_member() {
+                if let Some(id) = app.open_row().map(|r| r.id.clone()) {
+                    if app.draft.trim().is_empty() || app.join_then_send(&id) {
+                        return Action::Join(id);
+                    }
+                    return Action::None;
+                }
+            }
+            // the event that says he is in can come before the join's own answer. what is sent by hand
+            // in between must not be sent again by that answer (review-log 716).
+            if let Some(place) = app.words_key() {
+                app.joining.retain(|j| j.place != place);
+            }
+            let text = std::mem::take(&mut app.draft);
+            if text.trim().is_empty() {
                 return Action::None;
             }
             // Sending empties the composer, which is the loop's cue to delete the cloud
@@ -1372,13 +1453,10 @@ fn settings_change(app: &mut App) -> Action {
             Action::None
         }
         SettingKind::Theme => {
-            let themes = crate::palette::THEMES;
-            let at = themes
-                .iter()
-                .position(|t| *t == crate::palette::theme_name())
-                .unwrap_or(0);
-            let next = themes[(at + 1) % themes.len()];
-            crate::palette::set_theme(next);
+            // The two built-in palettes, then the thirteen looks. `wear` is the path start-up takes,
+            // so the colours, the scenery and the motion all change on the frame after the key.
+            let next = crate::palette::next_theme();
+            app.wear(next);
             app.ui.set("theme", next);
             app.save_ui();
             Action::None
@@ -2016,15 +2094,21 @@ fn react_keys(app: &mut App, key: KeyEvent) -> Action {
             let name = rows.get(app.react_cursor).map(|(n, _)| n.clone());
             // The message the picker was opened for. The fallback is for the paths that open the
             // overlay without going through a list, and keeps them working (review-log 490).
-            let ts = app
-                .react_ts
-                .clone()
-                .or_else(|| app.messages().get(app.msg_cursor).map(|m| m.ts.clone()));
+            let on = app.react_channel.clone().zip(app.react_ts.clone());
+            let on = on.or_else(|| {
+                app.messages()
+                    .get(app.msg_cursor)
+                    .map(|m| (m.channel_id.clone(), m.ts.clone()))
+            });
             let remove = key.code == KeyCode::Backspace;
             app.reacting = false;
-            match (ts, name) {
-                (Some(ts), Some(name)) if remove => Action::Unreact(ts, app.emoji_reaction(&name)),
-                (Some(ts), Some(name)) => Action::React(ts, app.emoji_reaction(&name)),
+            match (on, name) {
+                (Some((channel, ts)), Some(name)) if remove => {
+                    Action::Unreact(channel, ts, app.emoji_reaction(&name))
+                }
+                (Some((channel, ts)), Some(name)) => {
+                    Action::React(channel, ts, app.emoji_reaction(&name))
+                }
                 _ => Action::None,
             }
         }
@@ -2232,7 +2316,15 @@ fn open_search(app: &mut App) {
     // made the pane empty on every ask, which reads as a search that failed (review-log 581).
     app.search_cursor = 0;
     app.search_page = 1;
-    app.search_pending = true;
+    // the two local kinds are drawn from what is loaded, so there is nothing to wait for (review-log
+    // 578, 745).
+    app.search_pending = search_asks(&app.search_kind);
+}
+
+/// whether a kind is asked of slack. people and channels are filters over what the client holds
+/// (review-log 569).
+fn search_asks(kind: &str) -> bool {
+    kind == "messages" || kind == "files"
 }
 
 /// 10.8's four kinds, in the order the spec lists them: messages, files, people, channels. The two
@@ -2307,19 +2399,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
         }
     }
     if app.thread_open {
-        app.thread_open = false;
-        app.thread_root = None;
-        app.thread_messages.clear();
-        app.thread_participants.clear();
-        app.thread_cursor = 0;
-        // The count belonged to that opening of the pane: a new thread starts with nothing waiting
-        // (review-log 500).
-        app.new_replies = 0;
-        // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
-        // the thing the next keystroke goes to.
-        if app.focus == Focus::Thread {
-            app.focus = Focus::Main;
-        }
+        app.close_thread();
         return Action::None;
     }
     let m = match app.messages().get(app.msg_cursor) {
@@ -2330,10 +2410,15 @@ fn open_or_close_thread(app: &mut App) -> Action {
     let channel = m.channel_id.clone();
     // Open the pane now, empty, rather than when the reply lands: the second press of
     // `t` closes it, and until the page arrives it says there are no replies yet.
-    app.thread_root = Some(root.clone());
+    // words typed for the channel are not a reply, so they wait there (review-log 698).
+    app.move_words(|app| {
+        app.thread_root = Some(root.clone());
+        // with the root and not when the page lands: a reply can be sent before then (review-log 693).
+        app.thread_channel = Some(channel.clone());
+    });
     app.thread_messages.clear();
     app.thread_participants.clear();
-    app.thread_cursor = 0;
+    app.thread_to(0);
     app.new_replies = 0;
     app.thread_open = true;
     Action::OpenThread(channel, root)
@@ -2398,6 +2483,14 @@ fn thread_older(app: &mut App) -> Action {
     Action::ThreadOlder(channel, root, cursor)
 }
 
+/// Follow the open thread, or stop. The thread's own channel goes with its root (review-log 698).
+fn follow_thread(app: &App) -> Action {
+    match (app.thread_channel.clone(), app.thread_root.clone()) {
+        (Some(channel), Some(root)) => Action::FollowThread(channel, root, !app.thread_following),
+        _ => Action::None,
+    }
+}
+
 fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
     // `g g` is read from the same pending flag the main list uses. The two panes never have the
     // keys at once, so one flag is enough and a second one would be a second thing to reset.
@@ -2416,17 +2509,33 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
             app.focus = Focus::Main;
             Action::None
         }
+        // a message taller than the pane is read by line before the cursor leaves it. the counts move
+        // here too, so keys that arrive between two frames each move one line.
+        KeyCode::Up | KeyCode::Char('k') if app.thread_line.get() > 0 => {
+            app.thread_line.set(app.thread_line.get() - 1);
+            app.thread_below.set(app.thread_below.get() + 1);
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') if app.thread_below.get() > 0 => {
+            app.thread_line.set(app.thread_line.get() + 1);
+            app.thread_below.set(app.thread_below.get() - 1);
+            Action::None
+        }
         // Walking up past the first loaded reply asks for the page before it (review-log 504).
         KeyCode::Up | KeyCode::Char('k') => {
             if app.thread_cursor == 0 {
                 return thread_older(app);
             }
-            app.thread_cursor = app.thread_cursor.saturating_sub(1);
+            app.thread_to(app.thread_cursor.saturating_sub(1));
+            // reading upward, the line above is the last one of the message above (review-log 704).
+            app.thread_end.set(true);
             Action::None
         }
         KeyCode::Down | KeyCode::Char('j') => {
-            let last = app.thread_messages.len().saturating_sub(1);
-            app.thread_cursor = (app.thread_cursor + 1).min(last);
+            // on the last message there is nowhere to go, and a scrolled one stays where it is.
+            if app.thread_cursor + 1 < app.thread_messages.len() {
+                app.thread_to(app.thread_cursor + 1);
+            }
             // Walking to the end is being at the end: the count is of replies you have not reached.
             if app.thread_cursor + 1 >= app.thread_messages.len() {
                 app.new_replies = 0;
@@ -2435,27 +2544,31 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Char('g') => {
             if pending_g {
-                app.thread_cursor = 0;
+                app.thread_to(0);
             } else {
                 app.pending_g = true;
             }
             Action::None
         }
         KeyCode::Char('G') => {
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             app.new_replies = 0;
             Action::None
         }
         KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             let last = app.thread_messages.len().saturating_sub(1);
-            app.thread_cursor = (app.thread_cursor + app.history_page()).min(last);
+            let to = (app.thread_cursor + app.history_page()).min(last);
+            if to != app.thread_cursor {
+                app.thread_to(to);
+            }
             Action::None
         }
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            if app.thread_cursor == 0 {
+            // from the middle of a long root the top of it comes first.
+            if app.thread_cursor == 0 && app.thread_line.get() == 0 {
                 return thread_older(app);
             }
-            app.thread_cursor = app.thread_cursor.saturating_sub(app.history_page());
+            app.thread_to(app.thread_cursor.saturating_sub(app.history_page()));
             Action::None
         }
         // `d` or `⌫` deletes the reply under the cursor, on a second press, which is 10.4's key and
@@ -2468,23 +2581,23 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                 .thread_messages
                 .get(app.thread_cursor)
                 .map(|m| app.mine(m));
-            let ts = match mine {
+            let on = match mine {
                 Some(true) => app
                     .thread_messages
                     .get(app.thread_cursor)
-                    .map(|m| m.ts.clone()),
+                    .map(|m| (m.channel_id.clone(), m.ts.clone())),
                 Some(false) => {
                     app.status = "not your message".into();
                     return Action::None;
                 }
                 None => None,
             };
-            match (ts, app.deleting.clone()) {
-                (Some(ts), Some(pending)) if pending == ts => {
+            match (on, app.deleting.clone()) {
+                (Some((channel, ts)), Some(pending)) if pending == ts => {
                     app.deleting = None;
-                    return Action::Delete(ts);
+                    return Action::Delete(channel, ts);
                 }
-                (Some(ts), _) => {
+                (Some((_, ts)), _) => {
                     app.deleting = Some(ts);
                     app.status = "press d again to delete this message".into();
                 }
@@ -2496,16 +2609,13 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         // message it was opened for, so choosing an emoji cannot land on the list behind the pane
         // (review-log 490).
         KeyCode::Char('r') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            let ts = app
-                .thread_messages
-                .get(app.thread_cursor)
-                .map(|m| m.ts.clone());
-            if ts.is_none() {
+            let Some(m) = app.thread_messages.get(app.thread_cursor) else {
                 app.status = "no message to react to".into();
                 return Action::None;
-            }
+            };
+            app.react_ts = Some(m.ts.clone());
+            app.react_channel = Some(m.channel_id.clone());
             app.reacting = true;
-            app.react_ts = ts;
             app.react_cursor = 0;
             app.emoji_query.clear();
             if !app.emoji_asked {
@@ -2516,17 +2626,14 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
         // 10.4: `Enter` jumps to the replies that arrived while the pane was not at its end, which
         // is what the `↓ N new replies` line promises (review-log 499).
         KeyCode::Enter if app.new_replies > 0 => {
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             app.new_replies = 0;
             Action::None
         }
         // `f` follows or unfollows the thread from inside the pane too. 485 wrote 10.4's line as
         // "from either focus" and only the list's arm existed, so the key did nothing with the keys
         // in the pane (review-log 496).
-        KeyCode::Char('f') => match app.thread_root.clone() {
-            Some(root) => Action::FollowThread(root, !app.thread_following),
-            None => Action::None,
-        },
+        KeyCode::Char('f') => follow_thread(app),
         // `e` edits the reply under the cursor. The words go into the composer, so the keys go with
         // them: editing from a pane that does not take typing would leave the composer focused and
         // every keystroke still going to the pane (review-log 488).
@@ -2535,11 +2642,14 @@ fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.status = "not your message".into();
                 Action::None
             }
+            // its row withholds the words, so the composer must not show them (review-log 704).
+            Some(m) if m.is_deleted => {
+                app.status = "this message was deleted".into();
+                Action::None
+            }
             Some(m) => {
-                app.editing = Some(m.ts.clone());
-                app.draft_set(m.text.clone());
+                app.begin_edit(&m);
                 app.focus = Focus::Main;
-                app.composer_focus = true;
                 app.status = "editing · ⏎ saves · esc cancels".into();
                 Action::None
             }
@@ -2792,14 +2902,16 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.search_kind = next_search_kind(&app.search_kind).to_string();
                 app.search_cursor = 0;
                 app.search_page = 1;
-                app.search_pending = true;
-                if app.search_kind == "messages" || app.search_kind == "files" {
-                    let q = app.search_query.trim().to_string();
-                    if !q.is_empty() {
-                        return Action::Search(q);
-                    }
-                }
-                return Action::None;
+                let q = app.search_query.trim().to_string();
+                let asks = search_asks(&app.search_kind) && !q.is_empty();
+                // it was set for all four kinds, and nothing answers a kind that asks nobody: people and
+                // channels kept `⟳` in the head, dimmed rows and a dead enter (review-log 745).
+                app.search_pending = asks;
+                return if asks {
+                    Action::Search(q)
+                } else {
+                    Action::None
+                };
             }
             KeyCode::Enter => {
                 // 10.8's searching state: the rows are the previous answer's while an ask is out,
@@ -2891,8 +3003,8 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
     match key.code {
         // Esc drops an edit or a pending delete before anything else.
         KeyCode::Esc if app.editing.is_some() => {
-            app.editing = None;
             app.draft_set("");
+            app.end_edit();
             app.status = "edit cancelled".into();
             Action::None
         }
@@ -2919,7 +3031,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // open: with none, `Tab` keeps whatever it did before (review-log 486).
         KeyCode::Tab if app.thread_open => {
             app.focus = Focus::Thread;
-            app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+            app.thread_to(app.thread_messages.len().saturating_sub(1));
             Action::None
         }
         // Esc from the message list goes back to the composer, which is where the keys
@@ -3085,10 +3197,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             open_picker(app);
             Action::None
         }
-        KeyCode::Char('f') if app.thread_open => match app.thread_root.clone() {
-            Some(root) => Action::FollowThread(root, !app.thread_following),
-            None => Action::None,
-        },
+        KeyCode::Char('f') if app.thread_open => follow_thread(app),
         // `b` lists the channel's bookmarks; enter opens one in the browser, since a
         // terminal cannot draw what a link points at.
         KeyCode::Char('b') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -3240,10 +3349,10 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             let row = app.messages().get(app.msg_cursor).cloned();
             match row {
                 Some(m) if !app.mine(&m) => app.status = "not your message".into(),
+                // its row withholds the words, so the composer must not show them (review-log 704).
+                Some(m) if m.is_deleted => app.status = "this message was deleted".into(),
                 Some(m) => {
-                    app.editing = Some(m.ts.clone());
-                    app.draft_set(m.text.clone());
-                    app.composer_focus = true;
+                    app.begin_edit(&m);
                     app.status = "editing · ⏎ saves · esc cancels".into();
                 }
                 None => app.status = "no message to edit".into(),
@@ -3254,6 +3363,11 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         // still be able to do for a message it cannot render.
         KeyCode::Char('y') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
             match app.messages().get(app.msg_cursor) {
+                // its row withholds the words, so the clipboard must not have them (review-log 705).
+                Some(m) if m.is_deleted => {
+                    app.status = "this message was deleted".into();
+                    Action::None
+                }
                 Some(m) if !m.text.trim().is_empty() => Action::Copy(m.text.clone()),
                 Some(_) => {
                     app.status = "nothing to copy on this message".into();
@@ -3311,20 +3425,23 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
             if !key.modifiers.contains(KeyModifiers::CONTROL) =>
         {
             let mine = app.messages().get(app.msg_cursor).map(|m| app.mine(m));
-            let ts = match mine {
-                Some(true) => app.messages().get(app.msg_cursor).map(|m| m.ts.clone()),
+            let on = match mine {
+                Some(true) => app
+                    .messages()
+                    .get(app.msg_cursor)
+                    .map(|m| (m.channel_id.clone(), m.ts.clone())),
                 Some(false) => {
                     app.status = "not your message".into();
                     return Action::None;
                 }
                 None => None,
             };
-            match (ts, app.deleting.clone()) {
-                (Some(ts), Some(pending)) if pending == ts => {
+            match (on, app.deleting.clone()) {
+                (Some((channel, ts)), Some(pending)) if pending == ts => {
                     app.deleting = None;
-                    return Action::Delete(ts);
+                    return Action::Delete(channel, ts);
                 }
-                (Some(ts), _) => {
+                (Some((_, ts)), _) => {
                     app.deleting = Some(ts);
                     app.status = "press d again to delete this message".into();
                 }
@@ -3339,7 +3456,9 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 return Action::None;
             }
             app.reacting = true;
-            app.react_ts = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
+            let on = app.messages().get(app.msg_cursor).cloned();
+            app.react_ts = on.as_ref().map(|m| m.ts.clone());
+            app.react_channel = on.map(|m| m.channel_id);
             app.react_cursor = 0;
             app.emoji_query.clear();
             if !app.emoji_asked {
@@ -3361,18 +3480,8 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
         }
         KeyCode::Enter => {
             // An edit in progress sends the edit, not a new message.
-            if let Some(ts) = app.editing.take() {
-                let text = std::mem::take(&mut app.draft);
-                // 472: the same refusal as the composer's, from the list as well.
-                let n = text.chars().count();
-                if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
-                    app.editing = Some(ts);
-                    app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
-                    return Action::None;
-                }
-                app.status = String::new();
-                return Action::Edit(ts, text);
+            if let Some(ts) = app.editing.clone() {
+                return save_edit(app, ts);
             }
             // A card on screen takes the key before the thread does: 10.7 says `Enter` on a card
             // opens it, and a card is only on screen when the message is read in full, so this
@@ -3492,7 +3601,7 @@ mod tests {
             "the first three are selected"
         );
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(text, _) => {
+            Action::SendToThread(text, _, _) => {
                 assert_eq!(text, "> hi\nthere", "the quote sits above the words");
             }
             other => panic!("not a thread send: {:?}", other),
@@ -3658,6 +3767,147 @@ mod tests {
             app.draft, "something newer",
             "a newer draft is not overwritten"
         );
+        assert_eq!(
+            app.status, "no sidecar · 1 unsent waiting in #general",
+            "and the older words wait for it"
+        );
+    }
+
+    // words that could not be sent come back one at a time as the composer empties, oldest first, and
+    // each enter sends one message (review-log 707).
+    #[test]
+    fn unsent_words_come_back_when_the_composer_is_empty() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "newer".to_string())];
+        app.draft_set("newer");
+        app.send_failed("first", "no sidecar");
+        app.send_failed("second", "no sidecar");
+        assert_eq!(app.draft, "newer");
+        assert_eq!(app.status, "no sidecar · 2 unsent waiting in #general");
+
+        // a key that leaves words in the composer gives nothing back.
+        handle(&mut app, key(KeyCode::Left));
+        assert_eq!(app.draft, "newer");
+
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("newer".to_string())
+        );
+        assert_eq!(app.draft, "first");
+        assert_eq!(
+            app.status,
+            "words that were not sent are back in the composer · 1 more waiting in #general"
+        );
+        // the cloud draft of the message that went is deleted, and the returned words are not saved.
+        assert_eq!(app.draft_to_save(), None);
+        assert_eq!(app.draft_to_delete(), Some("Dr1".to_string()));
+
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("first".to_string())
+        );
+        assert_eq!(app.draft, "second");
+        assert_eq!(
+            app.status,
+            "words that were not sent are back in the composer"
+        );
+        // words he has changed are his draft like any other.
+        handle(&mut app, key(KeyCode::Char('!')));
+        assert_eq!(
+            app.draft_to_save(),
+            Some(("C2".to_string(), "second!".to_string()))
+        );
+        assert_eq!(app.draft_to_delete(), None);
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("second!".to_string())
+        );
+        assert_eq!(app.draft, "", "none are left");
+    }
+
+    // a send that fails after it made room for waiting words joins the end of the line, and keeps its
+    // cloud draft because it did not go (review-log 707).
+    #[test]
+    fn a_failed_send_waits_behind_the_words_it_made_room_for() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.cloud_drafts = vec![("Dr1".to_string(), "C2".to_string(), "newer".to_string())];
+        app.draft_set("newer");
+        app.send_failed("first", "no sidecar");
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, "first");
+        // the loop's own answer to the send, with no sidecar to take it.
+        app.send_refused(Some("C2".to_string()), "newer", "no sidecar");
+        assert_eq!(app.draft, "first");
+        assert_eq!(app.status, "no sidecar · 1 unsent waiting in #general");
+        assert_eq!(app.draft_to_delete(), None);
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.draft, "newer");
+    }
+
+    // clearing the line with backspace brings waiting words back, and a backspace still held down does
+    // not delete them (review-log 707).
+    #[test]
+    fn a_held_backspace_does_not_delete_the_words_that_came_back() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.draft_set("ab");
+        app.send_failed("first", "no sidecar");
+        for _ in 0..5 {
+            handle(&mut app, key(KeyCode::Backspace));
+        }
+        assert_eq!(app.draft, "first");
+        assert_eq!(app.caret, Some(0));
+    }
+
+    // two refused edits of one message: the first is the edit's own words, the second waits for it, and
+    // `e` brings them back in turn before the message's own (review-log 707).
+    #[test]
+    fn unsent_edits_come_back_with_their_message() {
+        let mut app = crate::fixture::app();
+        app.self_id = "aarav".to_string();
+        let place = "C2/edit/1766000300.000400".to_string();
+        app.send_refused(Some(place.clone()), "one", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · the words are kept with their message"
+        );
+        app.send_refused(Some(place), "two", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · 1 unsent waiting in an edit in #general"
+        );
+        assert_eq!(app.draft, "", "the channel's composer gets neither");
+        for words in ["one", "two", "on it"] {
+            app.composer_focus = false;
+            handle(&mut app, key(KeyCode::Char('e')));
+            assert_eq!(app.draft, words);
+            assert_eq!(
+                handle(&mut app, key(KeyCode::Enter)),
+                Action::Edit(
+                    "C2".to_string(),
+                    "1766000300.000400".to_string(),
+                    words.to_string()
+                )
+            );
+            assert_eq!(app.draft, "");
+        }
+    }
+
+    // his call, 31 dec: the first esc cancels the edit and leaves the composer where it is, the
+    // second leaves the composer. one press never both drops an edit and takes the keys away.
+    #[test]
+    fn the_first_esc_cancels_an_edit_and_the_second_leaves_the_composer() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.editing = Some("100.0".to_string());
+        app.draft_set("changed words");
+        let _ = handle(&mut app, key(KeyCode::Esc));
+        assert_eq!(app.editing, None, "the edit is cancelled");
+        assert!(app.composer_focus, "the composer keeps the keys");
+        let _ = handle(&mut app, key(KeyCode::Esc));
+        assert!(!app.composer_focus, "the second press leaves the composer");
     }
 
     // 472: the same limit on an edit, and the edit stays armed so the words are not stranded in
@@ -3724,12 +3974,181 @@ mod tests {
     #[test]
     fn a_lost_connection_forgets_the_waiting_send() {
         let mut app = crate::fixture::app();
-        app.send_wait = Some((3, "words from the old process".to_string()));
+        app.send_wait = vec![(3, "words from the old process".to_string(), None)];
         app.connection_lost();
         assert!(
-            app.send_wait.is_none(),
+            app.send_wait.is_empty(),
             "the waiting send goes with the connection"
         );
+        assert_eq!(app.draft, "", "and is not given back");
+        assert_eq!(app.drafts, Vec::<(String, String)>::new());
+    }
+
+    // a send that was on its way when the connection died is not sent again and not given back, and the
+    // line says that it may not have gone and where it was for (review-log 713).
+    #[test]
+    fn a_send_lost_with_the_connection_is_said() {
+        let edit = "C2/edit/1766000300.000400";
+        for (places, said) in [
+            (vec![Some("C2")], "a send to #general may not have gone"),
+            (
+                vec![Some("C2/1766000000.000100")],
+                "a send to a thread in #general may not have gone",
+            ),
+            (vec![Some(edit)], "an edit in #general may not have gone"),
+            (vec![Some("D1")], "a send to alice may not have gone"),
+            (vec![None], "a send may not have gone"),
+            (
+                vec![Some("C2"), Some("C1"), Some("C2")],
+                "3 sends may not have gone: #general, #pxl",
+            ),
+            (vec![], ""),
+        ] {
+            let mut app = crate::fixture::app();
+            app.send_wait = places
+                .iter()
+                .map(|p| (3, "hello".to_string(), p.map(str::to_string)))
+                .collect();
+            app.status.clear();
+            app.connection_lost();
+            assert_eq!(app.status_line(), said);
+            assert_eq!(app.draft, "");
+        }
+    }
+
+    // the lines about the restart do not take its place, and it stays until he has been at the keys on a
+    // connection that works (review-log 713).
+    #[test]
+    fn a_lost_send_is_said_until_he_is_back_at_the_keys() {
+        use oblak_protocol::SessionState::{Connecting, Dead, Live};
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let mut app = crate::fixture::app();
+        app.send_wait = vec![(3, "hello".to_string(), Some("C2".to_string()))];
+        app.state = Dead;
+        app.status = "sidecar stopped, retrying in 1s".to_string();
+        app.connection_lost();
+        app.tend_status(at(0));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone · sidecar stopped, retrying in 1s"
+        );
+        handle(&mut app, key(KeyCode::Char('j')));
+        app.state = Connecting;
+        app.status = "waiting for the sidecar".to_string();
+        app.tend_status(at(20));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone · waiting for the sidecar"
+        );
+        app.state = Live;
+        app.tend_status(at(21));
+        app.tend_status(at(3600));
+        assert_eq!(
+            app.status_line(),
+            "a send to #general may not have gone",
+            "no key has come since the connection did"
+        );
+        handle(&mut app, key(KeyCode::Char('j')));
+        app.tend_status(at(3601));
+        assert_eq!(app.status_line(), "");
+    }
+
+    // a sentence is on the status line for eight seconds, and a new one has eight of its own
+    // (review-log 713).
+    #[test]
+    fn a_status_goes_after_eight_seconds() {
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let mut app = crate::fixture::app();
+        app.status = "marked read".to_string();
+        app.tend_status(at(0));
+        app.tend_status(at(7));
+        assert_eq!(app.status, "marked read");
+        app.status = "nothing unread".to_string();
+        app.tend_status(at(8));
+        app.tend_status(at(15));
+        assert_eq!(app.status, "nothing unread");
+        app.tend_status(at(16));
+        assert_eq!(app.status, "");
+        // the same words again are a new sentence.
+        app.status = "nothing unread".to_string();
+        app.tend_status(at(17));
+        app.tend_status(at(24));
+        assert_eq!(app.status, "nothing unread");
+        app.tend_status(at(25));
+        assert_eq!(app.status, "");
+    }
+
+    // the same sentence said again while it is still up has eight seconds from then, also when another
+    // one came between them before the loop looked. looking at it is not saying it (review-log 714).
+    #[test]
+    fn a_status_said_again_starts_its_eight_seconds_again() {
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let says: [fn(&mut App); 3] = [
+            |app| app.status = "nothing unread".into(),
+            |app| app.status = format!("nothing {}", "unread"),
+            |app| {
+                app.status = "marked read".into();
+                app.status = "nothing unread".into();
+            },
+        ];
+        for (i, say) in says.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            say(&mut app);
+            app.tend_status(at(0));
+            app.tend_status(at(5));
+            say(&mut app);
+            app.tend_status(at(6));
+            app.tend_status(at(13));
+            assert_eq!(app.status, "nothing unread", "{}", i);
+            app.tend_status(at(14));
+            assert_eq!(app.status, "", "{}", i);
+        }
+    }
+
+    // a line that says what a second press does stays while the press is waited for, and so does the
+    // reason there is no connection. once it is settled the eight seconds start (review-log 713).
+    #[test]
+    fn a_status_that_is_still_true_stays() {
+        use oblak_protocol::SessionState::{Connecting, Dead, Expired, Live, Offline};
+        let t0 = std::time::Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let arms: [fn(&mut App, bool); 5] = [
+            |app, on| app.mark_armed = on,
+            |app, on| app.sign_out_armed = on,
+            |app, on| app.leave_armed = on.then(|| "C2".to_string()),
+            |app, on| app.archive_armed = on.then(|| "C2".to_string()),
+            |app, on| app.deleting = on.then(|| "1766000300.000400".to_string()),
+        ];
+        for (i, arm) in arms.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            app.status = "press it again".to_string();
+            arm(&mut app, true);
+            app.tend_status(at(0));
+            app.tend_status(at(3600));
+            assert_eq!(app.status, "press it again", "{}", i);
+            arm(&mut app, false);
+            app.tend_status(at(3607));
+            assert_eq!(app.status, "press it again", "{}", i);
+            app.tend_status(at(3608));
+            assert_eq!(app.status, "", "{}", i);
+        }
+        for (state, left) in [
+            (Connecting, "why"),
+            (Dead, "why"),
+            (Expired, "why"),
+            (Offline, ""),
+            (Live, ""),
+        ] {
+            let mut app = crate::fixture::app();
+            app.state = state;
+            app.status = "why".to_string();
+            app.tend_status(at(0));
+            app.tend_status(at(3600));
+            assert_eq!(app.status, left, "{:?}", state);
+        }
     }
 
     // 477: opening a channel remembers it, so the next launch can start there.
@@ -3877,18 +4296,24 @@ mod tests {
         app.rows[2].unread = 3;
         app.cursor = 0;
         app.move_unread(true);
-        assert_eq!(app.cursor, 1, "the next unread row is where n goes");
+        // the cursor is a place in the sidebar's order and not in `rows` (review-log 700).
+        let on = |app: &App| app.current_row().unwrap().id.clone();
+        assert_eq!(
+            on(&app),
+            app.rows[1].id,
+            "the next unread row is where n goes"
+        );
         app.cursor = 0;
         let middle = app.rows[1].id.clone();
         app.toggle_mute(&middle);
         app.move_unread(true);
-        assert_eq!(app.cursor, 2, "a muted row in between is skipped");
+        assert_eq!(on(&app), app.rows[2].id, "a muted row in between is skipped");
         // The same with Slack's own mute, which arrives on the row rather than in the local list.
         app.muted_local.clear();
         app.rows[1].muted = true;
         app.cursor = 0;
         app.move_unread(true);
-        assert_eq!(app.cursor, 2, "a row Slack muted is skipped too");
+        assert_eq!(on(&app), app.rows[2].id, "a row Slack muted is skipped too");
     }
 
     // 463: alt+u marks the open channel unread from the selected message.
@@ -4822,12 +5247,15 @@ mod tests {
         let mut app = crate::fixture::app();
         app.thread_open = true;
         app.thread_root = Some("1.1".to_string());
+        // not the open channel, as for a thread opened from Activity (review-log 698).
+        app.thread_channel = Some("C9".to_string());
         app.thread_messages = app.messages().iter().take(3).cloned().collect();
         app.focus = Focus::Thread;
         app.composer_focus = false;
         app.thread_following = false;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(root, follow) => {
+            Action::FollowThread(channel, root, follow) => {
+                assert_eq!(channel, "C9", "the thread's own channel");
                 assert_eq!(root, "1.1");
                 assert!(follow, "it asks to follow when it is not following");
             }
@@ -4835,9 +5263,61 @@ mod tests {
         }
         app.thread_following = true;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(_, follow) => assert!(!follow, "and to unfollow when it is"),
+            Action::FollowThread(_, _, follow) => assert!(!follow, "and to unfollow when it is"),
             other => panic!("f should unfollow the thread, got {other:?}"),
         }
+    }
+
+    // opening a channel puts the keys in the composer, and enter joins from there too, as the pane says.
+    // what was typed is not sent to a channel that would refuse it, and waits in the composer for the
+    // join. a second enter does not join twice, and one after we are in sends by hand (review-log 714,
+    // 716).
+    #[test]
+    fn enter_in_the_composer_of_a_channel_you_are_not_in_joins_it() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Join("C2".to_string())
+        );
+        assert_eq!(app.status, "3 unread · 1 mention");
+        app.draft_set("hello");
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Join("C2".to_string())
+        );
+        assert_eq!(app.draft, "hello");
+        assert_eq!(app.status, "joining #general, then sending");
+        app.draft_set("hello all");
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.draft, "hello all");
+        assert_eq!(app.joining.len(), 1);
+        assert_eq!(app.joining[0].text, "hello all");
+        app.rows[1].member = true;
+        assert_eq!(
+            handle(&mut app, key(KeyCode::Enter)),
+            Action::Send("hello all".to_string())
+        );
+        assert_eq!(
+            app.joining,
+            vec![],
+            "the join's answer has nothing left to send"
+        );
+    }
+
+    // words that are too long to send do not join a channel on their way to being refused
+    // (review-log 716).
+    #[test]
+    fn words_over_the_limit_do_not_join() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        app.rows[1].member = false;
+        app.draft_set("a".repeat(4001));
+        assert_eq!(handle(&mut app, key(KeyCode::Enter)), Action::None);
+        assert_eq!(app.status, "4001 characters, the limit is 4000");
+        assert_eq!(app.draft.len(), 4001);
+        assert_eq!(app.joining, vec![]);
     }
 
     // 6's state table: enter in a channel this user is not in asks to join it, and in one they are
@@ -4933,7 +5413,7 @@ mod tests {
         );
         // Choosing an emoji reacts to that reply, not to the list's selection.
         match handle(&mut app, key(KeyCode::Enter)) {
-            Action::React(ts, _) => assert_eq!(ts, want),
+            Action::React(_, ts, _) => assert_eq!(ts, want),
             other => panic!("enter should react, got {other:?}"),
         }
     }
@@ -4971,7 +5451,7 @@ mod tests {
         // The second press deletes, and the pane stays open.
         handle(&mut app, key(KeyCode::Char('d')));
         match handle(&mut app, key(KeyCode::Char('d'))) {
-            Action::Delete(ts) => assert_eq!(ts, want),
+            Action::Delete(_, ts) => assert_eq!(ts, want),
             other => panic!("the second press should delete, got {other:?}"),
         }
     }
@@ -5007,6 +5487,41 @@ mod tests {
         assert_eq!(app.draft, "mine to fix");
         assert_eq!(app.focus, Focus::Main, "the keys go where the words are");
         assert!(app.composer_focus);
+    }
+
+    // a deleted message of ours is not put back in the composer, from the list or the thread, and
+    // `ctrl+e` passes over it to the last one still there (review-log 704).
+    #[test]
+    fn a_deleted_message_is_not_edited() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
+        for (at, m) in app.messages_mut().iter_mut().enumerate() {
+            m.user_id = Some(if at == 0 || at == 3 { "U9" } else { "U7" }.to_string());
+        }
+        app.messages_mut()[0].text = "still here".to_string();
+        app.messages_mut()[3].text = "gone words".to_string();
+        app.messages_mut()[3].is_deleted = true;
+        app.thread_messages = app.messages().to_vec();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.msg_cursor = 3;
+        app.thread_cursor = 3;
+        for focus in [Focus::Main, Focus::Thread] {
+            app.focus = focus;
+            app.status.clear();
+            handle(&mut app, key(KeyCode::Char('e')));
+            assert_eq!(app.status, "this message was deleted");
+            assert_eq!(app.draft, "");
+            assert_eq!(app.editing, None);
+            assert_eq!(app.focus, focus, "the keys stay in the pane");
+            assert!(!app.composer_focus);
+        }
+        app.focus = Focus::Main;
+        handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+        );
+        assert_eq!(app.draft, "still here");
     }
 
     // 10.4 lists `i` among the thread pane's keys, and with the pane focused it is the reply under
@@ -5061,8 +5576,9 @@ mod tests {
         app.msg_cursor = 0;
         app.draft = "in the thread".to_string();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(text, root) => {
+            Action::SendToThread(text, channel, root) => {
                 assert_eq!(text, "in the thread");
+                assert_eq!(channel, "C2", "the message's own channel goes with it");
                 assert_eq!(root, "100.0");
             }
             other => panic!("expected SendToThread, got {:?}", other),
@@ -5075,7 +5591,7 @@ mod tests {
         app.draft = "a new thread".to_string();
         let ts = app.messages()[0].ts.clone();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
-            Action::SendToThread(_, root) => assert_eq!(root, ts),
+            Action::SendToThread(_, _, root) => assert_eq!(root, ts),
             other => panic!("expected SendToThread, got {:?}", other),
         }
         // An empty draft sends nothing.
@@ -6278,8 +6794,24 @@ mod tests {
             "slack light",
             "the row says what it did"
         );
+        // Then every look in turn, each one worn whole: the name on the row, the value that is
+        // kept, the look the scenery is drawn from and the paper under it all.
+        for look in crate::Look::ALL {
+            handle(&mut app, key(KeyCode::Enter));
+            assert_eq!(app.settings()[row].value, look.name());
+            assert_eq!(app.ui.get("theme"), Some(look.name()));
+            assert_eq!(app.theme.look(), look);
+            assert!(crate::palette::wearing_look());
+            assert_eq!(crate::palette::current().ground, app.theme.paper());
+            assert!(!app.motion.on(), "nothing moves until the loop allows it");
+        }
         handle(&mut app, key(KeyCode::Enter));
         assert_eq!(crate::palette::theme_name(), "slack dark");
+        assert!(!crate::palette::wearing_look(), "the look came off");
+        // In the live loop the same key brings the theme's motion with it.
+        app.may_move = true;
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.motion.on(), app.theme.motion);
         // Leave the palette as the rest of the tests expect it.
         crate::palette::set_theme("slack dark");
     }
@@ -6398,6 +6930,21 @@ mod tests {
         assert_eq!(app.status, "no message selected");
     }
 
+    // the row of a deleted message withholds its words, so the clipboard does not get them either
+    // (review-log 705).
+    #[test]
+    fn y_does_not_copy_a_deleted_message() {
+        let mut app = fixture::app();
+        app.msg_cursor = 3;
+        app.messages_mut()[3].is_deleted = true;
+        assert_eq!(app.messages()[3].text, "on it", "the words are still held");
+        assert!(matches!(
+            handle(&mut app, key(KeyCode::Char('y'))),
+            Action::None
+        ));
+        assert_eq!(app.status, "this message was deleted");
+    }
+
     // `D` asks for every cloud draft and the reply opens the list; enter opens that
     // channel, and a list asked for is not a restore.
     #[test]
@@ -6429,19 +6976,44 @@ mod tests {
         assert!(!app.drafts_open);
     }
 
-    // The spec's next and previous unread channel are Alt+down and Alt+up, and they work
-    // from wherever the hand is.
+    // Alt+down and Alt+up walk the unread channels while the sidebar has the keys. from the list, the
+    // composer and the thread its cursor is not drawn, so it stays and the status line says why
+    // (review-log 704).
     #[test]
     fn alt_down_walks_the_unread_channels() {
         let mut app = fixture::app();
-        app.focus = Focus::Main;
-        app.composer_focus = false;
+        app.focus = Focus::Sidebar;
         app.cursor = 0;
-        handle(&mut app, KeyEvent::new(KeyCode::Down, KeyModifiers::ALT));
-        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
-        let first = app.cursor;
-        handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
-        assert_ne!(app.cursor, first, "alt+up goes back to another unread row");
+        for (code, id) in [
+            (KeyCode::Down, "C2"),
+            (KeyCode::Down, "D1"),
+            (KeyCode::Up, "C2"),
+        ] {
+            handle(&mut app, KeyEvent::new(code, KeyModifiers::ALT));
+            assert_eq!(app.current_row().unwrap().id, id);
+        }
+
+        // a message of ours, so an alt+up that fell through to the composer would edit it.
+        app.self_id = "U9".to_string();
+        app.messages_mut()[0].user_id = Some("U9".to_string());
+        for (focus, composing) in [
+            (Focus::Main, false),
+            (Focus::Main, true),
+            (Focus::Thread, false),
+        ] {
+            for code in [KeyCode::Down, KeyCode::Up] {
+                app.focus = focus;
+                app.composer_focus = composing;
+                app.status.clear();
+                handle(&mut app, KeyEvent::new(code, KeyModifiers::ALT));
+                assert_eq!(app.current_row().unwrap().id, "C2");
+                assert_eq!(app.editing, None);
+                assert_eq!(
+                    app.status,
+                    "alt with the arrows is for the sidebar: ctrl+b first"
+                );
+            }
+        }
     }
 
     // Backspace on a message arms the same confirm `d` does, because that is the key the
@@ -6457,7 +7029,7 @@ mod tests {
         handle(&mut app, key(KeyCode::Backspace));
         assert_eq!(app.deleting.as_deref(), Some(ts.as_str()));
         match handle(&mut app, key(KeyCode::Backspace)) {
-            Action::Delete(t) => assert_eq!(t, ts),
+            Action::Delete(_, t) => assert_eq!(t, ts),
             other => panic!("expected a delete, got {:?}", other),
         }
     }
@@ -6494,8 +7066,10 @@ mod tests {
             app.thread_open,
             "t opens the thread once the list has the keys"
         );
-        // Esc comes back to the composer and leaves the words alone.
-        app.thread_open = false;
+        // Esc comes back to the composer and leaves the words alone. the thread is closed with the
+        // key, because closing it is what puts the channel's words back (review-log 698).
+        handle(&mut app, key(KeyCode::Char('t')));
+        assert!(!app.thread_open, "t closes the thread it opened");
         handle(&mut app, key(KeyCode::Esc));
         assert!(app.composer_focus);
         assert_eq!(app.draft, "the mock");
@@ -6635,6 +7209,19 @@ mod tests {
             handle(&mut app, key(KeyCode::Char('j'))),
             Action::None
         ));
+        assert_eq!(
+            app.status,
+            "not connected: only r and ctrl+q work · 3 unread · 1 mention"
+        );
+        // a second one does not say it twice.
+        handle(&mut app, key(KeyCode::Char('j')));
+        assert_eq!(
+            app.status,
+            "not connected: only r and ctrl+q work · 3 unread · 1 mention"
+        );
+        app.status.clear();
+        handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.status, "not connected: only r and ctrl+q work");
         // A live session's `r` is the react picker, not a retry.
         let mut app = fixture::app();
         app.state = oblak_protocol::SessionState::Live;
@@ -6644,6 +7231,27 @@ mod tests {
             handle(&mut app, key(KeyCode::Char('r'))),
             Action::Retry
         ));
+    }
+
+    // signed out, a key that does nothing says why, and `r` does not say it is connecting to the
+    // workspace that is gone (review-log 713).
+    #[test]
+    fn after_a_sign_out_the_keys_say_what_works() {
+        let mut app = fixture::app();
+        app.team_id = "T1".to_string();
+        app.state = oblak_protocol::SessionState::Dead;
+        app.signed_out = Some("T1".to_string());
+        for code in [KeyCode::Char('j'), KeyCode::Enter, KeyCode::Esc] {
+            app.status = "signed out of T1; the history stays".to_string();
+            assert_eq!(handle(&mut app, key(code)), Action::None);
+            assert_eq!(
+                app.status,
+                "signed out of hackclub: r looks for another workspace, ctrl+q quits"
+            );
+        }
+        assert_eq!(handle(&mut app, key(KeyCode::Char('r'))), Action::Retry);
+        assert_eq!(app.status, "looking for another workspace");
+        assert_eq!(app.state, oblak_protocol::SessionState::Connecting);
     }
 
     #[test]
@@ -6852,7 +7460,7 @@ mod tests {
         let person = app.person.clone().unwrap();
         assert_eq!(person.display_name, "alice");
         assert_eq!(person.title, "designer");
-        assert_eq!(person.status, "out friday");
+        assert_eq!(person.status, "\u{1f334} out friday");
         assert!(!person.is_bot);
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.person_open);
@@ -6929,6 +7537,7 @@ mod tests {
     #[test]
     fn the_header_counts_come_off_the_open_reply() {
         let mut app = fixture::app();
+        app.opening = Some("C1".into());
         let line: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":4,"ok":true,"data":{"channel":{"id":"C1","name":"general","pins":3,"bookmarks":"2","topic":"deploys and noise"},"messages":[{"ts":"100.0","text":"hi"}]}}"#,
         )
@@ -7219,8 +7828,10 @@ mod tests {
         app.composer_focus = false;
         app.thread_open = true;
         app.thread_root = Some("100.0".to_string());
+        app.thread_channel = Some("C9".to_string());
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(root, on) => {
+            Action::FollowThread(channel, root, on) => {
+                assert_eq!(channel, "C9", "the thread's own channel");
                 assert_eq!(root, "100.0");
                 assert!(on, "a thread that is not followed is followed");
             }
@@ -7228,14 +7839,14 @@ mod tests {
         }
         app.thread_following = true;
         match handle(&mut app, key(KeyCode::Char('f'))) {
-            Action::FollowThread(_, on) => assert!(!on, "a followed thread is unfollowed"),
+            Action::FollowThread(_, _, on) => assert!(!on, "a followed thread is unfollowed"),
             other => panic!("expected an unfollow, got {:?}", other),
         }
         app.thread_open = false;
         assert!(
             !matches!(
                 handle(&mut app, key(KeyCode::Char('f'))),
-                Action::FollowThread(_, _)
+                Action::FollowThread(..)
             ),
             "outside a thread f is not a command"
         );
@@ -7322,7 +7933,7 @@ mod tests {
         app.cursor = 0;
         app.focus = Focus::Sidebar;
         handle(&mut app, key(KeyCode::Char('n')));
-        assert!(app.rows[app.cursor].unread > 0 || app.rows[app.cursor].mention > 0);
+        assert!(app.current_row().unwrap().unread > 0);
         let first = app.cursor;
         handle(&mut app, key(KeyCode::Char('n')));
         assert_ne!(app.cursor, first);
@@ -7335,6 +7946,38 @@ mod tests {
         app.status.clear();
         handle(&mut app, key(KeyCode::Char('n')));
         assert_eq!(app.status, "nothing unread");
+    }
+
+    // the fixture's sections list the channels in another order than `rows` does, and a closed section
+    // takes its rows out of the cursor's order: `n` and `N` follow what is on screen (review-log 700).
+    #[test]
+    fn n_follows_the_order_on_screen() {
+        let mut app = fixture::app();
+        app.focus = Focus::Sidebar;
+        let on = |app: &App| app.current_row().unwrap().id.clone();
+        let put = |app: &mut App, id: &str| {
+            let at = app.order.iter().position(|i| app.rows[*i].id == id);
+            app.cursor = at.expect("the row is on screen");
+        };
+        put(&mut app, "D1");
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C3", "the next unread row below alice");
+        handle(&mut app, key(KeyCode::Char('N')));
+        assert_eq!(on(&app), "D1", "and back");
+
+        put(&mut app, "C3");
+        handle(&mut app, key(KeyCode::Left));
+        put(&mut app, "D1");
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C2", "a closed section is passed over");
+
+        for r in app.rows.iter_mut().filter(|r| r.id != "C3") {
+            r.unread = 0;
+            r.mention = 0;
+        }
+        handle(&mut app, key(KeyCode::Char('n')));
+        assert_eq!(on(&app), "C2", "the cursor stays");
+        assert_eq!(app.status, "nothing unread in the open sections");
     }
 
     // A message written by someone else is not ours to edit or delete: with the
@@ -7369,7 +8012,7 @@ mod tests {
         assert_eq!(app.draft, text);
         assert_eq!(app.editing.as_deref(), Some(ts.as_str()));
         match handle(&mut app, key(KeyCode::Enter)) {
-            Action::Edit(t, body) => {
+            Action::Edit(_, t, body) => {
                 assert_eq!(t, ts);
                 assert_eq!(body, text);
             }
@@ -7397,7 +8040,7 @@ mod tests {
         assert!(app.deleting.is_none());
         handle(&mut app, key(KeyCode::Char('d')));
         match handle(&mut app, key(KeyCode::Char('d'))) {
-            Action::Delete(t) => assert_eq!(t, ts),
+            Action::Delete(_, t) => assert_eq!(t, ts),
             other => panic!("expected a delete, got {:?}", other),
         }
         assert!(app.deleting.is_none());
@@ -7416,7 +8059,7 @@ mod tests {
         );
         assert!(app.reacting);
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
-            Action::React(t, name) => {
+            Action::React(_, t, name) => {
                 assert_eq!(t, ts);
                 assert_eq!(name, "thumbsup");
             }
@@ -7440,7 +8083,7 @@ mod tests {
             &mut app,
             KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
         ) {
-            Action::Unreact(t, name) => {
+            Action::Unreact(_, t, name) => {
                 assert_eq!(t, ts);
                 assert_eq!(name, "heart");
             }
@@ -7496,6 +8139,33 @@ mod tests {
         assert!(app.emoji_rows().len() >= rows.len(), "and the grid widens");
     }
 
+    // Typing reaches past the first page, the closest name is the one enter takes, and what the
+    // search adds stays inside a grid that does not scroll (review-log 689).
+    #[test]
+    fn typing_finds_an_emoji_the_first_page_does_not_have() {
+        let mut app = fixture::app();
+        app.emoji_query = "palm_tree".to_string();
+        assert_eq!(app.emoji_rows()[0].0, "palm_tree");
+        app.emoji_query = "ear".to_string();
+        assert_eq!(app.emoji_rows()[0].0, "ear", "not the heart it is inside");
+        app.emoji_query = "thumbsup".to_string();
+        assert_eq!(app.emoji_rows().len(), 1, "one glyph is one row");
+        app.emoji_query = "a".to_string();
+        assert!(app.emoji_rows().len() <= crate::app::EMOJI.len() + 12);
+    }
+
+    // A workspace's own emoji takes no tone though a built-in has its name, and a glyph is sent as
+    // the name Slack takes (review-log 689).
+    #[test]
+    fn a_tone_is_for_the_built_in_ones() {
+        let mut app = fixture::app();
+        app.emoji_tone = 3;
+        assert_eq!(app.emoji_reaction(":wave:"), "wave");
+        assert_eq!(app.emoji_reaction("\u{1F44B}"), "wave::skin-tone-3");
+        app.emoji_tone = 1;
+        assert_eq!(app.emoji_reaction("\u{2764}"), "heart");
+    }
+
     // In react mode backspace takes the query back first and the reaction away only once the line
     // is empty: the narrower meaning first, which is the rule the file picker already follows
     // (review-log 418).
@@ -7511,7 +8181,7 @@ mod tests {
         assert!(app.emoji_query.is_empty(), "the line gives way first");
         assert!(app.reacting, "and the picker is still open");
         let action = handle(&mut app, key(KeyCode::Backspace));
-        assert!(matches!(action, Action::Unreact(_, _)), "{:?}", action);
+        assert!(matches!(action, Action::Unreact(..)), "{:?}", action);
     }
 
     // 10.16: the keymap is searchable with `/`, and it only ever paged (review-log 419).

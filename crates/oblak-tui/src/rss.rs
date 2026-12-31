@@ -29,7 +29,7 @@ mod imp {
     }
 
     #[link(name = "psapi")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetProcessMemoryInfo(
             process: *mut c_void,
             counters: *mut ProcessMemoryCounters,

@@ -29,6 +29,14 @@ pub struct Reaction {
     pub name: String,
     pub count: u32,
     pub mine: bool,
+    /// The list of who reacted was shorter than the count and did not name the reader, so `mine` being
+    /// false is not known to be true. Slack cuts the list on a message with very many (review-log 714).
+    #[serde(default)]
+    pub maybe_mine: bool,
+    /// The list of who reacted was shorter than the count, whether or not it named the reader. Kept
+    /// apart from `maybe_mine`, which is false on a cut list that does name them (review-log 725).
+    #[serde(default)]
+    pub cut: bool,
 }
 
 /// One card on a message: a link preview or a bot's own attachment, already flattened by the

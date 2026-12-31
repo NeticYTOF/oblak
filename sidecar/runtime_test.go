@@ -540,10 +540,15 @@ func TestThreadMapsRootAndReplies(t *testing.T) {
 func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 	f := newFakeSlack(t)
 	buf := newSafeBuf()
-	m := managerWith(f, buf)
+	m := managerWithUser(f, buf, "U1")
+	pages := m.get("T1").pages
+	pages.put("C1", cachedPage{})
 
 	if err := m.react("T1", "C1", "1.0", "tada", false); err != nil {
 		t.Fatalf("react: %v", err)
+	}
+	if pages.count() != 0 {
+		t.Error("the cached page survived a reaction")
 	}
 	if f.posted["reaction.tada"] != "1.0" {
 		t.Errorf("posted = %+v", f.posted)
@@ -562,6 +567,12 @@ func TestReactEmitsAndToleratesAlreadyReacted(t *testing.T) {
 	}
 	if evs[1]["data"].(map[string]interface{})["action"] != "removed" {
 		t.Errorf("last action = %+v", evs[1]["data"])
+	}
+	// The client tells its own reaction from anybody else's by this (review-log 713).
+	for i, ev := range evs {
+		if who := ev["data"].(map[string]interface{})["user_id"]; who != "U1" {
+			t.Errorf("event %d is by %v, want U1", i, who)
+		}
 	}
 }
 
@@ -814,6 +825,17 @@ func TestConnectValidatesAndPublishesIdentity(t *testing.T) {
 	data := evs[0]["data"].(map[string]interface{})
 	if data["team_name"] != "hackclub" || data["user_name"] != "aarav" {
 		t.Errorf("session data = %+v", data)
+	}
+
+	// The callback connect leaves on the session names the workspace that is waiting
+	// (review-log 706).
+	l.api.notify(3)
+	evs = events(t, buf)
+	if len(evs) != 2 || evs[1]["event"] != "rate_limited" {
+		t.Fatalf("events = %+v", evs)
+	}
+	if wait := evs[1]["data"].(map[string]interface{}); wait["team_id"] != "T1" || wait["wait"] != 3.0 {
+		t.Errorf("rate_limited data = %+v", wait)
 	}
 }
 
@@ -1254,6 +1276,31 @@ func TestChannelInfoAndUsergroups(t *testing.T) {
 	rows := groups["usergroups"].([]map[string]interface{})
 	if len(rows) != 1 || rows[0]["handle"] != "design" || rows[0]["count"] != 4 {
 		t.Fatalf("groups = %+v", rows)
+	}
+}
+
+// A DM has no name at Slack. The header takes it from the names the sidebar already has, and
+// says who the DM is with so the client can ask when nobody has named them (review-log 706).
+func TestADMsHeaderNamesItsPerson(t *testing.T) {
+	f := newFakeSlack(t)
+	f.infoBody = `{"ok":true,"channel":{"id":"D1","is_im":true,"user":"U9"}}`
+	m := managerWith(f, newSafeBuf())
+	info, err := m.channelInfo("T1", "D1")
+	if err != nil {
+		t.Fatalf("channel info: %v", err)
+	}
+	if info["name"] != "" || info["user"] != "U9" || info["kind"] != "dm" {
+		t.Errorf("before a sidebar = %+v", info)
+	}
+	if _, err := m.sidebar("T1"); err != nil {
+		t.Fatalf("sidebar: %v", err)
+	}
+	info, err = m.channelInfo("T1", "D1")
+	if err != nil {
+		t.Fatalf("channel info: %v", err)
+	}
+	if info["name"] != "alice" || info["user"] != "U9" {
+		t.Errorf("after a sidebar = %+v", info)
 	}
 }
 

@@ -21,6 +21,9 @@ type live struct {
 	cache *cache
 	pages *pageCache
 
+	// reacts knows which reaction lists Slack cut and what we reacted with a moment ago.
+	reacts reactionBook
+
 	// stMu guards state, sock and cancel: the reconnect goroutine writes them
 	// while commands read them, and before this the two raced - a session could
 	// be marked expired by a failed command and then flipped back to live by the
@@ -334,7 +337,7 @@ func (m *manager) connect(teamID string) error {
 		state: "connecting",
 	}
 	l.api.notify = func(wait int) {
-		m.emit("rate_limited", map[string]interface{}{"wait": wait})
+		m.emit("rate_limited", map[string]interface{}{"team_id": l.rec.TeamID, "wait": wait})
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -350,7 +353,7 @@ func (m *manager) connect(teamID string) error {
 		l.rec.APIBase = apiBaseFrom(info.URL)
 		l.api = newAPI(l.rec.APIBase, l.rec.Token, l.rec.Cookie)
 		l.api.notify = func(wait int) {
-			m.emit("rate_limited", map[string]interface{}{"wait": wait})
+			m.emit("rate_limited", map[string]interface{}{"team_id": l.rec.TeamID, "wait": wait})
 		}
 	}
 	if info.TeamID != "" {

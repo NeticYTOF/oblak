@@ -375,6 +375,7 @@ func (m *manager) note(teamID, channel, ts, user, text, threadTS string) {
 	// notification with two reasons, never two notifications. The key was already
 	// taken above, before the count.
 	m.emit("notify", map[string]interface{}{
+		"team_id":      teamID,
 		"channel_id":   channel,
 		"channel_name": l.channelName(channel),
 		"ts":           ts,

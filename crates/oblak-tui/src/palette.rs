@@ -1,10 +1,12 @@
 //! Slack's own colours, as a terminal palette. See docs/ui-spec.md 4.2.
 
+use crate::looks::Look;
 use ratatui::style::Color;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// One theme's colours. Two of these exist and nothing else reads a colour directly, so
 /// the settings list can change the whole screen by choosing one.
+#[derive(Clone, Copy)]
 pub struct Palette {
     pub ground: Color,
     pub panel: Color,
@@ -58,7 +60,8 @@ pub const LIGHT: Palette = Palette {
 /// drawing function in the file.
 static THEME: AtomicU8 = AtomicU8::new(0);
 
-/// The theme names, in the order the settings row cycles them.
+/// The two built-in palettes, which the settings row cycles first. The looks come after them,
+/// so a value of `THEME` past the end of this list is a place in `Look::ALL`.
 pub const THEMES: [&str; 2] = ["slack dark", "slack light"];
 
 /// Choose a theme by name. An unknown name is dark rather than nothing: a settings file
@@ -84,15 +87,77 @@ pub mod test_lock {
     }
 }
 
-/// The theme in force, by name.
-pub fn theme_name() -> &'static str {
-    THEMES[(THEME.load(Ordering::Relaxed) as usize).min(THEMES.len() - 1)]
+/// The name at a place in the settings row's ring: the two built-in palettes, then every look,
+/// then round to the first again.
+fn name_at(at: usize) -> &'static str {
+    let at = at % (THEMES.len() + Look::ALL.len());
+    match at.checked_sub(THEMES.len()) {
+        Some(look) => Look::ALL[look].name(),
+        None => THEMES[at],
+    }
 }
 
-pub fn current() -> &'static Palette {
+/// The theme in force, by name.
+pub fn theme_name() -> &'static str {
+    name_at(THEME.load(Ordering::Relaxed) as usize)
+}
+
+/// The name after the one in force, which is what the settings row changes to.
+pub fn next_theme() -> &'static str {
+    name_at(THEME.load(Ordering::Relaxed) as usize + 1)
+}
+
+/// A palette made from a look, when one is worn. Nothing here is a look's own business:
+/// a look says which of its colours is the paper, the text and the accent, and this is
+/// the mapping the rest of the drawing already speaks.
+static LOOKED: std::sync::RwLock<Option<Palette>> = std::sync::RwLock::new(None);
+
+/// Wear a theme from `looks.rs`. The panels become the paper the terminal was asked to be,
+/// which is what lets the scenery show through them.
+pub fn wear(theme: &crate::theme::Theme) {
+    use crate::theme::Token;
+    // no look names a colour for `raised`, and the paper in its place hid every selected row, open
+    // channel and box. `near` is the theme's own tone for the row the cursor is on.
+    let raised = match theme.color(Token::SurfaceAlt) {
+        Color::Reset => theme.near(),
+        chosen => chosen,
+    };
+    let worn = Palette {
+        ground: theme.paper(),
+        panel: theme.ground(Token::Surface),
+        raised,
+        line: theme.color(Token::Border),
+        text: theme.color(Token::Text),
+        dim: theme.color(Token::Muted),
+        faint: theme.color(Token::Faint),
+        accent: theme.color(Token::Accent),
+        mention: theme.color(Token::Accent),
+        ok: theme.color(Token::Ok),
+        warn: theme.color(Token::Warn),
+        danger: theme.color(Token::Danger),
+    };
+    *LOOKED.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(worn);
+    // Which look and not only that there is one: with a bare flag here the settings row read
+    // `slack light` whatever was worn. The looks are declared in the order `Look::ALL` lists them.
+    THEME.store(THEMES.len() as u8 + theme.look() as u8, Ordering::Relaxed);
+}
+
+/// Whether a look is being worn, rather than one of the two built-in palettes.
+pub fn wearing_look() -> bool {
+    THEME.load(Ordering::Relaxed) as usize >= THEMES.len()
+}
+
+pub fn current() -> Palette {
+    if wearing_look() {
+        if let Ok(worn) = LOOKED.read() {
+            if let Some(worn) = *worn {
+                return worn;
+            }
+        }
+    }
     match THEME.load(Ordering::Relaxed) {
-        1 => &LIGHT,
-        _ => &DARK,
+        1 => LIGHT,
+        _ => DARK,
     }
 }
 
@@ -308,6 +373,40 @@ mod tests {
         assert_eq!(theme_name(), "slack dark");
         assert_eq!(text(), DARK.text);
     }
+    // a selected row is told from its neighbours by `raised` and its edge and nothing else, so a
+    // look where `raised` is the paper has next to no selection to see.
+    #[test]
+    fn every_look_has_a_raised_that_is_not_its_paper() {
+        let _turn = test_lock::take();
+        for look in Look::ALL {
+            wear(&crate::theme::Theme::of(look));
+            assert_ne!(raised(), panel(), "{}", look.name());
+            assert_ne!(raised(), ground(), "{}", look.name());
+        }
+        set_theme("slack dark");
+    }
+
+    // `line` is behind a code span, on a plain row and on a selected one, so it has to be neither of
+    // their colours and has to leave the words readable.
+    #[test]
+    fn a_code_span_reads_on_both_rows_in_every_theme() {
+        let _turn = test_lock::take();
+        let check = |name: &str| {
+            assert_ne!(line(), panel(), "{}", name);
+            assert_ne!(line(), raised(), "{}", name);
+            assert!(crate::paint::contrast(text(), line()) >= 4.5, "{}", name);
+        };
+        for name in THEMES {
+            set_theme(name);
+            check(name);
+        }
+        for look in Look::ALL {
+            wear(&crate::theme::Theme::of(look));
+            check(look.name());
+        }
+        set_theme("slack dark");
+    }
+
     // The terminal's depth comes from what it says about itself, and an explicit `OBLAK_COLOR` wins
     // over all of it (review-log 381).
     #[test]
@@ -378,6 +477,7 @@ pub mod glyph {
     pub const ACTIVE: &str = "●";
     pub const AWAY: &str = "○";
     pub const DND: &str = "◌";
+    pub const UNKNOWN: &str = "?";
     pub const CHANNEL: &str = "#";
     pub const PRIVATE: &str = "⌗";
     pub const PERSON: &str = "@";

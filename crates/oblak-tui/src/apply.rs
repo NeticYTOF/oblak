@@ -52,6 +52,8 @@ struct SidebarMe {
     #[serde(default)]
     user_name: String,
     #[serde(default)]
+    team_id: String,
+    #[serde(default)]
     team_name: String,
 }
 
@@ -169,7 +171,9 @@ struct WireMessage {
     thread_ts: Option<String>,
     #[serde(default, deserialize_with = "lenient_u32")]
     reply_count: u32,
-    #[serde(default)]
+    // the sidecar's name for it. read under our own, a message deleted before its page was loaded came in
+    // as one with no words (review-log 714).
+    #[serde(default, rename = "deleted")]
     is_deleted: bool,
     #[serde(default)]
     is_system: bool,
@@ -293,6 +297,60 @@ struct OpenChannel {
     // as a string is still a member count.
     #[serde(default)]
     members: Option<serde_json::Value>,
+    // what a row needs, for a channel the sidebar does not list (review-log 698).
+    #[serde(default)]
+    name: Option<serde_json::Value>,
+    #[serde(default)]
+    user: Option<serde_json::Value>,
+    #[serde(default)]
+    kind: Option<serde_json::Value>,
+    #[serde(default)]
+    member: Option<serde_json::Value>,
+    #[serde(default)]
+    archived: Option<serde_json::Value>,
+}
+
+impl OpenChannel {
+    /// a row for a channel the sidebar does not list. a dm has no name here when the sidecar does not
+    /// know its person yet: the id stands in for one until `name_dms` finds it (review-log 706).
+    fn row(&self) -> Row {
+        let text = |v: &Option<serde_json::Value>| {
+            v.as_ref()
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        let flag = |v: &Option<serde_json::Value>| v.as_ref().and_then(|v| v.as_bool());
+        let name = text(&self.name);
+        Row {
+            id: self.id.clone(),
+            name: if name.is_empty() {
+                self.id.clone()
+            } else {
+                name
+            },
+            user: text(&self.user),
+            kind: kind_of(&text(&self.kind)),
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: Presence::Unknown,
+            last_read: String::new(),
+            latest: String::new(),
+            member: flag(&self.member).unwrap_or(true),
+            archived: flag(&self.archived).unwrap_or(false),
+        }
+    }
+}
+
+/// The kind of a row, from the word the sidecar uses for it.
+fn kind_of(kind: &str) -> RowKind {
+    match kind {
+        "private" => RowKind::Private,
+        "dm" => RowKind::Dm,
+        "group_dm" => RowKind::GroupDm,
+        _ => RowKind::Channel,
+    }
 }
 
 /// A count from the header, or -1 when it is missing or is not a number at all.
@@ -309,6 +367,10 @@ struct OpenPayload {
     channel: Option<OpenChannel>,
     #[serde(default, deserialize_with = "per_item")]
     messages: Vec<WireMessage>,
+    /// Whether the page starts where the channel does. A generic value, so that an odd one costs this and
+    /// not the page (review-log 716).
+    #[serde(default)]
+    reached_start: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -577,11 +639,82 @@ fn apply_mark_all_read(app: &mut App, data: &serde_json::Value) {
     app.sidebar_wanted = true;
 }
 
+/// Whether a line names a workspace other than the one the client is in. Only a switch the person
+/// made changes that one, so such a line may not. A line that names none, or a client that has none
+/// yet, is not elsewhere (review-log 697).
+fn elsewhere(app: &App, team: &str) -> bool {
+    !team.is_empty() && !app.team_id.is_empty() && app.team_id != team
+}
+
+/// The workspace an event names, or nothing.
+fn team_of(data: &serde_json::Value) -> &str {
+    data.get("team_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+}
+
+/// The workspace an answer is about: the one on its line, or for a sidecar from before that was sent,
+/// the one a diagnostics or a sidebar answer has always had inside.
+fn team_answered<'a>(on_line: &'a str, data: &'a serde_json::Value) -> &'a str {
+    let me = data.get("me").map(team_of).unwrap_or_default();
+    [on_line, team_of(data), me]
+        .into_iter()
+        .find(|team| !team.is_empty())
+        .unwrap_or_default()
+}
+
+/// Whether an answer is good in any workspace: what the process says of itself and of what it has
+/// stored, a file or a link he asked to take with him, and a plain yes. None of them fills a pane with
+/// what is in a workspace.
+fn good_anywhere(data: &serde_json::Value) -> bool {
+    let has = |key: &str| data.get(key).is_some();
+    [
+        "accepted",
+        "path",
+        "permalink",
+        "sessions",
+        "workspaces",
+        "forgotten",
+    ]
+    .into_iter()
+    .any(has)
+        || (has("protocol") && team_of(data).is_empty())
+        || data.get("connected").is_some_and(|v| v.is_array())
+}
+
+/// Whether an answer may fill the pane. One that names a workspace may when it is this one. One that
+/// names none can only be this one's while the connection carries no other; when it carries another
+/// there is nothing to tell them apart by, and a wrong page is worse than none, so it may not
+/// (review-log 719).
+fn answers_here(app: &App, team: &str) -> bool {
+    if team.is_empty() {
+        !app.carries_others()
+    } else {
+        !elsewhere(app, team)
+    }
+}
+
+/// Whether an event deletes a message. slack's own delete frame reaches here as a change with this
+/// subtype (review-log 705).
+fn is_delete(event: &str, data: &serde_json::Value) -> bool {
+    let sub = data.get("subtype").and_then(|v| v.as_str());
+    event == "message_deleted" || (event == "message_changed" && sub == Some("message_deleted"))
+}
+
 /// A workspace forgotten: the stored session is gone, the store is not, and the client says both
 /// rather than showing a blank pane (10.15).
 fn apply_forgotten(app: &mut App, team: &str) {
     app.sign_out_armed = false;
-    app.state = oblak_protocol::SessionState::Dead;
+    // the sidecar closed it before it answered, so the connection does not carry it now.
+    app.teams.retain(|t| t != team);
+    // the person may have switched before the answer came, and the workspace they are in now is not
+    // the one signed out of (review-log 697).
+    if !elsewhere(app, team) {
+        app.state = oblak_protocol::SessionState::Dead;
+        // its rows stay on screen, so the client is still in it until a sidecar that starts again says
+        // what is stored (review-log 707).
+        app.signed_out = Some(team.to_string());
+    }
     app.status = format!("signed out of {}; the history stays", team);
 }
 
@@ -728,6 +861,12 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
         .map(|v| (field(v, "id"), field(v, "channel_id"), field(v, "text")))
         .filter(|(id, channel, _)| !id.is_empty() && !channel.is_empty())
         .collect();
+    app.cloud_replies = payload
+        .drafts
+        .iter()
+        .filter(|v| !field(v, "thread_ts").is_empty())
+        .map(|v| field(v, "id"))
+        .collect();
     // `D` asked for the list, so the list is what it gets. Otherwise the reply is the
     // restore path and only fills an empty composer.
     if app.drafts_pane_wanted {
@@ -745,7 +884,8 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
     if let Some(channel) = open {
-        if app.draft.is_empty() {
+        // an empty reply is not an empty message to the channel (review-log 698).
+        if app.draft.is_empty() && app.words_are_the_channels() {
             if let Some((_, text)) = app.cloud_draft(&channel) {
                 app.draft = text;
                 app.status = "cloud draft restored".into();
@@ -778,7 +918,9 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
             None => app.names.push((id.to_string(), name.to_string())),
         }
     }
-    app.names_wanted = false;
+    app.name_dms();
+    // `names_wanted` is the loop's to clear, when it asks: cleared here, a thread page read just before
+    // this reply lost its own ask.
 }
 
 /// The person reply. Read field by field off the generic value for the same reason as
@@ -796,6 +938,11 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
             .to_string()
     };
     let flag = |key: &str| data.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    // a status can be an emoji and no words, and the card drew nothing for one. a workspace's own
+    // emoji has no glyph and keeps its `:name:`.
+    let emoji = field("status_emoji");
+    let mark = crate::app::emoji_by_name(emoji.trim_matches(':')).unwrap_or(&emoji);
+    let status = format!("{} {}", mark, field("status_text"));
     app.person = Some(crate::app::Person {
         id: field("id"),
         display_name: field("display_name"),
@@ -803,7 +950,7 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         title: field("title"),
         email: field("email"),
         timezone: field("timezone"),
-        status: field("status_text"),
+        status: status.trim().to_string(),
         is_bot: flag("is_bot"),
         deleted: flag("deleted"),
     });
@@ -843,10 +990,8 @@ fn apply_bookmarks(app: &mut App, payload: BookmarksPayload) {
         .collect();
     app.bookmarks_loaded = true;
     app.bookmarks_open = true;
+    // an empty answer is said in the box, which is open here, and nowhere else (6, review-log 747).
     app.bookmark_cursor = 0;
-    if app.bookmarks.is_empty() {
-        app.status = "no bookmarks here".into();
-    }
 }
 
 fn apply_pins(app: &mut App, payload: PinsPayload) {
@@ -873,10 +1018,8 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
         .collect();
     app.pins_loaded = true;
     app.pins_open = true;
+    // said in the box alone when it is empty, as the bookmarks are (review-log 747).
     app.pin_cursor = 0;
-    if app.pins.is_empty() {
-        app.status = "nothing pinned here".into();
-    }
 }
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
@@ -1135,11 +1278,21 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 }
 
 pub fn apply_line(app: &mut App, line: &Line) {
+    apply_one(app, line);
+    // a line can empty the composer or open another place's, and words may wait there (review-log 707).
+    app.give_back();
+}
+
+fn apply_one(app: &mut App, line: &Line) {
+    if let Line::Event(Event { data, .. }) = line {
+        app.heard_from(team_of(data));
+    }
     match line {
         Line::Reply(Reply {
             id,
             ok: false,
             error,
+            team_id,
             ..
         }) => {
             // A failure is the one thing a person must never have to guess at. The sidecar
@@ -1163,31 +1316,45 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An ask that is refused is an ask that is over: the pane must not keep saying
             // `searching` for an answer that came back as an error (review-log 578).
             app.search_pending = false;
+            let waited = app
+                .send_wait
+                .iter()
+                .position(|(want, _, _)| want == id)
+                .map(|at| app.send_wait.remove(at));
             // 10.12's `edit window closed`: Slack refuses an edit it is too late for, and the
             // sentence says what happened rather than passing the code through. The composer stops
             // editing with the words kept, so nothing typed is lost (review-log 582).
             if code == "edit_window_closed" {
                 app.status = "slack won't accept edits after a while; this one is too old".into();
-                if app.editing.is_some() {
-                    app.editing = None;
+                // an edit that was sent has already left the composer: one open there now is of
+                // another message, and goes on (review-log 699).
+                if waited.is_none() && app.editing.is_some() {
+                    // the words stay in the composer, unless the edit had put others aside: those come
+                    // back, and the edit's are kept with its message (review-log 698).
+                    let words = app.draft.clone();
+                    app.end_edit();
+                    if app.draft.is_empty() {
+                        app.draft_set(words);
+                    }
                     app.composer_focus = true;
                 }
             }
+            // a refusal that is another workspace's says nothing about the session of this one. one that
+            // may be either loses nothing: an expired session has an event too, and that names its own
+            // (review-log 719).
             if matches!(
                 code.as_str(),
                 "session_expired" | "invalid_auth" | "token_revoked" | "not_authed"
-            ) {
+            ) && answers_here(app, team_id)
+            {
                 app.state = oblak_protocol::SessionState::Expired;
             }
             // 474: a message Slack refused is not a sent message. If this refusal is the answer
-            // to the send that is waiting, the words go back into the composer and the status
-            // keeps Slack's own sentence for why.
-            if let Some((want, text)) = app.send_wait.clone() {
-                if want == *id {
-                    app.send_wait = None;
-                    let why = app.status.clone();
-                    app.send_failed(&text, &why);
-                }
+            // to a send that is waiting, the words go back to their place and the status keeps
+            // Slack's own sentence for why.
+            if let Some((_, text, place)) = waited {
+                let why = app.status.clone();
+                app.send_refused(place, &text, &why);
             }
             // A save that failed says so on its own card as well as in the status line: the card is
             // where the person pressed the key, and `⏎ retry` there is the same key that failed
@@ -1207,18 +1374,42 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.save_error = Some((file_id, why, retry));
                 app.saved = None;
             }
+            // last, because it puts the channel and the words around the reason that the lines above
+            // read (review-log 716).
+            if let Some(j) = app.take_join(*id) {
+                let why = app.status.clone();
+                app.join_refused(&j, &why);
+            }
+            // only the answer to the request that named the thread is about it (review-log 717).
+            if app.thread_request.as_ref().is_some_and(|r| r.0 == *id) {
+                if let Some((_, channel, root)) = app.thread_request.take() {
+                    if code == "thread_not_found" {
+                        app.thread_gone(&channel, &root);
+                    }
+                }
+            }
+            // the older page is not coming, so the pane may ask for it again: it asks for one at a time,
+            // and went on waiting for this one until it was closed (review-log 718).
+            if app.thread_older == Some(*id) {
+                app.thread_older = None;
+                app.thread_paging = false;
+            }
             return;
         }
         Line::Reply(Reply {
             id,
             ok: true,
             data: Some(data),
+            team_id,
             ..
         }) => {
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
             // later refusal from putting these words back over a draft that has moved on.
-            if matches!(&app.send_wait, Some((want, _)) if want == id) {
-                app.send_wait = None;
+            app.send_wait.retain(|(want, _, _)| want != id);
+            // the join he pressed enter on words for (review-log 716).
+            if let Some(j) = app.take_join(*id) {
+                app.join_landed(j);
+                return;
             }
             // A thumbnail answer belongs to a request the UI made for a preview, not to a
             // save the person asked for: it fills the picture and opens nothing. An answer
@@ -1232,6 +1423,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .unwrap_or_default()
                     .to_string();
                 app.note_thumb(&file_id, &path);
+                return;
+            }
+            // after what is known by its id, which is his own ask whatever workspace he is in now. from
+            // here on an answer is known by its shape, and the shape is the same in every workspace: a
+            // page asked for before a switch landed in the one after it (review-log 719).
+            let team = team_answered(team_id, data);
+            if !good_anywhere(data) && !answers_here(app, team) {
+                // nothing would load and nothing would say why.
+                if team.is_empty() {
+                    app.status =
+                        "the sidecar is too old to say whose answer this is; rebuild it".into();
+                }
                 return;
             }
             if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
@@ -1306,7 +1509,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 } else {
                     app.pending_copy = Some(link.to_string());
                 }
-            } else if data.get("files").is_some() {
+            } else if data.get("files").is_some_and(|v| v.is_array()) {
+                // an upload answers `files` as a count, and reading it as a listing opened an empty
+                // files pane after a good upload (review-log 720).
                 apply_files(app, data);
             } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
                 apply_browse(app, data);
@@ -1358,6 +1563,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<SidebarPayload>(data.clone()).ok())
             {
                 apply_sidebar(app, payload);
+            } else if data.get("channel_id").is_some() && data.get("users").is_some() {
+                apply_dm(app, data);
             } else if let Some(payload) = data
                 .get("channel")
                 .and_then(|_| serde_json::from_value::<OpenPayload>(data.clone()).ok())
@@ -1370,7 +1577,27 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .get("messages")
                 .and_then(|_| serde_json::from_value::<HistoryPayload>(data.clone()).ok())
             {
-                apply_history(app, payload);
+                // only the answer to the request that named an end is known to reach up to it.
+                let before = match app.history_before.take() {
+                    Some((asked, ts)) if asked == *id => ts.parse::<f64>().ok(),
+                    other => {
+                        app.history_before = other;
+                        None
+                    }
+                };
+                apply_history(app, payload, before);
+            }
+        }
+        // every connected workspace sends its events here and one is on screen. an event that names
+        // another is dropped whole, or its mention, its edit or its upload would show on this one. one
+        // that names none is applied as before (review-log 697, 705).
+        Line::Event(Event { event, data, .. }) if elsewhere(app, team_of(data)) => {
+            // an edit he put away there is his and not that workspace's, and after a switch back no
+            // row would say its message is gone (review-log 706).
+            if is_delete(event, data) {
+                let text = |key: &str| data.get(key).and_then(|v| v.as_str()).unwrap_or_default();
+                let (channel, ts) = (text("channel_id"), text("ts"));
+                app.edit_lost(&format!("{}/{}/edit/{}", team_of(data), channel, ts));
             }
         }
         Line::Event(Event { event, data, .. }) => match event.as_str() {
@@ -1495,6 +1722,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default();
                 if let Some(row) = app.rows.iter_mut().find(|r| r.id == id) {
                     if let Some(member) = data.get("is_member").and_then(|v| v.as_bool()) {
+                        // a channel joined from its own pane is in no section until the list is asked
+                        // for again, and only the browser's join asked (review-log 716).
+                        if member && !row.member {
+                            app.sidebar_wanted = true;
+                        }
                         row.member = member;
                     }
                     if let Some(name) = data.get("name").and_then(|v| v.as_str()) {
@@ -1505,12 +1737,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 }
             }
             "session" | "hello" => {
+                // the workspace is the one the client asked for: a switch writes `team_id` before it
+                // asks to connect. every connected workspace sends this event, so an event may name
+                // the workspace only while none is set (review-log 696). one from another workspace
+                // was dropped above: its state and its user id are not this one's (review-log 697).
+                let named = data.get("team_id").and_then(|v| v.as_str());
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
                 }
                 // The name is what the header shows; the id is what every command
                 // takes, and boot used to send `sidebar` with no team at all.
-                if let Some(id) = data.get("team_id").and_then(|v| v.as_str()) {
+                if let Some(id) = named {
                     let changed = app.team_id != id;
                     app.team_id = id.to_string();
                     // The workspace is named for the first time here, which is the first moment the
@@ -1644,10 +1881,21 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         // exists to prevent (review-log 499).
                         let root = row.thread_ts.clone().unwrap_or_else(|| row.ts.clone());
                         if app.thread_open && app.thread_root.as_deref() == Some(root.as_str()) {
-                            let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len();
+                            // half way down a long last reply is not the end: the new one is counted
+                            // and the words being read stay.
+                            let at_bottom = app.thread_cursor + 1 >= app.thread_messages.len()
+                                && app.thread_below.get() == 0;
                             app.thread_messages.push(row.clone());
+                            // a page on its way replaces these rows, and it was asked for before this
+                            // reply existed: it is kept to go back on when the page lands
+                            // (review-log 720).
+                            if app.thread_asked.is_some() {
+                                app.thread_arrived.push(row.clone());
+                            }
+                            // it can be the first word from somebody nobody has named yet.
+                            app.names_wanted = true;
                             if at_bottom {
-                                app.thread_cursor = app.thread_messages.len().saturating_sub(1);
+                                app.thread_to(app.thread_messages.len().saturating_sub(1));
                             } else {
                                 app.new_replies += 1;
                             }
@@ -1667,7 +1915,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // An edit changes the words of a row already on screen; a delete leaves
             // the row where it is and marks it, so the shape of the conversation does
             // not jump under the reader.
-            "message_changed" => {
+            "message_changed" if !is_delete(event, data) => {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
@@ -1695,7 +1943,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
-            "message_deleted" => {
+            // slack's own delete frame reaches here as a change with the subtype the guard above lets
+            // through. without it a delete made anywhere but here left the row as it was (705).
+            "message_deleted" | "message_changed" => {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
@@ -1711,6 +1961,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         m.is_deleted = true;
                     }
                 }
+                app.edit_lost(&app.edit_key(channel, ts));
             }
             // Upload progress is the only sign of life for a big file, and a failure
             // has to be said out loud rather than leaving the composer claiming to be
@@ -1846,7 +2097,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }
             // A reaction on a row already on screen: added bumps its count, removed
             // takes one off and drops the name at zero, so the row never shows a
-            // reaction nobody has.
+            // reaction nobody has. it is ours only when it names us, and ours is told twice,
+            // by the command and by slack's echo, so the second changes nothing
+            // (review-log 713). a page that could not say whether it is ours has not told it once: read as
+            // if it had, taking ours back was dropped along with its echo (review-log 714). ours is noted
+            // apart from the row too, because a page between the two tellings replaces the row
+            // (review-log 716).
             "reactions_changed" => {
                 let channel = data
                     .get("channel_id")
@@ -1858,19 +2114,28 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
+                let who = data.get("user_id").and_then(|v| v.as_str());
+                let ours = !app.self_id.is_empty() && who == Some(app.self_id.as_str());
                 // One rule, two places: the channel's window in the store, and the thread's own
                 // rows, which are a page the sidecar sent rather than a window (review-log 352).
-                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool) {
-                    match m.reactions.iter_mut().find(|r| r.name == emoji) {
+                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool, ours: bool) {
+                    // under either name, or slack's echo would put ours beside itself (review-log 727).
+                    let same = |r: &oblak_store::Reaction| crate::emoji::same_emoji(&r.name, emoji);
+                    match m.reactions.iter_mut().find(|r| same(r)) {
+                        // the row has this one already.
+                        Some(r) if ours && !r.maybe_mine && r.mine == added => {}
                         Some(r) => {
+                            // somebody else's says nothing about whether we have reacted.
+                            if ours {
+                                r.mine = added;
+                                r.maybe_mine = false;
+                            }
                             if added {
                                 r.count += 1;
-                                r.mine = true;
                             } else if r.count > 1 {
                                 r.count -= 1;
-                                r.mine = false;
                             } else {
-                                m.reactions.retain(|r| r.name != emoji);
+                                m.reactions.retain(|r| !same(r));
                             }
                         }
                         None => {
@@ -1878,23 +2143,40 @@ pub fn apply_line(app: &mut App, line: &Line) {
                                 m.reactions.push(oblak_store::Reaction {
                                     name: emoji.to_string(),
                                     count: 1,
-                                    mine: true,
+                                    mine: ours,
+                                    maybe_mine: false,
+                                    cut: false,
                                 });
                             }
                         }
                     }
                 }
                 if !emoji.is_empty() {
+                    if ours {
+                        app.own_reaction(channel, ts, emoji, added);
+                    }
                     app.store.channel_mut(channel).edit(ts, |m| {
                         if m.channel_id == channel {
-                            react(m, emoji, added);
+                            react(m, emoji, added, ours);
                         }
                     });
                     for m in app.thread_messages.iter_mut() {
                         if m.channel_id == channel && m.ts == ts {
-                            react(m, emoji, added);
+                            react(m, emoji, added, ours);
                         }
                     }
+                }
+            }
+            // slack was asked about one message by itself, after a reaction of ours on a list it cut:
+            // what it says replaces what the row has (review-log 724). a list that cannot be read
+            // changes nothing.
+            "reactions_settled" => {
+                let text = |key: &str| data.get(key).and_then(|v| v.as_str()).unwrap_or_default();
+                let list = data
+                    .get("reactions")
+                    .and_then(|v| serde_json::from_value::<Vec<WireReaction>>(v.clone()).ok());
+                if let Some(list) = list {
+                    apply_settled(app, text("channel_id"), text("ts"), list);
                 }
             }
             _ => {}
@@ -1905,6 +2187,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
 
 fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     if let Some(me) = payload.me.as_ref() {
+        // asked for before a switch and answered after it: these rows are the other workspace's, and
+        // a send from one of them would go to this one (review-log 697).
+        if elsewhere(app, &me.team_id) {
+            return;
+        }
         if !me.user_name.is_empty() {
             app.me = Some(me.user_name.clone());
         }
@@ -1920,12 +2207,7 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
             id: c.id.clone(),
             name: c.name.clone(),
             user: c.user.clone(),
-            kind: match c.kind.as_str() {
-                "private" => RowKind::Private,
-                "dm" => RowKind::Dm,
-                "group_dm" => RowKind::GroupDm,
-                _ => RowKind::Channel,
-            },
+            kind: kind_of(&c.kind),
             unread: c.unread,
             mention: c.mention,
             muted: c.muted,
@@ -1964,12 +2246,35 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
             collapsed: s.collapsed,
         })
         .collect();
+    // the sidebar's cursor is a place in the list too, so the row it is on is held by id. taken
+    // before the rows change and put back after the order is made again (review-log 699).
+    let held = app.current_row().map(|r| r.id.clone());
     if !rows.is_empty() {
+        // `open_channel` is a place in the old rows, so it is found again by id in the new ones: a
+        // channel added above it would otherwise make every send go to its neighbour. one that is
+        // gone from the list keeps its row, in no section, because the pane still shows it and
+        // with nothing open the loop would open the last channel by itself (review-log 694).
+        if let Some(open) = app.open_row().cloned() {
+            let at = rows.iter().position(|r| r.id == open.id);
+            app.open_channel = Some(at.unwrap_or(rows.len()));
+            if at.is_none() {
+                rows.push(open);
+            }
+        }
         app.rows = rows;
     }
     if !sections.is_empty() {
         app.sections = sections;
         app.rebuild_order();
+    }
+    // a row that is gone from the list leaves the cursor at its place, inside the new list.
+    let at = held.and_then(|id| {
+        app.order
+            .iter()
+            .position(|i| app.rows.get(*i).is_some_and(|r| r.id == id))
+    });
+    if let Some(at) = at {
+        app.cursor = at;
     }
 }
 
@@ -2005,23 +2310,76 @@ fn cards_of(list: Vec<WireCard>) -> Vec<oblak_store::Card> {
         .collect()
 }
 
-/// A reaction as the row stores it: the name and how many people used it.
+/// A reaction as the row stores it: the name, how many people used it, and whether we are one of them,
+/// as far as the list of who reacted can say.
+///
+/// One emoji is one entry, also when the page has it under two names: the counts are added, and it is
+/// ours if either is. This rests on a guess, that Slack never sends both on one message. If it did, and
+/// somebody was on both, they would be counted twice here (review-log 727).
 fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction> {
-    list.into_iter()
-        .filter(|r| !r.name.is_empty())
-        .map(|r| oblak_store::Reaction {
-            mine: !me.is_empty() && r.users.iter().any(|u| u == me),
+    let mut row: Vec<oblak_store::Reaction> = Vec::with_capacity(list.len());
+    for r in list.into_iter().filter(|r| !r.name.is_empty()) {
+        let mine = !me.is_empty() && r.users.iter().any(|u| u == me);
+        let cut = (r.users.len() as u32) < r.count;
+        let had = row
+            .iter_mut()
+            .find(|had| crate::emoji::same_emoji(&had.name, &r.name));
+        if let Some(had) = had {
+            had.count = had.count.saturating_add(r.count);
+            had.mine |= mine;
+            // one cut list is enough for the sum to have people in it that nobody named.
+            had.cut |= cut;
+            had.maybe_mine = !had.mine && had.cut;
+            continue;
+        }
+        row.push(oblak_store::Reaction {
+            mine,
+            maybe_mine: !mine && cut,
+            cut,
             name: r.name,
             count: r.count,
-        })
-        .collect()
+        });
+    }
+    row
+}
+
+/// One message's reactions, whole, put on its row in the list and in the thread pane. Which are ours is
+/// read from who reacted, then from what we were just told, and where neither says, from the row itself.
+fn apply_settled(app: &mut App, channel: &str, ts: &str, list: Vec<WireReaction>) {
+    let mut told = oblak_store::Message::text(channel, ts, "", "");
+    told.reactions = reactions_of(list, &app.self_id);
+    app.settle_reactions(std::slice::from_mut(&mut told));
+    let put = |m: &mut oblak_store::Message| {
+        let mut next = told.reactions.clone();
+        for r in next.iter_mut().filter(|r| r.maybe_mine) {
+            let had = m
+                .reactions
+                .iter()
+                .find(|h| crate::emoji::same_emoji(&h.name, &r.name));
+            if let Some(had) = had.filter(|h| !h.maybe_mine) {
+                r.mine = had.mine;
+                r.maybe_mine = false;
+            }
+        }
+        m.reactions = next;
+    };
+    // asked for first, because taking a channel the store does not hold makes room for it by dropping
+    // one that it does.
+    if app.store.channel(channel).is_some() {
+        app.store.channel_mut(channel).edit(ts, put);
+    }
+    for m in app.thread_messages.iter_mut() {
+        if m.channel_id == channel && m.ts == ts {
+            put(m);
+        }
+    }
 }
 
 fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value) {
     let channel = payload.channel_id.clone();
     let me = app.self_id.clone();
     let older = std::mem::take(&mut app.thread_paging);
-    let page: Vec<oblak_store::Message> = payload
+    let mut page: Vec<oblak_store::Message> = payload
         .replies
         .into_iter()
         .map(|m| oblak_store::Message {
@@ -2040,6 +2398,17 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             cards: cards_of(m.cards),
         })
         .collect();
+    app.settle_reactions(&mut page);
+    // whether or not anybody still waits for it, the page knows which replies there are. a first page
+    // with nothing to follow is the whole thread, also when only the root is left of it. a page with not
+    // even the root is not an answer about the thread (review-log 716).
+    let more = data.get("next_cursor").and_then(|v| v.as_str());
+    let last_page = more.unwrap_or_default().is_empty();
+    let whole = !older && last_page && !page.is_empty();
+    if !payload.root_ts.is_empty() {
+        let until = whole.then(App::settled);
+        app.edits_gone_from(&channel, &payload.root_ts, &page, whole, until);
+    }
     // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
     // reopen it, and one for another thread must not take the pane over (review-log 677).
     let asked_root = if payload.root_ts.is_empty() {
@@ -2064,26 +2433,34 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
         app.thread_messages = rows;
         app.thread_cursor += added;
     } else {
+        // the page replaces the rows, and a reply told while it was on its way may be older than the
+        // ask that page answers: it goes back on, once, in its place (review-log 720).
+        for row in std::mem::take(&mut app.thread_arrived) {
+            if !page.iter().any(|m| m.ts == row.ts) {
+                page.push(row);
+            }
+        }
         app.thread_messages = page;
     }
+    app.names_wanted = true;
     app.thread_messages
         .sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
-    app.thread_root = if payload.root_ts.is_empty() {
-        app.thread_messages.first().map(|m| m.ts.clone())
-    } else {
-        Some(payload.root_ts)
-    };
+    let root = asked_root.or_else(|| app.thread_messages.first().map(|m| m.ts.clone()));
+    // a thread from Activity opens here and not on a key, so words typed for the channel are put away
+    // before the composer becomes a reply (review-log 698).
+    app.move_words(|app| {
+        app.thread_root = root;
+        app.thread_channel = Some(channel);
+    });
     app.thread_participants = payload.participants;
     app.thread_open = true;
-    app.thread_channel = Some(payload.channel_id.clone());
     // A fresh page is the newest replies, so nothing is waiting any more and the cursor has to be
     // inside it: the page can be shorter than the one the cursor was placed in (review-log 503).
     // An older page is not the newest replies, so the count and the cursor stay where they are.
     if !older {
         app.new_replies = 0;
-        app.thread_cursor = app
-            .thread_cursor
-            .min(app.thread_messages.len().saturating_sub(1));
+        let last = app.thread_messages.len().saturating_sub(1);
+        app.thread_to(app.thread_cursor.min(last));
     }
     // Where the page before this one starts, when the sidecar says there is one. 10.4 wants the
     // replies to page upward like the main list and the cursor was being dropped (review-log 504).
@@ -2092,6 +2469,12 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
         .and_then(|v| v.as_str())
         .filter(|c| !c.is_empty())
         .map(|c| c.to_string());
+    // the last of several pages says it for all of them together (review-log 716).
+    if older && last_page && !payload.root_ts.is_empty() {
+        let home = app.thread_channel.clone().unwrap_or_default();
+        let rows = app.thread_messages.clone();
+        app.edits_gone_from(&home, &payload.root_ts, &rows, true, Some(App::settled()));
+    }
 }
 
 fn apply_search(app: &mut App, payload: SearchPayload) {
@@ -2166,11 +2549,32 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
     // back empty is the fact the first-run pane needs, so the flag is set here as well as in
     // `apply_workspaces` (review-log 619).
     app.workspaces_answered = true;
-    match payload.sessions.first() {
+    // the client was in a workspace he has signed out of: it starts over from this list, unless he has
+    // signed in to the same one again since (review-log 707).
+    if app.signed_out.take().as_deref() == Some(app.team_id.as_str())
+        && !payload.sessions.iter().any(|s| s.team_id == app.team_id)
+    {
+        app.leave_workspace();
+        app.team_id.clear();
+        app.team.clear();
+    }
+    // the workspace he last switched to, if it is still stored, and the first one if not
+    // (review-log 698).
+    let last = app.ui.get("workspace").unwrap_or_default();
+    let start = payload
+        .sessions
+        .iter()
+        .find(|s| !last.is_empty() && s.team_id == last)
+        .or(payload.sessions.first());
+    match start {
         Some(s) if !s.team_id.is_empty() => {
-            app.team_id = s.team_id.clone();
-            if !s.team_name.is_empty() {
-                app.team = s.team_name.clone();
+            // the stored list is only where a client with no workspace starts. a sidecar restart
+            // asks for this list again, and the client stays where it was (review-log 697).
+            if app.team_id.is_empty() {
+                app.team_id = s.team_id.clone();
+                if !s.team_name.is_empty() {
+                    app.team = s.team_name.clone();
+                }
             }
         }
         // Nothing stored: say what to run, rather than sitting on "connecting". The state is
@@ -2181,6 +2585,12 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
         _ => {
             app.status = "no workspace stored: run oblak-sidecar.exe login".into();
             app.state = oblak_protocol::SessionState::Connecting;
+            // leaving the last workspace asks for the next one's lists, and there is no next one: the
+            // refusal would take the place of the line above (review-log 707).
+            if app.team_id.is_empty() {
+                app.sidebar_wanted = false;
+                app.drafts_wanted = false;
+            }
         }
     }
     // A record that will not open is the more useful sentence, so it wins over both of the above.
@@ -2193,6 +2603,27 @@ fn apply_sessions(app: &mut App, payload: SessionsPayload) {
                 payload.unreadable
             )
         };
+    }
+}
+
+/// The answer to `open_dm`: which channel the conversation is, and no page. The page is asked for the
+/// way any other channel's is. It counts only while that person is still what he last asked to open:
+/// a channel opened since then is newer (review-log 699).
+fn apply_dm(app: &mut App, data: &serde_json::Value) {
+    let who = data
+        .get("users")
+        .and_then(|v| v.get(0))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if who.is_empty() || app.opening.as_deref() != Some(who) {
+        return;
+    }
+    match data.get("channel_id").and_then(|v| v.as_str()) {
+        Some(id) if !id.is_empty() => {
+            app.opening = Some(id.to_string());
+            app.open_wanted = Some(id.to_string());
+        }
+        _ => app.status = "slack did not say which conversation that is".into(),
     }
 }
 
@@ -2225,17 +2656,6 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             app.read_pos.insert(prev, ts);
         }
     }
-    if let Some(channel) = payload.channel.as_ref() {
-        app.head_pins = count_of(&channel.pins);
-        app.head_bookmarks = count_of(&channel.bookmarks);
-        app.head_members = count_of(&channel.members);
-        app.head_topic = channel
-            .topic
-            .as_ref()
-            .and_then(|t| t.as_str())
-            .unwrap_or_default()
-            .to_string();
-    }
     let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
@@ -2257,6 +2677,8 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.settle_reactions(&mut messages);
+    let start = payload.reached_start.as_ref().and_then(|v| v.as_bool()) == Some(true);
     // The first page comes through the same cap as every other, so there is one rule for rows
     // entering the pane rather than a rule per entry point.
     let newest = messages.len().saturating_sub(1);
@@ -2265,16 +2687,36 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // after the person has opened another must not drag them back: the page goes into the store for
     // the channel it names, so the next open of it is warm, and the view stays where the person put
     // it (review-log 676).
-    // A reply is stale only when a different open is outstanding: with nothing outstanding it is the
-    // answer to the last ask (the boot open, or a respawn's reopen), and it must land.
-    let waited = was_open || app.opening.is_none() || app.opening.as_deref() == Some(id.as_str());
-    if !waited {
+    // with nothing outstanding it is late too: the open he made has landed, and this is one from
+    // before it. the boot's open and a respawn's name the channel already on screen. only a client
+    // with no channel open and none asked for takes whatever comes (review-log 699).
+    let asked = app.opening.as_deref() == Some(id.as_str());
+    let nothing_yet = app.opening.is_none() && app.open_channel.is_none();
+    if !(was_open || asked || nothing_yet) {
+        app.edits_gone_from(&id, "", &messages, start, Some(App::settled()));
         for m in messages {
             app.store.channel_mut(&id).insert(m);
         }
         return;
     }
-    app.opening = None;
+    // a fresh page of the channel on screen does not answer an open of another one, which is still on
+    // its way and has to land (review-log 699).
+    if asked {
+        app.opening = None;
+    }
+    // the header is on screen as much as the page is, so a late reply must not reach it either: this
+    // was done before the check above (review-log 699).
+    if let Some(channel) = payload.channel.as_ref() {
+        app.head_pins = count_of(&channel.pins);
+        app.head_bookmarks = count_of(&channel.bookmarks);
+        app.head_members = count_of(&channel.members);
+        app.head_topic = channel
+            .topic
+            .as_ref()
+            .and_then(|t| t.as_str())
+            .unwrap_or_default()
+            .to_string();
+    }
     // A page from senders nobody has named yet asks for the names once, not per row.
     app.names_wanted = true;
     // Whatever was half-typed in this channel comes back with it, and the composer
@@ -2282,17 +2724,35 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // Typing in the composer wins over anything kept for the channel, and a reopen of the
     // channel already on screen must not eat it. An empty composer still takes the kept draft,
     // which is what makes switching away and back work.
-    app.draft = if was_open && !app.draft.trim().is_empty() {
-        app.draft.clone()
+    if was_open {
+        if app.draft.trim().is_empty() {
+            // the composer's own place and not the channel: a thread can be open (review-log 698).
+            app.draft = app.kept_words();
+        }
     } else {
-        app.kept_draft(&id)
-    };
-    app.composer_focus = true;
-    app.drafts_wanted = true;
-
-    if let Some(idx) = app.rows.iter().position(|r| r.id == id) {
-        app.open_channel = Some(idx);
+        // a channel the sidebar does not list gets a row, in no section: without one the pane showed
+        // this channel while every send still went to the one before it (review-log 698).
+        let at = app.rows.iter().position(|r| r.id == id);
+        if at.is_none() {
+            app.rows
+                .extend(payload.channel.as_ref().map(OpenChannel::row));
+            app.name_dms();
+        }
+        // the thread and an unfinished edit belong to the channel being left. a reopen of the same
+        // channel, which is what a respawn does, keeps them (review-log 693). a channel that is still
+        // in no row opens nothing rather than whatever row is last, which would send there (698).
+        match app.rows.iter().position(|r| r.id == id) {
+            Some(idx) => app.change_channel(Some(idx)),
+            None => app.change_channel(None),
+        }
     }
+    // a page of the channel on screen that he did not ask for, which is what a respawn brings, leaves
+    // the keys where they are: a letter meant as a command would be typed instead (review-log 700).
+    if asked || !was_open {
+        app.composer_focus = true;
+        app.focus = crate::app::Focus::Main;
+    }
+    app.drafts_wanted = true;
     // A first page shorter than a page's worth is the whole channel, so there is nothing
     // older to ask for. Anything else leaves the beginning unproven until a page says so.
     app.reached_start = messages.len() < crate::app::HISTORY_PAGE;
@@ -2313,7 +2773,13 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     // Where to put the reader: the message a person picked in an activity row if they picked one,
     // the row they were on if this is the same channel, where they last were in this one, otherwise
     // the newest message (review-log 441, 449).
-    let kept = match app.land_ts.take() {
+    // the picked message is in the channel he asked for, so a page he did not ask for leaves it be.
+    let land = if was_open && !asked {
+        None
+    } else {
+        app.land_ts.take()
+    };
+    let kept = match land {
         Some(ts) => Some(ts),
         None if was_open => reading.clone(),
         None => app.read_pos.get(&id).cloned(),
@@ -2325,12 +2791,14 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             .unwrap_or_else(|| messages.len().saturating_sub(1)),
         None => messages.len().saturating_sub(1),
     };
+    // after the page's own lines, because what became of his words is the more important one.
+    app.edits_gone_from(&id, "", &messages, start, Some(App::settled()));
     app.set_messages(messages);
     app.msg_cursor = cursor;
-    app.focus = crate::app::Focus::Main;
 }
 
-fn apply_history(app: &mut App, payload: HistoryPayload) {
+/// `before` is the ts the page was asked to end before, when it is the answer to such a request.
+fn apply_history(app: &mut App, payload: HistoryPayload, before: Option<f64>) {
     let me = app.self_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
@@ -2342,7 +2810,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             user_id: m.user_id,
             text: m.text,
             reply_count: m.reply_count,
-            is_deleted: false,
+            is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions, &me),
@@ -2352,6 +2820,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
+    app.settle_reactions(&mut messages);
     // A page for a channel nobody is looking at any more is dropped rather than merged:
     // merging it would put another channel's messages in this one's list.
     // An expansion in Activity is a page for a channel nobody has open: it belongs to the row
@@ -2364,8 +2833,13 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     let open = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()));
+    let start = payload.reached_start;
     if open.as_deref() != Some(payload.channel_id.as_str()) {
         app.history_asked = false;
+        // it is not drawn, and still knows which messages there are (review-log 716).
+        if before.is_some() {
+            app.edits_gone_from(&payload.channel_id, "", &messages, start, before);
+        }
         return;
     }
     // An older page goes above the list, and the message under the cursor stays under it:
@@ -2373,9 +2847,9 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
     // not move when a page arrives. A page that arrives twice does not double the list.
     let held = app.messages().get(app.msg_cursor).map(|m| m.ts.clone());
     let mut all = app.take_messages();
-    for m in messages {
+    for m in &messages {
         if !all.iter().any(|h| h.ts == m.ts) {
-            all.push(m);
+            all.push(m.clone());
         }
     }
     all.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -2416,6 +2890,12 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             }
             None => {}
         }
+    }
+    // an older page was never asked about the edits, so words whose message was deleted further back than
+    // the first page stayed with it however far he read. last, because its line is the more important
+    // one (review-log 716).
+    if before.is_some() {
+        app.edits_gone_from(&payload.channel_id, "", &messages, start, before);
     }
 }
 
@@ -2494,6 +2974,79 @@ mod tests {
         );
     }
 
+    // a page that lands after the open he made has landed is late as well, and neither the view nor the
+    // header is its to change (review-log 699).
+    #[test]
+    fn a_late_page_with_no_open_pending_does_not_move_the_view() {
+        let page = |id: &str| {
+            line(&format!(
+                r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"{}","topic":"about {}"}},"messages":[{{"ts":"1.0","text":"one"}},{{"ts":"2.0","text":"two"}}]}}}}"#,
+                id, id
+            ))
+        };
+        let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
+        apply_line(&mut app, &page("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
+        assert!(app.opening.is_none(), "nothing is outstanding");
+        app.draft = "for pxl".into();
+
+        apply_line(&mut app, &page("C3"));
+        assert_eq!(app.open_channel_id(), "C1", "the view stays");
+        assert_eq!(app.head_topic, "about C1", "and so does the header");
+        assert_eq!(app.draft, "for pxl");
+        assert!(app.store.channel("C3").is_some(), "the page is kept");
+
+        // a fresh page of the channel on screen, as a respawn asks for, comes before the one he is
+        // waiting for: that one still lands, on the message he picked.
+        app.opening = Some("C3".into());
+        app.land_ts = Some("1.0".into());
+        apply_line(&mut app, &page("C1"));
+        assert_eq!(app.open_channel_id(), "C1");
+        apply_line(&mut app, &page("C3"));
+        assert_eq!(app.open_channel_id(), "C3");
+        assert_eq!(app.row_under_cursor().unwrap().ts, "1.0");
+    }
+
+    // the cursor is a place in the list, and a refresh can put another channel in that place: Enter
+    // would then open a row he did not choose (review-log 699).
+    #[test]
+    fn a_sidebar_refresh_keeps_the_cursor_on_its_row() {
+        let refresh = |app: &mut App, ids: &[&str]| {
+            let channels: Vec<serde_json::Value> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "id": id, "name": id, "kind": "channel" }))
+                .collect();
+            let reply = serde_json::json!({
+                "kind": "reply", "id": 1, "ok": true,
+                "data": {
+                    "sections": [{ "name": "Channels", "channel_ids": ids }],
+                    "channels": channels,
+                },
+            });
+            apply_line(app, &line(&reply.to_string()));
+        };
+        let mut app = crate::fixture::app();
+        // not the open channel, so holding that one is not enough.
+        app.cursor = app
+            .order
+            .iter()
+            .position(|i| app.rows[*i].id == "C3")
+            .expect("the fixture lists C3");
+
+        refresh(&mut app, &["C0", "C1", "C2", "C4", "C5", "C3"]);
+        assert_eq!(app.current_row().unwrap().id, "C3", "it moved down");
+        refresh(&mut app, &["C3", "C1", "C2"]);
+        assert_eq!(app.current_row().unwrap().id, "C3", "and up");
+
+        app.cursor = 2;
+        refresh(&mut app, &["C3", "C1"]);
+        assert!(
+            app.current_row().is_some(),
+            "a row that is gone leaves the cursor in the list"
+        );
+    }
+
     // A reply is a page of things the sidecar wrote, and the sidecar is a separate process
     // with its own bugs. One message that cannot be read must cost that message, not the page
     // The store holds the rows the pane draws, through all three write paths: an open, a page of
@@ -2543,6 +3096,7 @@ mod tests {
     #[test]
     fn one_hostile_message_costs_a_line_not_a_page() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2586,6 +3140,7 @@ mod tests {
     #[test]
     fn a_hostile_shape_costs_the_field_not_the_screen() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2623,6 +3178,7 @@ mod tests {
     #[test]
     fn paging_back_holds_the_hard_cap_and_keeps_the_reader() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2669,6 +3225,7 @@ mod tests {
     #[test]
     fn a_live_message_at_the_cap_drops_the_oldest() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         let rows: Vec<String> = (1..=oblak_store::HARD_CAP)
             .map(|i| format!(r#"{{"ts":"{}.0","text":"row {}"}}"#, i, i))
             .collect();
@@ -2765,6 +3322,7 @@ mod tests {
     #[test]
     fn a_respawn_reopen_keeps_the_reader_and_the_composer() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         let page = r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"},{"ts":"3.0","text":"three"},{"ts":"4.0","text":"four"},{"ts":"5.0","text":"five"}]}}"#;
         apply_line(&mut app, &line(page));
         app.msg_cursor = 1;
@@ -2782,6 +3340,7 @@ mod tests {
             "and the composer keeps what was in it - it was never kept to the map, because the person never left the channel"
         );
         // a real channel change still takes the newest row and the kept draft
+        app.opening = Some("C2".into());
         apply_line(
             &mut app,
             &line(
@@ -2796,12 +3355,38 @@ mod tests {
         assert_eq!(app.draft, "", "and the composer is empty, as it was for C2");
     }
 
+    // the page a respawn brings is not an open he made, so the keys stay in the pane they were in. one
+    // he did ask for still takes them to the composer (review-log 700).
+    #[test]
+    fn a_respawn_reopen_leaves_the_keys_where_they_were() {
+        use crate::app::Focus;
+        let page = line(
+            r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"}]}}"#,
+        );
+        for focus in [Focus::Sidebar, Focus::Main, Focus::Thread] {
+            let mut app = crate::fixture::app();
+            assert_eq!(app.open_channel_id(), "C2", "the fixture opens C2");
+            app.focus = focus;
+            app.composer_focus = false;
+            apply_line(&mut app, &page);
+            assert_eq!(app.messages().len(), 2, "the page landed");
+            assert_eq!(app.focus, focus, "the pane keeps the keys");
+            assert!(!app.composer_focus, "and the composer does not take them");
+
+            app.opening = Some("C2".into());
+            apply_line(&mut app, &page);
+            assert_eq!(app.focus, Focus::Main, "an open he made moves them");
+            assert!(app.composer_focus);
+        }
+    }
+
     // An older page goes above the list and the message being read keeps the cursor; the
     // same page twice does not double the list; and a page for a channel nobody has open is
     // dropped rather than merged into this one.
     #[test]
     fn an_older_page_lands_above_and_keeps_the_cursor() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(
@@ -2954,6 +3539,202 @@ mod tests {
             ),
         );
         assert_eq!(app.state, oblak_protocol::SessionState::Reconnecting);
+    }
+
+    // every connected workspace sends session events, and sends and kept drafts take their team from
+    // `team_id`, so only the open workspace's event may touch it (review-log 696).
+    #[test]
+    fn a_session_event_from_another_workspace_does_not_switch() {
+        let mut app = crate::fixture::app();
+        let mut session = |data: &str| {
+            let event = format!(
+                r#"{{"kind":"event","seq":1,"event":"session","data":{}}}"#,
+                data
+            );
+            apply_line(&mut app, &line(&event));
+            (
+                app.team_id.clone(),
+                app.team.clone(),
+                app.open_channel_id(),
+            )
+        };
+        let open = ("T1".to_string(), "hackclub".to_string(), "C2".to_string());
+        assert_eq!(
+            session(r#"{"team_id":"T1","team_name":"hackclub","state":"live"}"#),
+            open,
+            "the first event names a client that has no workspace yet"
+        );
+        // the short line a background socket sends when it reconnects, then the long one a connect
+        // sends, which carries a name too.
+        assert_eq!(session(r#"{"team_id":"T2","state":"live"}"#), open);
+        assert_eq!(
+            session(r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#),
+            open
+        );
+        assert_eq!(session(r#"{"team_id":"T1","state":"offline"}"#), open);
+        assert_eq!(app.state, oblak_protocol::SessionState::Offline);
+    }
+
+    // a restarted sidecar is asked for the stored sessions again, and the first of them is not always
+    // the one the client is in (review-log 697).
+    #[test]
+    fn a_sidecar_restart_keeps_the_workspace() {
+        let mut app = crate::fixture::app();
+        let stored = line(
+            r#"{"kind":"reply","id":2,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub"},{"team_id":"T2","team_name":"other"}]}}"#,
+        );
+        app.team_id.clear();
+        apply_line(&mut app, &stored);
+        assert_eq!(app.team_id, "T1", "a client with none starts in the first");
+        app.team_id = "T2".to_string();
+        app.team = "other".to_string();
+        apply_line(&mut app, &stored);
+        assert_eq!(app.team_id, "T2");
+        assert_eq!(app.team, "other");
+        assert_eq!(app.open_channel_id(), "C2");
+    }
+
+    // a switch writes the `workspace` setting, and a start reads it. a workspace that is no longer
+    // stored cannot be started in (review-log 698).
+    #[test]
+    fn a_start_is_in_the_workspace_last_switched_to() {
+        let stored = line(
+            r#"{"kind":"reply","id":2,"ok":true,"data":{"sessions":[{"team_id":"T1","team_name":"hackclub"},{"team_id":"T2","team_name":"other"}]}}"#,
+        );
+        for (saved, team_id, team) in [("T2", "T2", "other"), ("T9", "T1", "hackclub")] {
+            let mut app = App::new("x");
+            app.ui.set("workspace", saved);
+            apply_line(&mut app, &stored);
+            assert_eq!(app.team_id, team_id, "saved {}", saved);
+            assert_eq!(app.team, team, "saved {}", saved);
+        }
+    }
+
+    // the status bar, the upload line and the user's own id are the open workspace's, whatever the
+    // others say (review-log 697).
+    #[test]
+    fn a_background_workspace_does_not_show_on_the_open_one() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        app.upload_name = Some("big.png".to_string());
+        for data in [
+            r#"{"team_id":"T2","state":"offline"}"#,
+            r#"{"team_id":"T2","state":"expired"}"#,
+            r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#,
+            r#"{"team_id":"T2","state":"live"}"#,
+        ] {
+            let event = format!(
+                r#"{{"kind":"event","seq":1,"event":"session","data":{}}}"#,
+                data
+            );
+            apply_line(&mut app, &line(&event));
+            assert_eq!(app.state, oblak_protocol::SessionState::Live, "{}", data);
+            assert_eq!(app.self_id, "U1", "{}", data);
+            assert_eq!(app.upload_name.as_deref(), Some("big.png"), "{}", data);
+        }
+    }
+
+    // two answers that name their workspace and can land after a switch away from it
+    // (review-log 697).
+    #[test]
+    fn a_late_answer_from_the_workspace_left_behind_is_not_applied() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        let rows = app.rows.len();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"me":{"user_name":"a","team_id":"T1"},"sections":[{"name":"Channels","channel_ids":["C9"]}],"channels":[{"id":"C9","name":"theirs","kind":"channel"}]}}"#,
+            ),
+        );
+        assert_eq!(app.rows.len(), rows);
+        assert!(app.rows.iter().all(|r| r.id != "C9"));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"data":{"forgotten":"T1"}}"#),
+        );
+        assert_eq!(app.state, oblak_protocol::SessionState::Live);
+    }
+
+    // a page is this workspace's when its line says so. one that names none is this one's only while
+    // the connection carries no other, and is dropped with the reason when it does (review-log 719).
+    #[test]
+    fn a_page_that_may_be_another_workspaces_is_not_drawn() {
+        let too_old = "the sidecar is too old to say whose answer this is; rebuild it";
+        let cases: [(&[&str], &str, usize, &str); 5] = [
+            (&["T1", "T2"], r#""team_id":"T1","#, 4, "as it was"),
+            (&["T1", "T2"], "", 4, too_old),
+            (&["T1", "T2"], r#""team_id":"T2","#, 5, "as it was"),
+            (&["T2"], "", 5, "as it was"),
+            (&[], "", 5, "as it was"),
+        ];
+        for (i, (heard, named, rows, status)) in cases.into_iter().enumerate() {
+            let mut app = crate::fixture::app();
+            app.team_id = "T2".to_string();
+            for team in heard {
+                let data = format!(r#"{{"team_id":"{team}","state":"live"}}"#);
+                apply_line(&mut app, &event("session", &data));
+            }
+            app.status = "as it was".to_string();
+            let page = format!(
+                r#"{{"kind":"reply","id":1,"ok":true,{named}"data":{{"channel_id":"C2","messages":[{{"ts":"1765999000.000100","text":"older"}}],"reached_start":false}}}}"#
+            );
+            apply_line(&mut app, &line(&page));
+            assert_eq!(app.messages().len(), rows, "case {i}");
+            assert_eq!(app.status, status, "case {i}");
+        }
+    }
+
+    // what is about the process, or is his to take with him, is good in any workspace. a new sidecar
+    // carries none yet, and one that was signed out of is not carried any more (review-log 719).
+    #[test]
+    fn an_answer_that_fills_no_pane_needs_no_workspace() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.status = "as it was".to_string();
+        apply_line(&mut app, &event("session", r#"{"team_id":"T1","state":"live"}"#));
+        assert!(app.carries_others());
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":true,"data":{"accepted":true}}"#),
+        );
+        assert_eq!(app.status, "as it was");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":true,"team_id":"T1","data":{"path":"C:/a.txt"}}"#),
+        );
+        assert_eq!(app.last_saved.as_deref(), Some("C:/a.txt"));
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":true,"team_id":"T1","data":{"forgotten":"T1"}}"#),
+        );
+        assert_eq!(app.status, "signed out of T1; the history stays");
+        assert!(!app.carries_others());
+        apply_line(&mut app, &event("session", r#"{"team_id":"T3","state":"live"}"#));
+        assert!(app.carries_others());
+        app.connection_lost();
+        assert!(!app.carries_others());
+    }
+
+    // a refusal from the workspace he left does not sign him out of this one.
+    #[test]
+    fn a_refusal_expires_only_its_own_workspace() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T2".to_string();
+        app.state = oblak_protocol::SessionState::Live;
+        for (team, state) in [
+            ("T1", oblak_protocol::SessionState::Live),
+            ("T2", oblak_protocol::SessionState::Expired),
+        ] {
+            let refusal = format!(
+                r#"{{"kind":"reply","id":1,"ok":false,"team_id":"{team}","error":{{"code":"session_expired","message":"signed out"}}}}"#
+            );
+            apply_line(&mut app, &line(&refusal));
+            assert_eq!(app.state, state, "{team}");
+        }
     }
 
     // 6's state table: the status line says a rate limit is being waited out, and says nothing when
@@ -3142,6 +3923,12 @@ mod tests {
         );
         apply_line(&mut app, &line(&joined));
         assert!(app.rows[0].member, "the join answer moves the row");
+        // it is in no section yet, so the list is asked for. an event that changes nothing asks for
+        // nothing (review-log 716).
+        assert!(app.sidebar_wanted);
+        app.sidebar_wanted = false;
+        apply_line(&mut app, &line(&joined));
+        assert!(!app.sidebar_wanted);
         let before = app.rows.len();
         apply_line(
             &mut app,
@@ -3203,6 +3990,148 @@ mod tests {
         assert!(!app.thread_paging, "and the pane is not still waiting");
     }
 
+    // a reply told while the pane's page is on its way is not on that page, which was asked for before it
+    // existed: it goes back on when the page lands, once (review-log 720).
+    #[test]
+    fn a_reply_told_while_the_page_is_on_its_way_is_still_in_the_pane() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"202.0","user_id":"U1","text":"while it loaded","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 1, "the reply lands first");
+        // the page was asked for before that reply, so it does not have it.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"200.0","text":"a"},{"ts":"201.0","text":"b"}]}}"#,
+            ),
+        );
+        let ts: Vec<&str> = app
+            .thread_messages
+            .iter()
+            .map(|m| m.ts.as_str())
+            .collect();
+        assert_eq!(ts, vec!["200.0", "201.0", "202.0"], "and it is still there");
+
+        // a page that already has it does not put it on twice.
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"202.0","user_id":"U1","text":"while it loaded","thread_ts":"100.0"}}"#,
+            ),
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"202.0","text":"while it loaded"}]}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 1, "it is on the page already");
+
+        // and a pane closed before the page lands keeps none of them.
+        app.thread_asked = Some("100.0".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":2,"event":"message_new","data":{"channel_id":"C2","ts":"203.0","user_id":"U1","text":"later","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_arrived.len(), 1);
+        app.close_thread();
+        assert!(app.thread_arrived.is_empty(), "a closed pane keeps none");
+    }
+
+    // an upload that worked answers `files` as a count. read as a listing, it opened an empty files pane
+    // over the channel that was on screen (review-log 720).
+    #[test]
+    fn an_upload_that_worked_does_not_open_an_empty_files_pane() {
+        let mut app = crate::fixture::app();
+        app.files_open = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"files":2,"file_ids":["F1","F2"]}}"#,
+            ),
+        );
+        assert!(!app.files_open, "no pane is opened");
+        assert!(app.files.is_empty(), "and no listing is invented");
+        // the listing itself still opens the pane and fills it.
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"files":[{"id":"F1","name":"one.pdf","bytes":10}],"next_cursor":""}}"#,
+            ),
+        );
+        assert!(app.files_open, "the listing opens it");
+        assert_eq!(app.files.len(), 1);
+        assert_eq!(app.files[0].name, "one.pdf");
+    }
+
+    // an older page that slack refuses is not on its way any more, so the pane can ask for it again. the
+    // refusal of something else leaves it waiting (review-log 718).
+    #[test]
+    fn a_refused_older_page_can_be_asked_for_again() {
+        for (id, waiting) in [(7, false), (8, true)] {
+            let mut app = crate::fixture::app();
+            app.thread_paging = true;
+            app.thread_older = Some(7);
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"ratelimited","message":"slow down"}}}}"#,
+                    id
+                )),
+            );
+            assert_eq!(app.thread_paging, waiting, "{id}");
+            assert_eq!(app.thread_older.is_some(), waiting, "{id}");
+            assert_eq!(app.status, "slow down", "{id}");
+        }
+    }
+
+    // somebody who is only in the thread is asked about by the thread's page and by a live reply, and
+    // the answer to an earlier ask does not call that off.
+    #[test]
+    fn a_thread_asks_for_the_names_of_its_people() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("100.0".to_string());
+        app.names_wanted = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel_id":"C2","root_ts":"100.0","participants":[],"next_cursor":"","replies":[{"ts":"100.0","user_id":"U71","text":"root"}]}}"#,
+            ),
+        );
+        assert!(app.names_wanted);
+        assert!(app.unnamed().contains(&"U71".to_string()));
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"people":[{"id":"U5","display_name":"eve"}]}}"#,
+            ),
+        );
+        assert!(app.names_wanted, "the thread's ask is still owed");
+        app.names_wanted = false;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"101.0","user_id":"U72","text":"late","thread_ts":"100.0"}}"#,
+            ),
+        );
+        assert!(app.names_wanted);
+        assert!(app.unnamed().contains(&"U72".to_string()));
+    }
+
     // An edit or a delete of a reply reaches the open thread's own rows, which are a page rather than
     // the store's window (review-log 501).
     #[test]
@@ -3240,6 +4169,27 @@ mod tests {
         assert!(app.thread_messages[1].is_deleted, "and the delete");
         // A row that is not in the thread is untouched by both.
         assert_eq!(app.thread_messages[0].text, app.messages()[0].text);
+    }
+
+    // a reply that lands while the last one is being read by line is counted, and moves nothing.
+    #[test]
+    fn a_live_reply_does_not_move_a_half_read_one() {
+        let mut app = crate::fixture::app();
+        app.thread_open = true;
+        app.thread_root = Some("1.1".to_string());
+        app.thread_messages = app.messages().iter().take(3).cloned().collect();
+        app.thread_cursor = 2;
+        app.thread_line.set(4);
+        app.thread_below.set(6);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"message_new","data":{"channel_id":"C2","ts":"4.0","user_id":"U1","text":"while you read","thread_ts":"1.1"}}"#,
+            ),
+        );
+        assert_eq!(app.thread_messages.len(), 4);
+        assert_eq!(app.new_replies, 1);
+        assert_eq!((app.thread_cursor, app.thread_line.get()), (2, 4));
     }
 
     // 10.4: a reply to the open thread lands in the pane, and one that arrives while the pane is not
@@ -3699,6 +4649,7 @@ mod tests {
     #[test]
     fn a_restored_draft_says_so() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         app.drafts
             .push(("C1".to_string(), "half a thought".to_string()));
         apply_line(
@@ -3722,13 +4673,16 @@ mod tests {
                 id, name
             ))
         };
+        app.opening = Some("C1".into());
         apply_line(&mut app, &page("C1", "pxl"));
         app.msg_cursor = 0;
+        app.opening = Some("C2".into());
         apply_line(&mut app, &page("C2", "general"));
         assert_eq!(
             app.msg_cursor, 2,
             "a channel opened for the first time starts at the newest message"
         );
+        app.opening = Some("C1".into());
         apply_line(&mut app, &page("C1", "pxl"));
         assert_eq!(
             app.msg_cursor, 0,
@@ -3907,6 +4861,27 @@ mod tests {
         assert!(app.composer_focus, "with the keys back in it");
     }
 
+    // the refusal can arrive while another edit is open over a draft: neither one's words replace the
+    // other's (review-log 698).
+    #[test]
+    fn a_late_edit_does_not_cost_the_draft_under_it() {
+        let mut app = crate::fixture::app();
+        app.draft = "for the channel".into();
+        let m = app.messages()[0].clone();
+        app.begin_edit(&m);
+        app.draft = "the edit".into();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"edit_window_closed","message":"edit_window_closed"}}"#,
+            ),
+        );
+        assert!(app.editing.is_none());
+        assert_eq!(app.draft, "for the channel");
+        app.begin_edit(&m);
+        assert_eq!(app.draft, "the edit", "kept with its message");
+    }
+
     // A failed upload says why and takes the progress line away: an upload that failed must not look like
     // one still running.
     #[test]
@@ -4043,12 +5018,12 @@ mod tests {
     #[test]
     fn a_send_that_landed_is_forgotten() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string()));
+        app.send_wait = vec![(7, "the words I wrote".to_string(), None)];
         apply_line(
             &mut app,
             &line(r#"{"kind":"reply","id":7,"ok":true,"data":{"ts":"100.0"}}"#),
         );
-        assert!(app.send_wait.is_none(), "the waiting send is forgotten");
+        assert!(app.send_wait.is_empty(), "the waiting send is forgotten");
         // And a refusal afterwards has nothing to put back.
         apply_line(
             &mut app,
@@ -4064,7 +5039,7 @@ mod tests {
     #[test]
     fn a_refused_send_puts_the_words_back() {
         let mut app = App::new("x");
-        app.send_wait = Some((7, "the words I wrote".to_string()));
+        app.send_wait = vec![(7, "the words I wrote".to_string(), None)];
         apply_line(
             &mut app,
             &line(
@@ -4076,10 +5051,10 @@ mod tests {
             "the words are back in the composer"
         );
         assert_eq!(app.status, "message too long", "with Slack's own words");
-        assert!(app.send_wait.is_none(), "and the send is no longer waiting");
+        assert!(app.send_wait.is_empty(), "and the send is no longer waiting");
         // A refusal that belongs to something else does not touch the composer.
         let mut app = App::new("x");
-        app.send_wait = Some((9, "still in flight".to_string()));
+        app.send_wait = vec![(9, "still in flight".to_string(), None)];
         apply_line(
             &mut app,
             &line(
@@ -4088,9 +5063,157 @@ mod tests {
         );
         assert_eq!(app.draft, "", "an unrelated refusal leaves the draft alone");
         assert!(
-            app.send_wait.is_some(),
+            !app.send_wait.is_empty(),
             "and the send is still waiting for its own answer"
         );
+    }
+
+    // a send refused after he has gone somewhere else keeps its words where they were typed: the
+    // composer that is open now is one enter away from the wrong channel (review-log 698).
+    #[test]
+    fn a_refused_send_goes_back_to_where_it_was_typed() {
+        let mut app = crate::fixture::app();
+        let typed = app.words_key().expect("a channel is open");
+        app.send_wait = vec![(7, "the words I wrote".to_string(), Some(typed.clone()))];
+        // he moves on to another channel before the answer lands.
+        let here = app.open_channel;
+        let other = (0..app.rows.len())
+            .find(|i| Some(*i) != here)
+            .expect("the fixture has another channel");
+        app.open(other);
+        assert_ne!(
+            app.words_key().as_deref(),
+            Some(typed.as_str()),
+            "he is in another channel now"
+        );
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"channel_not_found","message":"no channel"}}"#,
+            ),
+        );
+        assert_ne!(
+            app.draft, "the words I wrote",
+            "the composer that is open now is not where it was typed"
+        );
+        assert!(
+            app.drafts.iter().any(|(k, v)| *k == typed && v == "the words I wrote"),
+            "the words are kept with the place they were typed for"
+        );
+        assert!(
+            app.status.contains("kept where they were typed"),
+            "{}",
+            app.status
+        );
+    }
+
+    // words refused after he has typed others in the same place wait for them, in his own channel and in
+    // one he has left, and come back there and nowhere else (review-log 707).
+    #[test]
+    fn refused_words_wait_for_the_newer_ones() {
+        let refuse = |app: &mut App, id: u64| {
+            let reply = format!(
+                r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"msg_too_long","message":"too long"}}}}"#,
+                id
+            );
+            apply_line(app, &line(&reply));
+        };
+        for team in ["", "T1"] {
+            let mut app = crate::fixture::app();
+            app.team_id = team.to_string();
+            let general = app.words_key();
+            let thread = Some(app.reply_key("C2", "1766000000.000100"));
+            app.send_wait = vec![
+                (7, "first".to_string(), general.clone()),
+                (8, "second".to_string(), general),
+                (9, "a reply".to_string(), thread.clone()),
+                (10, "another reply".to_string(), thread),
+            ];
+            app.draft_set("newer");
+            refuse(&mut app, 7);
+            assert_eq!(app.draft, "newer");
+            assert_eq!(app.status, "too long · 1 unsent waiting in #general");
+
+            app.open(0);
+            assert_eq!(app.draft, "", "pxl does not get them");
+            refuse(&mut app, 8);
+            assert_eq!(app.draft, "");
+            assert_eq!(app.status, "too long · 2 unsent waiting in #general");
+            refuse(&mut app, 9);
+            refuse(&mut app, 10);
+            assert_eq!(app.draft, "");
+            assert_eq!(
+                app.status,
+                "too long · 1 unsent waiting in a thread in #general"
+            );
+
+            app.open(1);
+            assert_eq!(app.draft, "newer");
+            for words in ["first", "second"] {
+                app.draft_set("");
+                assert!(app.give_back());
+                assert_eq!(app.draft, words);
+            }
+            app.draft_set("");
+            assert!(!app.give_back(), "the thread's are not the channel's");
+            assert_eq!(app.draft, "");
+        }
+    }
+
+    // a refused edit that waits behind the edit's newer words leaves with them when the message is
+    // deleted, and neither is joined to the other (review-log 707).
+    #[test]
+    fn a_deleted_message_gives_up_every_edit_that_waits_with_it() {
+        let mut app = crate::fixture::app();
+        let m = app.messages()[3].clone();
+        app.begin_edit(&m);
+        app.draft_set("newer edit");
+        let place = app.words_key();
+        app.send_refused(place, "older edit", "ratelimited");
+        assert_eq!(
+            app.status,
+            "ratelimited · 1 unsent waiting in an edit in #general"
+        );
+        apply_line(
+            &mut app,
+            &event(
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+        );
+        assert_eq!(app.editing, None);
+        assert_eq!(app.draft, "newer edit");
+        assert_eq!(
+            app.status,
+            "the message was deleted · 1 unsent waiting in #general"
+        );
+        app.draft_set("");
+        assert!(app.give_back());
+        assert_eq!(app.draft, "older edit");
+    }
+
+    // between a switch and the new workspace's answer the client does not know who the user is there, so
+    // no message is taken for their own (review-log 707).
+    #[test]
+    fn a_switch_forgets_the_users_own_id() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "aarav".to_string();
+        let m = app.messages()[3].clone();
+        assert!(app.mine(&m));
+        app.leave_workspace();
+        app.team_id = "T2".to_string();
+        assert_eq!(app.self_id, "");
+        assert!(!app.mine(&m));
+        assert!(!app.mentions_me("<@aarav> look"));
+        apply_line(
+            &mut app,
+            &event(
+                "session",
+                r#"{"team_id":"T2","team_name":"other","user_id":"U2","state":"connecting"}"#,
+            ),
+        );
+        assert_eq!(app.self_id, "U2");
     }
 
     // 455: a mention in another channel raises the toast, names who and where, and a muted
@@ -4177,6 +5300,804 @@ mod tests {
         );
         assert!(app.messages_mut()[0].is_deleted);
         assert_eq!(app.messages().len(), 1);
+    }
+
+    fn event(name: &str, data: &str) -> Line {
+        line(&format!(
+            r#"{{"kind":"event","seq":1,"event":"{}","data":{}}}"#,
+            name, data
+        ))
+    }
+
+    // a live event from a workspace that is not open touches nothing on screen: no toast, no row, and
+    // not the upload line. the same events from the open one do (review-log 705).
+    #[test]
+    fn a_live_event_from_another_workspace_is_dropped() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.status = "as it was".to_string();
+        app.upload_name = Some("big.png".to_string());
+        app.upload_percent = 40;
+        app.upload_id = "F1".to_string();
+        for (name, data) in [
+            (
+                "message_new",
+                r#"{"team_id":"T2","channel_id":"C1","ts":"1766000400.000500","user_id":"U2","text":"<@U1> look"}"#,
+            ),
+            (
+                "message_new",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000400.000500","user_id":"U2","text":"theirs"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400","text":"theirs"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+            (
+                "message_deleted",
+                r#"{"team_id":"T2","channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "upload_progress",
+                r#"{"team_id":"T2","upload_id":"F2","name":"theirs.png","percent":90}"#,
+            ),
+            (
+                "upload_failed",
+                r#"{"team_id":"T2","upload_id":"F2","name":"theirs.png","error":"too large"}"#,
+            ),
+            (
+                "send_result",
+                r#"{"team_id":"T2","channel_id":"C2","files":1}"#,
+            ),
+        ] {
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.toast, None, "{} {}", name, data);
+            assert_eq!(app.status, "as it was", "{} {}", name, data);
+            assert_eq!(app.messages().len(), 4, "{} {}", name, data);
+            assert_eq!(app.messages()[3].text, "on it", "{} {}", name, data);
+            assert!(!app.messages()[3].is_deleted, "{} {}", name, data);
+            assert_eq!(app.upload_name.as_deref(), Some("big.png"), "{}", name);
+            assert_eq!(app.upload_percent, 40, "{}", name);
+            assert_eq!(app.upload_id, "F1", "{}", name);
+        }
+        apply_line(
+            &mut app,
+            &event(
+                "message_new",
+                r#"{"team_id":"T1","channel_id":"C1","ts":"1766000400.000500","user_id":"U2","text":"<@U1> look"}"#,
+            ),
+        );
+        assert_eq!(app.status, "mentioned in #pxl");
+        apply_line(
+            &mut app,
+            &event(
+                "send_result",
+                r#"{"team_id":"T1","channel_id":"C2","files":1}"#,
+            ),
+        );
+        assert_eq!(app.upload_name, None);
+    }
+
+    // the end of an upload is an event from the workspace it was started in, which is dropped after a
+    // switch, so the switch takes its line and the id esc would cancel (review-log 705).
+    #[test]
+    fn a_switch_takes_the_upload_line_with_it() {
+        let mut app = crate::fixture::app();
+        app.upload_name = Some("big.png".to_string());
+        app.upload_percent = 40;
+        app.upload_id = "F1".to_string();
+        app.save_name = Some("big.iso".to_string());
+        app.save_percent = Some(42);
+        app.leave_workspace();
+        assert_eq!(app.save_name, None, "a save's line too (review-log 706)");
+        assert_eq!(app.save_percent, None);
+        assert_eq!(app.upload_name, None);
+        assert_eq!(app.upload_percent, 0);
+        assert_eq!(app.upload_id, "");
+    }
+
+    // an edit open on a message closes when the message is deleted, in both shapes a delete comes in.
+    // what he typed is put where he can see it, and the line says where (review-log 705).
+    #[test]
+    fn an_open_edit_closes_when_its_message_is_deleted() {
+        for (name, data) in [
+            (
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        ] {
+            // changed words, over an empty composer.
+            let mut app = crate::fixture::app();
+            let m = app.messages()[3].clone();
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            apply_line(
+                &mut app,
+                &event(
+                    "message_deleted",
+                    r#"{"channel_id":"C2","ts":"1766000000.000100"}"#,
+                ),
+            );
+            assert_eq!(
+                app.editing.as_deref(),
+                Some("1766000300.000400"),
+                "another message's delete leaves it open"
+            );
+            apply_line(&mut app, &event(name, data));
+            assert!(app.messages()[3].is_deleted, "{}", name);
+            assert_eq!(app.editing, None, "{}", name);
+            assert_eq!(app.editing_channel, None, "{}", name);
+            assert_eq!(app.draft, "on it now", "{}", name);
+            assert_eq!(app.words_key().as_deref(), Some("C2"), "{}", name);
+            assert_eq!(
+                app.status, "the message was deleted · the words are in its channel's composer",
+                "{}", name
+            );
+
+            // words he had not touched are the deleted message's own.
+            let mut app = crate::fixture::app();
+            app.begin_edit(&m);
+            assert_eq!(app.draft, "on it");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.editing, None, "{}", name);
+            assert_eq!(app.draft, "", "{}", name);
+            assert_eq!(app.status, "the message was deleted", "{}", name);
+
+            // a message half written under the edit comes back, and is not replaced.
+            let mut app = crate::fixture::app();
+            app.draft_set("for the channel");
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.draft, "for the channel", "{}", name);
+            assert_eq!(
+                app.status, "the message was deleted · 1 unsent waiting in #general",
+                "{}", name
+            );
+            assert!(app.drafts.iter().all(|(key, _)| !key.contains("/edit/")));
+            // once the channel's own words are out of the way the edit's come back (review-log 707).
+            app.draft_set("");
+            assert!(app.give_back());
+            assert_eq!(app.draft, "on it now", "{}", name);
+        }
+    }
+
+    // the words of an edited reply go back to its thread, not to the whole channel (review-log 705).
+    #[test]
+    fn an_edit_of_a_deleted_reply_goes_to_its_thread() {
+        let mut app = crate::fixture::app();
+        let mut reply = app.messages()[3].clone();
+        reply.ts = "1766000400.000500".to_string();
+        reply.thread_ts = Some("1766000000.000100".to_string());
+        app.thread_open = true;
+        app.thread_root = Some("1766000000.000100".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.thread_messages = vec![reply.clone()];
+        app.begin_edit(&reply);
+        app.draft_set("on it now");
+        apply_line(
+            &mut app,
+            &event(
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000400.000500"}"#,
+            ),
+        );
+        assert_eq!(app.editing, None);
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(
+            app.status,
+            "the message was deleted · the words are in its thread's composer"
+        );
+    }
+
+    // a message deleted before its page was loaded is a deleted one in all three pages it can come in:
+    // the channel's first, an older one and a thread's (review-log 714).
+    #[test]
+    fn a_page_says_which_messages_are_deleted() {
+        let mut app = crate::fixture::app();
+        let stone = r#"{"ts":"1766000100.000100","user_id":"bob","text":"","deleted":true}"#;
+        let live = r#"{"ts":"1766000200.000100","user_id":"bob","text":"still here"}"#;
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{},{}]}}}}"#,
+                stone, live
+            )),
+        );
+        let flags = |rows: &[oblak_store::Message]| -> Vec<bool> {
+            rows.iter().map(|m| m.is_deleted).collect()
+        };
+        assert_eq!(flags(app.messages()), vec![true, false]);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","messages":[{"ts":"1766000050.000100","user_id":"bob","text":"","deleted":true}],"reached_start":true}}"#,
+            ),
+        );
+        assert_eq!(flags(app.messages()), vec![true, true, false]);
+        app.thread_asked = Some("1766000100.000100".to_string());
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"reply","id":3,"ok":true,"data":{{"channel_id":"C2","root_ts":"1766000100.000100","replies":[{},{}],"participants":[]}}}}"#,
+                stone, live
+            )),
+        );
+        assert_eq!(flags(&app.thread_messages), vec![true, false]);
+    }
+
+    // slack does not repeat a delete made while nothing was listening, so the next page is what says it:
+    // a message it should hold and does not is gone, and the words of its edit go where they can be
+    // reached. one from before the page, or newer than the page, may well be there (review-log 714).
+    #[test]
+    fn a_page_without_the_edited_message_gives_its_words_back() {
+        let old = r#"{"ts":"1766000000.000100","user_id":"alice","text":"morning all"}"#;
+        let next = r#"{"ts":"1766000360.000600","user_id":"bob","text":"later"}"#;
+        let same = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"on it"}"#;
+        let stone = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"","deleted":true}"#;
+        for (ts, rows, gone) in [
+            ("1766000300.000400", vec![old, next], true),
+            ("1766000300.000400", vec![old, stone, next], true),
+            // it was the newest of all, so nothing on the page is newer.
+            ("1766000300.000400", vec![old], true),
+            ("1766000300.000400", vec![old, same], false),
+            ("1766000300.000400", vec![next], false),
+            ("1766000300.000400", vec![], false),
+            // sent while the page was on its way.
+            ("9999999999.000100", vec![old, next], false),
+        ] {
+            for open in [true, false] {
+                let mut app = crate::fixture::app();
+                let mut m = app.messages()[3].clone();
+                m.ts = ts.to_string();
+                app.begin_edit(&m);
+                app.draft_set("on it now");
+                if !open {
+                    app.end_edit();
+                    assert_eq!(app.draft, "");
+                }
+                apply_line(
+                    &mut app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        rows.join(",")
+                    )),
+                );
+                let still = open && !gone;
+                assert_eq!(app.editing.is_some(), still, "{} {:?} {}", ts, rows, open);
+                let words = if open || gone { "on it now" } else { "" };
+                assert_eq!(app.draft, words, "{} {:?} {}", ts, rows, open);
+                if gone {
+                    assert_eq!(app.words_key().as_deref(), Some("C2"));
+                    let said = if open {
+                        "the message was deleted · the words are in its channel's composer"
+                    } else {
+                        "a message you were editing was deleted · the words are in its channel's composer"
+                    };
+                    assert_eq!(app.status, said);
+                }
+            }
+        }
+    }
+
+    // a channel's page does not hold the replies of its threads, so only the thread's own page can say
+    // that one is gone (review-log 714).
+    #[test]
+    fn only_the_threads_page_says_a_reply_is_gone() {
+        let mut app = crate::fixture::app();
+        let mut reply = app.messages()[3].clone();
+        reply.ts = "1766000200.000500".to_string();
+        reply.thread_ts = Some("1766000000.000100".to_string());
+        app.begin_edit(&reply);
+        app.draft_set("on it now");
+        app.end_edit();
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"1766000000.000100","text":"morning all"},{"ts":"1766000300.000400","text":"on it"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.drafts,
+            vec![(
+                "C2/edit/1766000200.000500".to_string(),
+                "on it now".to_string()
+            )]
+        );
+        app.thread_asked = Some("1766000000.000100".to_string());
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":2,"ok":true,"data":{"channel_id":"C2","root_ts":"1766000000.000100","replies":[{"ts":"1766000000.000100","text":"morning all"},{"ts":"1766000100.000100","text":"one"},{"ts":"1766000250.000100","text":"two"}],"participants":[]}}"#,
+            ),
+        );
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(
+            app.status,
+            "a message you were editing was deleted · the words are in its thread's composer"
+        );
+    }
+
+    // an edit of the fixture's own message, moved to this ts, with words he changed and put away.
+    fn with_an_edit_put_away(ts: &str, root: Option<&str>) -> App {
+        let mut app = crate::fixture::app();
+        let mut m = app.messages()[3].clone();
+        m.ts = ts.to_string();
+        m.thread_ts = root.map(|r| r.to_string());
+        app.begin_edit(&m);
+        app.draft_set("on it now");
+        app.end_edit();
+        assert_eq!(app.draft, "");
+        app
+    }
+
+    // a page that starts where the channel does says that anything older than it is gone, also when
+    // nothing is left on it. one that does not say so, or says it with something else than a yes, still
+    // speaks only for itself (review-log 716).
+    #[test]
+    fn a_page_from_the_channels_start_says_what_is_gone_before_it() {
+        let next = r#"{"ts":"1766000360.000600","user_id":"bob","text":"later"}"#;
+        let same = r#"{"ts":"1766000300.000400","user_id":"aarav","text":"on it"}"#;
+        for (ts, rows, start, gone) in [
+            ("1766000300.000400", next, "true", true),
+            ("1766000300.000400", "", "true", true),
+            ("1766000300.000400", same, "true", false),
+            ("1766000300.000400", next, "false", false),
+            ("1766000300.000400", "", "false", false),
+            ("1766000300.000400", next, r#""yes""#, false),
+            // sent while the page was on its way.
+            ("9999999999.000100", "", "true", false),
+        ] {
+            let mut app = with_an_edit_put_away(ts, None);
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}],"reached_start":{}}}}}"#,
+                    rows, start
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", "beginning of the channel")
+            };
+            assert_eq!(app.draft, words, "{} {:?} {}", ts, rows, start);
+            assert_eq!(app.status, said, "{} {:?} {}", ts, rows, start);
+        }
+    }
+
+    // an older page speaks for everything from its first row up to where it was asked to end, which is
+    // further than its last row when the deleted message was the newest on it. a page that answers
+    // another request does not know that end (review-log 716).
+    #[test]
+    fn an_older_page_says_which_edited_message_is_gone() {
+        let before = r#"{"ts":"1765980000.000100","user_id":"bob","text":"before it"}"#;
+        let after = r#"{"ts":"1765995000.000100","user_id":"bob","text":"after it"}"#;
+        let same = r#"{"ts":"1765990000.000100","user_id":"aarav","text":"on it"}"#;
+        for (rows, start, id, gone) in [
+            (before, false, 5, true),
+            (after, true, 5, true),
+            ("", true, 5, true),
+            (after, false, 5, false),
+            (same, true, 5, false),
+            (before, false, 6, false),
+        ] {
+            let mut app = with_an_edit_put_away("1765990000.000100", None);
+            app.history_before = Some((5, "1766000000.000100".to_string()));
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":true,"data":{{"channel_id":"C2","messages":[{}],"reached_start":{}}}}}"#,
+                    id, rows, start
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", "3 unread · 1 mention")
+            };
+            assert_eq!(app.draft, words, "{:?} {} {}", rows, start, id);
+            assert_eq!(app.status, said, "{:?} {} {}", rows, start, id);
+            assert_eq!(app.history_before.is_some(), id == 6);
+        }
+    }
+
+    // the same for a thread: one page with only the root left on it, or the last of several
+    // (review-log 716).
+    #[test]
+    fn a_whole_thread_says_which_edited_reply_is_gone() {
+        let root = "1766000000.000100";
+        let page = |app: &mut App, replies: &str, next: &str| {
+            apply_line(
+                app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel_id":"C2","root_ts":"1766000000.000100","replies":[{{"ts":"1766000000.000100","text":"morning all"}}{}],"participants":[],"next_cursor":"{}"}}}}"#,
+                    replies, next
+                )),
+            );
+        };
+        let said = "a message you were editing was deleted · the words are in its thread's composer";
+
+        let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+        app.thread_asked = Some(root.to_string());
+        page(&mut app, "", "");
+        assert_eq!(app.words_key().as_deref(), Some("C2/1766000000.000100"));
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.status, said);
+
+        let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+        app.thread_asked = Some(root.to_string());
+        page(&mut app, r#",{"ts":"1766000300.000400","text":"on it"}"#, "p2");
+        assert_eq!(app.draft, "", "it can be on the page before this one");
+        app.thread_paging = true;
+        page(&mut app, r#",{"ts":"1766000250.000100","text":"two"}"#, "");
+        assert_eq!(app.draft, "on it now");
+        assert_eq!(app.status, said);
+    }
+
+    // a thread that is gone whole has no page, only a refusal. the words go to the channel, because the
+    // thread's composer cannot be opened again. another reason, or the answer to another request, says
+    // nothing about the thread (review-log 717).
+    #[test]
+    fn a_refused_thread_says_its_edited_reply_is_gone() {
+        let root = "1766000000.000100";
+        for (id, code, asked, gone) in [
+            (5, "thread_not_found", root, true),
+            (6, "thread_not_found", root, false),
+            (5, "ratelimited", root, false),
+            (5, "thread_not_found", "1766000180.000200", false),
+        ] {
+            let mut app = with_an_edit_put_away("1766000200.000500", Some(root));
+            app.thread_request = Some((5, "C2".to_string(), asked.to_string()));
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":{},"ok":false,"error":{{"code":"{}","message":"{}"}}}}"#,
+                    id, code, code
+                )),
+            );
+            let (words, said) = if gone {
+                (
+                    "on it now",
+                    "a message you were editing was deleted · the words are in its channel's composer",
+                )
+            } else {
+                ("", code)
+            };
+            assert_eq!(app.words_key().as_deref(), Some("C2"), "{id} {code} {asked}");
+            assert_eq!(app.draft, words, "{id} {code} {asked}");
+            assert_eq!(app.status, said, "{id} {code} {asked}");
+            assert_eq!(app.thread_request.is_some(), id == 6, "{id} {code} {asked}");
+        }
+    }
+
+    // a refused edit waits with its message only while `e` can open that message. once it is deleted
+    // the words go to the channel, open or not, and the line says so (review-log 705).
+    #[test]
+    fn a_refused_edit_of_a_deleted_message_goes_to_its_channel() {
+        let refusal = line(
+            r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"message_not_found","message":"message_not_found"}}"#,
+        );
+        for (deleted, channel_open, draft, kept, status) in [
+            (
+                true,
+                true,
+                "on it now",
+                "",
+                "message_not_found · the words are in its channel's composer",
+            ),
+            (
+                true,
+                false,
+                "",
+                "on it now",
+                "message_not_found · the words are in its channel's composer",
+            ),
+            (
+                false,
+                true,
+                "",
+                "",
+                "message_not_found · the words are kept with their message",
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.team_id = "T1".to_string();
+            app.messages_mut()[3].is_deleted = deleted;
+            let place = app.edit_key("C2", "1766000300.000400");
+            app.send_wait = vec![(7, "on it now".to_string(), Some(place))];
+            if !channel_open {
+                app.open(0);
+                assert_eq!(app.open_channel_id(), "C1");
+            }
+            apply_line(&mut app, &refusal);
+            assert_eq!(app.draft, draft, "{} {}", deleted, channel_open);
+            assert_eq!(app.kept_draft("C2"), kept, "{} {}", deleted, channel_open);
+            assert_eq!(app.status, status, "{} {}", deleted, channel_open);
+        }
+    }
+
+    // the smaller events of a workspace that is not open leave this one as it was, and the same events
+    // from the open one land (review-log 706).
+    #[test]
+    fn a_smaller_event_from_another_workspace_is_dropped() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        app.self_id = "U1".to_string();
+        app.rows[4].user = "U2".to_string();
+        app.thread_open = true;
+        app.thread_root = Some("1766000000.000100".to_string());
+        app.thread_channel = Some("C2".to_string());
+        app.head_members = 5;
+        app.status = "as it was".to_string();
+        let seen = |app: &App| {
+            (
+                app.messages()[3].reactions.len(),
+                app.rows[1].unread,
+                app.typing.len(),
+                app.rows[4].presence == Presence::Away,
+                app.own_status.clone(),
+                app.rows[1].name.clone(),
+                app.head_members,
+                app.thread_following,
+                app.save_percent,
+                app.status.clone(),
+            )
+        };
+        let events = [
+            (
+                "reactions_changed",
+                r#""channel_id":"C2","ts":"1766000300.000400","emoji":"tada","action":"added""#,
+            ),
+            (
+                "read_state_changed",
+                r#""channel_id":"C2","latest":"1766000300.000400""#,
+            ),
+            ("typing_start", r#""channel_id":"C2","user_id":"U2""#),
+            ("presence_changed", r#""user_id":"U2","presence":"away""#),
+            ("user_upsert", r#""id":"U1","status_text":"shipping""#),
+            ("channel_upsert", r#""id":"C2","name":"renamed""#),
+            ("members_changed", r#""channel_id":"C2","added":["U3"]"#),
+            (
+                "thread_upsert",
+                r#""channel_id":"C2","root_ts":"1766000000.000100","subscribed":true"#,
+            ),
+            ("save_progress", r#""name":"big.iso","percent":42"#),
+            ("rate_limited", r#""wait":12"#),
+        ];
+        for (name, data) in events {
+            let data = format!(r#"{{"team_id":"T2",{}}}"#, data);
+            apply_line(&mut app, &event(name, &data));
+            assert_eq!(
+                seen(&app),
+                (
+                    0,
+                    3,
+                    0,
+                    false,
+                    "".to_string(),
+                    "general".to_string(),
+                    5,
+                    false,
+                    None,
+                    "as it was".to_string()
+                ),
+                "{}",
+                name
+            );
+        }
+        for (name, data) in events {
+            let data = format!(r#"{{"team_id":"T1",{}}}"#, data);
+            apply_line(&mut app, &event(name, &data));
+        }
+        assert_eq!(
+            seen(&app),
+            (
+                1,
+                0,
+                1,
+                true,
+                "shipping".to_string(),
+                "renamed".to_string(),
+                6,
+                true,
+                Some(42),
+                "slack is rate limiting us, retrying in 12s".to_string()
+            )
+        );
+    }
+
+    // an edit put away by a change of channel gives up its words when its message is deleted: they go
+    // where an open edit's do, and words he had not changed go with the message (review-log 706).
+    #[test]
+    fn an_edit_put_away_gives_its_words_back_when_its_message_is_deleted() {
+        for (name, data) in [
+            (
+                "message_deleted",
+                r#"{"channel_id":"C2","ts":"1766000300.000400"}"#,
+            ),
+            (
+                "message_changed",
+                r#"{"channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            let m = app.messages()[3].clone();
+            app.begin_edit(&m);
+            app.draft_set("on it now");
+            app.open(0);
+            assert_eq!(app.open_channel_id(), "C1");
+            apply_line(&mut app, &event(name, data));
+            assert_eq!(app.draft, "", "C1 does not get them");
+            assert_eq!(
+                app.drafts,
+                vec![("C2".to_string(), "on it now".to_string())],
+                "{}",
+                name
+            );
+            assert_eq!(
+                app.status,
+                "a message you were editing was deleted · the words are in its channel's composer"
+            );
+            app.open(1);
+            assert_eq!(app.draft, "on it now", "{}", name);
+
+            // nothing of his in it, so nothing is kept and nothing is said.
+            let mut app = crate::fixture::app();
+            app.begin_edit(&m);
+            app.open(0);
+            app.status = "as it was".to_string();
+            apply_line(&mut app, &event(name, data));
+            assert!(app.drafts.is_empty(), "{}: {:?}", name, app.drafts);
+            assert_eq!(app.status, "as it was", "{}", name);
+        }
+    }
+
+    // with the thread closed no row says the message was a reply, and it still goes to the thread: when
+    // the edit was put away, and when it was sent and refused on either side of the delete
+    // (review-log 706).
+    #[test]
+    fn an_edit_of_a_reply_finds_its_thread_after_the_pane_is_closed() {
+        let deleted = event(
+            "message_deleted",
+            r#"{"channel_id":"C2","ts":"1766000400.000500"}"#,
+        );
+        let refusal = line(
+            r#"{"kind":"reply","id":7,"ok":false,"error":{"code":"message_not_found","message":"message_not_found"}}"#,
+        );
+        for (sent, lines, status) in [
+            (
+                false,
+                vec![&deleted],
+                "a message you were editing was deleted · the words are in its thread's composer",
+            ),
+            (
+                true,
+                vec![&deleted, &refusal],
+                "message_not_found · the words are in its thread's composer",
+            ),
+            (
+                true,
+                vec![&refusal, &deleted],
+                "a message you were editing was deleted · the words are in its thread's composer",
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            let mut reply = app.messages()[3].clone();
+            reply.ts = "1766000400.000500".to_string();
+            reply.thread_ts = Some("1766000000.000100".to_string());
+            app.thread_open = true;
+            app.thread_root = Some("1766000000.000100".to_string());
+            app.thread_channel = Some("C2".to_string());
+            app.thread_messages = vec![reply.clone()];
+            app.begin_edit(&reply);
+            if sent {
+                let place = app.edit_key("C2", "1766000400.000500");
+                app.send_wait = vec![(7, "on it now".to_string(), Some(place))];
+                app.draft_set("");
+                app.end_edit();
+            } else {
+                app.draft_set("on it now");
+            }
+            app.open(0);
+            assert!(app.thread_messages.is_empty(), "the row is gone");
+            for l in lines {
+                apply_line(&mut app, l);
+            }
+            assert_eq!(
+                app.drafts,
+                vec![(
+                    "C2/1766000000.000100".to_string(),
+                    "on it now".to_string()
+                )]
+            );
+            assert_eq!(app.status, status);
+        }
+    }
+
+    // the delete of a message in a workspace he has left is dropped here, except for the words of his
+    // own edit: they wait in that workspace's channel (review-log 706).
+    #[test]
+    fn an_edit_put_away_in_another_workspace_gives_its_words_back() {
+        let mut app = crate::fixture::app();
+        app.team_id = "T1".to_string();
+        let m = app.messages()[3].clone();
+        app.begin_edit(&m);
+        app.draft_set("on it now");
+        app.leave_workspace();
+        app.team_id = "T2".to_string();
+        apply_line(
+            &mut app,
+            &event(
+                "message_changed",
+                r#"{"team_id":"T1","channel_id":"C2","ts":"1766000300.000400","subtype":"message_deleted"}"#,
+            ),
+        );
+        assert_eq!(app.draft, "");
+        assert_eq!(
+            app.drafts,
+            vec![("T1/C2".to_string(), "on it now".to_string())]
+        );
+        assert_eq!(
+            app.status,
+            "a message you were editing in another workspace was deleted · the words are in its channel's composer"
+        );
+    }
+
+    // a dm the sidebar does not list is drawn by its person's name: the reply's, or one the client
+    // knows, or the one it asks for. the id is only what stands there until then (review-log 706).
+    #[test]
+    fn a_dm_the_sidebar_does_not_list_has_a_name() {
+        let open = |name: &str| {
+            line(&format!(
+                r#"{{"kind":"reply","id":0,"ok":true,"data":{{"channel":{{"id":"D9","name":"{}","kind":"dm","user":"U9"}},"messages":[]}}}}"#,
+                name
+            ))
+        };
+        for (sent, known, drawn) in [
+            ("alice", "", "alice"),
+            ("", "alice", "alice"),
+            ("", "", "D9"),
+        ] {
+            let mut app = crate::fixture::app();
+            if !known.is_empty() {
+                app.names.push(("U9".to_string(), known.to_string()));
+            }
+            app.opening = Some("D9".to_string());
+            apply_line(&mut app, &open(sent));
+            let row = app.open_row().expect("the dm is open");
+            assert_eq!(row.id, "D9");
+            assert_eq!(row.user, "U9");
+            assert_eq!(row.name, drawn);
+            if drawn == "D9" {
+                assert!(app.names_wanted);
+                assert_eq!(app.unnamed(), vec!["U9".to_string()]);
+                apply_line(
+                    &mut app,
+                    &line(
+                        r#"{"kind":"reply","id":0,"ok":true,"data":{"people":[{"id":"U9","display_name":"alice"}]}}"#,
+                    ),
+                );
+                assert_eq!(app.open_row().expect("still open").name, "alice");
+                assert!(app.unnamed().is_empty());
+            }
+        }
     }
 
     // search answers `{query, page, total, results[]}`; the pane draws `total` in the
@@ -4270,6 +6191,8 @@ mod tests {
             name: name.to_string(),
             count,
             mine,
+            maybe_mine: false,
+            cut: false,
         };
         apply_line(
             &mut app,
@@ -4278,27 +6201,661 @@ mod tests {
             ),
         );
         assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
+        app.self_id = "U9".into();
+        // each step is one event: whose it is, what it does, and what the row says after it. ours comes
+        // twice, from the command and from slack's echo, and counts once (review-log 713).
+        for (user, emoji, action, want) in [
+            ("U3", "tada", "added", vec![rea("tada", 3, false)]),
+            ("U9", "tada", "added", vec![rea("tada", 4, true)]),
+            ("U9", "tada", "added", vec![rea("tada", 4, true)]),
+            ("U3", "tada", "removed", vec![rea("tada", 3, true)]),
+            ("U9", "tada", "removed", vec![rea("tada", 2, false)]),
+            ("U9", "tada", "removed", vec![rea("tada", 2, false)]),
+            (
+                "U3",
+                "heart",
+                "added",
+                vec![rea("tada", 2, false), rea("heart", 1, false)],
+            ),
+            ("U3", "heart", "removed", vec![rea("tada", 2, false)]),
+            (
+                "U9",
+                "heart",
+                "added",
+                vec![rea("tada", 2, false), rea("heart", 1, true)],
+            ),
+            ("U9", "heart", "removed", vec![rea("tada", 2, false)]),
+            ("U9", "heart", "removed", vec![rea("tada", 2, false)]),
+        ] {
+            let data = format!(
+                r#"{{"channel_id":"C1","ts":"5.0","user_id":"{}","emoji":"{}","action":"{}"}}"#,
+                user, emoji, action
+            );
+            apply_line(&mut app, &event("reactions_changed", &data));
+            assert_eq!(app.messages_mut()[0].reactions, want, "{}", data);
+        }
+        // before the connect has said who we are nobody's is ours, and neither is one that names nobody.
+        app.self_id.clear();
+        for user in [r#""user_id":"","#, ""] {
+            let data = format!(
+                r#"{{{}"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
+                user
+            );
+            apply_line(&mut app, &event("reactions_changed", &data));
+        }
+        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 4, false)]);
+    }
+
+    // slack names only some of the people on a reaction with very many, so a page can leave ours out.
+    // the first event of ours counts then, whichever way it goes, and its echo still does not. a list
+    // that names everybody is believed (review-log 714).
+    #[test]
+    fn our_own_reaction_counts_once_when_the_page_did_not_name_us() {
+        for (count, steps) in [
+            (
+                900,
+                [
+                    ("removed", 899, false),
+                    ("removed", 899, false),
+                    ("added", 900, true),
+                    ("added", 900, true),
+                ],
+            ),
+            (
+                900,
+                [
+                    ("added", 901, true),
+                    ("added", 901, true),
+                    ("removed", 900, false),
+                    ("removed", 900, false),
+                ],
+            ),
+            (
+                2,
+                [
+                    ("removed", 2, false),
+                    ("removed", 2, false),
+                    ("added", 3, true),
+                    ("added", 3, true),
+                ],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":["U1","U2"]}}]}}]}}}}"#,
+                    count
+                )),
+            );
+            assert_eq!(app.messages()[0].reactions[0].count, count);
+            for (action, want, mine) in steps {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                let r = &app.messages()[0].reactions[0];
+                assert_eq!((r.count, r.mine), (want, mine), "{} {}", count, action);
+            }
+        }
+    }
+
+    // a page that lands between our own reaction and slack's echo has ours in its count and may not name
+    // us. the echo adds nothing then, in the channel and in the thread. after both have been told a page
+    // is read as before: whether it is ours is open again, and the next one of ours counts
+    // (review-log 716).
+    #[test]
+    fn a_page_between_our_reaction_and_its_echo_does_not_count_it_twice() {
+        for (action, count, mine, undo, undone) in [
+            ("added", 901, true, "removed", 900),
+            ("removed", 899, false, "added", 900),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let told = |app: &mut App, action: &str| {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(app, &event("reactions_changed", &data));
+            };
+            let row = |count: u32| {
+                format!(
+                    r#"{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":["U1","U2"]}}]}}"#,
+                    count
+                )
+            };
+            let page = |app: &mut App, count: u32| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row(count)
+                    )),
+                );
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                let r = &rows[0].reactions[0];
+                (r.count, r.mine, r.maybe_mine)
+            };
+            page(&mut app, 900);
+            assert_eq!(seen(app.messages()), (900, false, true));
+            told(&mut app, action);
+            assert_eq!(seen(app.messages()), (count, mine, false));
+            page(&mut app, count);
+            assert_eq!(seen(app.messages()), (count, mine, false));
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                    row(count)
+                )),
+            );
+            assert_eq!(seen(&app.thread_messages), (count, mine, false));
+            told(&mut app, action);
+            assert_eq!(seen(app.messages()), (count, mine, false), "{}", action);
+            assert_eq!(seen(&app.thread_messages), (count, mine, false));
+
+            page(&mut app, count);
+            assert_eq!(seen(app.messages()), (count, false, true));
+            told(&mut app, undo);
+            assert_eq!(seen(app.messages()), (undone, !mine, false), "{}", undo);
+        }
+    }
+
+    // a page made before our own reaction can land after it, and after its echo. a whole list says
+    // whether we are in its count, so the count is put right by one, the same page again does not do it
+    // again, and with no word from us the page is believed (review-log 725).
+    #[test]
+    fn a_whole_list_from_before_our_reaction_is_put_right_by_one() {
+        for (count, users, action, want) in [
+            (2, r#""U1","U2""#, "added", vec![(3, true)]),
+            (3, r#""U1","U2","U9""#, "removed", vec![(2, false)]),
+            // the last one taken off leaves nothing to draw.
+            (1, r#""U9""#, "removed", vec![]),
+            // the page agrees with what we were told.
+            (3, r#""U1","U2","U9""#, "added", vec![(3, true)]),
+            (2, r#""U1","U2""#, "removed", vec![(2, false)]),
+            // no word from us.
+            (2, r#""U1","U2""#, "", vec![(2, false)]),
+            (3, r#""U1","U2","U9""#, "", vec![(3, true)]),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let row = format!(
+                r#"{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":{},"users":[{}]}}]}}"#,
+                count, users
+            );
+            let page = |app: &mut App| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row
+                    )),
+                );
+            };
+            let told = |app: &mut App| {
+                if !action.is_empty() {
+                    let data = format!(
+                        r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                        action
+                    );
+                    apply_line(app, &event("reactions_changed", &data));
+                }
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            told(&mut app);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            let mut rows = app.messages().to_vec();
+            app.settle_reactions(&mut rows);
+            assert_eq!(seen(&rows), want, "{} {}", count, action);
+            // the echo adds nothing to it, and a page that lands after the echo is put right as well.
+            told(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            page(&mut app);
+            assert_eq!(seen(app.messages()), want, "{} {}", count, action);
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                    row
+                )),
+            );
+            assert_eq!(seen(&app.thread_messages), want, "{} {}", count, action);
+        }
+    }
+
+    // a page from before our reaction has no such emoji when ours was the first of it, so it is put
+    // there with one, ours. one taken back is still put right by one, and goes when nobody is left. the
+    // same page again changes nothing, before the echo or after it, in the list and in the thread
+    // (review-log 726).
+    #[test]
+    fn the_first_of_an_emoji_is_put_on_a_page_from_before_it() {
+        let heart = r#"{"name":"heart","count":2,"users":["U1","U2"]}"#;
+        let tada3 = r#"{"name":"tada","count":3,"users":["U1","U2","U9"]}"#;
+        let both = r#"{"name":"heart","count":2,"users":["U1","U2"]},{"name":"tada","count":1,"users":["U9"]}"#;
+        let cut = r#"{"name":"tada","count":900,"users":["U1","U2"]}"#;
+        let plus = r#"{"name":"+1","count":1,"users":["U9"]}"#;
+        // what the page has, what we were told first and second, and what the row says when the page
+        // lands after each of the two.
+        for (list, tellings, wants) in [
+            (
+                "",
+                [("tada", "added"), ("tada", "added")],
+                [vec![("tada", 1, true)], vec![("tada", 1, true)]],
+            ),
+            (
+                heart,
+                [("tada", "added"), ("tada", "added")],
+                [
+                    vec![("heart", 2, false), ("tada", 1, true)],
+                    vec![("heart", 2, false), ("tada", 1, true)],
+                ],
+            ),
+            // taken back at once: the page without it is right.
+            (
+                "",
+                [("tada", "added"), ("tada", "removed")],
+                [vec![("tada", 1, true)], vec![]],
+            ),
+            (
+                tada3,
+                [("tada", "removed"), ("tada", "removed")],
+                [vec![("tada", 2, false)], vec![("tada", 2, false)]],
+            ),
+            (
+                both,
+                [("tada", "removed"), ("tada", "removed")],
+                [vec![("heart", 2, false)], vec![("heart", 2, false)]],
+            ),
+            // a cut list has the emoji, so nothing is put there and its count stays. the mark is the
+            // rule of 716: ours until the echo, and open again after it.
+            (
+                cut,
+                [("tada", "added"), ("tada", "added")],
+                [vec![("tada", 900, true)], vec![("tada", 900, false)]],
+            ),
+            // the same emoji under slack's other name: on the page already, told last, or taken off.
+            (
+                plus,
+                [("thumbsup", "added"), ("+1", "added")],
+                [vec![("+1", 1, true)], vec![("+1", 1, true)]],
+            ),
+            (
+                "",
+                [("thumbsup", "added"), ("+1", "added")],
+                [vec![("thumbsup", 1, true)], vec![("+1", 1, true)]],
+            ),
+            (
+                "",
+                [("thumbsup", "added"), ("+1", "removed")],
+                [vec![("thumbsup", 1, true)], vec![]],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            // the second message was not reacted to, and stays as the page has it.
+            let rows = format!(
+                r#"[{{"ts":"5.0","text":"green","reactions":[{}]}},{{"ts":"6.0","text":"blue"}}]"#,
+                list
+            );
+            let seen = |rows: &[oblak_store::Message]| {
+                assert!(rows[1].reactions.is_empty());
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.name.clone(), r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            for ((emoji, action), want) in tellings.into_iter().zip(wants) {
+                let want: Vec<(String, u32, bool)> = want
+                    .into_iter()
+                    .map(|(name, count, mine)| (name.to_string(), count, mine))
+                    .collect();
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"{}","action":"{}"}}"#,
+                    emoji, action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                for _ in 0..2 {
+                    apply_line(
+                        &mut app,
+                        &line(&format!(
+                            r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":{}}}}}"#,
+                            rows
+                        )),
+                    );
+                    assert_eq!(seen(app.messages()), want, "{} {}", list, data);
+                    app.thread_asked = Some("5.0".to_string());
+                    apply_line(
+                        &mut app,
+                        &line(&format!(
+                            r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":{},"participants":[]}}}}"#,
+                            rows
+                        )),
+                    );
+                    assert_eq!(seen(&app.thread_messages), want, "{} {}", list, data);
+                }
+                // the rows it has put right already, looked at again.
+                let mut again = app.messages().to_vec();
+                app.settle_reactions(&mut again);
+                assert_eq!(seen(&again), want, "{} {}", list, data);
+            }
+        }
+    }
+
+    // the picker says `thumbsup` and slack can say `+1`: one reaction of ours is one on the row, whichever
+    // name the row, the page and each telling use, in the list and in the thread (review-log 727).
+    #[test]
+    fn our_reaction_under_slacks_other_name_is_not_a_second_one() {
+        let two = r#"{"name":"+1","count":2,"users":["U1","U2"]}"#;
+        let ours = r#"{"name":"+1","count":3,"users":["U1","U2","U9"]}"#;
+        let cut = r#"{"name":"+1","count":900,"users":["U1","U2"]}"#;
+        // the page that is there first, whether we add or remove, what the row says after each of the
+        // two tellings, and what it says when the same page, from before them, lands again.
+        for (list, action, told, late) in [
+            ("", "added", ("thumbsup", 1, true), ("+1", 1, true)),
+            (two, "added", ("+1", 3, true), ("+1", 3, true)),
+            (ours, "removed", ("+1", 2, false), ("+1", 2, false)),
+            // a cut list keeps its own count, and after the echo its mark is open again (716).
+            (cut, "added", ("+1", 901, true), ("+1", 900, false)),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            let row = format!(r#"{{"ts":"5.0","text":"green","reactions":[{}]}}"#, list);
+            let pages = |app: &mut App| {
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{}]}}}}"#,
+                        row
+                    )),
+                );
+                app.thread_asked = Some("5.0".to_string());
+                apply_line(
+                    app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":2,"ok":true,"data":{{"channel_id":"C2","root_ts":"5.0","replies":[{}],"participants":[]}}}}"#,
+                        row
+                    )),
+                );
+            };
+            let seen = |rows: &[oblak_store::Message]| {
+                rows[0]
+                    .reactions
+                    .iter()
+                    .map(|r| (r.name.clone(), r.count, r.mine))
+                    .collect::<Vec<_>>()
+            };
+            let told = vec![(told.0.to_string(), told.1, told.2)];
+            let late = vec![(late.0.to_string(), late.1, late.2)];
+            pages(&mut app);
+            // the command under the picker's name, then slack's echo under its own.
+            for emoji in ["thumbsup", "+1"] {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"{}","action":"{}"}}"#,
+                    emoji, action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                assert_eq!(seen(app.messages()), told, "{} {}", list, data);
+                assert_eq!(seen(&app.thread_messages), told, "{} {}", list, data);
+            }
+            for _ in 0..2 {
+                pages(&mut app);
+                assert_eq!(seen(app.messages()), late, "{} {}", list, action);
+                assert_eq!(seen(&app.thread_messages), late, "{} {}", list, action);
+            }
+        }
+    }
+
+    // a page with both names for one emoji is one entry on the row, under the first name, with the counts
+    // added, and ours if either is. two emoji that are not the same stay two (review-log 727).
+    #[test]
+    fn a_page_with_both_names_shows_one_entry() {
+        // the page's list, and each entry's name, count, `mine`, `maybe_mine` and `cut`.
+        for (list, want) in [
+            (
+                r#"{"name":"thumbsup","count":2,"users":["U1","U2"]},{"name":"heart","count":1,"users":["U1"]},{"name":"+1","count":1,"users":["U9"]}"#,
+                vec![
+                    ("thumbsup", 3, true, false, false),
+                    ("heart", 1, false, false, false),
+                ],
+            ),
+            (
+                r#"{"name":"+1","count":1,"users":["U9"]},{"name":"thumbsup","count":2,"users":["U1","U2"]}"#,
+                vec![("+1", 3, true, false, false)],
+            ),
+            // one of the two is cut, so the entry is. the other names us, so the mark is not open.
+            (
+                r#"{"name":"+1","count":900,"users":["U1"]},{"name":"thumbsup","count":1,"users":["U9"]}"#,
+                vec![("+1", 901, true, false, true)],
+            ),
+            (
+                r#"{"name":"thumbsup","count":1,"users":["U2"]},{"name":"+1","count":900,"users":["U1"]}"#,
+                vec![("thumbsup", 901, false, true, true)],
+            ),
+            // different ones.
+            (
+                r#"{"name":"+1","count":2,"users":["U1","U9"]},{"name":"-1","count":1,"users":["U2"]}"#,
+                vec![
+                    ("+1", 2, true, false, false),
+                    ("-1", 1, false, false, false),
+                ],
+            ),
+            (
+                r#"{"name":"tada","count":1,"users":["U9"]},{"name":"heart","count":2,"users":["U1","U2"]}"#,
+                vec![
+                    ("tada", 1, true, false, false),
+                    ("heart", 2, false, false, false),
+                ],
+            ),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{}]}}]}}}}"#,
+                    list
+                )),
+            );
+            let seen: Vec<(&str, u32, bool, bool, bool)> = app.messages()[0]
+                .reactions
+                .iter()
+                .map(|r| (r.name.as_str(), r.count, r.mine, r.maybe_mine, r.cut))
+                .collect();
+            assert_eq!(seen, want, "{}", list);
+        }
+    }
+
+    // slack's answer about one message can use the other name too. where its list is cut and does not
+    // name us, the mark the row had is still found (review-log 727).
+    #[test]
+    fn a_settled_reaction_finds_our_mark_under_the_other_name() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
         apply_line(
             &mut app,
             &line(
-                r#"{"kind":"event","seq":2,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"added"}}"#,
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"thumbsup","count":900,"users":["U1","U9"]}]}]}}"#,
             ),
         );
-        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 3, true)]);
+        apply_line(
+            &mut app,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":[{"name":"+1","count":905,"users":["U1","U2"]}]}"#,
+            ),
+        );
+        let seen: Vec<(&str, u32, bool, bool)> = app.messages()[0]
+            .reactions
+            .iter()
+            .map(|r| (r.name.as_str(), r.count, r.mine, r.maybe_mine))
+            .collect();
+        assert_eq!(seen, [("+1", 905, true, false)]);
+    }
+
+    // a cut list keeps the count slack gave it, whichever way we were told and whether or not it names
+    // us: only the mark is settled, and only until the echo (review-log 716, 725).
+    #[test]
+    fn a_cut_list_is_not_put_right_by_one() {
+        let (open, ours) = (r#""U1","U2""#, r#""U1","U9""#);
+        for (users, action, once, twice) in [
+            (open, "added", (900, true, false), (900, false, true)),
+            (open, "removed", (900, false, false), (900, false, true)),
+            (ours, "added", (900, true, false), (900, true, false)),
+            (ours, "removed", (900, true, false), (900, true, false)),
+        ] {
+            let mut app = crate::fixture::app();
+            app.self_id = "U9".to_string();
+            for want in [once, twice] {
+                let data = format!(
+                    r#"{{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"{}"}}"#,
+                    action
+                );
+                apply_line(&mut app, &event("reactions_changed", &data));
+                apply_line(
+                    &mut app,
+                    &line(&format!(
+                        r#"{{"kind":"reply","id":1,"ok":true,"data":{{"channel":{{"id":"C2"}},"messages":[{{"ts":"5.0","text":"green","reactions":[{{"name":"tada","count":900,"users":[{}]}}]}}]}}}}"#,
+                        users
+                    )),
+                );
+                let r = &app.messages()[0].reactions[0];
+                assert_eq!((r.count, r.mine, r.maybe_mine), want, "{} {}", users, action);
+            }
+        }
+    }
+
+    // what slack says of one message by itself replaces the counts on that row, in the list and in the
+    // thread, and on no other. ours is known from who reacted, or from what we were just told when the
+    // list is still cut (review-log 724).
+    #[test]
+    fn a_settled_reaction_replaces_the_counts_on_its_own_row_only() {
+        let page = r#"[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":900,"users":["U1","U2"]}]},{"ts":"6.0","text":"blue","reactions":[{"name":"tada","count":900,"users":["U1","U2"]}]}]"#;
+        let seen = |rows: &[oblak_store::Message]| {
+            rows.iter()
+                .map(|m| {
+                    m.reactions
+                        .iter()
+                        .map(|r| (r.name.clone(), r.count, r.mine, r.maybe_mine))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let one = |name: &str, count: u32, mine: bool, maybe: bool| {
+            (name.to_string(), count, mine, maybe)
+        };
+        let before = vec![
+            vec![one("tada", 900, false, true)],
+            vec![one("tada", 900, false, true)],
+        ];
+        let settled = vec![
+            vec![one("tada", 3, true, false), one("heart", 1, false, false)],
+            vec![one("tada", 900, false, true)],
+        ];
+        let groups = r#"[{"name":"tada","count":3,"users":["U1","U2","U9"]},{"name":"heart","count":1,"users":["U1"]}]"#;
+        for (team, channel, ts, want) in [
+            // another workspace can have the same channel id.
+            ("T2", "C2", "5.0", &before),
+            ("T1", "C2", "7.0", &before),
+            ("T1", "C404", "5.0", &before),
+            ("T1", "C2", "5.0", &settled),
+        ] {
+            let mut app = crate::fixture::app();
+            app.team_id = "T1".to_string();
+            app.self_id = "U9".to_string();
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":1,"ok":true,"team_id":"T1","data":{{"channel":{{"id":"C2"}},"messages":{}}}}}"#,
+                    page
+                )),
+            );
+            app.thread_asked = Some("5.0".to_string());
+            apply_line(
+                &mut app,
+                &line(&format!(
+                    r#"{{"kind":"reply","id":2,"ok":true,"team_id":"T1","data":{{"channel_id":"C2","root_ts":"5.0","replies":{},"participants":[]}}}}"#,
+                    page
+                )),
+            );
+            assert_eq!(seen(app.messages()), before);
+            assert_eq!(seen(&app.thread_messages), before);
+            let status = app.status.clone();
+            apply_line(
+                &mut app,
+                &event(
+                    "reactions_settled",
+                    &format!(
+                        r#"{{"team_id":"{}","channel_id":"{}","ts":"{}","reactions":{}}}"#,
+                        team, channel, ts, groups
+                    ),
+                ),
+            );
+            assert_eq!(&seen(app.messages()), want, "{} {} {}", team, channel, ts);
+            assert_eq!(&seen(&app.thread_messages), want, "{} {} {}", team, channel, ts);
+            assert!(app.store.channel("C404").is_none());
+            assert_eq!(app.status, status);
+        }
+    }
+
+    // the count and the mark agree when slack's answer names us and the echo is still to come, and the
+    // echo adds nothing to it. another emoji whose list is still cut keeps the mark its row had
+    // (review-log 724).
+    #[test]
+    fn a_settled_reaction_keeps_our_mark_and_its_echo_adds_nothing() {
+        let mut app = crate::fixture::app();
+        app.self_id = "U9".to_string();
         apply_line(
             &mut app,
             &line(
-                r#"{"kind":"event","seq":3,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"tada","action":"removed"}}"#,
+                r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C2"},"messages":[{"ts":"5.0","text":"green","reactions":[{"name":"tada","count":900,"users":["U1","U2"]},{"name":"heart","count":800,"users":["U1","U9"]}]}]}}"#,
             ),
         );
-        assert_eq!(app.messages_mut()[0].reactions, vec![rea("tada", 2, false)]);
+        let ours = r#"{"channel_id":"C2","ts":"5.0","user_id":"U9","emoji":"tada","action":"added"}"#;
+        let seen = |app: &App| {
+            app.messages()[0]
+                .reactions
+                .iter()
+                .map(|r| (r.count, r.mine, r.maybe_mine))
+                .collect::<Vec<_>>()
+        };
+        apply_line(&mut app, &event("reactions_changed", ours));
+        assert_eq!(seen(&app), [(901, true, false), (800, true, false)]);
         apply_line(
             &mut app,
-            &line(
-                r#"{"kind":"event","seq":4,"event":"reactions_changed","data":{"channel_id":"C1","ts":"5.0","emoji":"heart","action":"added"}}"#,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":[{"name":"tada","count":905,"users":["U1","U2"]},{"name":"heart","count":802,"users":["U1","U2"]}]}"#,
             ),
         );
-        assert_eq!(app.messages_mut()[0].reactions.len(), 2);
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
+        apply_line(&mut app, &event("reactions_changed", ours));
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
+        // a list that is not one is not an empty one.
+        apply_line(
+            &mut app,
+            &event(
+                "reactions_settled",
+                r#"{"channel_id":"C2","ts":"5.0","reactions":null}"#,
+            ),
+        );
+        assert_eq!(seen(&app), [(905, true, false), (802, true, false)]);
     }
 
     // `thread` answers the root and the replies in ts order, plus who is in it. The
@@ -4502,6 +7059,7 @@ mod tests {
     #[test]
     fn a_history_reply_lands_in_ts_order() {
         let mut app = crate::fixture::app();
+        app.opening = Some("C1".into());
         apply_line(
             &mut app,
             &line(

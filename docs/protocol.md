@@ -11,11 +11,18 @@ Three kinds of line:
 
 ```
 {"kind":"cmd","id":12,"cmd":"history","args":{...}}      UI -> sidecar
-{"kind":"reply","id":12,"ok":true,"data":{...}}          sidecar -> UI
+{"kind":"reply","id":12,"ok":true,"data":{...},"team_id":"T1"}          sidecar -> UI
 {"kind":"event","seq":4411,"event":"message_new","data":{...}}   sidecar -> UI
-{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30}}
+{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30},"team_id":"T1"}
 ```
 
+- `team_id` on a reply is the workspace its command named, on a refusal too. A command that
+  named none has none on its reply. The UI can have switched since it asked, and its rule is
+  (review-log 719): a reply that names another workspace fills nothing. One that names none,
+  which is every reply of a sidecar from before 719 but `sidebar` and `diagnostics`, is taken
+  as the open workspace's while this connection has sent events of no other, and is dropped,
+  with a line that says why, when it has. What is about the process or the stored sessions, a
+  saved file, a permalink and a plain `accepted` are good in any workspace.
 - `id` is a UI-side integer, monotonically increasing, never reused.
 - `seq` is a sidecar-side integer, monotonically increasing per process. A gap
   means events were dropped: the UI stopped reading its pipe long enough that the
@@ -46,7 +53,8 @@ Session
 
 Channel           one channel, as `channels_page` and the header get it
   id            string        C… / D… / G…
-  name          string        "" for DMs; the label comes from the member
+  name          string        "" for a DM, but its header has the name a sidebar answer gave
+  user          string        who a DM is with; "" on anything else
   kind          enum          channel | private | dm | group_dm
   private       bool          Slack's own flag; `kind` is what it means
   member        bool
@@ -133,7 +141,7 @@ ThreadPage        what `thread` answers: one thread, paged
 
 There is no Thread row on the wire. A thread's reply count and unread state are the
 UI's own, kept from the page it fetched; the only other thing said about a thread is
-`ThreadUpsert{channel_id, root_ts, subscribed}`, when following one changes.
+`ThreadUpsert{team_id, channel_id, root_ts, subscribed}`, when following one changes.
 
 Section           one sidebar heading; whether it is folded is the UI's own state
   id            string?       Slack's channel_section_id, what `channels_page` takes
@@ -153,35 +161,43 @@ Event (pushed to the UI)
   On the wire every one of these is its snake_case name: `MessageNew` arrives as
   `"event":"message_new"`, `ReadStateChanged` as `read_state_changed`. This is the
   set the sidecar emits; the frame each one comes from, and every field it carries,
-  is the table in `sidecar-coverage.md`.
+  is the table in `sidecar-coverage.md`. Every connected workspace writes to the same
+  pipe, so an event about one carries its `team_id`, and a UI showing another drops it.
+  `Hello` is about the process, and so is an `Error` with no `team_id`.
   Session{team_id, state, error?, snooze_minutes?, team_name?, team_domain?, user_id?, user_name?}
   the last four when the session is being described, which is what the picker draws from
-  ChannelUpsert{id, name?, topic?, kind?, is_member?, archived?, users?}   one field
+  ChannelUpsert{team_id, id, name?, topic?, kind?, is_member?, archived?, users?}   one field
   or several: opening a DM sends id, name, kind, is_member and users, a rename sends
   id and name, an archive sends id and archived
-  MessageNew{channel_id, then every field of Message}
-  MessageChanged{channel_id, ts, subtype, text?}
-  MessageDeleted{channel_id, ts}
-  ReactionsChanged{channel_id, ts, emoji, action}
-  ReadStateChanged{channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
+  MessageNew{team_id, channel_id, then every field of Message}
+  MessageChanged{team_id, channel_id, ts, subtype, text?}   subtype message_deleted is
+  a delete that came over the socket
+  MessageDeleted{team_id, channel_id, ts}
+  ReactionsChanged{team_id, channel_id, ts, emoji, action, user_id}   user_id is who reacted. one
+  made here is sent twice, by the command and by Slack's echo, and is one reaction
+  ReactionsSettled{team_id, channel_id, ts, reactions[]}   the message's WireReactions, users as
+  ids, in place of what its row has. sent only after our own reaction on a list Slack cut
+  ReadStateChanged{team_id, channel_id?, latest?, all?, channels[]?, skipped[]?}   one shape or
   the other: one channel marked read, or a whole mark-all-read with what it skipped
-  TypingStart{channel_id, thread_ts?, user_id, expires_at}
-  PresenceChanged{user_id, presence}
-  UserUpsert{id, status_text?, status_emoji?, status_expires?}
-  ThreadUpsert{channel_id, root_ts, subscribed}
-  MembersChanged{channel_id, added[]?, removed[]?}
-  Notify{channel_id, ts, reasons[], unread_hint, channel_name, user_name, user_id, text, thread_ts?, at}
-  SendResult{channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
+  TypingStart{team_id, channel_id, thread_ts?, user_id, expires_at}
+  PresenceChanged{team_id, user_id, presence}
+  UserUpsert{team_id, id, status_text?, status_emoji?, status_expires?}
+  ThreadUpsert{team_id, channel_id, root_ts, subscribed}
+  MembersChanged{team_id, channel_id, added[]?, removed[]?}
+  Notify{team_id, channel_id, ts, reasons[], unread_hint, channel_name, user_name, user_id, text, thread_ts?, at}
+  SendResult{team_id, channel_id, client_id, files, ts?, error?}   ts is when Slack took it,
   error is why it did not
-  UploadProgress{upload_id, name, sent, total, percent}
-  UploadFailed{upload_id, name, error}
-  SaveProgress{file_id, name, sent, total, percent}
+  UploadProgress{team_id, upload_id, name, sent, total, percent}
+  UploadFailed{team_id, upload_id, name, error}
+  SaveProgress{team_id, file_id, name, sent, total, percent}
   UploadProgress is emitted by `upload` and by `upload_commit`, and its percent counts the bytes
   POSTed to the URL `files.getUploadURLExternal` handed back. Neither Slack method carries a
   percent: the byte POST does, which is why the sidecar counts it as the body is read
   (review-log 376).
   Hello{protocol, sidecar}
-  Error{code, message}
+  Error{team_id?, code, message}   team_id when it is about one workspace: its socket
+  would not start, or one of its frames failed
+  RateLimited{team_id, wait}   a read Slack rate limited is waiting this many seconds
 
   Three names an earlier version of this page listed as events are reply payloads:
   `channels_page` answers with `ChannelListPage`, `history` with `HistoryPage` and
@@ -189,8 +205,8 @@ Event (pushed to the UI)
   each result is `{channel_id, channel_name, ts, text, user_id, permalink, thread_ts}`;
   `conversation_open` answers `{channel, messages[], next_cursor, reached_start}` and a
   `channel_error` when the header failed but the page did not. `FileShared` is not emitted at all - a shared file
-  arrives inside `MessageNew`'s message - and rate limiting is not an event either:
-  it is a reply with `"ok":false`, `code:"ratelimited"` and `retry_after` in the
+  arrives inside `MessageNew`'s message. A rate limit that was not waited out
+  is a reply and not an event: `"ok":false`, `code:"ratelimited"` and `retry_after` in the
   error object.
 ```
 

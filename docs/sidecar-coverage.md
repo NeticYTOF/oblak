@@ -94,7 +94,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
 | `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
 | `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
-| `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
+| `channel_info` | one channel's name (a DM's is its person's when this session knows it, else empty), `user` for who a DM is with, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |
@@ -108,17 +108,22 @@ line out, newline-delimited JSON on stdin/stdout.
 Socket frames mapped to UI events. Unknown frame types are dropped quietly:
 Slack adds them all the time and none of them may stop the socket.
 
+Every event about a workspace carries its `team_id`, the ones a command emits too: all
+connected workspaces write to one pipe and the UI shows one of them. `hello` has none, and
+`error` has one only when it is about one workspace.
+
 | frame | event | what it carries |
 | --- | --- | --- |
-| `message` | `message_new` | `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
-| `message` with subtype `message_changed` | `message_changed` | `channel_id`, `ts` of the changed message, `subtype`, `text` |
-| `message` with subtype `message_deleted` | `message_changed` | `channel_id`, `deleted_ts` as `ts`, `subtype` |
+| `message` | `message_new` | `team_id` and `channel_id` plus every field of a `Message` row, the same row `conversations.history` draws; plus `notify` when there is a reason (see below) |
+| `message` with subtype `message_changed` | `message_changed` | `team_id`, `channel_id`, `ts` of the changed message, `subtype`, `text` |
+| `message` with subtype `message_deleted` | `message_changed` | `team_id`, `channel_id`, `deleted_ts` as `ts`, `subtype` |
 | `message_changed`, `message_deleted` (older shape) | `message_changed` | the same, read from the frame's own fields |
-| `reaction_added`, `reaction_removed` | `reactions_changed` | `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, and `action` of `added` or `removed` |
-| `presence_change` | `presence_changed` | `user_id`, `presence`; the presence cache is updated first |
-| `user_typing` | `typing_start` | `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
-| `read_state_changed`, `channel_marked` | `read_state_changed` | `channel_id` and `latest`; the badge and the channel's hints are cleared first |
-| `-` (not a frame: any read Slack rate limits) | `rate_limited` | `wait`, the seconds Slack asked for, clamped to 30; emitted by `callRetrying` before it waits, because that is the only place that sees `retry_after` (review-log 516) |
+| `reaction_added`, `reaction_removed` | `reactions_changed` | `team_id`, `channel_id`, `ts` and `emoji` from the frame's `item` and `reaction`, `action` of `added` or `removed`, and `user_id`, who reacted; the reaction is put on the cached page, which is dropped when it cannot say whether it has it already (review-log 719) |
+| `-` (not a frame: `reactions.get`, after our own reaction on a list Slack cut) | `reactions_settled` | `team_id`, `channel_id`, `ts` and `reactions`, each with `name`, `count` and `users` as ids; see "Settling a reaction count" (review-log 724) |
+| `presence_change` | `presence_changed` | `team_id`, `user_id`, `presence`; the presence cache is updated first |
+| `user_typing` | `typing_start` | `team_id`, `channel_id`, `thread_ts`, `user_id`, and `expires_at` six seconds out |
+| `read_state_changed`, `channel_marked` | `read_state_changed` | `team_id`, `channel_id` and `latest`; the badge and the channel's hints are cleared first |
+| `-` (not a frame: any read Slack rate limits) | `rate_limited` | `team_id`, and `wait`, the seconds Slack asked for, clamped to 30; emitted by `callRetrying` before it waits, because that is the only place that sees `retry_after` (review-log 516) |
 | `emoji_changed` | - | the emoji table is emptied, so the next picker asks again |
 | `user_change`, `team_join` | - | the person is dropped from the profile cache |
 | `channel_rename`, `channel_archive`, `channel_unarchive` | - | the channel's cached page and its cached name are dropped |
@@ -126,6 +131,35 @@ Slack adds them all the time and none of them may stop the socket.
 The last three rows fix a cache and emit nothing: the UI learns the new name or
 profile on its next `sidebar` or `person` call, which it makes anyway. Emitting a
 partial row instead would mean inventing a payload shape the commands do not use.
+
+## Settling a reaction count
+
+On a message with very many reactions Slack cuts the list of who reacted (`count` is more
+than the `users` it sends), and then a page cannot say whether our own reaction is in its
+count. The sidecar asks `reactions.get` with `full=true` about that one message:
+
+- when a reaction of ours is told and the last page the UI was sent had that emoji's list
+  cut. The command and Slack's echo are one reaction and one ask;
+- when a page lands within a minute after a reaction of ours, its list for that emoji is
+  cut, and it does not show the reaction. This ask goes out after the page's line, so the
+  event cannot come before the page it puts right.
+
+A whole list never asks. An answer that crossed another reaction to the message is asked for
+once more, and dropped if that one crossed too. An answer that does not show our reaction
+is dropped. A refusal, a rate limit included, is dropped and reported nowhere.
+
+Guesses about Slack, none of them seen against a real workspace:
+
+- **`full=true` answers with everybody.** The argument's name says so, and nobody has
+  compared it with a count here. If it is cut too and does not name us, nothing is sent and
+  the count stays as it was: the guess being wrong costs a request, not a wrong number.
+- **`users` shorter than `count` means the list was cut.** It is the only sign a page gives.
+- **`reactions.get` knows of a reaction as soon as we are told of it.** A page can be made
+  without one that was told before it was asked for, so this can be as well. Such an answer
+  is dropped and not asked for again.
+- **An answer has nothing the socket has yet to tell.** If somebody else's reaction is in the
+  answer and its frame comes after, the UI counts it twice until the next page. Nothing in
+  the answer would show it.
 
 ## Notifications
 
@@ -141,7 +175,7 @@ DM is one notification with two reasons, not two.
 - A `G...` channel id is not guessed into a DM. Only ids confirmed by `open_dm`
   or `channel_info` (`is_im` / `is_mpim`) count, because guessing there is how a
   private channel turns into a notification for no reason.
-- The payload carries `channel_name` and `user_name` when this session already
+- The payload carries `team_id`, and `channel_name` and `user_name` when this session already
   knows them: the channel as of the last `sidebar` (a DM by the person's name),
   the sender from `person` / `people` or that same `sidebar`. Unknown is an empty
   string, never a request, so show the id or ask `people` for it.
@@ -229,7 +263,10 @@ watches for `session` events from `connect`/`connect_all`.
 - **Page cache.** The last page of up to four channels is kept for 45 seconds, so
   switching back to a channel costs no request. A page fetched with `oldest` or
   `latest` is never stored: it answers a different question, and handing it back
-  as the channel's last page would be a lie.
+  as the channel's last page would be a lie. A page that was on its way when an event
+  of its channel was sent is asked for once more, and is stored only if nothing was sent
+  during that ask, so a stored page is never older than an event the UI has
+  (review-log 719).
 - **Dead sessions served as HTML.** Slack answering a login page instead of JSON
   is treated as an expired session, not a parse bug.
 - **Uploads can show a real bar.** `upload` is one call (ticket, bytes, complete,

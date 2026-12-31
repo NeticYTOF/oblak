@@ -114,6 +114,7 @@ func TestTheEventPayloadsMatchTheirEmits(t *testing.T) {
 		{"MessageChanged", "message_changed"},
 		{"MessageDeleted", "message_deleted"},
 		{"ReactionsChanged", "reactions_changed"},
+		{"ReactionsSettled", "reactions_settled"},
 		{"ReadStateChanged", "read_state_changed"},
 		{"TypingStart", "typing_start"},
 		{"PresenceChanged", "presence_changed"},
@@ -126,6 +127,8 @@ func TestTheEventPayloadsMatchTheirEmits(t *testing.T) {
 		{"UserUpsert", "user_upsert"},
 		{"MembersChanged", "members_changed"},
 		{"Notify", "notify"},
+		{"SaveProgress", "save_progress"},
+		{"RateLimited", "rate_limited"},
 		// MessageNew is the one event left out: its payload is built by marshalling
 		// the wireMessage struct, so the page's "every field of Message" is already
 		// kept true by the Message block's own diff.

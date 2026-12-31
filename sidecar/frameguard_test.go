@@ -9,7 +9,7 @@ func TestAPanickingFrameDoesNotKillTheSidecar(t *testing.T) {
 	buf := newSafeBuf()
 	m := managerWithUser(f, buf, "U1")
 
-	ok := m.recoverFrame(frame{Type: "message"}, func() { panic("boom") })
+	ok := m.recoverFrame("T1", frame{Type: "message"}, func() { panic("boom") })
 	if ok {
 		t.Fatal("a panicking frame reported success")
 	}

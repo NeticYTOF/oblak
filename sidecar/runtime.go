@@ -598,6 +598,25 @@ func (l *live) userNames(ctx context.Context) map[string]string {
 	return names
 }
 
+// settledPage asks Slack for a page, and once more when `told` moved while the first was on
+// its way. That one may be from before what was told, and the UI has been sent it already: a
+// message would be missing from the page, and a reaction of our own would take the count back
+// by one, and Slack's echo would not put it right, because the UI knows it as told (review-log
+// 718, 719). It answers the count the page goes with, for putSince. If the second is refused
+// the first is still a page to read, and the count says that it is not one to keep.
+func (l *live) settledPage(told func() int, ask func() (historyPage, error)) (historyPage, int, error) {
+	seen := told()
+	page, err := ask()
+	now := told()
+	if err != nil || now == seen {
+		return page, seen, err
+	}
+	if again, err := ask(); err == nil {
+		return again, now, nil
+	}
+	return page, seen, nil
+}
+
 // history returns one page, newest first from Slack, oldest first to the UI.
 func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, latest string) (historyPayload, error) {
 	l := m.get(teamID)
@@ -615,12 +634,24 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	plain := cursor == "" && oldest == "" && latest == ""
 	if plain {
 		if cp, ok := l.pages.get(channelID, pageTTL); ok {
-			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor}
+			out := historyPayload{ChannelID: channelID, Messages: cp.messages, NextCursor: cp.cursor, ReachedStart: cp.reachedStart}
 			return out, nil
 		}
 	}
 
-	page, err := l.api.history(ctx, channelID, cursor, limit, oldest, latest)
+	// The last page of a channel has to have everything that was told about the channel. An
+	// older one is not where a new message goes, so it is asked for again only for a reaction
+	// of our own.
+	var asked *pageAsk
+	told := l.pages.reactions
+	if plain {
+		asked = l.pages.asking(channelID)
+		defer l.pages.answered(asked)
+		told = func() int { return l.pages.told(asked) }
+	}
+	page, seen, err := l.settledPage(told, func() (historyPage, error) {
+		return l.api.history(ctx, channelID, cursor, limit, oldest, latest)
+	})
 	if err != nil {
 		return historyPayload{}, err
 	}
@@ -634,8 +665,8 @@ func (m *manager) history(teamID, channelID, cursor string, limit int, oldest, l
 	out.ReachedStart = !page.HasMore && page.ResponseMetadata.NextCursor == ""
 	// Only the unbounded last page is cached: a range page answers a different
 	// question and must not be handed back as if it were the channel.
-	if plain && l.pages != nil {
-		l.pages.put(channelID, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now()})
+	if plain {
+		l.pages.putSince(asked, seen, cachedPage{messages: out.Messages, cursor: out.NextCursor, at: time.Now(), reachedStart: out.ReachedStart})
 	}
 	return out, nil
 }
@@ -707,7 +738,7 @@ func channelKind(isIM, isMpim, isPrivate, isChannel bool) string {
 // page would have shown no pin count.
 func channelRowOf(c channelRow) map[string]interface{} {
 	return map[string]interface{}{
-		"id": c.ID, "name": c.Name,
+		"id": c.ID, "name": c.Name, "user": c.User,
 		"kind":    channelKind(c.IsIm, c.IsMpim, c.IsPrivate, c.IsChannel),
 		"private": c.IsPrivate, "member": c.IsMember, "archived": c.IsArchived,
 		"members": c.NumMembers, "topic": c.Topic.Value, "purpose": c.Purpose.Value,
@@ -717,12 +748,15 @@ func channelRowOf(c channelRow) map[string]interface{} {
 // liveMessageData is the payload of a message that arrived over the socket: the row
 // toWireMessage built, with the channel it belongs to added. Marshalling the struct
 // rather than copying its fields by hand is the point - a field added to the row
-// appears on the live event the same day, instead of being remembered.
-func liveMessageData(channel string, w wireMessage) map[string]interface{} {
+// appears on the live event the same day, instead of being remembered. The workspace
+// is on it because every connected one sends to the same client, which shows only one
+// of them (review-log 705).
+func liveMessageData(teamID, channel string, w wireMessage) map[string]interface{} {
 	data := map[string]interface{}{}
 	if raw, err := json.Marshal(w); err == nil {
 		_ = json.Unmarshal(raw, &data)
 	}
+	data["team_id"] = teamID
 	data["channel_id"] = channel
 	return data
 }
@@ -855,6 +889,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 	rep, err := l.api.postMessage(ctx, channelID, text, threadTS, clientID, broadcast)
 	if err != nil {
 		m.emit("send_result", map[string]interface{}{
+			"team_id":    teamID,
 			"client_id":  clientID,
 			"channel_id": channelID,
 			"error":      err.Error(),
@@ -875,6 +910,7 @@ func (m *manager) send(teamID, channelID, text, threadTS, clientID string, broad
 		l.pages.drop(rep.Channel)
 	}
 	m.emit("send_result", map[string]interface{}{
+		"team_id":    teamID,
 		"client_id":  clientID,
 		"channel_id": rep.Channel,
 		"ts":         rep.TS,
@@ -994,7 +1030,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 				l.pages.drop(channel)
 			}
 			data := map[string]interface{}{
-				"channel_id": channel, "ts": ts, "subtype": base.Subtype,
+				"team_id": teamID, "channel_id": channel, "ts": ts, "subtype": base.Subtype,
 			}
 			// An edit carries the new text, the same field the edit command emits,
 			// so the row can be redrawn without fetching the page again. A delete
@@ -1025,22 +1061,24 @@ func (m *manager) dispatch(teamID string, f frame) {
 		if l := m.get(teamID); l != nil {
 			link = permalinkBase(l.rec.TeamDomain, channel)
 		}
-		m.emit("message_new", liveMessageData(channel, toWireMessage(base.slackMessage, link)))
-		// The cached page for this channel is now stale by exactly one message.
+		// The cached page for this channel is now stale by exactly one message. Before the
+		// event, as everywhere: after it, a page could be served from memory without a message
+		// the UI had already drawn (review-log 719).
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
+		m.emit("message_new", liveMessageData(teamID, channel, toWireMessage(base.slackMessage, link)))
 		m.note(teamID, channel, base.TS, user, base.Text, base.ThreadTS)
 	case "message_changed":
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
-		m.emit("message_changed", map[string]interface{}{"channel_id": channel, "ts": base.TS})
+		m.emit("message_changed", map[string]interface{}{"team_id": teamID, "channel_id": channel, "ts": base.TS})
 	case "message_deleted":
 		if l := m.get(teamID); l != nil && l.pages != nil && channel != "" {
 			l.pages.drop(channel)
 		}
-		m.emit("message_deleted", map[string]interface{}{"channel_id": channel, "ts": base.TS})
+		m.emit("message_deleted", map[string]interface{}{"team_id": teamID, "channel_id": channel, "ts": base.TS})
 	case "reaction_added", "reaction_removed":
 		// A reaction frame carries the message it is about one level down, in
 		// item: {type, channel, ts}. Reading the flat fields gave every reaction an
@@ -1062,11 +1100,29 @@ func (m *manager) dispatch(teamID string, f frame) {
 		}
 		// emoji, the same key the react command emits: without it the UI knows a
 		// reaction changed but not which one, so somebody else's thumbsup could
-		// only be drawn as a reload.
+		// only be drawn as a reload. user_id, because the client marks its own and has
+		// to know the echo of one it already drew (review-log 713).
+		// The cached page can have the counts from before, so it is given this one. One of our
+		// own is counted as well, and before the event as in react: the echo can be the first
+		// the UI hears of it, and for one made on another device it is the only one
+		// (review-log 718, 719).
+		added := base.Type == "reaction_added"
+		k := reactionKey{channel: ch, ts: ts, name: canonEmoji(nested.Reaction)}
+		l, settle := m.get(teamID), false
+		if l != nil && ch != "" {
+			ours := base.User != "" && base.User == l.rec.UserID
+			if l.pages != nil {
+				l.pages.echoed(ch, ts, nested.Reaction, base.User, added, ours)
+			}
+			settle = l.reacts.told(k, added, ours)
+		}
 		m.emit("reactions_changed", map[string]interface{}{
-			"channel_id": ch, "ts": ts, "emoji": nested.Reaction,
-			"action": strings.TrimPrefix(base.Type, "reaction_"),
+			"team_id": teamID, "channel_id": ch, "ts": ts, "emoji": nested.Reaction,
+			"action": strings.TrimPrefix(base.Type, "reaction_"), "user_id": base.User,
 		})
+		if settle {
+			go m.settleReactions(teamID, l, k)
+		}
 	case "user_change", "team_join", "channel_rename", "channel_archive", "channel_unarchive":
 		// These carry their subject one level down, so the flat parse above
 		// cannot read it. The cache is what goes stale: a renamed channel keeps
@@ -1128,14 +1184,15 @@ func (m *manager) dispatch(teamID string, f frame) {
 		}
 		l.cache.clearUnread(channel)
 		m.notifier(l).clearHints(channel)
-		m.emit("read_state_changed", map[string]interface{}{"channel_id": channel, "latest": latest})
+		m.emit("read_state_changed", map[string]interface{}{"team_id": teamID, "channel_id": channel, "latest": latest})
 	case "presence_change":
 		if l := m.get(teamID); l != nil {
 			l.setPresence(base.User, base.Presence)
 		}
-		m.emit("presence_changed", map[string]interface{}{"user_id": base.User, "presence": base.Presence})
+		m.emit("presence_changed", map[string]interface{}{"team_id": teamID, "user_id": base.User, "presence": base.Presence})
 	case "user_typing":
 		m.emit("typing_start", map[string]interface{}{
+			"team_id":    teamID,
 			"channel_id": channel,
 			"thread_ts":  base.ThreadTS,
 			"user_id":    base.User,
@@ -1149,7 +1206,7 @@ func (m *manager) dispatch(teamID string, f frame) {
 // every frame that arrives, so one odd frame is the whole client. The event says
 // which frame and what happened, because a silent gap in the events is the worst
 // thing this sidecar can hand a UI that draws from them.
-func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
+func (m *manager) recoverFrame(teamID string, f frame, run func()) (ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			ok = false
@@ -1158,6 +1215,7 @@ func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
 			func() {
 				defer func() { _ = recover() }()
 				m.emit("error", map[string]string{
+					"team_id": teamID,
 					"code":    "failed",
 					"message": fmt.Sprintf("internal error on a %s frame: %v", f.Type, r),
 				})
@@ -1170,7 +1228,7 @@ func (m *manager) recoverFrame(f frame, run func()) (ok bool) {
 
 // dispatchSafe is dispatch behind recoverFrame.
 func (m *manager) dispatchSafe(teamID string, f frame) bool {
-	return m.recoverFrame(f, func() { m.dispatch(teamID, f) })
+	return m.recoverFrame(teamID, f, func() { m.dispatch(teamID, f) })
 }
 
 // maxParticipants bounds the participant list in a thread reply.
@@ -1194,7 +1252,9 @@ func (m *manager) thread(teamID, channelID, rootTS, cursor string, limit int) (t
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	page, err := l.api.replies(ctx, channelID, rootTS, cursor, limit)
+	page, _, err := l.settledPage(l.pages.reactions, func() (historyPage, error) {
+		return l.api.replies(ctx, channelID, rootTS, cursor, limit)
+	})
 	if err != nil {
 		return threadPayload{}, err
 	}
@@ -1263,9 +1323,21 @@ func (m *manager) react(teamID, channelID, ts, name string, remove bool) error {
 	if remove {
 		action = "removed"
 	}
+	// Same as send: a channel opened again within the page's time would come back without
+	// the reaction (review-log 713). Before the event, so a page that is on its way is
+	// asked for again and not believed after it.
+	if l.pages != nil {
+		l.pages.reacted(channelID)
+	}
+	k := reactionKey{channel: channelID, ts: ts, name: canonEmoji(name)}
+	settle := l.reacts.told(k, !remove, true)
 	m.emit("reactions_changed", map[string]interface{}{
-		"channel_id": channelID, "ts": ts, "action": action, "emoji": name,
+		"team_id": teamID, "channel_id": channelID, "ts": ts,
+		"action": action, "emoji": name, "user_id": l.rec.UserID,
 	})
+	if settle {
+		go m.settleReactions(teamID, l, k)
+	}
 	return nil
 }
 
@@ -1288,7 +1360,7 @@ func (m *manager) editMessage(teamID, channelID, ts, text string) error {
 		l.pages.drop(channelID)
 	}
 	m.emit("message_changed", map[string]interface{}{
-		"channel_id": channelID, "ts": ts, "text": text,
+		"team_id": teamID, "channel_id": channelID, "ts": ts, "text": text,
 	})
 	return nil
 }
@@ -1309,7 +1381,7 @@ func (m *manager) deleteMessage(teamID, channelID, ts string) error {
 	if l.pages != nil {
 		l.pages.drop(channelID)
 	}
-	m.emit("message_deleted", map[string]interface{}{"channel_id": channelID, "ts": ts})
+	m.emit("message_deleted", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "ts": ts})
 	return nil
 }
 
@@ -1333,7 +1405,7 @@ func (m *manager) markRead(teamID, channelID, ts string) error {
 	// and this did not, so reading one channel left its badge on the sidebar
 	// until the next client.counts, which the UI has no reason to ask for.
 	l.cache.clearUnread(channelID)
-	m.emit("read_state_changed", map[string]interface{}{"channel_id": channelID, "latest": ts})
+	m.emit("read_state_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "latest": ts})
 	return nil
 }
 
@@ -1449,6 +1521,12 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 		headerCh <- header{info: info, err: err}
 	}()
 
+	var pages *pageCache
+	if l := m.get(teamID); l != nil {
+		pages = l.pages
+	}
+	asked := pages.asking(channelID)
+	defer pages.answered(asked)
 	page, err := m.history(teamID, channelID, cursor, limit, "", "")
 	if err != nil {
 		// The goroutine sends into a buffered channel, so it finishes and is
@@ -1461,6 +1539,14 @@ func (m *manager) conversationOpen(teamID, channelID, cursor string, limit int) 
 		channel = h.info
 	} else {
 		headerErr = h.err.Error()
+	}
+	// The page can have waited here for the header while something was told about the channel.
+	// It comes from memory when history has asked for it again already, or when what was told
+	// is a reaction that could be put on the kept page.
+	if pages.told(asked) != 0 {
+		if again, err := m.history(teamID, channelID, cursor, limit, "", ""); err == nil {
+			page = again
+		}
 	}
 	out := map[string]interface{}{
 		"channel":       channel,
@@ -1593,7 +1679,7 @@ func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 	// read now, so a hint for one of them is wrong whatever its age.
 	m.notifier(l).clearHints("")
 	m.emit("read_state_changed", map[string]interface{}{
-		"all": true, "channels": marked, "skipped": skipped,
+		"team_id": teamID, "all": true, "channels": marked, "skipped": skipped,
 	})
 	return map[string]interface{}{
 		"marked": marked, "skipped": skipped, "failed": failed,
@@ -1848,7 +1934,7 @@ func (m *manager) upload(teamID, channelID, text, threadTS string, paths []strin
 		l.pages.drop(channelID)
 	}
 	m.emit("send_result", map[string]interface{}{
-		"channel_id": channelID, "files": len(ids), "client_id": "",
+		"team_id": teamID, "channel_id": channelID, "files": len(ids), "client_id": "",
 	})
 	return map[string]interface{}{"files": len(ids), "file_ids": ids}, nil
 }
@@ -1905,13 +1991,13 @@ func (m *manager) putUploadBytes(l *live, up *pendingUpload, quiet bool) error {
 		}
 		last = pct
 		m.emit("upload_progress", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name,
+			"team_id": l.rec.TeamID, "upload_id": up.fileID, "name": up.name,
 			"sent": sent, "total": total, "percent": pct,
 		})
 	})
 	if err != nil {
 		m.emit("upload_failed", map[string]interface{}{
-			"upload_id": up.fileID, "name": up.name, "error": err.Error(),
+			"team_id": l.rec.TeamID, "upload_id": up.fileID, "name": up.name, "error": err.Error(),
 		})
 		return fmt.Errorf("%s: %w", up.path, err)
 	}
@@ -2042,7 +2128,7 @@ func (m *manager) uploadCommit(teamID, uploadID, channelID, text, threadTS strin
 		l.pages.drop(channelID)
 	}
 	m.emit("send_result", map[string]interface{}{
-		"channel_id": channelID, "files": 1, "client_id": "",
+		"team_id": teamID, "channel_id": channelID, "files": 1, "client_id": "",
 	})
 	return map[string]interface{}{
 		"file_id": up.fileID, "name": up.name, "bytes": up.size,
@@ -2188,7 +2274,7 @@ func (m *manager) saveFile(teamID, fileID, dest string) (map[string]interface{},
 		}
 		last = pct
 		m.emit("save_progress", map[string]interface{}{
-			"file_id": fileID, "name": info.Name,
+			"team_id": teamID, "file_id": fileID, "name": info.Name,
 			"sent": sent, "total": total, "percent": pct,
 		})
 	})
@@ -2276,7 +2362,7 @@ func (m *manager) followThread(teamID, channelID, rootTS string, on bool) error 
 	}
 	m.notifier(l).follow(threadKey(channelID, rootTS), on)
 	m.emit("thread_upsert", map[string]interface{}{
-		"channel_id": channelID, "root_ts": rootTS, "subscribed": on,
+		"team_id": teamID, "channel_id": channelID, "root_ts": rootTS, "subscribed": on,
 	})
 	return nil
 }
@@ -2367,7 +2453,7 @@ func (m *manager) joinChannel(teamID, channelID string) error {
 	if err := l.api.joinChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "is_member": true})
 	return nil
 }
 
@@ -2384,7 +2470,7 @@ func (m *manager) leaveChannel(teamID, channelID string) error {
 	if err := l.api.leaveChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "is_member": false})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "is_member": false})
 	return nil
 }
 
@@ -2401,7 +2487,7 @@ func (m *manager) setPresence(teamID, state string) error {
 	if err := l.api.setPresence(ctx, state); err != nil {
 		return err
 	}
-	m.emit("presence_changed", map[string]interface{}{"user_id": l.rec.UserID, "presence": state})
+	m.emit("presence_changed", map[string]interface{}{"team_id": teamID, "user_id": l.rec.UserID, "presence": state})
 	return nil
 }
 
@@ -2416,7 +2502,7 @@ func (m *manager) setStatus(teamID, text, emoji string, expiresAt int64) error {
 		return err
 	}
 	m.emit("user_upsert", map[string]interface{}{
-		"id": l.rec.UserID, "status_text": text, "status_emoji": emoji, "status_expires": expiresAt,
+		"team_id": teamID, "id": l.rec.UserID, "status_text": text, "status_emoji": emoji, "status_expires": expiresAt,
 	})
 	return nil
 }
@@ -2521,7 +2607,7 @@ func (m *manager) createChannel(teamID, name string, private bool) (map[string]i
 	if err != nil {
 		return nil, err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": id, "name": name, "is_member": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": id, "name": name, "is_member": true})
 	return map[string]interface{}{"id": id, "name": name}, nil
 }
 
@@ -2542,7 +2628,7 @@ func (m *manager) renameChannel(teamID, channelID, name string) error {
 	if err := l.api.renameChannel(ctx, channelID, name); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "name": name})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "name": name})
 	return nil
 }
 
@@ -2559,7 +2645,7 @@ func (m *manager) setTopic(teamID, channelID, topic string) error {
 	if err := l.api.setTopic(ctx, channelID, topic); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "topic": topic})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "topic": topic})
 	return nil
 }
 
@@ -2733,7 +2819,7 @@ func (m *manager) openDM(teamID string, userIDs []string) (map[string]interface{
 	}
 	l.setChannelKind(ch.ID, kind)
 	m.emit("channel_upsert", map[string]interface{}{
-		"id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
+		"team_id": teamID, "id": ch.ID, "name": ch.Name, "kind": kind, "is_member": true, "users": clean,
 	})
 	return map[string]interface{}{
 		"channel_id": ch.ID, "name": ch.Name, "kind": kind, "users": clean,
@@ -2759,6 +2845,14 @@ func (m *manager) channelInfo(teamID, channelID string) (map[string]interface{},
 	}
 	pins, bookmarks := l.headerCounts(channelID)
 	row := channelRowOf(c)
+	// Slack names no DM, so the header had none and the client drew the id. The name is the
+	// sidebar's own, already in memory; without one it stays empty and the client asks
+	// (review-log 706).
+	if c.IsIm {
+		if name := l.userName(c.User); name != "" {
+			row["name"] = name
+		}
+	}
 	row["pins"], row["bookmarks"] = pins, bookmarks
 	return row, nil
 }
@@ -2966,7 +3060,7 @@ func (m *manager) archiveChannel(teamID, channelID string) error {
 	if err := l.api.archiveChannel(ctx, channelID); err != nil {
 		return err
 	}
-	m.emit("channel_upsert", map[string]interface{}{"id": channelID, "archived": true})
+	m.emit("channel_upsert", map[string]interface{}{"team_id": teamID, "id": channelID, "archived": true})
 	return nil
 }
 
@@ -3004,7 +3098,7 @@ func (m *manager) invite(teamID, channelID string, users []string) (map[string]i
 	if err := l.api.inviteToChannel(ctx, channelID, users); err != nil {
 		return nil, err
 	}
-	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "added": users})
+	m.emit("members_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "added": users})
 	return map[string]interface{}{"invited": len(users)}, nil
 }
 
@@ -3023,6 +3117,6 @@ func (m *manager) kick(teamID, channelID, userID string) error {
 	if err := l.api.kickFromChannel(ctx, channelID, userID); err != nil {
 		return err
 	}
-	m.emit("members_changed", map[string]interface{}{"channel_id": channelID, "removed": []string{userID}})
+	m.emit("members_changed", map[string]interface{}{"team_id": teamID, "channel_id": channelID, "removed": []string{userID}})
 	return nil
 }

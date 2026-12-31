@@ -1740,6 +1740,7 @@ type channelRow struct {
 	IsMember   bool   `json:"is_member"`
 	IsIm       bool   `json:"is_im"`
 	IsMpim     bool   `json:"is_mpim"`
+	User       string `json:"user"` // who a DM is with, empty on anything else
 	NumMembers int    `json:"num_members"`
 	Topic      struct {
 		Value string `json:"value"`

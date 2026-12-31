@@ -53,6 +53,41 @@ func TestConversationOpenAsksForTheHeaderAndThePageTogether(t *testing.T) {
 	}
 }
 
+// A page served from memory says the same about where the channel starts as when it
+// was fetched. It said no whatever was true, and the UI reads the flag to know that
+// nothing is older than the page (review-log 716).
+func TestACachedPageKeepsItsReachedStart(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{"ok":true,"messages":[{"ts":"1.0","user":"U1","text":"first"}],"has_more":false}`, true},
+		{`{"ok":true,"messages":[{"ts":"1.0","user":"U1","text":"first"}],"has_more":true,"response_metadata":{"next_cursor":"cur2"}}`, false},
+	} {
+		var asked atomic.Int32
+		srv := muxServer(t, func(mux *http.ServeMux) {
+			mux.HandleFunc("/api/conversations.history", func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tc.body))
+			})
+		})
+		m := managerWithURL(t, srv.URL, "U1")
+		for _, from := range []string{"slack", "memory"} {
+			got, err := m.history("T1", "C1", "", 50, "", "")
+			if err != nil {
+				t.Fatalf("history from %s: %v", from, err)
+			}
+			if got.ReachedStart != tc.want {
+				t.Errorf("reached_start from %s = %v, want %v", from, got.ReachedStart, tc.want)
+			}
+		}
+		if n := asked.Load(); n != 1 {
+			t.Errorf("slack was asked %d times, want 1", n)
+		}
+	}
+}
+
 // A header Slack refuses still leaves a readable channel.
 func TestConversationOpenSurvivesAHeaderFailure(t *testing.T) {
 	srv := muxServer(t, func(mux *http.ServeMux) {

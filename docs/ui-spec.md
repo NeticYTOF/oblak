@@ -88,8 +88,8 @@ These are local, and the UI says so where it could confuse:
 
 ### 4.1 What the screen is made of
 
-A character grid. No gradients, no shadows, no rounded corners, no images in
-chrome. The design comes from alignment, spacing, colour weight and one accent
+A character grid. No gradients, no shadows, no images in chrome. Corners are square, except
+that a look draws its boxes with its own line (4.3). The design comes from alignment, spacing, colour weight and one accent
 per job.
 
 - **Slack's dark palette, not a new one.** He knows Slack's colours; matching
@@ -113,13 +113,13 @@ theme values so the client feels like Slack, not like a generic TUI.
 | Token | Hex | 256 | Used for |
 |---|---|---|---|
 | `ground` | `#1a1d21` | 234 | Window background, gutters, rail |
-| `panel` | `#222529` | 235 | Sidebar and message pane background |
-| `raised` | `#2c2d30` | 236 | Selected row, overlay background |
+| `panel` | `#222529` | 235 | Sidebar, message pane and overlay background |
+| `raised` | `#2c2d30` | 236 | Selected row |
 | `line` | `#35373b` | 237 | Overlay borders, dividers |
 | `text` | `#d1d2d3` | 252 | Primary text |
 | `dim` | `#9b9c9e` | 246 | Timestamps, metadata, secondary |
 | `faint` | `#6b6d70` | 241 | Placeholders, disabled |
-| `accent` | `#36c5f0` | 81 | Focus ring, active channel, links |
+| `accent` | `#36c5f0` | 81 | Where the keys go: the cursor's `▌`, the focused pane's edge, the mark of the line being typed on |
 | `mention` | `#e01e5a` | 197 | Mention badges, unread DM badge |
 | `ok` | `#2eb67d` | 78 | Connected, sent, presence active |
 | `warn` | `#ecb22e` | 214 | Reconnecting, rate limited |
@@ -145,9 +145,19 @@ Rules:
   no unreads: name in `dim`. The open channel: name in `text` with a `raised`
   row background. Focused pane: its selected row gets `accent` on the left edge
   (one column, a `▌` glyph).
+- `accent` says where the keys go (review-log 718). A head over rows is `faint`, in the
+  sidebar and in every box, and so is the mark of what is open and has not the keys: the open
+  channel's `▌`, the current workspace's `●`, the rail's `▎`. The places outside that rule are
+  the ones this document names one by one: your own name and your own reactions, `new`, the
+  new replies line and a transfer's share of the rule. Two more were in the code and not
+  decided here: the sidebar's `✎` and the login command on the first run. Both are settled now (30 dec, his word): the pencil marks an action and not a place, so it is `text`, and the first-run command is the one thing the eye and the keys go to on that screen, so it stays `accent` with everything else there in `text`.
 - Sender names are never coloured by identity. Own name `accent`, others `text`.
 - Colour never carries meaning alone. Every state that uses colour also has a
   glyph or a word.
+- `faint` is an ink for words in every look, so no stroke is drawn in it: a rule, a pane's
+  edge and a box are `line` (review-log 709, 710).
+- A look's scene is behind the conversation only where nothing is said. A row with words is
+  on the paper to the pane's edge (review-log 708).
 
 ### 4.3 Glyphs
 
@@ -163,22 +173,25 @@ Single width only. The allowed set for chrome:
 ↑ older       ↓ newer      ⏎ send         ⌫ delete (twice)
 ```
 
-Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
+Box drawing for overlay frames and file cards: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `line` colour.
+A look draws a box with its own line instead, which in koi is `╭ ╮ ╰ ╯ ─ │`, and a file card
+with round corners (review-log 712).
 
 ### 4.4 Spacing and rhythm
 
 - One blank column of `ground` between panes.
 - List rows are one line, no inner padding, starting at the pane's first column.
-- Message rows: a two-column gutter for the avatar/initial, then the body. Grouped
-  messages (same sender within 5 minutes) reuse the gutter with spaces and show
-  no name, exactly like Slack.
-- One blank line between message groups, never between messages in a group.
+- Message rows: the edge, the sender's name in a column of its own, the words, the time. A
+  run of messages from one sender is told by the ink of the names (10.3).
+- No blank line between messages or between runs: it costs a row of words
+  (review-log 708).
 - The composer sits at the bottom of the message pane with a one-line `line`
   divider above it.
 
 ### 4.5 Time and dates
 
-- Timestamps in the message gutter: `14:32` today, `Tue 14:32` this week,
+- Timestamps in a column at the right of the message, as wide as the widest on the
+  screen: `14:32` today, `Tue 14:32` this week,
   `12/18` older, `12/18/25` across years. Right-aligned.
 - Day dividers: `Today`, `Yesterday`, `Tuesday, 23 December`.
 - Everything in the machine's local timezone. Slack sends epoch seconds; the UI
@@ -210,8 +223,8 @@ Box drawing for overlay frames: `┌ ┐ └ ┘ ─ │ ├ ┤`. One cell, `li
    ▲ status line: connection, typing, unread total, rate limit            ▲
 ```
 
-- **Rail** (3 columns): one glyph per workspace, the active one marked with a
-  `▌` edge and its initial. `1`-`9` jump. A workspace with any mention shows a
+- **Rail** (3 columns, 1 below 60): one glyph per workspace, the active one marked with a
+  `▎` edge and its initial, on the row of the sidebar's heading. `1`-`9` jump. A workspace with any mention shows a
   dot above its glyph.
 - **Sidebar** (default 28, min 18, max 40): sections in Slack's own order, each
   with its channels; then DMs.
@@ -234,12 +247,15 @@ order:
 1. Below 120 columns: the thread pane opens *over* the main pane instead of
    beside it, and closes back to it.
 2. Below 100 columns: the sidebar collapses to 18 columns and channel names
-   truncate; section headers lose their counts.
-3. Below 80 columns: the sidebar hides entirely; `Ctrl+B` toggles it back over
-   the main pane.
+   truncate. A closed section keeps its count.
+3. Below 80 columns: the sidebar hides entirely; `Ctrl+B` brings it back over
+   the main pane for as long as it has the keys, with the composer's rows left in
+   view. It takes the whole pane when fewer than 10 columns would be left beside it.
+   A width he has set hides the same way once the conversation would have fewer than
+   24 columns (review-log 709).
 4. Below 60 columns: the rail collapses to 1 column with the active workspace
-   only; timestamps move from the gutter to a dim suffix on the first line of a
-   group.
+   only; timestamps move from their column to a dim suffix on the first line of a
+   run.
 5. Below 40 columns: the channel header drops the topic, badges become counts
    without labels, and the composer shows one line with a `↵` marker. Nothing
    else is removed, because everything left is load-bearing.
@@ -272,8 +288,8 @@ never a separate focus.)
 - Inside the thread pane, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `g g` and `G` move its own
   cursor over the replies; `r`, `e`, `⌫` and `i` act on the reply it is on; `Esc`
   takes focus back to the main list and leaves the thread open.
-- Two panes draw an edge, and it is `accent` while that pane has the keys and `faint`
-  otherwise: the sidebar's last column, and the thread pane's left column. Both sit
+- Two panes draw an edge, and it is `accent` while that pane has the keys and `line`
+  otherwise (it was `faint` until review-log 709): the sidebar's last column, and the thread pane's left column. Both sit
   inside the pane they belong to, so neither moves a column of anything beside it.
   The main list draws no edge: an edge there would cost a column of every message,
   and its focus already has a signal the other panes do not - the selection, a
@@ -313,6 +329,10 @@ Rules:
 
 - A state is announced once per transition, not per frame. A status that persists
   is not re-printed.
+- A sentence on the status line goes after 8 seconds. It stays while a confirm waits for
+  its second press, and while there is no session, because then it is the reason
+  (review-log 713). Said again while it is up, it has 8 seconds from then
+  (review-log 714).
 - Anything that can be fixed by an action shows the action's key.
 - Nothing is announced in a toast if it belongs in the status line, and nothing
   is announced twice in two places.
@@ -321,8 +341,8 @@ Rules:
 
 ### 7.1 Overlay rules
 
-- An overlay is a centred box, `raised` background, `line` border, one column of
-  inner padding, never wider than 80% of the window and never taller than 80%.
+- An overlay is a centred box, `panel` background, `line` border, one column of
+  inner padding, never wider than 80% of the window or 72 columns and never taller than 80%.
   **What the code does today.** Every overlay draws that box. The bookmarks and pinned views
   were the last two drawing a header row and a body over the whole main pane, and they are
   boxes now (review-log 526, 527). The rest - the
@@ -334,6 +354,21 @@ Rules:
   347, 523, 524).
   This section is the brief the UI pass is written against, so the box is what the
   rewrite builds; the interim panes are not a reason to soften this.
+- A box says what it is once, in its border, with its counts: `╭ workspaces · 2 ──`. There is
+  no head row under it with the same words. A first row inside is for something else: what
+  is typed in the switcher, the counts in activity, the page in help (review-log 712).
+  A count that has to be asked for is `?` until its answer lands (review-log 747).
+- The cursor is the same in every list in a box: the row on `raised` to the edge, with `▌` in
+  `accent` in its first column. In an emoji grid the cell is lit that way and not the row.
+  While the cursor is on a message inside an open activity row, that row keeps a `faint` `▌`
+  (review-log 717).
+- A line that is typed on is marked as the composer's is: what it asks for in `accent`, the words
+  in `text`, and `▏` where the next one lands. A search that is kept and not typed on has its mark
+  in `dim` and no `▏`. Where a letter goes to the line from the start, the line is there from the
+  start (review-log 718).
+- A row in a list is `text`, on the cursor and off it. In settings the label is the row, and its
+  value is `dim` (review-log 718).
+- A count in a list has the sidebar's inks: `mention` for mentions, `dim` for unreads.
 - In a pane too short for a box - under three rows, which is 20x6 - there is no interior
   to draw in, and every overlay draws one line instead: ` widen the window`. A frame that
   is two borders and nothing between says nothing, and eight panes drew exactly that
@@ -341,7 +376,8 @@ Rules:
 - Only one overlay at a time. Opening another replaces it.
 - `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
   inside.
-- The area outside is dimmed by drawing it in `dim`; there is no blur, no shadow.
+- The area outside keeps what it showed, mixed half way toward `ground`. On a terminal
+  with 256 colours or fewer it is drawn in `dim` instead. No blur, no shadow.
 - A list overlay (switcher, search, picker) has a query line at the top, results
   below, and a footer with `↑↓ move · ⏎ choose · esc close`.
 
@@ -438,7 +474,8 @@ than one column per workspace, so the picker is the way to switch until those la
 → ←           expand section / collapse, or into a section
 Enter         open channel
 n / N         next/previous row with something unread
-Alt+↑ Alt+↓   the same, for a hand that is already on the arrows
+Alt+↑ Alt+↓   the same, for a hand that is already on the arrows. Only while the sidebar has the
+              keys: elsewhere its cursor is not drawn (review-log 704)
 m             mark read
 x             leave channel (twice, which is the confirm)
 X             archive channel (twice)
@@ -496,7 +533,9 @@ Home / End    the start or the end of the draft
 ↑             edit the last message you sent (Slack's behaviour), and only while the draft is
               empty - with words in it the arrow belongs to the cursor (review-log 397), and `↑`
               and `↓` move the caret a line at a time and keep the column (review-log 443)
-Esc           leave composer, keep the draft
+Esc           with an edit open, cancel the edit and stay in the composer; otherwise leave
+              the composer, keeping the draft. One press does one of the two, never both, and
+              the key row says which it will be (review-log 746). The second press leaves
 Tab           accept completion; with no completion open it leaves the composer like
               Esc, and the draft stays (review-log 402)
 ```
@@ -548,9 +587,9 @@ names where it is enforced and how a test catches it.
 |---|---|---|---|
 | UI idle RSS, one channel open | ≤ 40 MiB | process, measured | `perf_rss_idle`, not written. A hand reading on 29 dec: **9.1 MiB steady** on the release binary with a channel open against a fake sidecar (9.6 on the debug one), at 3 s and 8 s (`docs/performance.md`). Still a floor rather than a pass: no socket, no history page, no decoded image |
 | Whole app idle RSS | ≤ 70 MiB | both processes | `perf_rss_idle` |
-| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself. **At 200x60 on the release binary: 1.21 ms p50, 1.26 ms p99** for a seven-key script, and 1.13 / 1.38 ms across six channel switches (`docs/performance.md`). The budget is 16 ms |
-| Channel switch, cached | ≤ 100 ms | `store::open_channel` | no cached path, not worth building - see review-log 670. A switch back to a channel already held costs what the first one did (per key, 200x60: 18.2 ms first open of 200 rows, 21.9 ms back to it), because about 15 ms of it is painting the rows and only a few ms is the page build a cache would skip |
-| Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold`, written 29 dec from the per-key figures: 18.2 ms for a 200-row page and 30.3 ms for 500, both `--key-time --key-times` at 200x60 on the debug binary, `--fake` with a canned reply. It is a floor, not a cold switch: the reply is a canned line, so there is no IPC and no network in the number, and the sidecar's own latency is not in it |
+| Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 - and since 29 dec `--key-time`, which times the key itself. **At 200x60 on the release binary: 1.21 ms p50, 1.26 ms p99** for a seven-key script, and 1.13 / 1.38 ms across six channel switches (`docs/performance.md`). Measured again at `d004c25` after the visual pass: 0.62 ms p50 and 1.34 ms p99 for the same seven keys, 0.37 / 0.56 ms across two switches and 0.52 / 1.09 ms across six. The budget is 16 ms |
+| Channel switch, cached | ≤ 100 ms | `store::open_channel` | no cached path, not worth building - see review-log 670. A switch back to a channel already held costs what the first one did: per key at 200x60, 18.2 ms for the first open of 200 rows and 21.9 ms back to it on the debug binary, 1.94 / 1.66 ms and 2.01 / 2.43 ms on the release binary (738). The shape holds and the way back is paid again, so a cache would save the page build; the 15 ms of row painting this row used to explain it with was a debug reading, and the frame itself is 0.6 ms at 200x60 on the release binary |
+| Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold`, written 29 dec from the per-key figures: 18.2 ms for a 200-row page and 30.3 ms for 500 on the debug binary, 1.7 to 2.0 ms and 5.9 to 8.6 ms on the release binary (738), all `--key-time --key-times` at 200x60, `--fake` with a canned reply. It is a floor, not a cold switch: the reply is a canned line, so there is no IPC and no network in the number, and the sidecar's own latency is not in it |
 | Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
 | Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
 | Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
@@ -664,9 +703,13 @@ After login, a workspace picker, because a person can be in several:
   pane, not a toast, because nothing else works. There is no key hint: the client
   has no login of its own, and login stays the sidecar's command. **Decided 28 dec**
   by him, in those words, after the row was found promising a key that cannot work.
-- `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`.
+- `dead`: `couldn't reach slack. r to retry.` with the last error in `dim`. Any other
+  key says that only `r` and `ctrl+q` work.
+- `signed out`: `signed out. r looks for another workspace.` `r` asks for the stored
+  list and connects to one that is in it (review-log 713).
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
-  again.`
+  again.` `↵` asks for the stored list and connects to one that is in it
+  (review-log 714).
 
 **Keys**: `↵` sign in / add selected, `␣` toggle, `Esc` cancel, `r` retry, `q`
 quit.
@@ -701,19 +744,23 @@ window is the sidecar's business; the UI only reports what the sidecar says.
     ⊞ design team
 ```
 
-- A section header is `▾`/`▸` plus its name, `dim`; collapsed sections keep their
-  unread total on the right.
+- A section header is `▾`/`▸` plus its name, `faint`. A closed section with something in it
+  is `dim` with a number on the right: its mentions in `mention`, or else its unread in
+  `dim`. A muted channel counts only for its mentions (review-log 709).
 - A channel row: one-column glyph, name, and on the right either a mention pill
   (`mention` on `badge_bg`) or a `•` for unreads with no mention, or `⌦` when
   muted.
-- The open channel's row is `raised` with an `accent` edge.
+- The open channel's row is `raised` with a `faint` `▌`. The cursor's is `raised` with an
+  `accent` one, so with the keys in the sidebar the two are told apart. The unread dot is
+  `text` and a presence of active is `ok`: only a mention is in `mention`.
 - A DM row shows presence (`●` active, `○` away, `◌` dnd, `?` unknown) and the
   other person's display name.
 - `More (12)` is a row, not a truncation: it opens the channel browser filtered to
   that section. Nothing is hidden silently.
 
-**Header** (one line): `# general` in `text`, the topic in `dim` truncated, then
-on the right: member count, `⚑ n` when pinned, `⊙ n` when unread mentions, `⋯`.
+**Header** (one line): `# general` in `text`, the topic in `faint` truncated, then
+at the pane's right edge: member count, `⚑ n` when pinned, `⊙ n` when unread mentions, `⋯`.
+The counts give way before the name does, the filter last (review-log 710).
 In a DM: presence glyph, name, status emoji and text. In a thread: `# general ›
 thread` and a `✕` hint.
 
@@ -764,12 +811,16 @@ Rules that matter:
 - **Day dividers.** The sketch above draws `Today` with a rule under it; the client draws
   the same thing on one line, `── Today ──`, with `Today` and `Yesterday` spelled out and
   older days dated by the same formatter the timestamps use. It appears only where the day
-  changes, never above the first message on the screen (review-log 476).
-- **Grouping.** Same sender within 5 minutes: one header, following lines aligned
-  under the body. A different day, a different sender, or more than 5 minutes
-  starts a new group with name and time.
-- **The gutter.** Two columns: the sender's initial in a `raised` cell, or the
-  avatar's first letter. No image avatars in the message list; avatars are a
+  changes, never above the first message on the screen (review-log 476). The rule is `line` and
+  the day `dim`. Where the unread divider falls in the same place the two are one row:
+  ` new ── Today ──` (review-log 708).
+- **Runs.** One row per message, name first, not the header over a body that the sketch
+  draws: it costs a row for each run. The first name of a run is `text`, or `accent` when it
+  is his own, and the rest are `faint`. Compact density leaves the rest out. A different
+  sender, a new day, the unread divider or a system line starts a new run
+  (review-log 708).
+- **The time.** `dim`, and `faint` when it is the same as the row above in the run.
+- **No avatars** in the message list, and no column for an initial; avatars are a
   person-card thing (10.9). This is a deliberate memory and alignment decision.
 - **Body.** Slack mrkdwn rendered: `*bold*`, `_italic_` as plain (no italics in
   terminals), `` `code` ``, fenced blocks with a `│` edge and a dim language
@@ -777,11 +828,13 @@ Rules that matter:
   underneath in `dim` when it differs, `<@U123>` as `@name`, `<#C123|general>` as
   `#general`, emoji shortcodes as the emoji when the terminal width allows and as
   `:name:` otherwise.
-- **Threads.** A message with replies shows a thread summary row under it: `↳ 4
-  replies  last reply 2h ago`, `accent` when unread. Enter opens it.
-- **Reactions.** One line under the body: each reaction as `emoji count`, ours in
-  `accent`, others `dim`, then `+`.
-- **Edits and deletes.** `(edited)` in `dim` after the time. A deleted message
+- **Threads and files.** `↳ 4 replies` and a file's name and size are `dim`, after the words,
+  and a long message is cut before they are. With fewer than 16 columns left for the words
+  they have a row of their own under them. Enter opens the thread. A reply that was also
+  sent to the channel says `↳ from a thread` (review-log 708).
+- **Reactions.** One line under the body, starting in the words' column when it has 40
+  columns there: each reaction as `emoji count`, ours in `accent`, others `dim`, then `+`.
+- **Edits and deletes.** `(edited)` in `dim` after the words, in the list and in a thread. A deleted message
   becomes `this message was deleted` in `faint` and stays in place.
 - **System messages** (`X joined`, `X set the topic`): one centred line in `dim`,
   no gutter, no timestamp on the right.
@@ -798,7 +851,8 @@ Rules that matter:
   the first page.
 - `empty`: `nothing here yet. say something.`
 - `not a member`: `you're not in this channel. press ↵ to join.` with the header
-  still visible.
+  still visible. With words in the composer the same key joins and then sends them. They
+  stay in the composer until the join works (review-log 716).
 - `archived`: header says `archived`, composer is replaced by `this channel is
   archived.`
 - `loading older`: `↑ loading older…` at the top; if it fails, `couldn't load
@@ -837,7 +891,15 @@ names the root and a composer at its foot.
 
 - The root is always drawn at the top, even when scrolled down, in a `raised`
   band so it is never lost.
-- Replies page upward like the main list; the same grouping rules apply.
+- There is no `── 4 replies ──` rule under the root, though the sketch has one: the band ends
+  there and the header has the count, so it would cost a reply (review-log 711).
+- Replies page upward like the main list; names, times, `(edited)` and reactions are inked
+  and placed as they are there (10.3).
+- A reply is wrapped and never cut, with its time on its first line. A root longer than half
+  the pane is cut with a count of the lines left out, until the cursor is on it (review-log 702).
+- A message taller than the pane is read by line: `j`/`k` scroll it while the cursor is on it, and
+  move to the next message at its end (review-log 703). `k` from the message below comes in at
+  its last line (review-log 704).
 - Following state: `following` / `not following` in the thread header, toggled
   with `f`. Threads you were mentioned in are followed by default, as in Slack.
 - A narrow thread pane drops the header's facts in one order: the participant count first,
@@ -849,7 +911,8 @@ names the root and a composer at its foot.
   default-size pane shows and the shortest form is only what a genuinely narrow window gets.
   Above the floor the share decides the split as before (review-log 545).
 - New replies while open append at the bottom if you are at the bottom; otherwise
-  a `↓ 3 new replies` line appears above the composer and Enter jumps.
+  a `↓ 3 new replies` line appears above the composer, `accent` on `raised` to the
+  pane's edge, and Enter jumps.
 
 **States**: `no replies` shows only the root and `no replies yet` in `faint`.
 `root deleted` shows the root as deleted and keeps replies. `closed` returns focus
@@ -878,12 +941,18 @@ follows and unfollows from either focus. `Enter` in the composer sends to the th
     0/4000        Ctrl+O attach · ⏎ send · ⇧⏎ newline
 ```
 
+- The rule above it is `line` in every state. During an upload or a save the share that has
+  gone is `accent` on that rule (review-log 710).
+- Its `▌` and label are `accent` while the keys go to the draft and `dim` while they do not.
 - One line tall until the text wraps, then grows to at most 8 lines, then
   scrolls internally with a `↑ 3 more lines` marker.
 - A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
   drop it.
 - Attachment chips on their own line above the input: `screenshot.png 412 KB ✕`.
-- The character count appears only past 3500 of Slack's 4000.
+- The character count appears only past 3500 of Slack's 4000. It is on the key row, before the
+  keys, so below 40 columns, where that row is not drawn, there is none (review-log 744).
+- The key row says what `⏎` does: `⏎ send`, `⏎ save` during an edit, and `⏎ join to post` in a
+  channel he has not joined (review-log 744).
 - Formatting is Slack's own syntax typed directly: `*bold*`, `_italic_`,
   `` `code` ``, `>` quote, ```` ``` ```` blocks, `:emoji:`. There is no toolbar;
   a terminal toolbar is slower than typing the marker. A `format help` line is in
@@ -901,13 +970,18 @@ the store, and schedules a directory page when the filter has no match.
 - `sending`: the input clears at once, the message appears as pending in the list.
 - `send failed`: the message row shows `✕ failed`, the text is put back in the
   composer if the composer is empty, and the status line says why.
+- `send lost`: the sidecar died before it answered. The words are not put back, because
+  they may have gone; the status line says `a send to #general may not have gone`
+  (review-log 713).
 - `rate limited`: the message stays pending with `queued, slack is rate limiting
   us`; it sends when the window clears.
 - `too long`: the count turns `danger` and Enter refuses with a status line line.
 - `uploading`: per-file progress `⇡ 42%` on the chip; cancel with `Esc` on the
   chip.
 - `editing`: the composer replaces the target message in place, header says
-  `Editing`, `Esc` cancels, `Enter` saves.
+  `Editing`, `Esc` cancels, `Enter` saves. The first `Esc` cancels and leaves the composer in
+  place, with what it held before the edit put back; the second leaves the composer, as it does
+  when nothing is being edited (review-log 746).
 - `not a member / archived / read-only`: the composer is replaced by one line
   saying why, and the reason is a key: `↵ join to post`.
 
@@ -931,16 +1005,19 @@ same rows (review-log 552). Recent emoji
 first, then the ones this workspace uses most, then categories by name search.
 
 - Reaction mode (opened with `r`) and insertion mode (opened with `:`) share the
-  same overlay; the header says `React` or `Insert`. Insertion mode opens on an empty
+  same overlay; the title in its border says `react` or `insert`, with the shortcode under
+  the cursor. Insertion mode opens on an empty
   draft only: with words in the draft `:` is a colon and the picker stays shut, because a
   composer key that always opened a picker would steal a character (review-log 534).
 - Typing a name filters by substring across the emoji table already loaded.
   Custom workspace emoji come from `emoji.list`, and their cell carries `:name:`
   rather than the `⌗` glyph: the name is what a person types to filter, so it is the
   useful half (review-log 550). The grid's cell width is the longest name in the set,
-  capped at 20 columns with the tail ellipsized, and every cell is that width so the
-  columns stay aligned. A window too narrow for four of those cells falls back to the
-  glyph grid, `⌗` and all.
+  capped at 17 columns with the tail ellipsized, and every cell is that width so the
+  columns stay aligned. The overlay grows past its 40 columns, up to 72, only for such names
+  (review-log 702). A window too narrow for four of those cells falls back to the
+  glyph grid, `⌗` and all, where only a name short enough for the cell is still drawn
+  (review-log 703).
 - Skin tones: `1`-`6` on a highlighted emoji pick a tone; the choice is
   remembered for the session.
 - Reacting to a message that already has that reaction removes it.
@@ -1009,6 +1086,8 @@ uploaded as-is; no clipboard image capture in v1.
   the query after results clears them.
 - `Enter` opens the result in place (channel + message selected), and `Esc`
   returns to where you were, not to the top.
+- A result has 4.3's mark for the place it is from, and a DM has its person's name. `people` and
+  `channels` are filters over what is loaded, so they are never `searching` (review-log 745).
 
 **States**: `idle` (`type to search`), `searching` (`⟳` in the header, results
 from the previous query dimmed), `no results`, `rate limited` (status line),
@@ -1217,11 +1296,12 @@ dms | all | nothing`, keywords, quiet hours.
 - Every value is persisted in `ui_state` except the account ones, which go to
   Slack (`set_presence`, `set_status`, `snooze`, `prefs_set`).
 - Wired today: `presence` (`set_presence`), `do not disturb` (`snooze` / `unsnooze`),
-  `theme` (`slack dark` / `slack light`, applied to every colour and kept in `ui_state`),
+  `theme` (the two palettes and the thirteen looks, applied to every colour and kept in `ui_state`),
   `density` (`comfortable` / `compact`; compact names a run of messages from one person
   once and keeps the column, so the text still lines up),
   `timestamps` (`auto` / `clock` / `date`, kept in `ui_state`; `auto` is Slack's rule -
-  the time for today, the day and month before that, the full date once the year turns),
+  the time for today, the weekday and the time for the six days before it, the day and month
+  before that, the full date once the year turns),
   `thread pane width` (50 / 62 / 75, kept in `ui_state` and clamped to 30-80 so a value
   typed into the file by hand cannot leave the channel a sliver), `save to` (a path typed
   once into the same one-line prompt the attach key uses, defaulting to
@@ -1239,7 +1319,10 @@ dms | all | nothing`, keywords, quiet hours.
   the string-valued ones deserve a row of their own - and that needs a live `prefs` answer
   (`docs/live-session-handover.md` item 1). Ctrl+, opens over an open list (the list is
   still there on esc) and is kept out only by a prompt that is taking text.
-- `theme` offers `slack dark` and `slack light`; nothing else in v1.
+- `theme` offers `slack dark` and `slack light`, then the thirteen looks: `creme`, `marble`,
+  `porcelain`, `sakura`, `matcha`, `dusk`, `koi`, `tide`, `rain`, `aurora`, `lagoon`, `kintsugi`
+  and `mango`, and round again. A look brings a scene with its colours; the two palettes have
+  none (review-log 683).
 - Changing `history per channel` or `image cache budget` takes effect
   immediately, and the store trims to the new bound without a restart.
 - `sign out` removes that workspace's session record and asks the sidecar to
@@ -1282,14 +1365,15 @@ an answer. A purpose longer than the line is cut, not wrapped.
 ### 10.18 Quick switcher
 
 `Ctrl+K`. One query line, channels and DMs fuzzy-matched, most recent first, unread marked
-with the same glyph the sidebar uses. `↑↓` move, `⏎` opens and closes the overlay, `esc`
+with the same glyph the sidebar uses, its count at the right of the row (review-log 743). `↑↓` move, `⏎` opens and closes the overlay, `esc`
 closes. It is the keyboard answer to "where was that channel" and it must never take more
 than one keystroke to reach from anywhere, so it is global: the same key in the composer, the
 message list and the sidebar.
 
 ### 10.19 File picker
 
-`Ctrl+O` in the composer. A path line, the directory it is in, folders first with a trailing
+`Ctrl+O` in the composer. The directory in the border, a line to type on as in 7.1, there from
+the start (review-log 719), then what is in the directory, folders first with a trailing
 separator then files, both sorted, and the row under the cursor lit. Typing a path narrows
 the list; `backspace` walks up a directory; `⏎` attaches the file and closes; `esc` closes
 without attaching. Drag-and-drop paths arrive here as if they had been typed, on a terminal
