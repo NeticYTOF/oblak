@@ -377,6 +377,21 @@ Written only where a test turned up something the page had wrong.
   than from its name (`session.go:58-90`). A record copied to another name still loads, under its own team. That is not
   a defect; it is worth knowing before anyone reasons from file names.
 
+## The next five, after those
+
+1. **The sidebar's reply shape**, through the fake Slack that already exists in `client_test.go`: the sections in the
+   order the page draws them, a section pointing at one that is not in the list, and a direct message named after its
+   person. It extends that harness rather than starting another.
+2. **The history reply's paging flags**: `has_more` as Slack sends it, the clamp to 200 whatever was asked for, and
+   `oldest` and `latest` passed through unchanged.
+3. **`socket.go`'s `send`**: one frame written, the write deadline, and the `offline` refusal when there is no socket -
+   the refusal the client already shows when a workspace is quiet.
+4. **A claim sweep of `docs/architecture.md` and `docs/roadmap.md`** against this tree, the way `backend.md` was done.
+   `architecture.md` has already given up two wrong rows, so the rest of it is worth reading with the same eye.
+5. **`demo.go` is left alone on purpose.** It is the fake workspace, not the shipped path, and `client_test.go`'s six
+   flows already run through a fake of their own. Written down here so the absence is a decision rather than an
+   oversight.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
