@@ -405,6 +405,24 @@ Written only where a test turned up something the page had wrong.
    flows already run through a fake of their own. Written down here so the absence is a decision rather than an
    oversight.
 
+## 9. docs/roadmap.md against this tree, done 31 dec
+
+Read line by line against what is here, the way `backend.md` was.
+
+What the tiers promise on the sidecar's side and this branch has: session and `auth.test` (`session.go`, `api.go`);
+unread counts (`client.counts`); the channel list (`client.userBoot`); history; the socket and its message events;
+threads, reactions, edits and deletes; search and the channel browser; files saved, uploaded and turned into
+thumbnails; read state; person cards, profiles, DMs and group DMs; presence, typing, notifications and do not
+disturb; pins, bookmarks, join, leave, create and user groups; custom emoji by name.
+
+What it promises that this branch does not have: the store's channels, users, drafts and `ui_state` (already recorded
+above); cloud drafts, which the page itself lists as still open; the diagnostics screen, which is a UI surface and not
+this crate's to build; and the workspace picker, which does not exist at all - `login.go:351` saves every workspace it
+validates, without asking. That last one was also in `backend.md`, and both pages are corrected.
+
+What holds outright: "the surfaces of all four are built and run against `--demo`" - both binaries take a demo flag
+(`sidecar/main.go:48`, `crates/oblak/src/main.rs:45`), and "no tier is done by its own test yet" is still true.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the

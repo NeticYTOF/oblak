@@ -138,7 +138,8 @@ settled on the previous attempt. So login is a window he can see:
    workspace choice all happen on Slack's own page, in a real browser.
 3. The sidecar reads `Network.getAllCookies` over CDP for the `d` cookie and
    evaluates `localStorage.localConfig_v2` for the workspace tokens. It lists the
-   workspaces it found and he picks which ones oblak keeps.
+   workspaces it found, and every one of them is validated and kept - there is no picker in this
+tree (`login.go:351`).
 4. Each chosen token is validated with `auth.test`. Only validated records are
    saved.
 5. The browser is closed, the temporary profile directory is deleted, and the

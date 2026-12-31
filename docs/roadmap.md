@@ -13,7 +13,8 @@ diagnostics screen, custom emoji as pictures, and the memory numbers.
   `message` events
 - store: channels, users, messages, window, drafts, `ui_state`
 - UI: frame, rail, sidebar, message list, text composer, status line, reconnect
-- login: browser window, workspace picker, DPAPI session record
+- login: browser window, DPAPI session record (no workspace picker in this tree: every workspace
+  found is validated and kept)
 
 **Done when**: he opens it on his laptop, reads three channels, sends a message,
 watches a reply arrive live, and killing the sidecar does not lose his place.
