@@ -513,6 +513,23 @@ screen cannot read an expiry; it is local.
 a bet worth making once; making it twice without a run behind it is not. What is left for the window: the Go suite
 first, then main's tree, then this branch's gate.
 
+## When the window answers, in this order
+
+The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
+
+1. **A Go compile error in a new test file**: fix that error and nothing else. The test's logic is a claim written
+   unrun, so a compile error says nothing about whether the claim is right; rewriting both at once loses which one
+   was wrong.
+2. **A new test that compiles and fails**: read the code the test calls before touching the assertion. Every one of
+   these was written from the source, so a failure is usually the test's model of the code rather than the code.
+   Loosening an expectation to make it pass is the one move that makes the whole corpus worthless.
+3. **Main's tree fails to build**: report the exact line and exit code and stop there. Main is not mine to fix, and
+   a failed main is a fact worth more than a patched one.
+4. **The gate fails**: the exact error line and the exit code, verbatim, no retry with different flags. A second
+   attempt at the same tree with a different flag set hides whether the first failure was real.
+5. **Green**: the PR body's unrun count becomes a run count, and the four unknowns above stay open. Green says the
+   tests pass; it says nothing about whether they test the right thing, and nothing at all about Slack.
+
 ## What no check can settle here
 
 Every test in this tree runs against a fake Slack that answers what the test told it to answer. That proves how
