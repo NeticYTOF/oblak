@@ -73,11 +73,37 @@ a defect this page can fix, and it is written here rather than acted on.
 Test: none. `words()` has no test of its own on this branch; the mapping is data, and a table test over every
 code the sidecar can emit would hold it. That is the next thing to write here if the mapping is to be kept.
 
+## 2. The paging merge rule, done 31 dec
+
+`memory.md` 2 says a page arriving drops the newest rows and never the row being read. On this branch that rule is
+not in the store. `crates/oblak-store/src/window.rs` has `insert_older` (line 58) written for it, and **nothing in
+the tree calls it**: the client imports only `DEFAULT_CAP`, `Message` and `Sending` from the store
+(`crates/oblak-tui/src/app.rs:11`) and keeps its own `Vec<Message>`. `ChannelWindow` is exercised only by its own
+tests here, so its paging path is dead code on this branch.
+
+The rule lives in `fn history()` (`crates/oblak-tui/src/apply.rs:916`), which does two different things:
+
+- a page asked for with `before` goes in message by message in ts order (`insert`, apply.rs:944-946), so older rows
+  land before what is held and the row being read is not moved;
+- a page with no `before` takes the place of the span it covers: what is held inside that span is dropped and the
+  page put back in its place (apply.rs:949-955), so a message deleted during the gap goes, and a page that does not
+  meet what is held replaces all of it. Sends still in flight are lifted out before the swap and put back after, so a
+  message you sent while a page was arriving is not lost.
+
+Test: `a_page_of_what_was_before_goes_before_and_the_newest_page_takes_away_what_is_gone` (apply.rs:1489) asserts
+both halves - an older page adds one row at the front and leaves the rest as it was, and a newest page that omits
+one of the last two drops exactly that one. The claim is under test on this branch; nothing new to write for it.
+
+What the claim does not cover: the cap. `DEFAULT_CAP` is 200 (window.rs:10) and it is applied in one place,
+`App::open` (app.rs:699-700), when you leave a channel - the list is trimmed to 200 from the front and the rest goes
+into `held`, which keeps 8 channels (app.rs:330). Staying in one channel and paging up does not trim `app.messages`.
+Whether that is a memory problem is for whoever owns app.rs; it is noted here and not changed, because app.rs is the
+UI crate.
+
 ## Next, in order
 
 1. ~~**Error codes.**~~ Done above.
-2. **The paging merge rule.** `memory.md` 2 says a page arriving drops the newest rows and never the row being
-   read. Find where that lives in this tree and whether anything asserts it.
+2. ~~**The paging merge rule.**~~ Done above.
 3. **The sidecar's own tests.** Which of its files have a test beside them and which have none - `client.go`,
    `login.go`, `live.go` and `commands.go` are the ones to look at.
 4. **Replies the client parses.** Every reply shape it reads against every command it sends, so a command whose
