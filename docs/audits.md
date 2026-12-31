@@ -456,6 +456,17 @@ Every other command it names is in the table: `mark_read`, `set_presence`, `subs
 `thread_ts` and `user_id` (`live.go`), and the client keeps its own clock - `TYPING`, six seconds, in `apply.rs`. So a
 screen cannot read an expiry; it is local.
 
+## The five after the five
+
+1. **`upload` end to end**, through the demo rig with a real temporary file: the URL is asked for, the bytes are posted
+   to the URL that came back, and the reply carries the file's id. The upload path has no test of any kind today.
+2. **`save`'s two calls**: `saved.add`, and `saved.update` when Slack says it was already saved.
+3. **`schedule`'s whole form**, which is the longest one in `commands.go`.
+4. **`move`'s JSON body**: `users.channelSections.channels.bulkUpdate` with an `insert` list and a `remove` list, and
+   what it sends when there is no section at all.
+5. **`saveFile` refusing a sign-in page**: a `text/html` answer is `errNotAJSON`, not a file written to disk, and half a
+   file is removed when the copy fails (`files.go:155-170`).
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
