@@ -496,6 +496,18 @@ screen cannot read an expiry; it is local.
    workspaces and a map on others.
 5. **The prefs-to-habits mapping**: which preferences decide what is muted, what makes a noise and which words count.
 
+## The five after that
+
+1. **`one`**, the single-message read: `limit=1` and `inclusive=true`, and the empty page that means the message is
+   gone. Everything that fetches a saved or mentioned message goes through it.
+2. **`each`'s bounds**: six at a time and no more, and a message that cannot be read left out rather than put in as an
+   empty row.
+3. **`search`'s page echo**: the page the answer says it is, and that a page below one is asked for as one.
+4. **`conversations.open`'s answer** when Slack hands back a channel that is not an im, and what the sidebar does with
+   a dm whose person nobody has met.
+5. **A static pass over the test corpus**: every `w.<method>` the tests call exists, every `args` field exists, every
+   `workspace` field exists - done by grep, not by compiler, so a typo cannot wait for 04:00.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
