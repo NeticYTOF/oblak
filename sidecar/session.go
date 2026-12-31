@@ -1,7 +1,7 @@
 package main
 
 // The stored session: what oblak needs to speak as the user, and nothing else.
-// Written to %LOCALAPPDATA%\oblak\session\<team>.json encrypted with DPAPI.
+// Written to %APPDATA%\oblak\session\<team>.json encrypted with DPAPI.
 // The encryption itself is not wired yet; see docs/backend.md section 5.
 
 import (

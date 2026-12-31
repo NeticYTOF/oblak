@@ -313,6 +313,32 @@ output belongs here.
 
 The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, which is the UI crate.
 
+## 7. docs/backend.md against this tree, done 31 dec
+
+The page describes Slack's side rather than ours, so most of it cannot be checked here at all. What could be, and
+holds: the call is a form post to `<base><method>` with the token in the body and `Cookie: d=...` (`api.go`); the base
+is taken from `auth.test`'s `url` (`api.go:147-157`); `client.userBoot` (`commands.go:169`), `client.counts`
+(`api.go:191`) and `users.channelSections.list` (`commands.go:247`) are the calls the page names; the socket is
+`wss://wss-primary.slack.com` with `lazy_channels=1` and `gateway_server=<team>-1` (`socket.go:20,35,36`); the read
+deadline is 60 seconds and every message, ping and pong resets it (`socket.go:90-103`); and login opens a browser with
+`--user-data-dir` and `--remote-debugging-port=0`, reads `Network.getAllCookies` and `localStorage.localConfig_v2`,
+and deletes the temporary profile (`login.go:75,76,243,263,84,128`).
+
+Three things did not hold:
+
+- **Where a session is written.** The page says `%LOCALAPPDATA%\oblak\session\<team>.json`. The code uses
+  `os.UserConfigDir()` (`session.go:37`), which on windows is `%APPDATA%`, that is `AppData\Roaming`, not
+  `AppData\Local`. The page and the file's own header comment both said the wrong one; both are corrected.
+- **`chat.scheduleMessage`.** The page calls it "not used in v1". The `schedule` command uses it
+  (`commands.go:773`).
+- **What login opens.** The page says `https://app.slack.com/`; the code opens `https://app.slack.com/client`
+  (`login.go:27`).
+
+One number the page does not give and the tree does: our own ping goes out every 24 seconds (`socket.go:109`, two
+fifths of the 60 second deadline), which is what keeps a quiet workspace from being taken for a dead one.
+
+Test: none of this is under test - it is a page about a service, and the parts that are ours are cited above.
+
 ## The five after those
 
 1. **`sidecar/files_test.go`.** The two size limits - `maxUpload` 1 GiB (`files.go:27`) and `maxThumbBytes` 6 MiB

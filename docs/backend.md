@@ -84,7 +84,7 @@ defensively because Slack adds and removes fields without notice.
 
 - `chat.postMessage` (`channel`, `text`, `thread_ts`, `blocks`, `client_msg_id`)
   - `client_msg_id` is ours to generate and is the idempotency key.
-- `chat.update`, `chat.delete`, `chat.scheduleMessage` (not used in v1).
+- `chat.update`, `chat.delete`, `chat.scheduleMessage` (the `schedule` command uses it, `commands.go:773`).
 - `reactions.add`, `reactions.remove`, `reactions.get`, `reactions.list`.
 - `conversations.open` (DM by user id), `conversations.join`, `conversations.leave`.
 - `files.getUploadURLExternal` -> upload bytes -> `files.completeUploadExternal`.
@@ -134,7 +134,7 @@ settled on the previous attempt. So login is a window he can see:
 
 1. The sidecar starts Edge (or Chrome) with `--user-data-dir` pointing at a
    throwaway profile under `%TEMP%`, and `--remote-debugging-port=0`.
-2. It opens `https://app.slack.com/`. He signs in normally. SSO, 2FA and
+2. It opens `https://app.slack.com/client` (`login.go:27`). He signs in normally. SSO, 2FA and
    workspace choice all happen on Slack's own page, in a real browser.
 3. The sidecar reads `Network.getAllCookies` over CDP for the `d` cookie and
    evaluates `localStorage.localConfig_v2` for the workspace tokens. It lists the
@@ -142,7 +142,7 @@ settled on the previous attempt. So login is a window he can see:
 4. Each chosen token is validated with `auth.test`. Only validated records are
    saved.
 5. The browser is closed, the temporary profile directory is deleted, and the
-   session is written to `%LOCALAPPDATA%\oblak\session\<team>.json` encrypted
+   session is written to `%APPDATA%\oblak\session\<team>.json` (`os.UserConfigDir`, which is `AppData\Roaming` on windows) encrypted
    with DPAPI (the current user's key, so another user on the machine cannot read
    it).
 
