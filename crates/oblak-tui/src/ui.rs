@@ -4107,7 +4107,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             }
             // no pins and no bookmarks is nothing to act on, so a nought is left out too.
             if app.head_pins > 0 {
-                parts.push(format!("{} pins", app.head_pins));
+                // the flag and not the word, as 10.2 and 10.3 draw it (review-log 741).
+                parts.push(format!("{} {}", glyph::PINNED, app.head_pins));
             }
             if app.head_bookmarks > 0 {
                 parts.push(format!("{} bookmarks", app.head_bookmarks));
@@ -4119,6 +4120,11 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
             let below = app.messages().len().saturating_sub(app.msg_cursor + 1);
             if below > 0 && !narrow {
                 parts.push(format!("{} below", below));
+            }
+            // after the counts, so it outlives them in a narrow header: it is why nothing can be sent
+            // here (10.3, review-log 741).
+            if r.archived {
+                parts.push("archived".to_string());
             }
             // 452: a running filter says so in the header, where the counts live: the list on
             // the screen is not the whole channel and the header is what says which it is.
@@ -4631,7 +4637,15 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     // 452: a filter that matches nothing says so. Falling back to the empty-channel note would
     // tell a person the channel has no messages when it has plenty and none of them match.
     if app.messages().is_empty() || (app.filter_on() && app.filter_hits() == 0) {
-        lines.push(Line::from(""));
+        // 6 puts the empty channel's note in the middle of the message area, on the row the not-a-member
+        // sentence has. it was on the second row (review-log 741). a filter's note is not in that table
+        // and stays at the top.
+        let above = if app.filter_on() {
+            1
+        } else {
+            height.saturating_sub(1) / 2
+        };
+        lines.extend((0..above).map(|_| Line::from("")));
         lines.push(Line::from(Span::styled(
             if app.filter_on() {
                 fit(
@@ -6151,6 +6165,28 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool, typing: boo
 
     f.render_widget(composer_rule(area.width, None), rule);
 
+    // 10.3: an archived channel takes no words, so the row says that instead of inviting them
+    // (review-log 741).
+    if archived_shut(app) {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                fit(" this channel is archived.", input.width as usize),
+                Style::default().fg(palette::faint()),
+            ))),
+            input,
+        );
+        if help.height > 0 {
+            f.render_widget(
+                Paragraph::new(Line::from(Span::styled(
+                    format!(" {}", pane_hint(app, (help.width as usize).saturating_sub(1))),
+                    Style::default().fg(palette::faint()),
+                ))),
+                help,
+            );
+        }
+        return;
+    }
+
     let target = app
         .open_channel
         .and_then(|i| app.rows.get(i))
@@ -6418,11 +6454,24 @@ fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
     );
 }
 
+/// whether the composer gives way to `this channel is archived.` (10.3). not while it holds words: the
+/// keys still go to the draft, and a draft that is not drawn is typed into blind. a reply goes to its
+/// thread's channel, which can be another than the open one, so that is the one asked (review-log 741).
+fn archived_shut(app: &App) -> bool {
+    let row = match app.thread_channel.as_deref() {
+        Some(id) if app.thread_root.is_some() => app.rows.iter().find(|r| r.id == id),
+        _ => app.open_row(),
+    };
+    app.draft.is_empty() && app.editing.is_none() && row.is_some_and(|r| r.archived)
+}
+
 /// The row above the composer, which says what the keys do: it belongs to whichever pane has
 /// them. It used to answer only "composer or not", so a person with the sidebar focused was told
 /// what the message list's keys do, and a narrow window cut the line mid-key (review-log 562).
 fn pane_hint(app: &App, width: usize) -> String {
-    let keys: &[&str] = if app.composer_focus {
+    let keys: &[&str] = if app.composer_focus && archived_shut(app) {
+        &["tab to the list"]
+    } else if app.composer_focus {
         &["⏎ send", "⇧⏎ newline", "tab to the list", "ctrl+o attach"]
     } else {
         match app.focus {
@@ -7376,6 +7425,60 @@ mod tests {
         let frame = frame_text(&app);
         assert!(frame.contains("Join #"), "{}", frame);
         assert!(!frame.contains("Message #"), "{}", frame);
+    }
+
+    // 10.3: an archived channel says so in the header, and in place of the composer while there are no
+    // words in it. words that are there stay in sight (review-log 741).
+    #[test]
+    fn an_archived_channel_says_so_in_the_header_and_the_composer() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = true;
+        let open = frame_text(&app);
+        assert!(!open.contains("archived"), "{open}");
+        app.rows[1].archived = true;
+        let frame = frame_text(&app);
+        let lines: Vec<&str> = frame.lines().collect();
+        assert!(lines[0].contains("#general"), "{frame}");
+        assert!(lines[0].contains("archived"), "{frame}");
+        assert!(lines[17].contains("this channel is archived."), "{frame}");
+        assert!(!frame.contains("Message #"), "{frame}");
+        assert!(!frame.contains("\u{23ce} send"), "{frame}");
+        assert!(lines[18].contains("tab to the list"), "{frame}");
+        // a reply goes to its thread's channel, and `C1` is not archived.
+        app.thread_root = Some("1766000000.000100".to_string());
+        app.thread_channel = Some("C1".to_string());
+        let frame = frame_text(&app);
+        assert!(frame.contains("Reply\u{2026}"), "{frame}");
+        assert!(!frame.contains("this channel is archived."), "{frame}");
+        app.thread_root = None;
+        app.thread_channel = None;
+        app.draft_set("half a thought");
+        let frame = frame_text(&app);
+        assert!(frame.contains("half a thought"), "{frame}");
+        assert!(!frame.contains("this channel is archived."), "{frame}");
+    }
+
+    // 10.2 and 10.3 draw the pins as a flag and a number, not as a word (review-log 741).
+    #[test]
+    fn the_header_draws_pins_as_a_flag_and_a_number() {
+        let mut app = crate::fixture::app();
+        app.head_members = 48;
+        app.head_pins = 2;
+        let frame = frame_text(&app);
+        let head = frame.lines().next().unwrap_or_default();
+        assert!(head.ends_with(" 48 members \u{b7} \u{2691} 2 "), "{head:?}");
+        assert!(!head.contains("pins"), "{head:?}");
+    }
+
+    // 6: the note of an empty channel is in the middle of the message area. at 80x20 that area is rows
+    // 1 to 15, so the middle one is 8 (review-log 741).
+    #[test]
+    fn the_empty_note_is_in_the_middle_of_the_message_area() {
+        let mut app = crate::fixture::app();
+        app.set_messages(Vec::new());
+        let frame = frame_text(&app);
+        let at = frame.lines().position(|l| l.contains("nothing here yet"));
+        assert_eq!(at, Some(8), "{frame}");
     }
 
     fn frame_text(app: &App) -> String {

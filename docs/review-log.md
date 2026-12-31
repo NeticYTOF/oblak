@@ -12875,3 +12875,25 @@ Empty and 200 are the same band as before, 67 to 87 ms. The 2,000-message one is
 reading, and the honest caveat is that the fixtures were regenerated on 27 dec, so it is not like for
 like. A real channel page is 200 messages, which is the 69 to 87 row. No startup budget exists in 9.1, so
 this is a reading, not a pass or a fail.
+
+## 741. an archived channel says so, the pins are a flag, and the empty note is in the middle
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where the conversation pane was not what `docs/ui-spec.md` draws.
+
+- 10.3, `archived`. The client has had the flag on the row since 583 and drew nothing from it in this pane, so an
+  archived channel read as any other and its composer said `Message #general`. The header says `archived` now,
+  after the counts, so a narrow header drops them before it. The composer row says `this channel is archived.`
+  with `tab to the list` under it. With a thread open it is the thread's own channel that is asked, because that
+  is where a reply goes.
+- 10.2 and 10.3, the header. It said `2 pins` where both draw a flag and the number. It is `⚑ 2` now.
+- 6, `empty channel`. The note was on the second row of the message area and the table asks for the centre. It is
+  on the middle row, where 509 put the not-a-member sentence, and starts at the left as that one does. The
+  filter's note is not in the table and did not move.
+
+The composer gives way only while it is empty. The keys still go to the draft in an archived channel and enter
+still sends, so words that are there, a restored draft or what is typed over the sentence, are drawn as before.
+Refusing those keys is a change in `keymap.rs` and is not decided here.
+
+Tests written, not run, with literals: `an_archived_channel_says_so_in_the_header_and_the_composer`,
+`the_header_draws_pins_as_a_flag_and_a_number`, `the_empty_note_is_in_the_middle_of_the_message_area`.
