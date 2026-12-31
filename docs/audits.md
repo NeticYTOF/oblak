@@ -30,6 +30,11 @@ that has grown for another week, and four of their bounds name modules that are 
 | dedupe across re-delivered frames, 512 keys | the notifier | absent - there is no `sidecar/notify.go` here |
 | the socket's own 1024-frame queue | the socket's frame queue | absent - there is no `sidecar/sessions.go` here |
 
+The same gap in the store: `roadmap.md`'s Tier 0 gives it five surfaces - channels, users, messages, window, drafts,
+`ui_state`. This tree's store is three files (`lib.rs`, `message.rs`, `window.rs`) with no drafts, no `ui_state`, and
+no channels or users of its own; those live in the client. Said here so nobody reads the roadmap as a description of
+this branch.
+
 Eight test names the pages cite have no function anywhere in this tree either: `test_image_budget`,
 `test_no_timers`, `test_no_prefetch`, `test_cache_cap`, `test_page_cap`, `test_queue_overflow`,
 `test_sidecar_cache_cap`, and the short form of the window-cap name (now written in full above, in
