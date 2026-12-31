@@ -136,17 +136,93 @@ Test: none for those eleven, by definition. The one to write first is `wire.go`,
 thing most likely to break without a sound, and a fixture from Slack's own documentation costs nothing to hold. The
 sidecar's frame limit (`ipc.go:72`) is the second, because it is the one bound with a test on only one side.
 
+## 4. Replies the client parses, done 31 dec
+
+A reply does not carry the name of the command that asked for it. The sidecar answers with `kind: "reply"` and the id
+it was asked under (`sidecar/ipc.go:129`), and the client looks that id up in `app.pending` to get back the `Ask` it
+sent, then dispatches on `ask.cmd` in `answered()` (`crates/oblak-tui/src/apply.rs:224`). A reply nobody asked for -
+the case of a file of lines with no questions in it - is guessed from its shape by `shape()` in the same file
+(`sections` means sidebar, `messages` means history, `replies` means thread), and only when no workspace is live.
+
+`answered()` names 32 commands. Everything else falls to `_ => app.fill_card(ask, data)` (apply.rs:367), and
+`fill_card` does nothing at all unless the ask carried a card number and that card is still the open one
+(`cards.rs:276-277`). Two things happen before the match, whatever the command: the ask's own status line is shown
+(`ask.said`), and errors never arrive this way - an error reply goes to `refused()` in `apply_line` regardless of what
+was asked.
+
+The client sends at least 57 distinct commands. 28 of them are named in `answered()`. The other 29 are say-and-forget:
+each is sent with its status line already written - "archived", "you have left", "saved, and due ...", "unpinned" -
+so the payload is dropped on purpose and the person still sees an answer. That is a design, not a gap.
+
+Five are sent by plain `App::ask` with no card and no status line, so their payloads are dropped with nothing put in
+their place:
+
+- `mark_read` (apply.rs:1155), `mark_thread` (apply.rs:788, 1040) and `typing` (`complete.rs:393`): the sidecar's
+  answer is an empty acknowledgement, and an error would still reach `refused()`. Dropping it loses nothing.
+- `login_cancel` (`keymap.rs:154`): the same, and the sign-in state arrives again as `login`, `error` and `elsewhere`
+  events.
+- `edit` (`complete.rs:407`): this one carries the edited message and nothing reads it. The change appears only when
+  `message_changed` comes back over the socket. With the socket down, an edit is accepted and shows nothing - the one
+  place in this list where the drop can be seen.
+
+Test: none for the mapping. The only test near it is apply.rs:1478, which asserts that the Pinned card asks `pins`.
+What would hold this is a list of the commands the client sends, sitting beside `answered()`, and a test that walks it
+so a new command with neither an arm nor a card is caught where it is written. That is a change inside the UI crate
+and it is not mine to make.
+
+For completeness: the sidecar's table has 66 commands (`sidecar/commands.go:36`). The client names 57 of them in
+literals, which is a floor - some are passed through tables rather than written at the call - so at most nine are
+reachable from the socket and not yet from the UI. The exact remainder was not chased.
+
+## 5. The login path, done 31 dec
+
+`backend-gaps.md` on the other branch calls the IPC `login` "a gap by design that answers `use_cli`". This tree does
+not do that, and `use_cli` appears nowhere in it; the only occurrence on this branch is that sentence in my own note
+above.
+
+Here the IPC `login` is a real sign-in. `client.go:141-142` sends it to `k.login()` (`client.go:224-247`), which calls
+`runLogin` (`login.go:308`): `startLogin` opens a browser window, four lines go out as `login` events saying that a
+window is open, that sso and 2fa happen on Slack's own page, that nothing is typed for him and his own browser profile
+is not touched, and that it is waiting. It then polls `capture` every two seconds for up to ten minutes and answers
+with the session list on success. It is single-flight - a second ask gets `login_already_open` (client.go:227-231) -
+and cancellable through `login_cancel` (client.go:143-147).
+
+So the gap that page names is not in this tree. Either that page describes a tree that grew differently or it is
+stale; either way it is not a description of this branch, and it should not be repeated about it. The command was not
+run, which is his to do.
+
+Test: `TestNothingWorksBeforeASession` (`client_test.go`) covers the state before a sign-in. Nothing covers `runLogin`
+itself, because it needs a real browser and a real account. That is the limit, not an omission.
+
 ## Next, in order
 
 1. ~~**Error codes.**~~ Done above.
 2. ~~**The paging merge rule.**~~ Done above.
 3. ~~**The sidecar's own tests.**~~ Done above.
-4. **Replies the client parses.** Every reply shape it reads against every command it sends, so a command whose
-   answer nothing reads is visible.
-5. **The login path.** `backend-gaps.md` (on the other branch) calls the IPC `login` a gap by design that answers
-   `use_cli`; confirm that is what this tree does rather than assume it.
+4. ~~**Replies the client parses.**~~ Done above.
+5. ~~**The login path.**~~ Done above.
 
 Each item ends either with a test named, or with a line here saying there is none and why.
+
+## The next five
+
+All of these are writing, in the sidecar or in a page, none of them in a UI crate.
+
+1. **`sidecar/wire_test.go`.** The conversions from Slack's JSON to ours: `slackMessage.wire`, `slackAttachment.text`,
+   `blocksText`, `richText`, `system`, and the four `wire()` methods. Fixtures written by hand from Slack's own
+   documentation, never from our own parser, so a tolerant field that stops being tolerated shows up.
+2. **`sidecar/ipc_test.go`.** `conn.put` refusing a frame over `maxLineBytes` (`ipc.go:72`), which today is tested on
+   the client side only, and `serve` answering a line that is not JSON with one `error` event and carrying on
+   (`ipc.go:157-160`).
+3. **`sidecar/session_test.go`.** Save, load and delete a session in a temporary directory, and the crypto split
+   (`session_crypto_windows.go`, `session_crypto_other.go`) proving a saved file is not the token in the clear.
+4. **`commands.go`'s pure helpers.** `said`, `done`, `inOrder`, `level`, `passing`, `listed`: no network, no account,
+   and no test of their own today.
+5. **A command-to-reader table.** The doc form of item 4: every command in `commands.go` with the arm or card that
+   reads its answer, so a command with no reader is visible without reading `apply.rs`. Then the count of the nine
+   left over is settled instead of being a floor.
+
+The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, which is the UI crate.
 
 ## What no check can settle here
 
