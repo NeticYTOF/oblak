@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -245,5 +246,67 @@ func TestACommandThatNeedsASessionSaysThereIsNone(t *testing.T) {
 func TestAnEmptyLineIsNotACommand(t *testing.T) {
 	if got := serveFor(t, "\n\n"); len(got) != 0 {
 		t.Fatalf("an empty line was answered: %q", got)
+	}
+}
+
+func aFailure(t *testing.T, err error) (code string, retry float64, fatal bool) {
+	t.Helper()
+	var buf bytes.Buffer
+	c := newConn(&buf)
+	if err := c.failWith(11, err); err != nil {
+		t.Fatalf("failWith: %v", err)
+	}
+	var r struct {
+		ID    uint64 `json:"id"`
+		OK    bool   `json:"ok"`
+		Error struct {
+			Code       string  `json:"code"`
+			RetryAfter float64 `json:"retry_after"`
+			Fatal      bool    `json:"fatal"`
+		} `json:"error"`
+	}
+	got := lines(t, buf.String())
+	if len(got) != 1 {
+		t.Fatalf("%d lines, wanted 1", len(got))
+	}
+	if err := json.Unmarshal([]byte(got[0]), &r); err != nil {
+		t.Fatalf("the failure is not JSON: %v", err)
+	}
+	if r.OK || r.ID != 11 {
+		t.Fatalf("failure = %+v", r)
+	}
+	return r.Error.Code, r.Error.RetryAfter, r.Error.Fatal
+}
+
+func TestARateLimitBecomesRetryAfter(t *testing.T) {
+	code, retry, fatal := aFailure(t, &rateLimit{7})
+
+	if code != "ratelimited" || retry != 7 || fatal {
+		t.Fatalf("code %q, retry %v, fatal %v", code, retry, fatal)
+	}
+}
+
+func TestADeadSessionIsFatal(t *testing.T) {
+	for _, err := range []error{errSessionDead, errNotAJSON} {
+		code, _, fatal := aFailure(t, err)
+		if code != "session_expired" || !fatal {
+			t.Errorf("%v became %q, fatal %v", err, code, fatal)
+		}
+	}
+}
+
+func TestSlacksOwnCodeIsCarriedThrough(t *testing.T) {
+	code, _, fatal := aFailure(t, &apiError{Code: "channel_not_found"})
+
+	if code != "channel_not_found" || fatal {
+		t.Fatalf("code %q, fatal %v", code, fatal)
+	}
+}
+
+func TestAnythingElseIsJustFailed(t *testing.T) {
+	code, _, fatal := aFailure(t, errors.New("something went wrong"))
+
+	if code != "failed" || fatal {
+		t.Fatalf("code %q, fatal %v", code, fatal)
 	}
 }
