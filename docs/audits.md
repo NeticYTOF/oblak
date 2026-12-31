@@ -615,6 +615,8 @@ Five things worth knowing, none of them fixed tonight.
    fragment in place as well; that one is a file of oblak's own in the Fragments folder, not the user's settings, so
    the worst case is a missing menu entry.
 
+The first two of those five are planned as a patch in `docs/design-store.md`; the other three stay here.
+
 **Can a stale cache be drawn as current before `hello`?** No, and the reason is that nothing is cached. What survives
 a restart is the last channel id per workspace, the drafts, the folded sections, the recent emoji and the pictures
 flag. The last channel is only honoured when the sidebar already has a row for it (`apply.rs:538`), which is after
