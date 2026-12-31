@@ -467,6 +467,18 @@ screen cannot read an expiry; it is local.
 5. **`saveFile` refusing a sign-in page**: a `text/html` answer is `errNotAJSON`, not a file written to disk, and half a
    file is removed when the copy fails (`files.go:155-170`).
 
+## The five after that
+
+1. **`justBefore`**, the ts one microsecond under another, which `mark_unread` is built on: the ordinary case, the
+   rollover into the second below, and a ts that is not shaped right coming back unchanged.
+2. **`clientCounts` and `authTest`**: the fields each reads, through a recording server, so a renamed field in Slack's
+   answer is a failing test rather than an unread count that quietly stops moving.
+3. **`boot`'s parse of `client.userBoot`**: the channels, the ims and the prefs, and that a channel nobody is in stays
+   out of the sidebar while one only prefs mention does not.
+4. **`place`'s refusal** after a thousand files of the same name, which is the one branch of the download path nothing
+   reaches today.
+5. **`threads`' shape**: the root message with its unread replies, which no test reads.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
