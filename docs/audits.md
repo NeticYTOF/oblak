@@ -358,9 +358,9 @@ Test: none of this is under test - it is a page about a service, and the parts t
    `wireUser.Presence` at 722 - so the channel's own presence field has no producer in this tree.
 4. ~~**A claim sweep of `docs/backend.md`**~~ Done in section 7, which turned up three wrong claims and two more of
    the same kind in `architecture.md`.
-5. **The store's dead paging path.** `Window::insert_older` (`window.rs:58`) has no caller on this branch, and the
-   client keeps its own `Vec<Message>` instead. Either it goes or the client uses it, and which one decides whether
-   the store still owns the message list. That is his call, not a change to make quietly.
+5. ~~**The store's dead paging path.**~~ Decided 31 dec: the client keeps its own `Vec<Message>`, because that list
+   is what the UI draws from, so `Window::insert_older` (`window.rs:58`) stays where it is, documented as having no
+   caller. Nothing is deleted. Revisit only if the store grows a second consumer.
 
 ## What no check can settle here
 
