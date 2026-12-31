@@ -1814,7 +1814,13 @@ fn search_answer_hint(kind: &str, empty: bool, width: usize) -> String {
 /// whole, then the author is cut to a share, and the channel goes last: a result out of context is
 /// not a result. At 40 columns the row used to spend twelve columns on `Alice Mehta` and leave the
 /// answer two (review-log 386).
-fn search_row(width: usize, who: &str, channel: &str, stamp: &str) -> (String, String, String) {
+fn search_row(
+    width: usize,
+    who: &str,
+    mark: &str,
+    channel: &str,
+    stamp: &str,
+) -> (String, String, String) {
     let keep = (width / 3).max(6);
     // The author is a share of the row rather than a fixed twelve: at 40 columns twelve columns of
     // name is nearly half of it.
@@ -1828,8 +1834,33 @@ fn search_row(width: usize, who: &str, channel: &str, stamp: &str) -> (String, S
     let name_room = width
         .saturating_sub(crate::text::width(&author) + crate::text::width(&stamp) + 3 + keep)
         .max(6);
-    let where_ = format!(" #{} ", fit(channel, name_room.saturating_sub(2)));
+    let where_ = format!(" {}{} ", mark, fit(channel, name_room.saturating_sub(2)));
     (author, where_, stamp)
+}
+
+/// the mark and the name of the place a hit is from. every hit had `#`, so a private channel read as a
+/// public one and a dm as a channel named by an id: slack's name for a dm in a search answer is the
+/// person's id, so a dm the sidebar has takes its name from there (4.3, review-log 745).
+fn hit_place<'a>(app: &'a App, hit: &'a crate::app::SearchHit) -> (&'static str, &'a str) {
+    match app.rows.iter().find(|r| r.id == hit.channel_id) {
+        Some(r) if matches!(r.kind, RowKind::Dm | RowKind::GroupDm) => {
+            (kind_mark(r.kind), r.name.as_str())
+        }
+        Some(r) => (kind_mark(r.kind), hit.channel_name.as_str()),
+        None => (glyph::CHANNEL, hit.channel_name.as_str()),
+    }
+}
+
+/// the note of an answer with no rows, on the middle row of the pane as 6's table asks. it starts at the
+/// left, as the empty channel's does (review-log 741, 745).
+fn push_search_note(lines: &mut Vec<Line>, height: usize, note: String) {
+    while lines.len() < height / 2 {
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(Span::styled(
+        note,
+        Style::default().fg(palette::faint()),
+    )));
 }
 
 /// The channel browser's head: how many channels came back, and whether there is another page. Both
@@ -4360,15 +4391,12 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
     // pane reads the same way while the header says which kind it is.
     if app.search_kind == "files" {
         if app.file_hits.is_empty() {
-            lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled(
-                search_empty_note(
-                    files_empty_note(&app.search_query),
-                    app.search_pending,
-                    area.width as usize,
-                ),
-                Style::default().fg(palette::faint()),
-            )));
+            let note = search_empty_note(
+                files_empty_note(&app.search_query),
+                app.search_pending,
+                area.width as usize,
+            );
+            push_search_note(&mut lines, height, note);
         }
         let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
         for (i, hit) in app.file_hits.iter().enumerate().skip(top) {
@@ -4412,17 +4440,14 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
             app.channel_hits()
         };
         if hits.is_empty() {
-            lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled(
-                fit(
-                    &format!(
-                        "  no {} match \"{}\". esc closes this.",
-                        app.search_kind, app.search_query
-                    ),
-                    area.width as usize,
+            let note = fit(
+                &format!(
+                    "  no {} match \"{}\". esc closes this.",
+                    app.search_kind, app.search_query
                 ),
-                Style::default().fg(palette::faint()),
-            )));
+                area.width as usize,
+            );
+            push_search_note(&mut lines, height, note);
         }
         let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
         for (i, (_id, name)) in hits.iter().enumerate().skip(top) {
@@ -4455,7 +4480,6 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         }
     }
     if app.search_hits.is_empty() && app.search_kind == "messages" {
-        lines.push(Line::from(""));
         // 6's state table asks for `no results for "<query>"`: the empty answer names what was
         // asked, so a person can see the query that found nothing rather than wondering whether
         // the search ran at all (review-log 508).
@@ -4467,10 +4491,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
                 app.search_query
             )
         };
-        lines.push(Line::from(Span::styled(
-            search_empty_note(note, app.search_pending, area.width as usize),
-            Style::default().fg(palette::faint()),
-        )));
+        let note = search_empty_note(note, app.search_pending, area.width as usize);
+        push_search_note(&mut lines, height, note);
     }
     let top = window_top(app.search_cursor, height.saturating_sub(lines.len()));
     for (i, hit) in app.search_hits.iter().enumerate().skip(top) {
@@ -4496,8 +4518,8 @@ fn draw_search(f: &mut Frame, area: Rect, app: &App) {
         // The channel is context and the text is the answer, and the row is fitted in that order:
         // the words keep a third of it before the author, the channel and the date are placed, and
         // whatever gives way gives way to them (review-log 386).
-        let (author, where_, stamp) =
-            search_row(area.width as usize, &who, &hit.channel_name, &stamp);
+        let (mark, place) = hit_place(app, hit);
+        let (author, where_, stamp) = search_row(area.width as usize, &who, mark, place, &stamp);
         let text_w = (area.width as usize).saturating_sub(
             crate::text::width(&author)
                 + crate::text::width(&where_)
@@ -6918,7 +6940,7 @@ mod tests {
     // because twelve columns went to the author name and ten to the date (review-log 386).
     #[test]
     fn a_narrow_search_row_spends_its_width_on_the_answer() {
-        let (author, channel, stamp) = search_row(28, "Alice Mehta", "general", "2025-12-18");
+        let (author, channel, stamp) = search_row(28, "Alice Mehta", "#", "general", "2025-12-18");
         assert!(
             crate::text::width(&author) < 12,
             "the author is cut to a share: {:?}",
@@ -6935,7 +6957,8 @@ mod tests {
             channel
         );
         // A wide box keeps all three parts as they are.
-        let (author, channel, stamp) = search_row(120, "Alice Mehta", "general", "2025-12-18");
+        let (author, channel, stamp) =
+            search_row(120, "Alice Mehta", "#", "general", "2025-12-18");
         assert_eq!(author, " Alice Mehta ");
         assert!(channel.contains("general"), "{:?}", channel);
         assert_eq!(stamp, "2025-12-18");
@@ -10744,6 +10767,96 @@ mod tests {
             "{:?}",
             channels
         );
+    }
+
+    // people and channels ask nobody, so `tab` onto them leaves nothing to wait for: the head counts, and
+    // enter opens the row (10.8, review-log 745).
+    #[test]
+    fn a_local_kind_never_says_it_is_searching() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let press = |app: &mut App, code: KeyCode| {
+            crate::keymap::handle(app, KeyEvent::new(code, KeyModifiers::NONE))
+        };
+        let mut app = crate::fixture::app();
+        app.names = vec![("U1".to_string(), "Alice Mehta".to_string())];
+        app.search_open = true;
+        app.search_query = "alice".to_string();
+        app.search_kind = "files".to_string();
+        press(&mut app, KeyCode::Tab);
+        let frame = frame_text(&app);
+        assert!(frame.contains(" people \u{b7} 1 found "), "{frame}");
+        assert!(!frame.contains('\u{27f3}'), "{frame}");
+        assert_eq!(
+            press(&mut app, KeyCode::Enter),
+            crate::keymap::Action::Person("U1".to_string())
+        );
+        // the same from the line the query is typed on.
+        app.search_kind = "channels".to_string();
+        app.search_query = "general".to_string();
+        app.searching = true;
+        press(&mut app, KeyCode::Enter);
+        let frame = frame_text(&app);
+        assert!(frame.contains(" channels \u{b7} 1 found "), "{frame}");
+        // a kind slack is asked for still waits.
+        press(&mut app, KeyCode::Tab);
+        let frame = frame_text(&app);
+        assert!(frame.contains(" messages \u{b7} \u{27f3} "), "{frame}");
+    }
+
+    // 4.3's marks on a hit, and a dm by its person and not by the id slack names it with (review-log
+    // 745).
+    #[test]
+    fn a_hit_has_the_mark_of_the_place_it_is_from() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        app.search_hits = [
+            ("C1", "pxl"),
+            ("C4", "leadership"),
+            ("D1", "U07ABCDEF"),
+            ("G1", "mpdm-ada--bob-1"),
+            ("C9", "elsewhere"),
+        ]
+        .into_iter()
+        .map(|(id, name)| crate::app::SearchHit {
+            channel_id: id.to_string(),
+            channel_name: name.to_string(),
+            user_id: Some("bob".to_string()),
+            ts: "1766700000.000100".to_string(),
+            text: "shipped".to_string(),
+        })
+        .collect();
+        let frame = frame_text(&app);
+        for want in [
+            " #pxl ",
+            " \u{2317}leadership ",
+            " @alice ",
+            " \u{229e}design team ",
+            " #elsewhere ",
+        ] {
+            assert!(frame.contains(want), "{want:?}:\n{frame}");
+        }
+        assert!(!frame.contains("U07ABCDEF"), "{frame}");
+    }
+
+    // 6: `no results` is in the centre of the pane, for each kind and under the chips too. at 80x20 the
+    // pane is rows 1 to 15, so the middle one is 8, as in the empty channel (review-log 741, 745).
+    #[test]
+    fn a_search_with_no_rows_says_so_in_the_middle() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        for (kind, query, want) in [
+            ("messages", "zzzz", "no results for \"zzzz\""),
+            ("messages", "zzzz in:#pxl", "no results for \"zzzz in:#pxl\""),
+            ("files", "zzzz", "no files match \"zzzz\""),
+            ("people", "zzzz", "no people match \"zzzz\""),
+            ("channels", "zzzz", "no channels match \"zzzz\""),
+        ] {
+            app.search_kind = kind.to_string();
+            app.search_query = query.to_string();
+            let frame = frame_text(&app);
+            let at = frame.lines().position(|l| l.contains(want));
+            assert_eq!(at, Some(8), "{kind} {query}:\n{frame}");
+        }
     }
 
     // The pane's last row is its key line, where every other pane keeps its keys (10.8, review-log

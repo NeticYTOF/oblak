@@ -1081,6 +1081,8 @@ uploaded as-is; no clipboard image capture in v1.
   the query after results clears them.
 - `Enter` opens the result in place (channel + message selected), and `Esc`
   returns to where you were, not to the top.
+- A result has 4.3's mark for the place it is from, and a DM has its person's name. `people` and
+  `channels` are filters over what is loaded, so they are never `searching` (review-log 745).
 
 **States**: `idle` (`type to search`), `searching` (`⟳` in the header, results
 from the previous query dimmed), `no results`, `rate limited` (status line),

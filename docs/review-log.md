@@ -12992,3 +12992,46 @@ Left alone, because each has a decision behind it or needs one the spec does not
 Tests written, not run, with literals: `the_composer_counts_a_long_draft`, `the_key_row_says_what_enter_does`,
 `the_status_line_names_the_team_as_the_table_does`. `the_status_line_drops_the_count_when_there_is_no_room` reads a
 frame of 20 columns and not 25: the left end is shorter, and at 25 the whole count fits.
+
+## 745. people and channels stop saying they are searching, a hit has the mark of its place, and `no results` is in the middle
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where the search pane was not what `docs/ui-spec.md` draws. The channel info card and the
+person card were read too and nothing in them was changed.
+
+- 10.8, `searching`. `tab` in an answer set the waiting flag for all four kinds, and people and channels ask nobody,
+  so nothing ever cleared it: the head kept `⟳` where the count goes, the rows stayed dimmed and enter did nothing.
+  578 says the two local kinds never wait, and now they do not, from `tab` and from enter on the typed line. `tab`
+  with no query sends nothing and does not wait either.
+- 4.3, the mark on a hit. Every hit had `#`. A private channel has `⌗` now, a dm `@` and a group dm `⊞`, from the
+  sidebar's row for that channel. A dm has its row's name too, because the name Slack gives one in a search answer is
+  an id (from memory, not checked live). A channel the sidebar does not have keeps `#` and Slack's name.
+- 6, `no results`. The note was on the second row and the table asks for the centre of the pane. It is on the middle
+  row for all four kinds, starting at the left, as 741 did for the empty channel. `⟳ searching…` is the same line and
+  moved with it.
+
+Left alone, because each has a decision behind it or needs one the spec does not make:
+
+- 10.8's sketch has two rows to a hit, the place and the time over the words, and a rule above and below the list.
+  386 and 568 chose one row, in the message row's shape.
+- 10.8 counts the results in the footer and has `in:anywhere` in the head. 569 put the count in the head, as the rows
+  that are loaded and not Slack's total, and nothing says what `in:anywhere` would do.
+- 10.8 clears the results when the query changes. 581 keeps the old ones, dimmed, until the new answer lands.
+- 10.8's `error` is `slack said: <code>`. A refusal is on the status line, where 7.4 puts errors, and the pane then
+  says `no results`. Which of the two places is right is not said.
+- 10.9's sketch has an avatar block, pronouns and a rule over the keys, and no labels. Pronouns are not in the answer
+  the client reads, and the labelled rows are what 622 fitted to a narrow box.
+- 10.17 says a long member list is cut with `and N more` and not scrolled. 703 made it scroll, so the text is the old
+  part.
+
+Seen and not fixed, because the round takes three:
+
+- 10.8, `idle`: the typed line does not say `type to search` while it is empty.
+- 10.9: somebody with no display name has their real name twice, under `name` and under `real name`.
+- 4.6: a long name in a people or channels answer is clipped at the edge with no `…`.
+- enter on the typed line still sends Slack a search for people or channels. The answer is not drawn, but it puts the
+  cursor back on the first row when it lands.
+
+Tests written, not run, with literals: `a_local_kind_never_says_it_is_searching`,
+`a_hit_has_the_mark_of_the_place_it_is_from`, `a_search_with_no_rows_says_so_in_the_middle`.
+`a_narrow_search_row_spends_its_width_on_the_answer` passes the mark that `search_row` takes now.

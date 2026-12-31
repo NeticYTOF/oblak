@@ -2305,7 +2305,15 @@ fn open_search(app: &mut App) {
     // made the pane empty on every ask, which reads as a search that failed (review-log 581).
     app.search_cursor = 0;
     app.search_page = 1;
-    app.search_pending = true;
+    // the two local kinds are drawn from what is loaded, so there is nothing to wait for (review-log
+    // 578, 745).
+    app.search_pending = search_asks(&app.search_kind);
+}
+
+/// whether a kind is asked of slack. people and channels are filters over what the client holds
+/// (review-log 569).
+fn search_asks(kind: &str) -> bool {
+    kind == "messages" || kind == "files"
 }
 
 /// 10.8's four kinds, in the order the spec lists them: messages, files, people, channels. The two
@@ -2883,14 +2891,16 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 app.search_kind = next_search_kind(&app.search_kind).to_string();
                 app.search_cursor = 0;
                 app.search_page = 1;
-                app.search_pending = true;
-                if app.search_kind == "messages" || app.search_kind == "files" {
-                    let q = app.search_query.trim().to_string();
-                    if !q.is_empty() {
-                        return Action::Search(q);
-                    }
-                }
-                return Action::None;
+                let q = app.search_query.trim().to_string();
+                let asks = search_asks(&app.search_kind) && !q.is_empty();
+                // it was set for all four kinds, and nothing answers a kind that asks nobody: people and
+                // channels kept `⟳` in the head, dimmed rows and a dead enter (review-log 745).
+                app.search_pending = asks;
+                return if asks {
+                    Action::Search(q)
+                } else {
+                    Action::None
+                };
             }
             KeyCode::Enter => {
                 // 10.8's searching state: the rows are the previous answer's while an ask is out,
