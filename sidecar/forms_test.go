@@ -8,9 +8,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -826,5 +828,41 @@ func TestASectionIsMadeAndDroppedByItsOwnId(t *testing.T) {
 	}
 	if all[1].method != "users.channelSections.delete" || all[1].form.Get("channel_section_id") != "S9" {
 		t.Errorf("delete sent %+v", all[1])
+	}
+}
+
+func TestASignInPageIsNotSavedAsAFile(t *testing.T) {
+	dir := t.TempDir()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			rw.Header().Set("Content-Type", "application/json")
+			if strings.HasSuffix(r.URL.Path, "files.info") {
+				_, _ = rw.Write([]byte(`{"ok":true,"file":{"id":"F1","name":"plan.md","url_private":"` + srv.URL + `/file/plan.md"}}`))
+				return
+			}
+			_, _ = rw.Write([]byte(`{"ok":true}`))
+			return
+		}
+		// a session Slack does not know gets a sign-in page and a 200
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = rw.Write([]byte("<html>sign in to Slack</html>"))
+	}))
+	defer srv.Close()
+
+	w := aWorkspaceFor(srv.URL)
+	_, err := w.saveFile(context.Background(), args{FileID: "F1", ToPath: dir})
+	if err == nil {
+		t.Fatal("a sign-in page was saved as a file")
+	}
+	if !errors.Is(err, errNotAJSON) {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatalf("readdir: %v", readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("something was written anyway: %v", entries)
 	}
 }
