@@ -172,10 +172,11 @@ their place:
   answer is an empty acknowledgement, and an error would still reach `refused()`. Dropping it loses nothing.
 - `login_cancel` (`keymap.rs:154`): the same, and the sign-in state arrives again as `login`, `error` and `elsewhere`
   events.
-- `edit` (`complete.rs:407`): the client still drops the reply, but as of 31 dec that is no longer a hole. When no
-  socket is up, the sidecar emits `message_changed` for the edited message itself, the shape the socket sends, right
-  after `chat.update` succeeds. With a socket up it stays silent, because Slack's own frame is coming and two of them
-  would draw the edit twice. The reply stays dropped because the event carries the same message and one path for an
+- `edit` (`complete.rs:407`): the client still drops the reply, but as of 31 dec that is no longer a hole. When
+  Slack is not delivering - no socket, or a socket dialled and still waiting for `hello` - the sidecar emits
+  `message_changed` for the edited message itself, the shape the socket sends, right after `chat.update` succeeds.
+  Once `hello` has arrived it stays silent, because Slack's own frame is coming and two of them would draw the edit
+  twice. The reply stays dropped because the event carries the same message and one path for an
   edit is better than two. The narrow case left open: a socket that dies between the check and Slack's frame leaves
   that one edit unseen, which is the old hole, smaller.
 
@@ -565,10 +566,11 @@ Two things that are design, not bugs, and both worth knowing:
 
 - **Nothing asks Slack for what was missed.** Recovery is the client re-asking on `live` (`hello` becomes
   `session: live`, `live.go:141`). A gap is therefore only as good as what the client re-asks for.
-- **A socket exists before it is live.** Between `dial` succeeding (`live.go:33`) and the `hello` frame, `listening()`
-  is true and nothing is being delivered. That widens the hole the `edit` gate in section 6 names: an edit made during
-  the second or two of a reconnect is neither said by us nor, if Slack does not replay it, by Slack. Gating on `hello`
-  rather than on the socket would close it; not done tonight.
+- **A socket exists before it is live.** Between `dial` succeeding (`live.go:33`) and the `hello` frame nothing is
+  being delivered, which is why the `edit` gate in section 6 first had a hole wider than the one it named: an edit
+  during the second or two of a reconnect was neither said by us nor, if Slack does not replay it, by Slack. Fixed:
+  `live` is set by `hello` (`live.go:141`) and cleared when the socket goes (`live.go:40`), and `listening()` asks
+  for both, so the gate now means "Slack is delivering" rather than "a socket object exists".
 
 What cannot be checked without a real account: whether Slack answers our pings (if it does not, a healthy connection
 reconnects every 60 seconds), and whether it replays anything after a reconnect.

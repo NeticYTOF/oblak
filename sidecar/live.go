@@ -35,7 +35,7 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 			err = sock.run(ctx)
 			cancel()
 			w.mu.Lock()
-			w.sock = nil
+			w.sock, w.live = nil, false
 			w.mu.Unlock()
 		}
 		if w.ctx.Err() != nil {
@@ -53,14 +53,16 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 	}
 }
 
-// listening says whether a socket is up. It is what decides whether an edit has to
-// say message_changed itself: with the socket up, Slack says it, and two of them is
-// one too many.
+// listening says whether Slack is delivering: a socket that has answered hello. A
+// socket that is dialled but has not said hello yet is not listening - nothing is
+// coming through it - and that is what decides whether an edit has to say
+// message_changed itself. With Slack delivering, it says it, and two of them is one
+// too many.
 func (w *workspace) listening() bool {
 	w.mu.Lock()
-	sock := w.sock
+	up := w.sock != nil && w.live
 	w.mu.Unlock()
-	return sock != nil
+	return up
 }
 
 func (w *workspace) say(v obj) error {
@@ -137,10 +139,11 @@ func (w *workspace) frame(f frame) {
 	emit := w.emit
 	switch f.Type {
 	case "hello":
-		emit("session", w.who.public("live"))
 		w.mu.Lock()
+		w.live = true
 		ids := w.watched
 		w.mu.Unlock()
+		emit("session", w.who.public("live"))
 		// not from here: a frame's handler must not wait on a write
 		go w.watch(ids)
 	case "message":

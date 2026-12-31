@@ -319,12 +319,36 @@ func TestAnEditWithTheSocketUpLeavesItToSlack(t *testing.T) {
 	w := aWorkspaceFor(srv.URL)
 	w.out = newConn(&buf)
 	w.who = session{UserID: "U01"}
-	w.sock = &socket{}
+	w.sock, w.live = &socket{}, true
 
 	if _, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Text: "the new words"}); err != nil {
 		t.Fatalf("edit: %v", err)
 	}
 	if said := eventsOf(t, &buf); len(said) != 0 {
 		t.Errorf("with a socket up the edit said %+v, and Slack will say it too", said)
+	}
+}
+
+func TestAnEditDuringAReconnectIsSaid(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, map[string]string{
+		"chat.update": `{"ok":true,"channel":"C1","ts":"1700000000.000100","text":"the new words"}`,
+	})
+	var buf bytes.Buffer
+	w := aWorkspaceFor(srv.URL)
+	w.out = newConn(&buf)
+	w.who = session{UserID: "U01"}
+	// dialled and not yet live: the socket exists, hello has not arrived, so Slack
+	// is not delivering anything and an edit has to say so itself.
+	w.sock, w.live = &socket{}, false
+
+	if _, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Text: "the new words"}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	said := eventsOf(t, &buf)
+	if len(said) != 1 || said[0].Event != "message_changed" {
+		t.Fatalf("an edit during a reconnect said %+v, wanted one message_changed", said)
+	}
+	if got := said[0].Data["text"]; got != "the new words" {
+		t.Errorf("the event carries %v", got)
 	}
 }

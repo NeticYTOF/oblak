@@ -757,10 +757,11 @@ func (w *workspace) send(ctx context.Context, in args) (interface{}, error) {
 	return obj{"message": m.wire(in.ChannelID), "client_id": in.ClientID}, nil
 }
 
-// edit changes a message and, when no socket is up to say so, says so itself. Slack
-// sends message_changed for an edit while the socket is open, and that stays Slack's
-// job: emitting as well would draw the edit twice. With the socket down an edit used
-// to be accepted and show nothing, which is what this covers.
+// edit changes a message and, unless Slack is delivering events to say so, says so
+// itself. Slack sends message_changed for an edit while the socket is live, and that
+// stays Slack's job: emitting as well would draw the edit twice. While the socket is
+// down, or dialled and still waiting for hello, an edit used to be accepted and show
+// nothing, which is what this covers.
 func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
 	var got struct {
 		Channel string       `json:"channel"`

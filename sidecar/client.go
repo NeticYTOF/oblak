@@ -280,6 +280,7 @@ type workspace struct {
 	asking  map[string]chan struct{}
 	watched []string // whose presence is wanted
 	sock    *socket
+	live    bool // a socket that has answered hello, so Slack is delivering
 	lookups chan struct{}
 	tally   tally // of one that is not open
 }
