@@ -379,3 +379,62 @@ func TestTheCommandsThatChangeAChannelAskThenReadItBack(t *testing.T) {
 		})
 	}
 }
+
+func TestHistoryAsksForOnePageAndSaysWhatItIsBefore(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"conversations.history": `{"ok":true,"messages":[],"has_more":false}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.api.history(context.Background(), "C1", "1700000000.000100", 0); err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "conversations.history" {
+		t.Fatalf("history posted %+v", all)
+	}
+	for field, want := range map[string]string{
+		"channel": "C1",
+		"limit":   "50",
+		"latest":  "1700000000.000100",
+	} {
+		if got := all[0].form.Get(field); got != want {
+			t.Errorf("history sent %s=%q, wanted %q", field, got, want)
+		}
+	}
+	if _, sent := all[0].form["oldest"]; sent {
+		t.Errorf("history sent an oldest it was not asked for: %v", all[0].form)
+	}
+}
+
+func TestHistoryClampsWhatIsTooBigAndKeepsWhatIsAskedFor(t *testing.T) {
+	for _, c := range []struct {
+		asked int
+		want  string
+	}{
+		{0, "50"},
+		{-5, "50"},
+		{25, "25"},
+		{200, "200"},
+		{9999, "200"},
+	} {
+		srv, seen := aSlackThatAnswers(t, map[string]string{
+			"conversations.history": `{"ok":true,"messages":[],"has_more":false}`,
+		})
+		w := aWorkspaceFor(srv.URL)
+
+		if _, err := w.api.history(context.Background(), "C1", "", c.asked); err != nil {
+			t.Fatalf("history %d: %v", c.asked, err)
+		}
+		all := seen()
+		if len(all) != 1 {
+			t.Fatalf("history %d posted %+v", c.asked, all)
+		}
+		if got := all[0].form.Get("limit"); got != c.want {
+			t.Errorf("a limit of %d was asked for as %q, wanted %q", c.asked, got, c.want)
+		}
+		if _, sent := all[0].form["latest"]; sent {
+			t.Errorf("history %d sent a latest it was not asked for", c.asked)
+		}
+	}
+}
