@@ -245,10 +245,12 @@ func TestATopicSetToNothingIsStillSent(t *testing.T) {
 // a nil map.
 func aWorkspaceFor(base string) *workspace {
 	return &workspace{
-		api:   newAPI(base+"/api", "xoxc-a-token", "d=xoxd-a-cookie"),
-		out:   newConn(&bytes.Buffer{}),
-		ctx:   context.Background(),
-		users: map[string]wireUser{},
+		api:     newAPI(base+"/api", "xoxc-a-token", "d=xoxd-a-cookie"),
+		out:     newConn(&bytes.Buffer{}),
+		ctx:     context.Background(),
+		users:   map[string]wireUser{},
+		asking:  map[string]chan struct{}{},
+		lookups: make(chan struct{}, 8),
 	}
 }
 
