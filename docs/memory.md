@@ -5,6 +5,12 @@ text. That only holds if laziness is structural, not a habit. This file is the
 list of things a later contributor is not allowed to quietly break, where each
 one lives, and how a test catches it.
 
+**On this branch, 31 dec:** four of the bounds below name modules that are not in
+this tree - the image cache, the sidecar's fixed-size caches, the notifier and the
+socket's frame queue - and eight of the test names below have no function here.
+`docs/audits.md` says which, and what a green run on this branch does and does not
+prove. The rules have not changed; the tree has not caught up with them.
+
 ## The rules
 
 ### 1. The store holds a window, not a history

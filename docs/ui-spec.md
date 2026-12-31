@@ -433,6 +433,11 @@ names where it is enforced and how a test catches it.
 | Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
 | History page | 50 default, 200 max | sidecar | `test_page_cap` |
 
+**On this branch, 31 dec:** three rows above name things this tree does not have -
+`imgcache` (the decoded-image budget), the sidecar's caches, and the notifier's
+dedupe - and five of the test names in the table have no function here. The bounds
+that do hold, with the line that holds each one, are in `docs/audits.md`.
+
 ### 9.2 The boundaries
 
 1. **Render only the visible rows.** The message list is a virtual list: it asks
