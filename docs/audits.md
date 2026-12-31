@@ -10,9 +10,9 @@ mismatch rather than as a page that still reads well. Run on 31 dec against this
 |---|---|---|
 | 200 messages per channel, 2000 hard cap | `DEFAULT_CAP = 200`, `HARD_CAP = 2000` | `crates/oblak-store/src/window.rs`, test `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
 | event queue 4096 frames | `QUEUE_DEPTH = 4096` | `crates/oblak/src/ipc.rs:12` |
-| frame limit 8 MiB both directions | `maxLineBytes`, `maxResponseBytes` | `sidecar/ipc.go:17`, `sidecar/api.go:21`; the limit is tested on the client side only (`test_frame_limit`, `crates/oblak/src/ipc.rs:159`), the sidecar's own check at `ipc.go:72` has no Go test |
+| frame limit 8 MiB both directions | `maxLineBytes`, `maxResponseBytes` | `sidecar/ipc.go:17`, `sidecar/api.go:21`; both are now held by `sidecar/ipc_test.go` (the frame over the limit refused, the frame at it written) and `sidecar/files_test.go` (a response over `maxResponseBytes` refused) |
 | history page 200 maximum | the request's `limit` is clamped to 200 | `sidecar/api_test.go:105` asserts the clamp |
-| uploads 1 GiB, thumbnails 6 MiB | `maxUpload = 1 << 30`, `maxThumbBytes = 6 << 20` | `sidecar/files.go:27,28` |
+| uploads 1 GiB, thumbnails 6 MiB, 4096 a side | `maxUpload = 1 << 30`, `maxThumbBytes = 6 << 20`, `maxThumbSide = 4096` | `sidecar/files.go:27-31`; held by `sidecar/files_test.go`, the upload refusals and the picture tests |
 | the boot commands, and nothing else | `BOOT` | test `test_boot_commands`, `crates/oblak/src/apply.rs` |
 
 The one claim no constant can hold is the heap reading - that is a measurement from a run, and it stays a
