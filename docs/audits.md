@@ -334,6 +334,12 @@ Three things did not hold:
 - **What login opens.** The page says `https://app.slack.com/`; the code opens `https://app.slack.com/client`
   (`login.go:27`).
 
+The same wrong session path was in two more places, found by following the first one: `backend.md`'s login walkthrough
+and `architecture.md`'s table of where state lives. Both corrected. `architecture.md` also said downloaded files go to
+`%LOCALAPPDATA%\oblak\files\`; `saveFile` puts them in `~/Downloads` unless a path is asked for (`files.go:159`), so
+that row is corrected too. Its next row, logs under `%LOCALAPPDATA%\oblak\log\`, has no writer in this tree at all -
+that is recorded here and left alone, because a log folder is a decision rather than a correction.
+
 One number the page does not give and the tree does: our own ping goes out every 24 seconds (`socket.go:109`, two
 fifths of the 60 second deadline), which is what keeps a quiet workspace from being taken for a dead one.
 

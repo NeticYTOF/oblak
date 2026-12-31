@@ -175,7 +175,7 @@ What happens, in order:
    including failure: a login profile left on disk is a session left on disk.
 
 What it stores afterwards: one file per workspace at
-`%LOCALAPPDATA%\oblak\session\<TEAM_ID>.json`, encrypted with DPAPI under your
+`%APPDATA%\oblak\session\<TEAM_ID>.json`, encrypted with DPAPI under your
 Windows user, holding the team id, name and domain, the API base, your user id
 and name, the `xoxc-` token, the `d` cookie and when it was created. Nothing else
 is written, and `oblak-sidecar.exe selftest` proves the encryption round-trips on
