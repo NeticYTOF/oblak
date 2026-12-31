@@ -529,6 +529,48 @@ into C2, reloads, and finds it); the crate it names in `cargo run -p oblak` is t
 checked: the image cache in its build diagram (there is no such crate; whatever decoding exists lives inside
 `oblak-tui`), and "janem's thirteen themes", which needs a count of `app.themes()` rather than a grep.
 
+## 12. `sidecar/live.go` and `sidecar/socket.go`, line by line, done 31 dec
+
+The loop, as written: `keep` dials, publishes the socket under the mutex, runs it, clears it, tells the client
+`reconnecting`, waits 1, 2, 4, 8, 16 then 30 seconds with up to half a second of jitter, and goes round again; the
+attempt counter resets after a connection has lived a minute. `run` sets a 60 second read deadline, resets it on
+every message and on every ping and pong, answers Slack's pings with a pong, and sends its own ping every 24 seconds
+from a second goroutine. A send is a `WriteJSON` under the socket's own lock, with a 10 second write deadline.
+
+Three bugs, in the order they would bite. None is fixed tonight: the window is the first compile and it should prove
+the tree that already exists.
+
+1. **A client that stops reading stalls the socket, then causes a reconnect, and stalls every command with it.**
+   `live.go:135` calls `onFrame` from the reader goroutine, `w.frame` ends in `w.emit`, and `emitWhile` (`ipc.go:106`)
+   takes the connection's lock and writes to the client's stdin pipe. Fill that pipe - one long paint, a paused
+   process - and the reader blocks. It is the same goroutine that answers Slack's pings (`socket.go:103`), so the
+   pongs stop, Slack closes us, and when the client finally drains, `run` returns a timeout and `keep` reconnects.
+   Every command's reply waits behind the same lock, so the stall is the whole sidecar, not just events. The fix is
+   the buffered event queue with coalescing that `ui-spec` 9.1 calls `ipc::queue` and this tree does not have.
+2. **A dead session looks like a bad network, for as long as the app is open.** `keep` treats every error the same:
+   a refused upgrade (401, dead token) and a dropped connection both go to `lost()` and a retry, capped at 30 seconds,
+   never giving up. `expired` is emitted only when an API call comes back with a dead session (`client.go:171`), and a
+   user sitting on one channel makes no such call, so the client is told `reconnecting` every 30 seconds indefinitely
+   and has no way to learn it must sign in again.
+3. **A send into a dead-but-unnoticed connection is lost and reported as success.** `say` (`live.go:73`) writes on
+   whatever socket is set. On a connection that died without a FIN - a network change, a laptop lid - `WriteJSON` can
+   succeed into the kernel buffer and the frame is gone. The window is up to the read deadline (60 seconds,
+   `socket.go:92`) or until a ping write fails (24 seconds, `socket.go:111`). `typing` swallows the failure anyway
+   (`done(w.say(v), "offline")`, `commands.go:875`), so the client is told it worked. Only typing and presence use
+   this path, so what is lost is ephemeral, not messages.
+
+Two things that are design, not bugs, and both worth knowing:
+
+- **Nothing asks Slack for what was missed.** Recovery is the client re-asking on `live` (`hello` becomes
+  `session: live`, `live.go:141`). A gap is therefore only as good as what the client re-asks for.
+- **A socket exists before it is live.** Between `dial` succeeding (`live.go:33`) and the `hello` frame, `listening()`
+  is true and nothing is being delivered. That widens the hole the `edit` gate in section 6 names: an edit made during
+  the second or two of a reconnect is neither said by us nor, if Slack does not replay it, by Slack. Gating on `hello`
+  rather than on the socket would close it; not done tonight.
+
+What cannot be checked without a real account: whether Slack answers our pings (if it does not, a healthy connection
+reconnects every 60 seconds), and whether it replays anything after a reconnect.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
