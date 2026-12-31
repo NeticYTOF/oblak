@@ -515,7 +515,21 @@ first, then main's tree, then this branch's gate.
 
 ## What no check can settle here
 
+Every test in this tree runs against a fake Slack that answers what the test told it to answer. That proves how
+the sidecar handles a reply. It cannot prove what Slack actually replies. Four things need a real account and a
+real token, and each is small enough that the first sign-in settles it.
+
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
-  first real sign-in as Slack's own error in the `error` field.
+  first real sign-in as Slack's own error in the `error` field. If it wants JSON, the post helper in `client.go`
+  is the one place to change.
 - Whether `search.messages` works with an `xoxc` token on a free plan. The command exists and reports Slack's
-  code when it refuses, which is what makes the fallback message possible.
+  code when it refuses, which is what makes the fallback message possible. `invalid_auth` there means the plan
+  or the token, and the message should not claim to know which.
+- Which keys `start_args` carries for typing and presence on this client version. The sidecar sends the keys the
+  docs name. If the real socket wants different ones, typing and presence go quiet with no error, so that is the
+  failure to look for first rather than a crash.
+- Whether `message_changed` arrives for other people's edits. The socket does deliver them. What is unproven is
+  that the payload puts the new text where the decoder looks, so an edit may land as an unchanged or blank line.
+
+None of the four blocks a build or a merge. Each is a question the first real sign-in answers in a minute, and
+each is written down here so the answer lands in one place instead of in a memory of what was tried.
