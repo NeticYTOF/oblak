@@ -313,6 +313,23 @@ output belongs here.
 
 The `words()` table test from item 1 waits: `words()` is in `crates/oblak-tui`, which is the UI crate.
 
+## The five after those
+
+1. **`sidecar/files_test.go`.** The two size limits - `maxUpload` 1 GiB (`files.go:27`) and `maxThumbBytes` 6 MiB
+   (`files.go:28`) - and `api.go`'s `maxResponseBytes` cap on an answer, wherever the check happens before anything is
+   sent, so no account is needed. These are the bounds the page lists with no test behind them.
+2. **A direct test of the crypto split.** `protect` then `unprotect` gives the plaintext back, the sealed bytes are
+   not the plaintext, and an empty input is refused rather than sealed. Today it is only covered through
+   `saveSession`.
+3. **The rest of `wire.go`.** `rich_text_list`, `rich_text_preformatted` and `rich_text_quote`; a channel's presence
+   and notify fields; an attachment with a service line and a pretext; and a message whose blocks hold a context
+   element.
+4. **A claim sweep of `docs/backend.md`** against this tree, the way `docs/memory.md` was done: every constant, path
+   and test name it names, with the line that holds it, and the ones that name something this branch does not have.
+5. **The store's dead paging path.** `Window::insert_older` (`window.rs:58`) has no caller on this branch, and the
+   client keeps its own `Vec<Message>` instead. Either it goes or the client uses it, and which one decides whether
+   the store still owns the message list. That is his call, not a change to make quietly.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
