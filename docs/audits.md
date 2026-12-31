@@ -513,6 +513,19 @@ screen cannot read an expiry; it is local.
 a bet worth making once; making it twice without a run behind it is not. What is left for the window: the Go suite
 first, then main's tree, then this branch's gate.
 
+## 11. The two READMEs, done 31 dec
+
+`docs/README.md` said "four documents" and listed four. The folder holds seven, so the page that tells a reader
+where to start never pointed at `memory.md`, `roadmap.md` or this file. Fixed in 49facd0, with a line saying what
+this file is for: a claim in another page that this one contradicts is wrong until that page is fixed.
+
+The root `README.md` holds up where it can be checked from here. Every flag it shows is in `main.rs` (`--demo`,
+`--fixture`, `--theme`, `--sidecar`, plus `--fake` and `--dump-frame` it does not mention); `oblak translucent`
+is real, with `--remove`; drafts are real and survive a restart (`crates/oblak/src/kept.rs`, a test writes a draft
+into C2, reloads, and finds it); the crate it names in `cargo run -p oblak` is the crate. Two claims were not
+checked: the image cache in its build diagram (there is no such crate; whatever decoding exists lives inside
+`oblak-tui`), and "janem's thirteen themes", which needs a count of `app.themes()` rather than a grep.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
