@@ -771,6 +771,9 @@ func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
 	if err := w.call(ctx, "chat.update", form("channel", in.ChannelID, "ts", in.TS, "text", in.Text), &got); err != nil {
 		return done(err)
 	}
+	if w.listening() {
+		return done(nil)
+	}
 	m := got.Message
 	if m.TS == "" {
 		m.TS = in.TS
@@ -784,9 +787,6 @@ func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
 	channel := got.Channel
 	if channel == "" {
 		channel = in.ChannelID
-	}
-	if w.listening() {
-		return done(nil)
 	}
 	said := m.wire(channel)
 	if said.EditedTS == "" {
