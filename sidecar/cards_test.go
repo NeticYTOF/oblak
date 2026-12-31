@@ -7,6 +7,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -70,4 +72,34 @@ func TestASearchForFilesAnswersWithFiles(t *testing.T) {
 	if _, wrong := got["found"]; wrong {
 		t.Errorf("a file search answered with messages as well: %v", got)
 	}
+}
+
+func TestUploadCarriesTheBytesToTheUrlItWasGivenAndThenListsTheFile(t *testing.T) {
+	r := aConnectedRig(t)
+
+	path := filepath.Join(t.TempDir(), "note.txt")
+	content := []byte("the bytes of the note")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	var answered map[string]json.RawMessage
+	r.must("upload", obj{"channel_id": "C1", "paths": []string{path}, "text": "here it is"}, &answered)
+
+	// the file the sidecar asked about, sent, and completed is now in the channel
+	// with the size of the bytes that arrived - which only holds if they did
+	var files struct {
+		Files []wireFile `json:"files"`
+	}
+	r.must("files", obj{"channel_id": "C1"}, &files)
+
+	for _, f := range files.Files {
+		if f.Name == "note.txt" {
+			if f.Bytes != int64(len(content)) {
+				t.Fatalf("%q arrived as %d bytes, wanted %d", f.Name, f.Bytes, len(content))
+			}
+			return
+		}
+	}
+	t.Fatalf("the uploaded file is not in the channel: %+v", files.Files)
 }
