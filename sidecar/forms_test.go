@@ -1017,3 +1017,107 @@ func TestThreadsAreTheirRootsWithTheCountOfWhatWasNotRead(t *testing.T) {
 		t.Fatalf("a thread with nothing unread is in the unread map: %v", unread)
 	}
 }
+
+func TestEditingAndDeletingAMessageSayWhichOne(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.edit(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Text: "fixed"}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := w.remove(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"}); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	all := seen()
+	if len(all) != 2 {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].method != "chat.update" {
+		t.Errorf("an edit called %q", all[0].method)
+	}
+	for field, want := range map[string]string{"channel": "C1", "ts": "1700000000.000100", "text": "fixed"} {
+		if got := all[0].form.Get(field); got != want {
+			t.Errorf("edit sent %s=%q, wanted %q", field, got, want)
+		}
+	}
+	if all[1].method != "chat.delete" {
+		t.Errorf("a delete called %q", all[1].method)
+	}
+	if got := all[1].form.Get("ts"); got != "1700000000.000100" {
+		t.Errorf("delete sent ts=%q", got)
+	}
+}
+
+func TestReactionsAreAddedOneNameAtATimeAndRemovedByName(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.react(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Emoji: "tada", Others: []string{"wave", "rocket"}}); err != nil {
+		t.Fatalf("react: %v", err)
+	}
+	if _, err := w.unreact(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", Emoji: "tada"}); err != nil {
+		t.Fatalf("unreact: %v", err)
+	}
+
+	all := seen()
+	if len(all) != 4 {
+		t.Fatalf("posted %+v, wanted three adds and one remove", all)
+	}
+	for i, want := range []string{"tada", "wave", "rocket"} {
+		if all[i].method != "reactions.add" || all[i].form.Get("name") != want {
+			t.Errorf("add %d = %q %q", i, all[i].method, all[i].form.Get("name"))
+		}
+		if all[i].form.Get("timestamp") != "1700000000.000100" || all[i].form.Get("channel") != "C1" {
+			t.Errorf("add %d sent %v", i, all[i].form)
+		}
+	}
+	if all[3].method != "reactions.remove" || all[3].form.Get("name") != "tada" {
+		t.Errorf("remove = %q %q", all[3].method, all[3].form.Get("name"))
+	}
+}
+
+func TestPinningAndUnpinningCarryTheTimestamp(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.pin(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"}); err != nil {
+		t.Fatalf("pin: %v", err)
+	}
+	if _, err := w.unpin(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"}); err != nil {
+		t.Fatalf("unpin: %v", err)
+	}
+
+	all := seen()
+	if len(all) != 2 {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].method != "pins.add" || all[1].method != "pins.remove" {
+		t.Fatalf("methods %q and %q", all[0].method, all[1].method)
+	}
+	for i := range all {
+		if all[i].form.Get("channel") != "C1" || all[i].form.Get("timestamp") != "1700000000.000100" {
+			t.Errorf("post %d sent %v", i, all[i].form)
+		}
+	}
+}
+
+func TestTheMemberDirectoryAsksOnePageOfAHundredAtACursor(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"conversations.members": `{"ok":true,"members":["U02","U03"]}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.directory(context.Background(), args{Kind: "members", ChannelID: "C1", Cursor: "abc"}); err != nil {
+		t.Fatalf("directory: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "conversations.members" {
+		t.Fatalf("posted %+v", all)
+	}
+	for field, want := range map[string]string{"channel": "C1", "limit": "100", "cursor": "abc"} {
+		if got := all[0].form.Get(field); got != want {
+			t.Errorf("directory sent %s=%q, wanted %q", field, got, want)
+		}
+	}
+}
