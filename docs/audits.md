@@ -487,6 +487,15 @@ screen cannot read an expiry; it is local.
 4. **`pin` and `unpin`**: `pins.add` and `pins.remove`, and which timestamp they carry.
 5. **`directory`'s two shapes**: users and channels, with and without a cursor.
 
+## The five after that
+
+1. **`activity`'s shape**: the mentions and reactions it builds, and the order they come back in.
+2. **`saved`'s shape**: `saved.list` turned into the list the Later card draws.
+3. **The content of `bookmarks` and `pins`**, which today are held only by the key they answer under.
+4. **`slash` and `slashList`**: the command form, and the fact that Slack sends the command list as a list on some
+   workspaces and a map on others.
+5. **The prefs-to-habits mapping**: which preferences decide what is muted, what makes a noise and which words count.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
