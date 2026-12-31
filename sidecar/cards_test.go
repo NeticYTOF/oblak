@@ -88,15 +88,19 @@ func TestUploadCarriesTheBytesToTheUrlItWasGivenAndThenListsTheFile(t *testing.T
 
 	// the file the sidecar asked about, sent, and completed is now in the channel
 	// with the size of the bytes that arrived - which only holds if they did
+	// a file in a channel comes with who put it there and when, because the card draws
+	// those too: the wrapper is the shape, not an accident
 	var files struct {
-		Files []wireFile `json:"files"`
+		Files []struct {
+			File wireFile `json:"file"`
+		} `json:"files"`
 	}
 	r.must("files", obj{"channel_id": "C1"}, &files)
 
 	for _, f := range files.Files {
-		if f.Name == "note.txt" {
-			if f.Bytes != int64(len(content)) {
-				t.Fatalf("%q arrived as %d bytes, wanted %d", f.Name, f.Bytes, len(content))
+		if f.File.Name == "note.txt" {
+			if f.File.Bytes != int64(len(content)) {
+				t.Fatalf("%q arrived as %d bytes, wanted %d", f.File.Name, f.File.Bytes, len(content))
 			}
 			return
 		}
