@@ -5,9 +5,12 @@ cannot be read is replaced instead of kept, and a save that fails says nothing. 
 on focus loss, the `pictures` default flipping off for existing users, and the theme file being written in place -
 stay written down there and are not touched by this patch.
 
-one thing to settle before anyone applies it: `kept.rs` is in `crates/oblak`, and section 1 of this branch's audit
-records `crates/oblak` alongside `crates/oblak-tui` as not ours to change. the patch below is written to be applied
-only if that is explicitly lifted for this file.
+one thing that was open and is now settled, 31 dec: `kept.rs` is in `crates/oblak`, and section 1 of this branch's
+audit records that crate alongside `crates/oblak-tui` as not ours to change. the decision is that a file which
+persists drafts and the last channel is store, not UI, so this patch is allowed there and **only** there. nothing
+else in `crates/oblak` changes, and `main.rs` changes by the one call site each named in section 3, with nothing
+around them touched. the sentence a failure puts on the screen goes through the existing status line: no new
+surface, no new glyph, no wording that reads like a menu.
 
 ## 1. a file that cannot be read is not an empty one
 

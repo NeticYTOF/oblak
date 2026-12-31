@@ -1,3 +1,5 @@
+[Reading 96 lines from start (total: 96 lines, 0 remaining)]
+
 # oblak
 
 slack in a terminal. rust for the ui, go for the sidecar that holds the session,
@@ -81,6 +83,21 @@ cargo run -p oblak -- --fixture --theme koi
 ```
 
 `oblak translucent` adds a see-through windows terminal profile just for oblak.
+
+## where it keeps things
+
+between runs, and nowhere else:
+
+- `%APPDATA%\oblak\state.json` (`~/.config/oblak/state.json` elsewhere) - the last channel of each workspace, the
+  drafts, which sections are folded, the last emoji used, and whether pictures are on. written whole or not at all.
+- `%APPDATA%\oblak\state.json.bad` - only if oblak could not read the old one. it is kept rather than deleted,
+  because your drafts are inside it. it is a plain json file: fix it and rename it back to `state.json`, or delete it
+  and start clean.
+- `%APPDATA%\oblak\theme.toml` - the theme, if you changed one in settings.
+- `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\oblak\oblak.json` - the see-through profile that
+  `oblak translucent` adds to the new-tab menu.
+
+no messages, channels or files are kept between runs.
 
 ## what's rough
 
