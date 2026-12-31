@@ -206,3 +206,15 @@ func TestAFrameNobodyReadsSaysNothing(t *testing.T) {
 		t.Fatalf("events = %+v", got)
 	}
 }
+
+func TestSayingSomethingWithNoSocketIsOffline(t *testing.T) {
+	w := &workspace{}
+
+	err := w.say(obj{"type": "typing", "channel": "C01"})
+	if err == nil {
+		t.Fatal("a frame was sent with no socket behind it")
+	}
+	if !said(err, "offline") {
+		t.Fatalf("the refusal came back as %v", err)
+	}
+}

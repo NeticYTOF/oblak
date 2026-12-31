@@ -379,13 +379,15 @@ Written only where a test turned up something the page had wrong.
 
 ## The next five, after those
 
-1. **The sidebar's reply shape**, through the fake Slack that already exists in `client_test.go`: the sections in the
-   order the page draws them, a section pointing at one that is not in the list, and a direct message named after its
-   person. It extends that harness rather than starting another.
-2. **The history reply's paging flags**: `has_more` as Slack sends it, the clamp to 200 whatever was asked for, and
-   `oldest` and `latest` passed through unchanged.
-3. **`socket.go`'s `send`**: one frame written, the write deadline, and the `offline` refusal when there is no socket -
-   the refusal the client already shows when a workspace is quiet.
+1. ~~**The sidebar's reply shape and the history paging flags.**~~ Already covered, and I wrote this list before
+   checking: `TestSessionSidebarAndHistory` (`client_test.go:155-205`) holds the section order, a dm named after its
+   person, a group dm named after everybody in it, muted and private and unread, a channel nobody joined left out, and
+   history with `limit`, `before` and `around`. Nothing to add.
+2. **The card shapes the demo already answers**, through the same rig: `bookmarks.list`, `pins.list`, `files.list`,
+   `search.messages`, `reminders.list` and `chat.scheduledMessages.list` (`demo.go:593-1075`). The client's cards read
+   those six, and no test goes near them.
+3. ~~**`socket.go`'s `send`**~~ The `offline` refusal is written: `TestSayingSomethingWithNoSocketIsOffline`. Sending
+   on a live socket still needs one, and is not written.
 4. **A claim sweep of `docs/architecture.md` and `docs/roadmap.md`** against this tree, the way `backend.md` was done.
    `architecture.md` has already given up two wrong rows, so the rest of it is worth reading with the same eye.
 5. **`demo.go` is left alone on purpose.** It is the fake workspace, not the shipped path, and `client_test.go`'s six
