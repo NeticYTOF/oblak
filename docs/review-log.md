@@ -12895,5 +12895,5 @@ The composer gives way only while it is empty. The keys still go to the draft in
 still sends, so words that are there, a restored draft or what is typed over the sentence, are drawn as before.
 Refusing those keys is a change in `keymap.rs` and is not decided here.
 
-Tests written, not run, with literals: `an_archived_channel_says_so_in_the_header_and_the_composer`,
+Tests with literals, green in the gate at 06:18 (oblak-tui 679, oblak 83, 2, 15, 3): `an_archived_channel_says_so_in_the_header_and_the_composer`,
 `the_header_draws_pins_as_a_flag_and_a_number`, `the_empty_note_is_in_the_middle_of_the_message_area`.
