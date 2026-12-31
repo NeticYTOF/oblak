@@ -9,7 +9,11 @@ Every frame the koi pass needs, one line each: the exact command, the size, and 
 Shot only after the gate is green, from the debug binary, because a frame of a broken tree is worse than no
 frame. `exe` is `target\debug\oblak.exe`. Run from the repository root unless a line says otherwise.
 `--cells` writes `row<TAB>col<TAB>fg<TAB>bg<TAB>text` and must not be combined with `--dump-frame`; render it
-with `/tmp/render.py <cells> <png> <cols> <rows>` and look at the png itself, not at the cells. A comma
+with `/tmp/render.py <cells> <png> <cols> <rows>` and look at the png itself, not at the cells.
+
+**Build the binary before shooting.** `cargo test` does not rebuild `target\debug\oblak.exe`, so after a
+round the gate can be green while the exe still holds the last `cargo build`. One `cargo build -p oblak`
+first, or the frames show the round before (found the hard way on 741). A comma
 separates keys in `--script`, so the settings key is written `ctrl+comma` and never `ctrl+,`; a bare capital
 (`I`) is a shifted letter, which is how channel info is pressed.
 
