@@ -305,6 +305,24 @@ func TestSearchAsksForOnePageOfFortyNewestFirst(t *testing.T) {
 	}
 }
 
+func TestASearchSaysWhichPageItIsOn(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"search.messages": `{"ok":true,"messages":{"total":0,"matches":[]}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.search(context.Background(), args{Query: "hello", Page: 5})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if all := seen(); len(all) != 1 || all[0].form.Get("page") != "5" {
+		t.Fatalf("posted %+v", all)
+	}
+	if page := got.(obj)["page"]; page != 5 {
+		t.Fatalf("the answer says page %v", page)
+	}
+}
+
 func TestSearchForFilesAsksForFiles(t *testing.T) {
 	srv, seen := aSlackThatAnswers(t, map[string]string{
 		"search.files": `{"ok":true,"files":{"total":0,"matches":[]}}`,
