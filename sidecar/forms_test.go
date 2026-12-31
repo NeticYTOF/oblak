@@ -866,3 +866,51 @@ func TestASignInPageIsNotSavedAsAFile(t *testing.T) {
 		t.Fatalf("something was written anyway: %v", entries)
 	}
 }
+
+func TestJustBeforeIsOneMicrosecondUnder(t *testing.T) {
+	for ts, want := range map[string]string{
+		"1700000000.000100": "1700000000.000099",
+		"1700000000.000001": "1700000000.000000",
+		"1700000000.000000": "1699999999.999999",
+		"1700000001.500000": "1700000001.499999",
+	} {
+		if got := justBefore(ts); got != want {
+			t.Errorf("justBefore(%q) = %q, wanted %q", ts, got, want)
+		}
+	}
+}
+
+func TestJustBeforeLeavesATsItCannotReadAlone(t *testing.T) {
+	for _, ts := range []string{
+		"",                 // nothing at all
+		"1700000000",       // no microseconds
+		"abc.123456",       // not a number
+		"1700000000.00100", // five digits, not six
+		"1700000000.1234567",
+		"1700000000.abc123",
+	} {
+		if got := justBefore(ts); got != ts {
+			t.Errorf("justBefore(%q) = %q, wanted it unchanged", ts, got)
+		}
+	}
+}
+
+func TestMarkingUnreadMarksJustBeforeTheMessage(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.markUnread(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"})
+	if err != nil {
+		t.Fatalf("markUnread: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "conversations.mark" {
+		t.Fatalf("markUnread posted %+v", all)
+	}
+	if ts := all[0].form.Get("ts"); ts != "1700000000.000099" {
+		t.Errorf("marked at %q, wanted one microsecond under the message", ts)
+	}
+	if last := got.(obj)["last_read"]; last != "1700000000.000099" {
+		t.Errorf("answered with last_read %v", last)
+	}
+}
