@@ -362,6 +362,21 @@ Test: none of this is under test - it is a page about a service, and the parts t
    is what the UI draws from, so `Window::insert_older` (`window.rs:58`) stays where it is, documented as having no
    caller. Nothing is deleted. Revisit only if the store grows a second consumer.
 
+## 8. What the tests taught the pages, done 31 dec
+
+Written only where a test turned up something the page had wrong.
+
+- `docs/protocol.md` gave three session states: live, reconnecting, expired. The sidecar also sends `connecting`
+  (`client.go:218,221`), and never sends `dead` at all - `dead` is the client's own word for a sidecar that has gone
+  (`apply.rs:738,1056`). The page now lists the four the sidecar sends, and the audits page says where the fifth comes
+  from.
+- The same page's example of a `hello` event left out `seq`. `Event` in the protocol crate requires it, with no
+  default, so the example as written would not have parsed. Corrected, and `an_event_from_the_sidecar_parses_here`
+  now holds the shape.
+- `loadAllSessions` reads every `.json` in the session directory and takes the team id from inside the file rather
+  than from its name (`session.go:58-90`). A record copied to another name still loads, under its own team. That is not
+  a defect; it is worth knowing before anyone reasons from file names.
+
 ## What no check can settle here
 
 - Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the

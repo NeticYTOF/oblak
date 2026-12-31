@@ -29,7 +29,7 @@ empty is left out.
 
 ```
 Session     team_id, team_name, user_id, user_name,
-            state  live | reconnecting | expired
+            state  connecting | live | reconnecting | expired
             The token and the cookie are never in it.
 
 Channel     id, name, kind (channel | private | dm | group_dm), user_id (of a dm),
@@ -162,7 +162,7 @@ workspace it asked for.
 ## 5. Versioning
 
 The first line the sidecar writes on start is
-`{"kind":"event","event":"hello","data":{"protocol":1,"sidecar":"0.1.0"}}`.
+`{"kind":"event","seq":1,"event":"hello","data":{"protocol":1,"sidecar":"0.1.0"}}`.
 The UI refuses a major version it does not know, and says so in one line rather
 than half-working. Field additions are not version bumps; both sides ignore
 unknown fields.
