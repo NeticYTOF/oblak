@@ -336,7 +336,7 @@ Three things did not hold:
 
 The same wrong session path was in two more places, found by following the first one: `backend.md`'s login walkthrough
 and `architecture.md`'s table of where state lives. Both corrected. `architecture.md` also said downloaded files go to
-`%LOCALAPPDATA%\oblak\files\`; `saveFile` puts them in `~/Downloads` unless a path is asked for (`files.go:159`), so
+`%LOCALAPPDATA%\oblak\files\`; `saveFile` puts them in `~/Downloads` unless a path is asked for (`files.go:148`), so
 that row is corrected too. Its next row, logs under `%LOCALAPPDATA%\oblak\log\`, has no writer in this tree at all -
 that is recorded here and left alone, because a log folder is a decision rather than a correction.
 
@@ -356,8 +356,8 @@ Test: none of this is under test - it is a page about a service, and the parts t
 3. ~~**The rest of `wire.go`.**~~ Written: five more cases in `wire_test.go`, now 29 tests. One thing they pin:
    `wireChannel.Presence` is never filled by the conversion, and `commands.go` fills `Notify` at line 288 and
    `wireUser.Presence` at 722 - so the channel's own presence field has no producer in this tree.
-4. **A claim sweep of `docs/backend.md`** against this tree, the way `docs/memory.md` was done: every constant, path
-   and test name it names, with the line that holds it, and the ones that name something this branch does not have.
+4. ~~**A claim sweep of `docs/backend.md`**~~ Done in section 7, which turned up three wrong claims and two more of
+   the same kind in `architecture.md`.
 5. **The store's dead paging path.** `Window::insert_older` (`window.rs:58`) has no caller on this branch, and the
    client keeps its own `Vec<Message>` instead. Either it goes or the client uses it, and which one decides whether
    the store still owns the message list. That is his call, not a change to make quietly.

@@ -84,7 +84,7 @@ dies rather than growing a buffer. Full definition in [protocol.md](protocol.md)
 | Drafts | UI | `%APPDATA%\oblak\state.json` |
 | Sidebar folds, last open channel, pictures on or off | UI | same file. Read cursors are Slack's |
 | Decoded images | UI | memory only, LRU with a byte budget |
-| Downloaded files | UI | `~/Downloads` by default (`files.go:159`), or the path asked for |
+| Downloaded files | UI | `~/Downloads` by default (`files.go:148`), or the path asked for |
 | Logs | both | `%LOCALAPPDATA%\oblak\log\`, rotated, capped |
 
 The sidecar keeps nothing on disk except the session record. Everything else is
