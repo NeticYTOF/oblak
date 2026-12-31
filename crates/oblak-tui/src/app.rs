@@ -1539,6 +1539,38 @@ impl App {
                 },
                 kind: SettingKind::Status,
             },
+            // the groups are in 10.15's order, so notifications come straight after the account
+            // (review-log 743).
+            Setting {
+                pref: None,
+                group: "notifications",
+                label: "keywords".to_string(),
+                value: if self.keywords().is_empty() {
+                    "none".to_string()
+                } else {
+                    self.keywords().join(", ")
+                },
+                kind: SettingKind::Keywords,
+            },
+            Setting {
+                pref: None,
+                group: "notifications",
+                label: "notify me".to_string(),
+                value: self.notify_mode(),
+                kind: SettingKind::Notify,
+            },
+            Setting {
+                pref: None,
+                group: "notifications",
+                label: "quiet hours".to_string(),
+                value: self
+                    .ui
+                    .get("quiet hours")
+                    .filter(|v| !v.trim().is_empty())
+                    .unwrap_or("off")
+                    .to_string(),
+                kind: SettingKind::QuietHours,
+            },
             Setting {
                 pref: None,
                 group: "appearance",
@@ -1562,7 +1594,7 @@ impl App {
             },
             Setting {
                 pref: None,
-                group: "reading",
+                group: "appearance",
                 label: "timestamps".to_string(),
                 value: self.timestamp_mode().to_string(),
                 kind: SettingKind::Timestamps,
@@ -1594,36 +1626,6 @@ impl App {
                 label: "thread pane width".to_string(),
                 value: format!("{}%", self.thread_pct()),
                 kind: SettingKind::ThreadWidth,
-            },
-            Setting {
-                pref: None,
-                group: "notifications",
-                label: "keywords".to_string(),
-                value: if self.keywords().is_empty() {
-                    "none".to_string()
-                } else {
-                    self.keywords().join(", ")
-                },
-                kind: SettingKind::Keywords,
-            },
-            Setting {
-                pref: None,
-                group: "notifications",
-                label: "notify me".to_string(),
-                value: self.notify_mode(),
-                kind: SettingKind::Notify,
-            },
-            Setting {
-                pref: None,
-                group: "notifications",
-                label: "quiet hours".to_string(),
-                value: self
-                    .ui
-                    .get("quiet hours")
-                    .filter(|v| !v.trim().is_empty())
-                    .unwrap_or("off")
-                    .to_string(),
-                kind: SettingKind::QuietHours,
             },
             // `files` is one run, the way 10.15 lists it: the row that says where files are saved
             // heads it, then the two image rows. It used to sit above the notifications rows, so the

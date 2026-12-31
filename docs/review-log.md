@@ -12923,3 +12923,36 @@ Left alone, because each needs a decision the spec does not make:
 
 Tests with literals, green in the gate at 06:26 (oblak-tui 682, oblak 83, 2, 15, 3): `an_archived_channel_is_faint_and_marked_in_the_sidebar`,
 `a_dm_of_unknown_presence_has_a_question_mark`, `a_root_with_no_replies_says_so_under_it`.
+
+## 743. the settings groups are in the spec's order, their arrows are arrows, and the switcher's counts are at the right
+
+31 dec. Checked by reading only: nothing was compiled, no test was run, no formatter was run and no frame was
+looked at. Three places where a box was not what `docs/ui-spec.md` draws.
+
+- 10.15, the groups. `notifications` was under `reading`, and `timestamps` was in `reading` where the spec has it in
+  `appearance`. The order is account, notifications, appearance, reading, files, session, about now. Slack's own
+  switches stay under the account (374, 588), so they are beside the client's notification rows. The row the cursor
+  comes back to is kept by its label (462), so the move does not touch it.
+- 10.15, the arrows. A value that changes where it sits ended in `< >` and the spec draws `← →`, which are the keys.
+  421 decided which rows have them, and that is as it was. The value's room is counted in columns now and not in
+  bytes, so a value on a row with `⏎` has two columns more before it is cut.
+- 4.1, the switcher. `⊙ 3` came straight after the name, in another place on each row. It is at the right of the row,
+  where 4.1 has the badge of every list and the sidebar has its own.
+
+Left alone, because each has a decision behind it or needs one the spec does not make:
+
+- 10.18 says the sidebar's glyph for unread. The sidebar draws `•` or a bare number and the switcher `⊙` and a number.
+  414 chose `⊙` and 717 kept it.
+- 10.6 has `emoji  name` in each cell, and recent and most used emoji first. 550 settled what a cell holds, and
+  nothing keeps a list of recent ones, so the order is a feature and not a fix.
+- 10.16 asks for a page of what oblak cannot do in the help, pointing at 3.2. It is not built, and which of 3.2 goes on
+  it is not said, so it is a feature and not a fix.
+- 7.1 has boxes drawn to their rows. The pins and bookmarks are at the full 80% whatever they hold: 527 did that on
+  purpose, and 7.1 names them apart from the ones that are sized.
+- 7.1's footer for a list is not under the file picker's rows. Its keys are on the composer's row (719).
+- 10.15's sketch has `bell`, and other orders of the rows inside account, notifications and reading. The bell row is
+  not built, and no text says the order inside a group matters.
+
+Tests with literals, green in the gate at 06:39 (oblak-tui 683, oblak 83, 2, 15, 3): `the_settings_groups_are_in_the_specs_order` is new.
+`a_settings_row_promises_only_what_it_does` expects the arrows and reads a taller frame, because the density row is
+further down, and `a_count_in_a_box_has_the_sidebars_ink` finds the counts against the box's right border.

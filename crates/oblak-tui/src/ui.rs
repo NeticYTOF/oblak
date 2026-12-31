@@ -1315,8 +1315,9 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
 /// key that opens it for a row that opens a prompt or a picker, the arrows for a value that changes
 /// where it sits. 10.16 asks that a row that only reads has no arrows, so the list never looks like
 /// it is hiding a control; the same rule runs the other way, and `status`, `save to` and
-/// `workspaces` all drew `< >` while opening something (review-log 421). Exhaustive on purpose: a
-/// new kind cannot arrive without someone choosing its promise.
+/// `workspaces` all drew arrows while opening something (review-log 421). Exhaustive on purpose: a
+/// new kind cannot arrive without someone choosing its promise. The arrows are the ones 10.15 draws,
+/// which are the keys themselves (review-log 743).
 fn setting_tail(kind: SettingKind) -> &'static str {
     match kind {
         SettingKind::ReadOnly => "",
@@ -1340,7 +1341,7 @@ fn setting_tail(kind: SettingKind) -> &'static str {
         | SettingKind::CacheBudget
         | SettingKind::Notify
         | SettingKind::Theme
-        | SettingKind::Pref => "  < >",
+        | SettingKind::Pref => "  ← →",
     }
 }
 
@@ -1418,7 +1419,8 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
         } else {
             String::new()
         };
-        let room = width.saturating_sub(label.len() + tail.len() + 1);
+        // columns and not bytes: an arrow is three bytes, and the value would be cut for the difference.
+        let room = width.saturating_sub(label.len() + crate::text::width(&tail) + 1);
         // the cursor's block is in the first column of the indent, where every other list has it.
         let label = fit(&label, width.saturating_sub(1));
         let label = label.strip_prefix(' ').unwrap_or_default();
@@ -1639,7 +1641,7 @@ fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> Strin
     // The keys that change a value are `h`/`l`, which 10.16 names, and the footer named neither:
     // `enter changes` described the value rows and hid the two keys a person would reach for. `enter`
     // is not named here because the row's own tail already says whether it opens something (`  ⏎`)
-    // or is changed with arrows (`  < >`). A footer long enough to hold four keys once lost all of
+    // or is changed with arrows (`  ← →`). A footer long enough to hold four keys once lost all of
     // them to the count at 100x34 (review-log 411); the count is what gives way now (review-log 598).
     let keys = settings_keys(width);
     let mut counts = String::new();
@@ -3114,8 +3116,9 @@ fn draw_switch(f: &mut Frame, area: Rect, app: &App) {
             edge,
             Span::styled(
                 // The name is fitted to the pane rather than left to be clipped: a row that runs
-                // off the edge loses the end of the name with no sign that it did.
-                format!(" {}{} ", kind, fit(&row.name, name_room)),
+                // off the edge loses the end of the name with no sign that it did. padded, so the
+                // count is at the right of the row, as 4.1 asks of every list (review-log 743).
+                format!(" {}{} ", kind, pad(&row.name, name_room)),
                 Style::default().fg(palette::text()).bg(bg),
             ),
             Span::styled(unread, Style::default().fg(unread_ink).bg(bg)),
@@ -10485,6 +10488,35 @@ mod tests {
         assert_eq!(app.history_page(), 100, "the new name wins");
     }
 
+    // 10.15 lists the groups in one order, with `timestamps` under `appearance`. slack's own switches are
+    // not in its list and stay where 374 put them, under the account (review-log 743).
+    #[test]
+    fn the_settings_groups_are_in_the_specs_order() {
+        let mut app = crate::fixture::app();
+        app.prefs = vec![("notifications.thread_replies".to_string(), true)];
+        let mut heads: Vec<&str> = app.settings().iter().map(|s| s.group).collect();
+        heads.dedup();
+        assert_eq!(
+            heads,
+            [
+                "account",
+                "slack notifications",
+                "notifications",
+                "appearance",
+                "reading",
+                "files",
+                "session",
+                "about",
+            ]
+        );
+        let stamps = app
+            .settings()
+            .into_iter()
+            .find(|s| s.label == "timestamps")
+            .expect("the row is there");
+        assert_eq!(stamps.group, "appearance");
+    }
+
     // Two blocks with one heading reads as one block that lost its place (review-log 588).
     #[test]
     fn no_two_settings_groups_share_a_name() {
@@ -11031,8 +11063,8 @@ mod tests {
     }
 
     // The settings list promises only what a row does: the three rows that open a prompt or the
-    // picker say `\u{23ce}`, a value that changes in place says `< >`, and a read-only row says nothing
-    // (review-log 421).
+    // picker say `\u{23ce}`, a value that changes in place says `← →`, and a read-only row says nothing
+    // (review-log 421, 743).
     #[test]
     fn a_settings_row_promises_only_what_it_does() {
         use crate::app::SettingKind;
@@ -11052,11 +11084,12 @@ mod tests {
             SettingKind::Timestamps,
             SettingKind::Pref,
         ] {
-            assert_eq!(setting_tail(kind), "  < >", "{:?}", kind);
+            assert_eq!(setting_tail(kind), "  ← →", "{:?}", kind);
         }
         let mut app = crate::fixture::app();
         app.settings_open = true;
-        let frame = frame_text(&app);
+        // tall enough for the density row, which is under the notifications now (review-log 743).
+        let frame = frame_text_at(&app, 80, 40);
         // `not set` is the empty status's value and the density row cycles where it sits. The row
         // is found by a marker in its own value, and the assertion is that it carries one promise
         // and not the other: the tail sits before the box's own border, so an `ends_with` would be
@@ -11070,9 +11103,9 @@ mod tests {
         };
         let status = row("not set");
         assert!(status.contains("\u{23ce}"), "{:?}", status);
-        assert!(!status.contains("< >"), "and not the arrows: {:?}", status);
+        assert!(!status.contains("← →"), "and not the arrows: {:?}", status);
         let density = row(" density ");
-        assert!(density.contains("< >"), "{:?}", density);
+        assert!(density.contains("comfortable   ← →"), "{:?}", density);
         assert!(
             !density.contains("\u{23ce}"),
             "and not the enter key: {:?}",
@@ -12953,9 +12986,10 @@ mod tests {
         let mut app = crate::fixture::app();
         app.switching = true;
         app.switch_query = "general".to_string();
-        assert_eq!(ink(&app, "#general ⊙ 1 ", 9), palette::mention());
+        // at the right of the box whatever the name's length, and not after the name (review-log 743).
+        assert_eq!(ink(&app, "⊙ 1   │", 0), palette::mention());
         app.switch_query = "announcements".to_string();
-        assert_eq!(ink(&app, "#announcements ⊙ 12 ", 15), palette::dim());
+        assert_eq!(ink(&app, "⊙ 12   │", 0), palette::dim());
         app.switching = false;
         app.activity_open = true;
         app.activity_loaded = true;

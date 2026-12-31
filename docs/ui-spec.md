@@ -1355,7 +1355,7 @@ an answer. A purpose longer than the line is cut, not wrapped.
 ### 10.18 Quick switcher
 
 `Ctrl+K`. One query line, channels and DMs fuzzy-matched, most recent first, unread marked
-with the same glyph the sidebar uses. `↑↓` move, `⏎` opens and closes the overlay, `esc`
+with the same glyph the sidebar uses, its count at the right of the row (review-log 743). `↑↓` move, `⏎` opens and closes the overlay, `esc`
 closes. It is the keyboard answer to "where was that channel" and it must never take more
 than one keystroke to reach from anywhere, so it is global: the same key in the composer, the
 message list and the sidebar.
