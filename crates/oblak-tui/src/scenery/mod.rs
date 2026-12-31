@@ -19,7 +19,7 @@ use ratatui::style::{Color, Modifier};
 use crate::looks::Look;
 use crate::paint;
 use crate::theme::Theme;
-use canvas::{Canvas, Cell, block, smooth};
+use canvas::{Canvas, Cell, Spare, block, smooth};
 
 static BLOCKS: LazyLock<[char; 256]> = LazyLock::new(|| std::array::from_fn(|bits| block(bits as u8)));
 
@@ -130,6 +130,7 @@ pub struct World {
     shaded: Vec<f32>,
     /// what a scene worked out once and only has to light from then on
     still: Vec<[f32; 4]>,
+    spare: Spare,
     /// from where to where the conversation is, in dots
     page: (f32, f32),
 }
@@ -395,7 +396,7 @@ impl World {
         self.settle(&free, &under, scenes::room(look.recipe().scene, zoom(size)), passed);
         let left = f32::from(page.x.saturating_sub(area.x)) * 2.0;
         self.page = (left, left + f32::from(page.width) * 2.0);
-        let mut canvas = Canvas::new(size, paper, &open);
+        let mut canvas = Canvas::new(size, paper, &open, &mut self.spare);
         scenes::paint(&mut canvas, self, look.recipe().scene, seconds);
 
         self.sent.resize(size.0 * size.1, None);
@@ -409,6 +410,7 @@ impl World {
                 }
             }
         });
+        canvas.done(&mut self.spare);
         let color = |[r, g, b]: [u8; 3]| Color::Rgb(r, g, b);
         let place = |at: usize| (area.x + (at % size.0) as u16, area.y + (at / size.0) as u16);
         // the one colour a cell comes to, where it cannot be painted because it is written on
