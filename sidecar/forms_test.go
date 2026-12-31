@@ -642,3 +642,189 @@ func TestAProfileFieldGoesAsItsOwnName(t *testing.T) {
 		t.Fatalf("profile = %v", profile)
 	}
 }
+
+func TestSavingAMessageIsOneCallUnlessItWasAlreadySaved(t *testing.T) {
+	t.Run("saved now", func(t *testing.T) {
+		srv, seen := aSlackThatAnswers(t, nil)
+		w := aWorkspaceFor(srv.URL)
+
+		if _, err := w.save(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		all := seen()
+		if len(all) != 1 || all[0].method != "saved.add" {
+			t.Fatalf("save posted %+v", all)
+		}
+		for field, want := range map[string]string{"item_type": "message", "item_id": "C1", "ts": "1700000000.000100"} {
+			if got := all[0].form.Get(field); got != want {
+				t.Errorf("save sent %s=%q, wanted %q", field, got, want)
+			}
+		}
+		if _, sent := all[0].form["date_due"]; sent {
+			t.Errorf("save sent a due date it was not given: %v", all[0].form)
+		}
+	})
+
+	t.Run("already saved, with a new due date", func(t *testing.T) {
+		srv, seen := aSlackThatAnswers(t, map[string]string{
+			"saved.add": `{"ok":false,"error":"already_saved"}`,
+		})
+		w := aWorkspaceFor(srv.URL)
+
+		if _, err := w.save(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100", At: 1700000000}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		all := seen()
+		if len(all) != 2 || all[0].method != "saved.add" || all[1].method != "saved.update" {
+			t.Fatalf("save posted %+v, wanted saved.add then saved.update", all)
+		}
+		if got := all[1].form.Get("date_due"); got != "1700000000" {
+			t.Errorf("the update sent date_due=%q", got)
+		}
+	})
+
+	t.Run("already saved, with no due date, is not an error", func(t *testing.T) {
+		srv, seen := aSlackThatAnswers(t, map[string]string{
+			"saved.add": `{"ok":false,"error":"already_saved"}`,
+		})
+		w := aWorkspaceFor(srv.URL)
+
+		if _, err := w.save(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if all := seen(); len(all) != 1 {
+			t.Fatalf("save posted %+v, wanted only saved.add", all)
+		}
+	})
+}
+
+func TestSchedulingAMessageSendsItsWholeForm(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"chat.scheduleMessage": `{"ok":true,"scheduled_message_id":"Q1","post_at":1700000000}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.schedule(context.Background(), args{ChannelID: "C1", Text: "later", ThreadTS: "1700000000.000100", At: 1700000000})
+	if err != nil {
+		t.Fatalf("schedule: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "chat.scheduleMessage" {
+		t.Fatalf("schedule posted %+v", all)
+	}
+	for field, want := range map[string]string{
+		"channel":   "C1",
+		"text":      "later",
+		"thread_ts": "1700000000.000100",
+		"post_at":   "1700000000",
+	} {
+		if v := all[0].form.Get(field); v != want {
+			t.Errorf("schedule sent %s=%q, wanted %q", field, v, want)
+		}
+	}
+	answered := got.(obj)
+	if answered["id"] != "Q1" || answered["at"] != int64(1700000000) {
+		t.Fatalf("schedule answered %v", answered)
+	}
+}
+
+func TestMovingAChannelSendsTheSectionsAsJson(t *testing.T) {
+	type entry struct {
+		ID       string   `json:"channel_section_id"`
+		Channels []string `json:"channel_ids"`
+	}
+	read := func(t *testing.T, raw string) []entry {
+		t.Helper()
+		if raw == "" {
+			return nil
+		}
+		var list []entry
+		if err := json.Unmarshal([]byte(raw), &list); err != nil {
+			t.Fatalf("not JSON: %v (%q)", err, raw)
+		}
+		return list
+	}
+
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+	if _, err := w.move(context.Background(), args{ChannelID: "C1", To: "S1", ID: "S2"}); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "users.channelSections.channels.bulkUpdate" {
+		t.Fatalf("move posted %+v", all)
+	}
+	in := read(t, all[0].form.Get("insert"))
+	out := read(t, all[0].form.Get("remove"))
+	if len(in) != 1 || in[0].ID != "S1" || len(in[0].Channels) != 1 || in[0].Channels[0] != "C1" {
+		t.Fatalf("insert = %+v", in)
+	}
+	if len(out) != 1 || out[0].ID != "S2" {
+		t.Fatalf("remove = %+v", out)
+	}
+
+	srv2, seen2 := aSlackThatAnswers(t, nil)
+	w2 := aWorkspaceFor(srv2.URL)
+	if _, err := w2.move(context.Background(), args{ChannelID: "C1"}); err != nil {
+		t.Fatalf("move with no section: %v", err)
+	}
+	plain := seen2()
+	if len(plain) != 1 {
+		t.Fatalf("move posted %+v", plain)
+	}
+	if plain[0].form.Get("insert") != "" || plain[0].form.Get("remove") != "" {
+		t.Fatalf("a move with no section sent %v", plain[0].form)
+	}
+}
+
+func TestOpeningADirectMessageAsksForThePeopleThenTheChannel(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"conversations.open": `{"ok":true,"channel":{"id":"D1","is_im":true}}`,
+		"conversations.info": `{"ok":true,"channel":{"id":"D1","is_im":true}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.openDM(context.Background(), args{Users: []string{"U02", "U03"}})
+	if err != nil {
+		t.Fatalf("openDM: %v", err)
+	}
+	all := seen()
+	if len(all) < 2 || all[0].method != "conversations.open" {
+		t.Fatalf("openDM posted %+v", all)
+	}
+	if users, im := all[0].form.Get("users"), all[0].form.Get("return_im"); users != "U02,U03" || im != "true" {
+		t.Fatalf("openDM sent users=%q return_im=%q", users, im)
+	}
+	if _, ok := got.(obj)["channel"]; !ok {
+		t.Fatalf("openDM answered %v", got)
+	}
+}
+
+func TestASectionIsMadeAndDroppedByItsOwnId(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"users.channelSections.create": `{"ok":true,"channel_section_id":"S9"}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.createSection(context.Background(), args{Name: "Trips", Emoji: "airplane"})
+	if err != nil {
+		t.Fatalf("createSection: %v", err)
+	}
+	if got.(obj)["id"] != "S9" {
+		t.Fatalf("createSection answered %v", got)
+	}
+	if _, err := w.deleteSection(context.Background(), args{ID: "S9"}); err != nil {
+		t.Fatalf("deleteSection: %v", err)
+	}
+
+	all := seen()
+	if len(all) != 2 {
+		t.Fatalf("posted %+v", all)
+	}
+	if all[0].form.Get("name") != "Trips" || all[0].form.Get("emoji") != "airplane" {
+		t.Errorf("create sent %v", all[0].form)
+	}
+	if all[1].method != "users.channelSections.delete" || all[1].form.Get("channel_section_id") != "S9" {
+		t.Errorf("delete sent %+v", all[1])
+	}
+}
