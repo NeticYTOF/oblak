@@ -914,3 +914,64 @@ func TestMarkingUnreadMarksJustBeforeTheMessage(t *testing.T) {
 		t.Errorf("answered with last_read %v", last)
 	}
 }
+
+func TestCountsAreReadFromTheFieldsSlackSends(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"client.counts": `{"ok":true,
+			"channels":[{"id":"C1","latest":"1700000000.000100","last_read":"1700000000.000000",
+				"mention_count":2,"has_unreads":true,"is_muted":true}],
+			"ims":[{"id":"D1","has_unreads":false}],
+			"mpims":[{"id":"G1"}],
+			"threads":{"has_unreads":true,"mention_count":1}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.api.clientCounts(context.Background())
+	if err != nil {
+		t.Fatalf("clientCounts: %v", err)
+	}
+	if all := seen(); len(all) != 1 || all[0].method != "client.counts" {
+		t.Fatalf("posted %+v", all)
+	}
+	if len(got.Channels) != 1 {
+		t.Fatalf("%d channels", len(got.Channels))
+	}
+	c := got.Channels[0]
+	if c.ID != "C1" || c.Latest != "1700000000.000100" || c.LastRead != "1700000000.000000" {
+		t.Fatalf("channel = %+v", c)
+	}
+	if c.MentionCount != 2 || !c.HasUnreads || !c.Muted {
+		t.Fatalf("channel = %+v", c)
+	}
+	if len(got.IMs) != 1 || got.IMs[0].ID != "D1" || got.IMs[0].HasUnreads {
+		t.Fatalf("ims = %+v", got.IMs)
+	}
+	if len(got.MPIMs) != 1 || got.MPIMs[0].ID != "G1" {
+		t.Fatalf("mpims = %+v", got.MPIMs)
+	}
+	if !got.Threads.HasUnreads || got.Threads.MentionCount != 1 {
+		t.Fatalf("threads = %+v", got.Threads)
+	}
+}
+
+func TestAuthTestGivesTheTeamAndTheBaseToAskOn(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"auth.test": `{"ok":true,"team_id":"T01","team":"acme","user_id":"U01","user":"aarav",
+			"url":"https://acme.slack.com/","team_domain":"acme"}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	info, err := w.api.authTest(context.Background())
+	if err != nil {
+		t.Fatalf("authTest: %v", err)
+	}
+	if all := seen(); len(all) != 1 || all[0].method != "auth.test" {
+		t.Fatalf("posted %+v", all)
+	}
+	if info.TeamID != "T01" || info.Team != "acme" || info.UserID != "U01" || info.User != "aarav" {
+		t.Fatalf("info = %+v", info)
+	}
+	if got := apiBaseFrom(info.URL); got != "https://acme.slack.com/api/" {
+		t.Fatalf("the base worked out from %q is %q", info.URL, got)
+	}
+}
