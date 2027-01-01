@@ -252,6 +252,25 @@ pub struct Scroll {
     /// The last message there was when it was last drawn.
     pub last: std::cell::RefCell<String>,
 }
+/// The rail's three views of the sidebar, as in Slack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Home,
+    Dms,
+    Activity,
+}
+
+impl Tab {
+    pub const ALL: [Self; 3] = [Self::Home, Self::Dms, Self::Activity];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Home => "Home",
+            Self::Dms => "DMs",
+            Self::Activity => "Activity",
+        }
+    }
+}
 
 /// One bookmark: what to call it and where it goes. A bookmark with no link still
 /// lists, because the title is the only thing the user can act on.
@@ -689,6 +708,8 @@ pub struct App {
     /// The words last written to the account for each place, so the same draft is not written
     /// twice. This one is this branch's own: main has no cloud drafts at all.
     pub sent_drafts: HashMap<String, String>,
+    /// Which of the rail's three views the sidebar is showing.
+    pub tab: Tab,
     pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
@@ -2063,6 +2084,7 @@ impl App {
             scroll: Scroll::default(),
             thread_scroll: Scroll::default(),
             sent_drafts: HashMap::new(),
+            tab: Tab::Home,
             recent: Vec::new(),
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
@@ -2948,6 +2970,41 @@ impl App {
             .collect();
         for text in going {
             self.send_failed(&text, "offline");
+        }
+    }
+
+    /// Put words on the clipboard through the loop, which is the only thing that can.
+    pub fn copy(&mut self, text: String, said: &str) {
+        self.effects.push(Effect::Copy(text));
+        self.status = said.into();
+    }
+
+    /// Go to what was said on a day in the open channel.
+    pub fn jump_to_day(&mut self, midnight: i64) -> Result<(), String> {
+        let Some(channel) = self.open_id().map(str::to_owned) else {
+            return Err("no channel is open".into());
+        };
+        self.paging = true;
+        self.ask(
+            "history",
+            serde_json::json!({"channel_id": channel, "around": format!("{midnight}.000000"), "show": "yes"}),
+        );
+        Ok(())
+    }
+
+    /// Mark a channel read up to a message.
+    pub(crate) fn mark_row(&mut self, row: usize, ts: &str) {
+        let row = &mut self.rows[row];
+        let new = ts.parse::<f64>().unwrap_or(0.0) > row.last_read.parse().unwrap_or(0.0);
+        if !row.member || !new && row.unread == 0 && row.mention == 0 {
+            return;
+        }
+        (row.unread, row.mention) = (0, 0);
+        ts.clone_into(&mut row.last_read);
+        let channel = row.id.clone();
+        self.ask("mark_read", serde_json::json!({"channel_id": channel, "ts": ts}));
+        if self.tab == Tab::Activity {
+            self.rebuild_order();
         }
     }
 
