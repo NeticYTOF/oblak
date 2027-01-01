@@ -2991,3 +2991,18 @@ Each of the eighty was matched against the `commands` map, and the ones that did
 That last group is the paragraph that matters. Those seven are the manager's command set, and they are exactly the names this TUI was asking into a switch that had no handler for them - the same list that came out of the adapter audit as nine dead sends, with `connect_all` and `upload_cancel` alongside. The TUI was written against the manager layer, the layer the binary does not build. That is why nine of its asks went nowhere, why the renames were repair rather than tidying, and why the Activity card drew empty while a test said its shape was right.
 
 Two ways forward, and they are the same choice as the reply-shape one: either the live layer grows the seven commands the TUI wants, or the TUI stops asking for them. Tonight did the second for all seven, with a comment at each site. If the first is what he wants, the work is seven handlers in `commands.go`, and this page says which seven.
+## the seven with no live twin: four grown, three left
+
+Grown on the live layer, on 1 January night:
+
+- **`dnd`** - reads `dnd.info` for the signed-in user, and sets or ends a snooze with `dnd.setSnooze` and `dnd.endSnooze`. A `minutes` above zero sets, below zero ends, absent reads.
+- **`presence`** - up to fifty people, one `users.getPresence` each and in order, `unknown` for anyone Slack will not answer for. `set_presence` remains the write; this is the read the DM list makes.
+- **`mark_all_read`** - one `client.counts`, then one `conversations.mark` per unread channel at its newest message, capped, with what was skipped and what failed named in the answer rather than swallowed.
+- **`diagnostics`** - this process's own state: version, protocol, session, socket, cache occupancy, caps, and rss when the OS answers. It asks Slack nothing, because a screen that needs the network cannot tell you why the network is the problem.
+
+Left out, with the reason in the map:
+
+- **`prefs` and `set_pref`** - Slack has no API that writes a preference. The read is `notify`, and a settings card that offers a switch with nothing behind it is the bug this whole night was about.
+- **`workspaces`** - this sidecar is one team. A list of one is not a list.
+
+That closes the seven. What is still owed is a test for each of the four, of the kind written tonight: one that fails when the handler is reverted, on the live path, with the fake Slack answering.

@@ -1,3 +1,8 @@
+> **Read this first.** This TUI was written against a layer `main()` never builds. The binary
+> makes a `client` and calls `serve`; a `manager` with eighty methods sits beside it, reachable
+> only from tests, and the names the TUI asks for are the manager's names. Nine of its asks went
+> nowhere for that reason. `docs/audits.md` has the count and the sort; every page below should
+> be read knowing which layer it describes.
 # oblak docs
 
 Eleven documents, in the order someone should read them.
