@@ -83,11 +83,37 @@ func dial(ctx context.Context, base, teamID, token, cookie string) (*socket, err
 	header := http.Header{}
 	header.Set("Cookie", cookie)
 	header.Set("User-Agent", "Mozilla/5.0 oblak/0.1")
-	conn, _, err := d.DialContext(ctx, socketURL(base, teamID, token), header)
+	conn, resp, err := d.DialContext(ctx, socketURL(base, teamID, token), header)
 	if err != nil {
-		return nil, err
+		return nil, &dialError{err: err, status: statusOf(resp)}
 	}
 	return &socket{conn: conn, deadline: 60 * time.Second}, nil
+}
+
+// dialError is a handshake that did not become a socket, with the status Slack answered
+// with when there was one. A 401 or a 403 is a refusal, not a bad network.
+type dialError struct {
+	err    error
+	status int
+}
+
+func (e *dialError) Error() string { return fmt.Sprintf("dial: %s (status %d)", e.err, e.status) }
+func (e *dialError) Unwrap() error { return e.err }
+
+func statusOf(resp *http.Response) int {
+	if resp == nil {
+		return 0
+	}
+	return resp.StatusCode
+}
+
+// refused says whether Slack answered the handshake by refusing this session.
+func refused(err error) bool {
+	var d *dialError
+	if !errors.As(err, &d) {
+		return false
+	}
+	return d.status == http.StatusUnauthorized || d.status == http.StatusForbidden
 }
 
 // run reads until the connection dies. It is pinged every 24 seconds, and a 60

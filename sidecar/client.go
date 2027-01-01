@@ -167,6 +167,8 @@ func (k *client) run(name string, in args) (interface{}, error) {
 	data, err := do(w, ctx, in)
 	if ended(err) {
 		w.emit("session", w.who.public("expired"))
+		// Slack has already refused this session once, so the loop must not keep dialling
+		w.stopListening()
 	}
 	return data, err
 }
@@ -281,6 +283,8 @@ type workspace struct {
 	watched []string // whose presence is wanted
 	sock    *socket
 	live    bool // a socket that has answered hello, so Slack is delivering
+	stop    chan struct{}
+	stopOnce sync.Once
 	lookups chan struct{}
 	tally   tally // of one that is not open
 }
@@ -291,6 +295,7 @@ func newWorkspace(who session, out *conn) *workspace {
 		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
+		stop: make(chan struct{}),
 	}
 }
 

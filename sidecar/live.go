@@ -23,10 +23,12 @@ func (w *workspace) listen() {
 }
 
 func (w *workspace) keep(onFrame func(frame), lost func()) {
-	for attempt := 0; w.ctx.Err() == nil; attempt++ {
+	refusals := 0
+	for attempt := 0; w.ctx.Err() == nil && !w.stopped(); attempt++ {
 		began := time.Now()
 		sock, err := dial(w.ctx, w.who.socketBase(), w.who.TeamID, w.who.Token, w.who.Cookie)
 		if err == nil {
+			refusals = 0
 			sock.onFrame = onFrame
 			w.mu.Lock()
 			w.sock = sock
@@ -41,6 +43,15 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 		if w.ctx.Err() != nil {
 			return
 		}
+		if refused(err) {
+			refusals++
+			if refusals >= 2 {
+				// Slack refused the handshake twice. No number of retries fixes a dead
+				// session; only a new sign-in does.
+				w.emit("session", w.who.public("expired"))
+				return
+			}
+		}
 		if time.Since(began) > time.Minute {
 			attempt = 0
 		}
@@ -48,8 +59,30 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 		wait := backoff(min(attempt, 5)) + time.Duration(rand.IntN(500))*time.Millisecond
 		select {
 		case <-time.After(wait):
+		case <-w.stop:
+			return
 		case <-w.ctx.Done():
 		}
+	}
+}
+
+// stopListening ends the socket loop for good: Slack has refused this session, so
+// dialling again cannot help. Nothing else is cancelled - the workspace stays usable, so
+// a later command is told invalid_auth rather than a context error.
+func (w *workspace) stopListening() {
+	if w.stop == nil {
+		return
+	}
+	w.stopOnce.Do(func() { close(w.stop) })
+}
+
+// stopped says whether the loop has been told to stop dialling.
+func (w *workspace) stopped() bool {
+	select {
+	case <-w.stop:
+		return true
+	default:
+		return false
 	}
 }
 
