@@ -191,6 +191,18 @@ struct WireMessage {
     /// and a message with none carries no field at all.
     #[serde(default, deserialize_with = "per_item")]
     cards: Vec<WireCard>,
+    /// Whether Slack reports the message pinned.
+    #[serde(default)]
+    pinned: bool,
+    /// A reply that was also sent to the channel.
+    #[serde(default)]
+    is_broadcast: bool,
+    /// The name a message of ours went out under before it had a ts, so its echo can be matched.
+    #[serde(default)]
+    client_id: Option<String>,
+    /// The name a bot said it under.
+    #[serde(default)]
+    bot_name: Option<String>,
 }
 
 /// One file in a files search answer: `{id, name, mimetype, bytes, permalink, thread_ts}`
@@ -1855,6 +1867,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             files: files_of(m.files),
                             blocks: m.blocks,
                             cards: cards_of(m.cards),
+                            pinned: m.pinned,
+                            is_broadcast: m.is_broadcast,
+                            client_id: m.client_id,
+                            bot_name: m.bot_name,
                             ..Default::default(),
                         };
                         // 10.4: a reply to the thread that is open lands in the pane. Nothing did
