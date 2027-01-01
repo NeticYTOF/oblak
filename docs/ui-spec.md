@@ -922,7 +922,9 @@ filters.
 - Unreads are per channel, collapsed to one row per channel with a count, and
   expand with `→` into the messages since the read cursor (loaded on demand, not
   fetched up front).
-- A `Mark all read` action exists behind a confirm.
+- A `Mark all read` action exists behind a confirm. **Waiting, 2 jan:** nothing sends
+  `mark_all_read` - not the loop, not the outbox - so the control is not drawn. The command is in the
+  sidecar (`commands.go:56`) and the appendix lists it against this screen.
 
 **Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
 mentions, `ThreadUpsert` for followed threads, `mark_read`.
@@ -963,8 +965,10 @@ one is too old`, and the composer closes with the text preserved as a draft.
 - Shown on DM rows and in the DM header. Not shown next to message senders; Slack
   itself only shows it in the DM list and profiles, and a column of dots in a
   channel is noise.
-- `PresenceChanged` updates the row in place. Presence is fetched only for DMs in
-  the visible sidebar range, never for the whole workspace.
+- `PresenceChanged` updates the row in place. **Corrected 2 jan:** nothing fetches presence. No path
+  sends the `presence` command, so a DM row shows a dot when Slack pushes one and nothing when it does
+  not. Fetching it for the DMs in the visible range, and never for the whole workspace, is what this
+  section asks for and what no code does yet.
 - Own presence is settable in settings (`active` / `away`) and through
   `set_presence`; the status line shows `◌ dnd` when a snooze is active.
 
@@ -974,9 +978,12 @@ one is too old`, and the composer closes with the text preserved as a draft.
   `alice is typing…`, `alice and bob are typing…`, `alice, bob and 2 others are
   typing…`. It clears on `expires_at` or when a message from that person arrives.
 - Typing in a thread shows only in that thread pane.
-- We send `typing{start}` on the first keystroke after 1 s of no input and
-  `typing{stop}` after 4 s idle or on send. Never more than one start per 4 s per
-  channel: Slack rate-limits it and it is rude.
+- We send `typing{start}` on the first keystroke after 1 s of no input, at most once
+  every 4 s (`main.rs:1852-1866`). **Corrected 2 jan:** there is no `typing{stop}`. The client asks for
+  one shape and `workspace.typing` (`commands.go:958`) sends one frame; Slack expires typing by itself,
+  so the screen is right and this sentence was describing a frame nothing sends. The thread is not
+  carried either: `thread_ts` is sent by the client and dropped by the handler, so typing in a thread
+  shows in the channel. **Waiting:** that two-line fix in the handler.
 - Typing indicators are never shown for the sidebar, only for what is open.
 
 **Data**: `TypingStart`, `typing`, `PresenceChanged`, `set_presence`,
@@ -1067,7 +1074,9 @@ dms | all | nothing`, keywords, quiet hours.
   version, session state, websocket state, last 20 errors with codes, current RSS
   of both processes, event queue depth, image cache bytes, store row counts. Read
   only, copyable with `y`. This is the screen that answers "why is it slow"
-  without a debugger.
+  without a debugger. **Waiting, 2 jan:** the key returns `Action::Diagnostics` and the arm is empty,
+  because the workspace's `diagnostics` answers a thinner shape than this list asks for
+  (`main.rs:1219-1227`). The pane is not drawn until one of the two moves.
 - **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
   with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
   in the product, not in a conversation.
@@ -1166,8 +1175,11 @@ These are real unknowns. Each has a fallback so the UI can be built now.
 
 Huddles, calls, Slack AI, Workflow Builder, app modals and buttons, admin and
 compliance, Slack Connect invitations, canvas editing beyond reading, lists,
-scheduled messages, reminders, and mobile push. Each is either service-bound or
-outside a terminal; none gets a fake screen.
+and mobile push. Each is either service-bound or outside a terminal; none gets a fake screen.
+
+Scheduled messages and reminders are **in** v1, not out of it: the client asks `schedule`, `scheduled`,
+`remind`, `reminders`, `unschedule` and `finish_reminder`, and the sidecar answers all six. This list
+said otherwise until 2 jan, which is the sort of thing a builder reads once and believes.
 
 ### 12.4 One page, for the impatient
 
@@ -1281,4 +1293,21 @@ One row per command the sidecar answers, with the files in the TUI that ask for 
 | `unschedule` | cards.rs |
 | `upload` | cards.rs, complete.rs, main.rs |
 | `usergroups` | apply.rs, complete.rs, main.rs |
-Five of the eighty-three are asked by nothing yet, and all five are kept: they are surfaces that have not been drawn rather than commands that should not exist. ``draft`` wants a drafts card that opens one; ``login_cancel`` wants a sign-in card that can be cancelled; ``mark_all_read`` wants a control that marks every unread channel; ``mark_thread`` wants a follow control in the thread pane; ``statuses`` wants the people card to say who is around. Each row in the table above says which screen it is waiting for, so the work is visible as work rather than sitting in a list of things nothing uses.
+Five of the eighty-three are asked by nothing yet, and all five are kept: they are surfaces that have not been drawn rather than commands that should not exist. ``draft`` wants a drafts card that opens one; ``login_cancel`` wants a sign-in card that can be cancelled; ``mark_all_read`` wants a control that marks every unread channel; ``mark_thread`` wants a follow control in the thread pane; ``statuses`` wants the people card to say who is around. Each row in the table above says which screen it is waiting for, so the work is visible as work rather than sitting in a list of things nothing uses.False## three things a builder has to know about commands
+
+1. **An ask goes out verbatim and nothing checks it.** A card or a key pushes to `app.outbox` and the
+   loop sends it unchanged (`main.rs:349-356`). A payload has to be complete at the moment it is
+   pushed, and `save_file` was not: the card sent a file id and the sidecar refused it for want of a
+   destination, while the key built one. Both faults of that shape found on 2 jan are in
+   `docs/outbox-payloads.md`.
+2. **`team_id` is ignored by the workspace runtime.** No handler reads it, and almost no ask sends it.
+   A command works without it because the handler is a method on the open workspace - not because the
+   field is optional.
+3. **A row in the appendix is not a reachable surface.** Five commands have no screen, and two more -
+   `mark_all_read` and `diagnostics` - have a screen described in section 10 that is not drawn. The
+   appendix says which commands are unasked; the marks above say which promises are waiting.
+
+The visual and numeric claims in sections 4, 5, 7 and 9, and every frame sketch in section 10, need a
+drawn frame to be evidence rather than intent. None has been drawn since the merge. The koi-mode
+screenshot in the 04:00 window is the first one, and it does double duty: it shows the client and it
+is what makes these sections checkable.
