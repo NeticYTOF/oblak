@@ -648,6 +648,15 @@ func page[T any](all []T, f url.Values, limit int) ([]T, string) {
 // chat.command, commands.list, and drafts.list and .create/.delete. A guess that is wrong
 // makes a test pass against a Slack that does not exist. The first real workspace settles
 // each one, and docs/audits.md 37.4 lists the ones that matter first.
+//
+// Read field by field against those docs on 1 Jan, and the documented answers carry every
+// field this client reads, with one exception that costs nothing: conversations.list does
+// not put `last_read` on a channel, and the client only takes it as an override on top of
+// client.counts, so a real workspace and this fake behave the same way. The message object
+// here carries reply_count, reply_users, client_msg_id, subscribed, last_read and pinned_to,
+// which the docs' example answer does not show; that example is one plain message, so it
+// settles none of them and they stay unverified rather than fixed. files.list pages with
+// `paging` (count, total, page, pages) and has no cursor, which is why this fake answers one.
 
 func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 	id := f.Get("channel")
