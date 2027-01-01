@@ -833,8 +833,11 @@ uploaded as-is; no clipboard image capture in v1.
 `failed` (`✕ failed, ⏎ retry`), `too big` (Slack's own limit, said plainly),
 `unsupported preview` (`no preview in a terminal`).
 
-**Data**: `FileRef`, `save_file{file_id, to_path}`, `upload_begin`,
-`upload_finish`, `FileShared`.
+**Data**: `save_file{file_id, to_path}` and `upload`, which is one command and answers when it is done.
+**Corrected 2 jan:** this line used to name `upload_begin`, `upload_finish` and `FileShared`, which
+nothing emits - a shared file arrives as a `message_new` with `files` in it. The `downloading (42%)`
+state above therefore cannot be drawn yet: no progress is reported, which is the `save_progress` gap in
+`docs/manager-deletion.md` seen from this side.
 
 ### 10.8 Search
 
@@ -855,7 +858,7 @@ uploaded as-is; no clipboard image capture in v1.
   which.
 - Filters are typed into the query as Slack syntax (`in:#general`, `from:@alice`,
   `before:2026-12-01`) and shown as chips under the query line when recognised.
-- Results are server-side, paged 20 at a time, loaded on `↓` past the last row.
+- Results are server-side, 40 at a time (the sidecar asks Slack for `count: 40`), loaded on `↓` past the last row.
   The query is not re-run on every keystroke: it runs on `Enter`, and a change to
   the query after results clears them.
 - `Enter` opens the result in place (channel + message selected), and `Esc`
