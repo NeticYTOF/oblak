@@ -224,9 +224,6 @@ fn draw_edge(f: &mut Frame, area: Rect, focused: bool) {
 
 fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
-    // The team, and beside it who this workspace is signed in as: the one place a person
-    // looks when the wrong account is open. Without a name it is the team alone, and no
-    // separator promises a value that is not there.
     // The team and the account both, when the sidebar is wide enough for the pair. When it
     // is not, the account alone: a name cut to `aar…` is worse than no team, because the
     // name is what the line is for, and the status line still carries the team.
