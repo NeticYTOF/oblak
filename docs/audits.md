@@ -1843,10 +1843,10 @@ blocking stays blocked:
 two places produce a lost reply, and both are reachable:
 
 1. the sidecar's `put` refuses a frame over `maxLineBytes` and returns before writing anything
-   (`ipc.go:72`). if the reply to some id was the frame that was too big, that id is never
-   answered at all. the caller of `put` gets the error; whether the command loop turns that into
-   a small error reply for the same id is the thing to check in the window, and the answer
-   decides whether this is a bug or only a risk.
+   (`ipc.go:72`), so the reply to that id is not written. this one is already handled: the
+   command loop answers the same id with `too_large` when its reply could not be written
+   (`client.go:139`, `:140`), and that reply is small enough to go out. checked while writing
+   this, and it corrects what i expected.
 2. the client drops a line it cannot parse without a word: `Err(IpcError::BadJson(_)) => {}`
    in `ipc.rs`. a truncated or corrupt reply is silently discarded, and its id is lost with it.
 
@@ -1857,9 +1857,9 @@ caught, and the symptom would be a stuck ask rather than a failed test.
 
 the fix has two halves and only one of them is mine:
 
-- sidecar: where a reply cannot be written, write a small error reply for that id instead of
-  nothing. that is testable with a fake that returns a body over the limit for one request, and
-  the assertion is the shape of the reply that comes back, not a screenshot.
+- sidecar: nothing to do, and a test worth having so it stays true. a fake slack that returns a
+  body over the limit for one request, and the assertion is that a reply with that id came back
+  at all. `client.go:139` is the line that makes it true.
 - client: a deadline per ask, and one sentence on the status line when it passes. the client
   half is ui-adjacent but not drawing - it is a `Due::` entry and a status string, the same
   mechanism `mark_read` and `typing` already use.
@@ -1968,7 +1968,8 @@ needs nothing.
 none of it is applied. it is read-only work in a no-build window, and every one of the four
 needs a test that has to be written where it can be run. the order i would take them: 31.2's
 draft-on-the-way-out (cheap, no new state, and it is the one that loses a message), then 31.1's
-sidecar half (a reply for an id that could not be answered), then 31.3, then the paragraph.
+client half (a deadline per ask, and a test pinning the frame limit on both sides so a mismatch
+cannot turn into a stuck ask), then 31.3, then the paragraph.
 
 with this the seam is read from all three ends - the store (29), the sidecar (30), the binary
 (31) - and the five findings here are the only places where one end assumes something the other
