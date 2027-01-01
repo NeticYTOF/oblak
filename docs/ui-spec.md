@@ -1097,8 +1097,9 @@ reply arrive live, kill the sidecar and watch it recover.
   sidecar replaced by a fake that replays protocol lines) and asserts the exact
   frame at 80x24, 120x40 and 200x60.
 - Memory and timing are measured, not estimated: `perf_rss_idle` and
-  `perf_frame_time` run on the fixture, and the numbers are printed in the commit
-  message.
+  `perf_frame_time` are meant to run on the fixture, and the numbers are meant to be printed in
+  the commit message. On this branch neither exists, so nothing in this document is measured yet -
+  see the note under the budget table.
 - Nothing is called working because it builds.
 
 ## 12. Appendix
