@@ -71,6 +71,10 @@ re-run the whole window after a revert.
 | `row.archived` | `c0f0160` | - |
 | `is_deleted` in `apply_history` | `bc781b1` | - |
 | the store `Message`'s fields | `2ff37e5`, `d5e62f6` | - |
+| `save_args`, `to_path` in main.rs | `0fa62f7` | - |
+| `SLOW`, `INFLIGHT_MAX` | `377c36a` (it is in the timeout set, so `57c6c5a`'s row takes it too) | - |
+| `open_dm` or `history` in `Action::OpenChannel` | `2c1efcb` | - |
+| `send_wait` in `Action::SendToThread` | `5bce9bf` | - |
 | anything older than tonight | `524d0e9` -> `1c01256` -> `eacf050` | - |
 
 If the error names nothing on this page, it is in the merge itself and the last row applies.
