@@ -167,9 +167,15 @@ workspace it asked for.
 - **Own sends are optimistic.** The UI draws the message at once under a
   `client_id`. The reply and the socket's echo both carry it, in either order.
 - **Errors are named.** `code` is Slack's own where there is one. `fatal` means the
-  session is over, and only signing in again helps.
-- **Rate limits are visible.** `ratelimited` carries `retry_after`. The UI waits
-  that long, says so, and asks again.
+  session is over, and only signing in again helps: that is `invalid_auth`, `not_authed`,
+  `token_revoked`, `token_expired` and `account_inactive`, and nothing else. A code Slack
+  lists as its own failure rather than the request's (`fatal_error`, `internal_error`,
+  `service_unavailable`, `request_timeout`) is marked transient on the way out, so a caller
+  decides whether to try again by asking the error instead of matching the string.
+- **Rate limits are visible.** `ratelimited` carries `retry_after`. Slack sends that code
+  two ways, behind a 429 and inside an `ok:false` body, and both become the same thing here:
+  the wait is read from the same header, and 30 seconds is used when it is missing. The UI
+  waits that long, says so, and asks again.
 - **A reply that is too big is named.** `too_large` means the reply itself would have
   been over the 8 MiB line, so the id is answered with a small error instead of with
   nothing. Nothing is truncated on the way out: a half line is worse than a refusal.
