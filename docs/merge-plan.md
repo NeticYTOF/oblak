@@ -1,0 +1,139 @@
+# merging the three branches: what is actually there
+
+written on paper, before any of it is run, because the window should execute a list and not make
+thirty judgements at five in the morning. every number here came out of git, and the commands that
+produce them are named so anybody can check a row without trusting this page.
+
+## the numbers
+
+- `main` is `e249738`, 31 dec 21:05, "opus's theme work, committed as it stood on 31 dec".
+- `backend/audits` is main plus **202 commits**, and **behind main by 0**. main is an ancestor of it.
+- `backend/sessions` is **1,626 commits ahead of main and 7 behind**. main is not an ancestor of it.
+- both branches left `0e29468` on 24 dec, three hours apart: sessions at 18:36, audits at 21:32.
+- sessions stopped on 29 dec 15:49. audits is live.
+
+**so `#2` is a fast-forward.** `git merge --ff-only backend/audits` on main has no conflicts, no
+resolution and no judgement: 202 commits land and the tree is audits'. that is the whole of #2.
+
+**`#3` is the only real merge in the set**, and it is the one this page is about. `#1` targets
+sessions and is untouched.
+
+## why it is not a thirty-file merge
+
+`git merge-tree --write-tree origin/backend/sessions origin/backend/audits` reports 30 paths. the
+count is right and the shape it suggests is wrong, because the two branches are not two attempts at
+the same files. they are two whole clients.
+
+**two sidecars that speak different vocabularies.** the command names each side dispatches:
+
+- both have: `sidebar`, `history`, `thread`, `send`, `edit`, `delete`, `react`, `pin`, `pins`,
+  `bookmarks`, `join`, `leave`, `invite`, `kick`, `open_dm`, `search`, `files`, `typing`, `upload`,
+  `save_file`, `person`, `directory`, `channel_info`, `permalink`, `usergroups`, `reactions`,
+  `set_status`, `set_presence`, `snooze`, `emoji`, `activity`, `channels`, `unreact`, `set_topic`.
+- sessions only: `conversation_open`, `people`, `workspaces`, `upload_begin`, `upload_commit`,
+  `upload_finish`, `upload_cancel`, `save_thumb`, `follow_thread`, `members`, `drafts`, `save_draft`,
+  `delete_draft`, `create_channel`, `rename_channel`, `connect_all`, `presence`, `dnd`,
+  `channels_page`, `diagnostics`, `mark_all_read`, `unsnooze`, `prefs`, `set_pref`, `own_profile`,
+  `search_files`, `archive_channel`, `disconnect`, `logout`, `login`.
+- audits only: `unsave`, `saved`, `mark_unread`, `mark_thread`, `threads`, `create`, `rename`,
+  `set_purpose`, `archive`, `mute`, `notify`, `set_keywords`, `star`, `move`, `create_section`,
+  `delete_section`, `close_dm`, `add_bookmark`, `remove_bookmark`, `set_profile`, `remind`,
+  `reminders`, `finish_reminder`, `thumb`, `slash`, `schedule`, `scheduled`, `unschedule`,
+  `forward`, `commands`, `sections`.
+
+**two source sets that are disjoint where it matters.** sessions has `cache.go`, `log.go`,
+`notify.go`, `runtime.go`, `sessions.go`, `rss_other.go`, `rss_windows.go`, and none of `client.go`,
+`commands.go`, `demo.go`, `files.go`, `live.go`, `queue.go`, `quiet.go`, `wire.go`. audits has
+exactly the other way round. `serve` has a different signature on each side: two arguments on
+sessions, three on audits (`serve(r io.Reader, c *conn, k *client)`).
+
+**two UIs.** sessions: `imgcache`, `mrkdwn`, `palette`, `preview`, `rss`, `ui_state`, `window`.
+audits: `icons`, `looks`, `markup`, `motion`, `paint`, `scenery`, `theme`, `ui/` as four modules.
+
+a merged tree therefore carries two sidecars, two UIs, and a Rust half that can drive neither
+sidecar of the other branch, because the command names differ by about twenty. resolving thirty
+files hunk by hunk cannot fix that: the resolution has to be one lineage, whole, and then whatever
+the other side has that is worth keeping gets ported by hand.
+
+## the four modify/deletes, not two
+
+| path | sessions | audits | resolution if main keeps audits |
+| --- | --- | --- | --- |
+| `crates/oblak-store/src/window.rs` | modified, +182/-10 | deleted in `2cf857b` | stays deleted. the commit that deleted it says nothing ever called the store |
+| `crates/oblak-tui/src/palette.rs` | modified, +373/-12 | deleted in `bef456c` | stays deleted. audits' theme is `theme.rs`, which sessions does not have |
+| `crates/oblak/src/boot.rs` | modified, +8/-5 | deleted in `bef456c` | stays deleted. audits' `main.rs` does not call it |
+| `sidecar/cache.go` | modified, +258/-22 | deleted in `6d99bc5` | stays deleted. audits' sidecar caches in `quiet.go` and `queue.go` |
+
+the earlier note to him said two. it is four, and the reason each stays deleted is the same: audits
+deleted the file because the thing it did moved somewhere else, and the somewhere else is in the
+tree.
+
+## the thirty paths
+
+verdicts are by lineage, plus the one fact that decides each row. "audits" means the merged tree
+takes audits' version of the path; the sessions column then says what does not come across.
+
+| path | sessions changed | audits changed | resolution |
+| --- | --- | --- | --- |
+| `.gitignore` | adds `sidecar/*.jsonl` | removes it | audits: `sidecar/test.jsonl` is a committed fixture there |
+| `Cargo.lock` | +193/-1 | +260/-9 | neither. regenerate from the merged `Cargo.toml`s, never hand-merge |
+| `README.md` | +92/-15 | +73/-12 | audits: it describes audits' tree |
+| `crates/oblak-store/src/lib.rs` | +55/-4, adds `Store`, `UiState`, `window` | +23/-72, message types only | audits |
+| `crates/oblak-store/src/message.rs` | +66 | +155/-7 | audits |
+| `crates/oblak-tui/src/app.rs` | +2873/-9 | +1130/-40 | audits |
+| `crates/oblak-tui/src/apply.rs` | +4667/-154 | +1559/-127 | audits |
+| `crates/oblak-tui/src/fixture.rs` | +83/-13 | +11/-59 | audits |
+| `crates/oblak-tui/src/keymap.rs` | +8058/-58 | +933/-102 | audits |
+| `crates/oblak-tui/src/lib.rs` | six modules, sessions' | eight modules, audits' | audits: its module list is the files that exist |
+| `crates/oblak-tui/src/text.rs` | +88/-4 | +27/-6 | audits |
+| `crates/oblak-tui/src/ui.rs` | +11765/-182 | +344/-318 | audits |
+| `crates/oblak/src/ipc.rs` | +379/-23 | +140/-39 | audits |
+| `crates/oblak/src/main.rs` | +3649/-24 | +366/-51 | audits |
+| `docs/architecture.md` | downloads to `%LOCALAPPDATA%\oblak\files` on explicit save; logs behind `OBLAK_LOG` | `~/Downloads` by default (`files.go:148`); logs rotated and capped | audits: `files.go` exists only there, and the page must describe the tree |
+| `docs/memory.md` | +65/-10 | +54/-21 | audits |
+| `docs/protocol.md` | sessions' command table | audits' command table | audits: the page must describe the sidecar that ships |
+| `docs/ui-spec.md` | +532/-45 | +251/-205 | audits: it is the spec audited on 1 jan |
+| `sidecar/api.go` | +1825/-16 | +40/-35 | audits |
+| `sidecar/api_test.go` | +57/-2 | +5/-5 | audits |
+| `sidecar/ipc.go` | +829/-35, `serve(r, c)` | +73/-31, `serve(r, c, k)` | audits |
+| `sidecar/main.go` | two-argument serve | `demo` subcommand, `hello` frame | audits |
+| `sidecar/socket.go` | +60/-7 | +71/-9 | audits |
+| `sidecar/session.go` | +87/-8 | +12/-2 | audits: the comment names `docs/backend.md` 5, which exists |
+| `sidecar/reconnect_test.go` | added, 103 lines | added, 38 lines | audits: its rig is the one in the tree |
+| `sidecar/session_test.go` | added, 96 lines | added, 192 lines | audits |
+
+that is 26 content and add/add paths plus the four above: thirty.
+
+## what does not come across, and is the real cost
+
+by the command list, choosing audits drops these features outright: a split upload protocol
+(`upload_begin`, `upload_commit`, `upload_cancel`), drafts, the people and workspaces lists,
+`diagnostics`, `mark_all_read`, the prefs surface, `own_profile`, `search_files`, and a `login`
+and `logout` command in the sidecar. by the file list it drops sessions' 109 test files, against
+audits' 25, and the whole of opus's UI.
+
+none of that is recoverable by resolving a file. it is ported or it is lost.
+
+## what the window should do
+
+1. `#2` first, and as a fast-forward: on main, `git merge --ff-only backend/audits`. no
+   conflicts, no judgement, 202 commits. this is the only merge in the set that is safe at 04:00.
+2. `#3` only if he has chosen sessions over audits. then the merge is the other direction and this
+   page is the wrong page: main takes sessions' tree and audits' 202 commits are the ones at risk.
+3. `#1` untouched.
+4. if either merge is attempted, `Cargo.lock` is regenerated and never resolved by hand, and
+   `git merge --abort` is the answer to any doubt.
+
+## what only he can decide
+
+- **main is audits.** its sidecar, its UI, opus's theme as it stood on 31 dec. sessions' 1,626
+  commits stay off main and opus's UI never lands.
+- **main is sessions.** opus's UI and sessions' sidecar, and audits' sidecar, its 25 test files,
+  the fixes of 1 jan and tonight's twelve commits do not land. the sidecar work would be redone
+  against a sidecar that stopped on 29 dec.
+- **a third way, and it is a project, not a window:** main is audits now, and sessions' UI is
+  ported deliberately later, which needs an adapter for about twenty command names and a UI that
+  knows audits' shapes.
+
+this page does not choose. it says the choice exists, with the numbers, so the window is not the
+place where it gets made by accident.
