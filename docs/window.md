@@ -204,3 +204,14 @@ A stored count can only ever be a lie with a delay on it. So the gate fails on a
 The history that produced the rule is worth keeping, because it is the argument: 275 Go tests and 174 Rust tests were counted on `backend/audits` and carried across the merge. The merged tree has 566 `func Test` in `sidecar/*_test.go` and 672 `#[test]` across the crates - roughly twice, because it is two branches' worth of suite. A gate comparing the merged tree against those numbers would have reported a healthy tree as broken, or worse, waved through a broken one whose count happened to land near the old figure.
 
 One caveat that is a fact rather than a target: `sidecar/session_crypto_test.go` is tagged `//go:build windows`, so it only runs on Windows. On another platform the suite is five tests shorter and the count would not say why.
+## after the build, before the merge: `scripts/prove.ps1`
+
+The gate proves the suites. It does not prove the client, because a fake Slack answers whatever it is asked. This does: one command, against the account he is signed in to.
+
+    .\scripts\prove.ps1
+
+It reads the session he already has (run `oblak-sidecar login` once, and never from this script), connects to live, lists the sidebar, reads a page of a channel, sends a message with a unique marker, waits for the `message_new` that carries that ts back over the socket, edits it, waits for the `message_changed` that carries the new text, puts a file up, and finds that file in the channel's list. Each step prints PASS or FAIL with the value it saw, and the exit code is the number of failed steps.
+
+Two things it deliberately does not do. It does not sign in - a script that can sign in is a script that can sign in as somebody. And it does not delete what it made: deleting is a second write, so it names the ts and the file and leaves them for a person to decide about.
+
+If it fails at `a stored session exists`, nothing else is worth reading: run the login first.
