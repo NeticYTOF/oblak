@@ -141,6 +141,7 @@ more:
 
 That is the contract. The layout, the keys and the empty state's wording are Opus's.
 
+
 ## measured on the merged tree, 1 January
 
 read against the merged tree rather than against `backend/audits` before it.
@@ -149,8 +150,14 @@ read against the merged tree rather than against `backend/audits` before it.
 
 That does not make the renames pointless. Two names for one handler is two things to keep in step, and this TUI is the only caller that needs the second name. The renames go in as convergence, not as repair, and they are safe because the switch answers both.
 
-The real finding is `everyCommand`. It is the hand-written list in `sidecar/commandreply_test.go` of every name the switch answers, written out rather than derived so that a test cannot agree with the switch by construction. It has drifted: the switch registers more names than the list carries, and the names it leaves out are exactly the audits-era ones, `create`, `rename`, `archive`, `thumb`, `statuses`, `schedule`, `scheduled`, `unschedule`, `forward`, `slash`, `commands`, `save`, `unsave`, `saved`, `draft`, `edit_draft`, `mark_thread`, `move`, `mute`, `notify`, `set_keywords`, `star`. Two tests lean on that list: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. A command missing from the list is covered by neither, and the list's own comment says adding a command without adding it to the list is the one-line miss the test cannot see. That comment was right, and it has happened about twenty times.
+The real finding is `everyCommand`, the hand-written list in `sidecar/commandreply_test.go` of every name the switch answers, written out rather than derived so a test cannot agree with the switch by construction. Measured: the switch registers 73 names, the list carries 73, and 34 names do not overlap.
 
-Fixing the list is the next piece of work, and it is a test change, so it waits for 4am like every other one.
+Registered and missing from the list (34): add_bookmark, archive, close_dm, commands, create, create_section, delete_section, draft, edit_draft, finish_reminder, forward, mark_thread, mark_unread, move, mute, notify, remind, reminders, remove_bookmark, rename, save, saved, schedule, scheduled, set_keywords, set_profile, set_purpose, slash, star, statuses, threads, thumb, unsave, unschedule.
+
+Listed and not registered (34): archive_channel, channels, channels_page, connect, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, hello, login, logout, mark_all_read, members, notify_settings_get, notify_settings_set, own_profile, people, prefs, prefs_get, prefs_set, presence, rename_channel, save_thumb, search_files, session, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces. Of those, 13 appear somewhere in the sidecar at all, so they are either aliases or leftovers from a rename, and the rest are only in the list.
+
+Two tests lean on that list: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. A name on the wrong side of it is covered by neither, and the list's own comment says adding a command without adding it to the list is the one-line miss the test cannot see. Half the surface is on the wrong side, which means the two tests have been passing over a surface they do not describe.
+
+Fixing the list is a test change, so it waits for 4am like every other one. It is the first thing in the window after the build.
 
 What is owed on the reply side is unchanged: `directory` answers `{"users": [...], "next_cursor": "..."}` and this TUI reads `data["people"]`. Two names, one shape each, and the mismatch is silent, because the card draws empty rather than wrong.
