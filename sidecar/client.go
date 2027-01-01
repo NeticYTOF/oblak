@@ -208,22 +208,30 @@ func (k *client) connect(team string) (interface{}, error) {
 	}
 	k.switching.Lock()
 	defer k.switching.Unlock()
-	// whatever comes of this, the one before is not what is on screen any more
-	k.swap(nil)
-	k.hush(who.TeamID)
-	defer k.overhear(who.TeamID)
+
+	// build the candidate and ask Slack about it before anything on screen changes: a
+	// session Slack refuses must not take away the one that was working
 	w := newWorkspace(who, k.out)
 	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
 	_, err := w.api.authTest(ctx)
 	cancel()
-	if ended(err) {
-		w.cancel()
-		_ = k.out.emit("session", who.public("expired"))
-		return nil, err
+	if err != nil {
+		// no verdict from Slack is not a dead session. With one already open, that one
+		// stays and the switch is refused here; on a cold start the socket keeps trying,
+		// which is what a person opening the app with the network down needs. Only the
+		// paths that return shut the candidate; the cold start keeps it.
+		if ended(err) || k.current() != nil {
+			w.cancel()
+			if ended(err) {
+				_ = k.out.emit("session", who.public("expired"))
+			}
+			return nil, err
+		}
 	}
+	k.hush(who.TeamID)
 	k.swap(w)
 	_ = k.out.emit("session", who.public("connecting"))
-	// no answer is not a dead session: the socket keeps trying
+	k.overhear(who.TeamID)
 	go w.listen()
 	return who.public("connecting"), nil
 }

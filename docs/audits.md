@@ -853,15 +853,15 @@ Everything from `k.switching.Lock()` to the last return becomes this. The lookup
 	_, err := w.api.authTest(ctx)
 	cancel()
 	if err != nil {
-		w.cancel()
-		if ended(err) {
-			_ = k.out.emit("session", who.public("expired"))
-			return nil, err
-		}
 		// no verdict from Slack is not a dead session. With one already open, that one
 		// stays and the switch is refused here; on a cold start the socket keeps trying,
-		// which is what a person opening the app with the network down needs.
-		if open := k.current(); open != nil {
+		// which is what a person opening the app with the network down needs. Only the
+		// paths that return shut the candidate; the cold start keeps it.
+		if ended(err) || k.current() != nil {
+			w.cancel()
+			if ended(err) {
+				_ = k.out.emit("session", who.public("expired"))
+			}
 			return nil, err
 		}
 	}
