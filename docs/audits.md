@@ -750,6 +750,10 @@ a missing method in the interface is a small thing next to a type the two sides 
 
 ### the wire, read side by side, 2 jan
 
+The limit of this list, first: it compares names and tags only. It cannot see a name that decodes
+into the wrong Rust type, and it cannot see a field the Go side omits under `omitempty` against a
+Rust field that defaults, which is most of them. Do not read it as "the wire is fine now".
+
 Every Go struct in `sidecar/` that carries json tags, against the Rust struct each event is decoded
 into. No renames on the Rust side, so a serde field name is the wire name exactly. Biggest first.
 
