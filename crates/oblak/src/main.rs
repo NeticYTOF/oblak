@@ -1914,7 +1914,10 @@ fn connect_requests(
     // heard of it. One request puts it back.
     if done.connect && done.reopen && live {
         if let Some(args) = reopen_args(app) {
-            out.push(("open_dm", args));
+            // `history`, for the same reason `Action::OpenChannel` asks for it: a channel is
+            // already a conversation, and `open_dm` reads only `users` (`commands.go:1583`), so
+            // the reopen used to be a request Slack refused and the pane came back empty.
+            out.push(("history", args));
         }
         done.reopen = false;
     }
@@ -1960,7 +1963,11 @@ fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))?;
-    Some(serde_json::json!({ "team_id": app.team_id, "channel_id": id }))
+    Some(serde_json::json!({
+        "team_id": app.team_id,
+        "channel_id": id,
+        "limit": app.history_page(),
+    }))
 }
 
 /// The payload for `save_file`: what the asker sent, with a destination added when it has none.
