@@ -49,7 +49,15 @@ func TestTheStatusesAreListedFromWhatTheBridgeGaveUs(t *testing.T) {
 			t.Fatalf("%s is listed as having a status and is not in the directory", s.UserID)
 		}
 	}
-	if got.Count == 0 {
-		t.Skip("no seeded user has a status, so this workspace cannot show the projection")
+	// the demo seeds exactly two: alice with a palm tree and carol with headphones, and both
+	// of them sorted before the people who have nothing set
+	if got.Count != 2 {
+		t.Fatalf("%d people have a status, wanted the two the demo seeds", got.Count)
+	}
+	if got.Statuses[0].Name != "alice" || got.Statuses[0].Emoji != ":palm_tree:" || got.Statuses[0].Text != "back on monday" {
+		t.Fatalf("first is %+v, wanted alice with a palm tree and back on monday", got.Statuses[0])
+	}
+	if got.Statuses[1].Name != "carol" || got.Statuses[1].Emoji != ":headphones:" || got.Statuses[1].Text != "focusing" {
+		t.Fatalf("second is %+v, wanted carol with headphones and focusing", got.Statuses[1])
 	}
 }
