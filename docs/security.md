@@ -22,7 +22,9 @@ The log is opt-in: `OBLAK_LOG=1`, `%LOCALAPPDATA%\oblak\log\sidecar.log`, capped
 
 Three call sites write to it - a frame that panicked, a workspace that expired, and a reconnect loop that panicked - and none of them is given a token or a message. The expired line passes its error through `safeErrorText`, which replaces every URL and every `xox*`/`xapp-` token with `[removed]` before anything else sees it, and caps the length.
 
-The token travels in a POST **body** (`form.Set("token", â€¦)`), and the cookie in a header. Nothing puts either in a URL, which matters because URLs are what end up in logs, error strings and diagnostics screens by accident.
+The token travels in an **`Authorization: Bearer` header** on every Web API call, and the cookie in a header beside it. It used to be a form field, which meant every request body carried it; a proxy that logs bodies is common, and a header is not in that log.
+
+The websocket handshake is the exception, and it is not ours to change: `socketURL` puts the token in the query string because that is what Slack's own web client does and the gateway reads it there - the comment calls it the protocol fingerprint, and it is. So a local proxy or a network log that records URLs would see the token on that one request. What keeps it out of our own surfaces is `safeErrorText`, which scrubs every URL and every `xox*` token before anything reaches a log or a diagnostics answer.
 
 ## what a test or the demo can write
 
@@ -43,5 +45,7 @@ The test rig goes further: the reader that drains the sidecar's output in `clien
 Named rather than left out:
 
 - **A panic is not scrubbed.** A Go panic prints to stderr, which the TUI inherits, so it lands on the terminal and nowhere else. If a panic value ever carried a URL or a token it would be on the screen. Nothing in the sidecar panics with one today; the recovery sites log the type and the value through `logf`, which does not scrub the value itself.
-- **A proxy that logs request bodies sees the token.** It is in the form body because Slack's web API takes it there. Nothing in this code can change that; it is a fact about the endpoint.
+- **The websocket URL carries the token**, because the handshake is the web client's own query string. Not fixable here; named so nobody reads "the token is a header now" as "the token is never in a URL".
 - **`%APPDATA%` permissions are the platform's**, not ours, as above.
+
+- **The bearer header may not be enough for an xoxc token.** Slack documents it for the Web API, and this is the one kind of token that clients usually send as a body field. If Slack refuses it the reply is `not_authed` or `invalid_auth` and the session will not connect - loudly, on the first call. There is deliberately no fallback to the body: a silent fallback would put the token back in the body on exactly the machines where the log matters.
