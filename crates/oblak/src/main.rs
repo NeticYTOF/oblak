@@ -895,8 +895,8 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    // 10.21: the open channel's files, twenty to a page, with the cursor the last
-                    // answer carried when there is one (review-log 641).
+                    // 10.21: the open channel's files, fifty to a page as Slack sends them, and the
+                    // more key carries the next page number rather than a cursor (review-log 641).
                     Action::Files(page) => match side.ipc() {
                         Some(c) => {
                             let channel_id = app
