@@ -1127,10 +1127,16 @@ func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
 			}
 		}
 	}
-	out := obj{"found": w.each(ctx, at), "due": due}
-	w.mu.Lock()
-	w.savedOut, w.savedFor = out, time.Now()
-	w.mu.Unlock()
+	kept := w.each(ctx, at)
+	out := obj{"found": kept, "due": due}
+	// a screen that could not read everything is not kept: the second open would show the same
+	// holes and say nothing about them, and the one thing that screen exists to say is that
+	// something could not be read
+	if len(kept) == len(at) {
+		w.mu.Lock()
+		w.savedOut, w.savedFor = out, time.Now()
+		w.mu.Unlock()
+	}
 	return out, nil
 }
 
@@ -1280,10 +1286,13 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 		at = append(at, [2]string{m.Channel, m.TS})
 	}
 	w.know(who...)
-	out := obj{"found": w.each(ctx, at), "why": why}
-	w.mu.Lock()
-	w.activityOut, w.activityFor = out, time.Now()
-	w.mu.Unlock()
+	kept := w.each(ctx, at)
+	out := obj{"found": kept, "why": why}
+	if len(kept) == len(at) {
+		w.mu.Lock()
+		w.activityOut, w.activityFor = out, time.Now()
+		w.mu.Unlock()
+	}
 	return out, nil
 }
 

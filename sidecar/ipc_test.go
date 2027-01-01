@@ -23,6 +23,23 @@ func lines(t *testing.T, raw string) []string {
 	return out
 }
 
+// TestTheLimitsAreTheOnesTheseTestsAreWrittenAgainst pins the numbers the boundary tests are
+// written against. Without it, a test that compares against maxLineBytes, protocolVersion or
+// queueDepth passes whatever those constants become: it would be checking that a number equals
+// itself. These three are promises, not preferences - the UI is written against protocol 1, and
+// the sizes are the ones the design note names.
+func TestTheLimitsAreTheOnesTheseTestsAreWrittenAgainst(t *testing.T) {
+	if maxLineBytes != 8*1024*1024 {
+		t.Errorf("maxLineBytes is %d; the frame tests are written against 8 MiB", maxLineBytes)
+	}
+	if protocolVersion != 1 {
+		t.Errorf("protocolVersion is %d; the UI is written against 1", protocolVersion)
+	}
+	if queueDepth != 1024 {
+		t.Errorf("queueDepth is %d; the drop test is written against 1024", queueDepth)
+	}
+}
+
 func TestAFrameOverTheLimitIsRefusedAndNothingIsWritten(t *testing.T) {
 	var buf bytes.Buffer
 	c := newConn(&buf)
