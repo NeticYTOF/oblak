@@ -2728,3 +2728,56 @@ three things are worth stating as coverage rather than as code.
 `Then` and `Show` are also the cleanest measure of how much of the interface is data: thirty-one
 plus fourteen shapes, and the painter knows none of them by name. a new feature is a variant and an
 arm, which is what section 36 said and what makes the table short enough to keep true.
+
+### 37.7 the store, and the screens
+
+#### what is held, where, and what bounds it
+
+`docs/memory.md` rule 1 is about a bounded window per channel, so this is the table that says
+whether the rule holds after 34 deleted the store that was supposed to enforce it. short answer:
+the caps hold for messages and nothing else holds a cap at all.
+
+| what is held | where | bound | proof |
+| --- | --- | --- | --- |
+| the open channel's messages | `App.messages`, a `Vec<Message>` | `DEFAULT_CAP` 200, trimmed in `arrive`; `HARD_CAP` 2000, refused in `page` | `apply.rs` |
+| the open thread's replies | `App.replies.messages` | the same two numbers, by the same two places | `apply.rs` |
+| the sidebar | `App.rows`, `App.sections` | **none** - one row per channel the sidebar names | `sidebar()` |
+| people | `App.people`, a `HashMap` | **none** - every `user_upsert`, `directory` page and `person` reply adds | `meet()` |
+| emoji names and their aliases | `App.own_emoji`, `App.emoji_alias` | **none** | `answered("emoji")` |
+| drafts, folded sections, the last channel of each workspace, pictures on or off, the recent emoji | `state.json`, through `kept.rs` | **none** | `Kept::save` |
+| what waits in the other workspaces | `App.elsewhere` | one entry per workspace | `heard("elsewhere")` |
+| asks given up on | `App.gave_up` | 32, oldest out | `give_up_on_what_was_never_answered` |
+
+the two unbounded rows that matter are `people` and `rows`, and of the two `people` is the one worth
+thinking about: a workspace of thirty thousand people, a `directory` search that returns a page of
+them, and `meet` is called for every one. the sidecar has its own cap on what it keeps (section
+17's note about two thousand), but the client's map has none, and the client is the one that has to
+stay small. **guess:** how large this gets in practice depends on how often `directory` and
+`user_upsert` fire in a busy workspace, which is a real workspace's answer and not this document's.
+
+`rows` is bounded in practice by the sidebar Slack sends, which is a list of the channels the person
+is in; a person in five thousand channels is the only way that row goes wrong.
+
+#### the screens
+
+| the screen | what it is | the data, and where it comes from |
+| --- | --- | --- |
+| three tabs: Home, DMs, Activity | a filter over the sidebar | `Tab::ALL`, `app.rs:30`; the filter is over `Row::is_channel` and the activity ordering |
+| the sidebar list | four kinds of stop: the views, the sections, the rows | `Stop`, `app.rs:143`; the sections and rows come from the `sidebar` command by way of `sidebar()` |
+| the channel | the messages, with a thread beside them when one is open | `history`, `apply.rs::history` |
+| the thread | its root and its replies | `thread`, `apply.rs::thread` |
+| the four views | Threads, Later, Scheduled, Activity - each a card | `View`, `app.rs:151`, whose `show()` maps to `Show::*` |
+| everything else | one overlay, whatever the `Show` asked for | `cards.rs`, 37.6 |
+
+two things this table makes visible and neither is a bug:
+
+- `Tab::Activity` and `View::Activity` are different things with the same name. the tab is a filter
+  over the sidebar; the view is the mentions-and-reactions card. both are right and one of them will
+  be misread by whoever opens `app.rs` next.
+- there are three tabs and four views, so "the screens" is nine things in total once the channel,
+  the thread and the overlay are counted - which is a small interface, and it is small because the
+  cards absorb everything that would otherwise be a screen.
+
+this section does not cover the painter: `ui.rs`, `ui/side.rs`, `ui/talk.rs`, `ui/card.rs` and
+`paint.rs` draw what these tables describe, and they are not mine to change. sections 29 and 31
+covered the seams they sit on.
