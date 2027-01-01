@@ -2595,3 +2595,71 @@ and the reason a ten-minute session is worth more than another night of reading.
 four of the six are one action each on a real workspace; the other two need only a look at what
 comes back. none of them is a reason to write more code first, which is the conclusion
 `docs/rulack.md` reached from the other direction.
+
+### 37.5 the keymap, against what the help says
+
+`HELP` is four tables in `keymap.rs` and the overlay reads nothing else, so this is not "does the
+document lie" - the document is the code's own const. it is "does the code behind each line do what
+the line says", which is a different question and the one worth asking. every row is proved from
+`handle`, `sidebar_keys`, `main_keys`, `message_keys`, `composer_keys` or `overlay_keys` in
+`keymap.rs`, and the completion ones from `complete.rs`.
+
+| the help says | built? | the proof, and the gap if there is one |
+| --- | --- | --- |
+| `ctrl k` jump to a channel or person | built | `handle` → `open_overlay(OverlayKind::Switcher)`; the list is `places()` |
+| `ctrl f` search messages | built | `handle` → `show_card(Show::Search)` |
+| `ctrl p` everything there is to do | built | `handle` → `show_card(Show::Everything)` |
+| `f4` this channel: topic, members, pins | built | `handle` → `channel_card`, whose items are Topic, Description, Members, Pins, Bookmarks, Files |
+| `ctrl b` sidebar, and back | built | `handle` flips `Focus` between `Sidebar` and `Composer` |
+| `alt 1 2 3` home, DMs, activity | built | `handle` → `show(Tab::ALL[n])`; there are three tabs, so 1-3 is all of them |
+| `alt up down` next unread, either way | built | `next_unread` skips muted rows, starts one past the current one, wraps both ways |
+| `alt left right` back, and forward again | built | `handle` → `app.retrace(true/false)` |
+| `f5` fetch it all again | built | `refresh`, which restarts the sidecar when the session is dead instead |
+| `f6` the next workspace | built | `next_team`, which says so when there is only one |
+| `f2 ctrl t` next theme, try them on | **partly** | `ctrl t` opens the theme list; `f2` calls `next_look` only while no overlay is open, so f2 in the theme list does nothing. the help cannot say "unless a card is up" |
+| `f3` scenery on or off | built | `handle` → `toggle_scenery` |
+| `f1` this | built | `handle` → `open_overlay(Help)` |
+| `ctrl q` quit | built | `handle`, before the overlay check, so it quits from anywhere |
+| `enter` send | built | `composer_keys` → `app.send(alt)`; in a channel the person is not in it asks first (35.1) |
+| `shift enter` `ctrl j` new line | built | `Enter if shift`, and `Char('j') if !typed` |
+| `alt enter` reply, and to the channel too | built | `composer_keys` → `app.send(alt)`, and `alt` is the broadcast flag |
+| `@ # : /` people, channels, emoji, commands | built | `complete.rs`: `'@'` at 232, `'#'` at 238, `':'` at 243 (needs two characters), `'/'` at 256 (only at the start, and not while editing) |
+| `+:tada:` react to the last message | built | `complete.rs:412`, and a test at 807 asserts `run("+:tada:")` asks `react` |
+| `ctrl o` send a file | built | `handle` → `run(Do::Write(Then::Upload))` |
+| `ctrl up` change what you said last | built | `edit_last`, which says so when nothing of yours is in the channel |
+| `ctrl w ctrl u` delete a word, a line | built | `Char('w')/('u') if !typed`; `!typed` means ctrl **or** alt, so alt does them too and the help does not say so |
+| `esc up` to the messages | built | `Esc` sets `Focus::Main`; `Up` on an empty composer does the same, or `Replies` in a thread |
+| `j k g G` down, up, first, last | built | `main_keys`: `step(±1)`, `Char('g')|Home` → `MIN`, `Char('G')|End` → `newest` or `MAX` |
+| `t enter` open the thread | built | `message_keys` → `Do::Reply(at)`, which opens the root |
+| `r 1-9` react, toggle one that is there | built | `Char('r')` opens the emoji card; `1..9` toggles the nth reaction already on the message |
+| `e d` edit, delete | built | `Do::Edit(at)`; `app.delete`, which asks first |
+| `y l` copy the text, the link | built | `Do::Copy(markup::whole(...))`, `Do::CopyLink(at)` |
+| `s R` save for later, remind me | built | `Do::Ask("save")`, `Show::Remind` |
+| `f p` forward, pin | built | `Show::Forward`, `Do::Pin` |
+| `u` unread from here | built | `Do::MarkUnread`, which also drops a due `Due::Read` |
+| `o` open its links and files | built | `Show::Links` |
+| `w` who reacted | **partly** | `Char('w') if !message.reactions.is_empty()`; on a message with none the key does nothing and says nothing, which reads as a broken key rather than an empty list |
+| `.` all of these, in a menu | built | `Show::Message` |
+| `left right` the channel, the thread beside it | built | `main_keys`: `Left` in the thread returns to the channel, `Right` opens the thread when one is open |
+| `esc` close the thread, back to writing | built | `Esc if thread.is_some()` closes it, `Esc` alone returns to the composer |
+| `enter` open, or fold a section | built | `sidebar_keys` → `enter`, which folds a section and opens a row |
+| `m` mark it read | built | `sidebar_keys` → `mark_row`, to the newest message's ts since 35.3 |
+| `.` what can be done with it | built | `Show::Channel` |
+
+### keys the code has that the help does not
+
+the help is the code's own const, so it cannot be wrong - but it can be incomplete, and these are
+the keys `handle` answers that no line of `HELP` mentions:
+
+- `?` and `C` in the sidebar and in the messages open the help and the theme list.
+- `space` in the sidebar does what `enter` does.
+- `i` in the messages goes to the composer, the same as `esc`.
+- `PageUp` and `PageDown` move a page anywhere outside an overlay.
+- `Delete` in a list overlay runs the line's `drop`, which is what removes a bookmark, a saved
+  message, a reminder or a section.
+- `alt` with any of `j w u a e c` in the composer is the same as `ctrl` with it, including `c`,
+  which clears what is being written.
+
+that is not a defect in the help so much as a measure of how much of the keymap is reachable
+without being taught. whether the extra keys should be taught is a question for him, not for the
+table.
