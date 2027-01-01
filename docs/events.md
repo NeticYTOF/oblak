@@ -18,14 +18,16 @@ The sidecar speaks in events, the TUI draws from them, and nothing has ever chec
 
 ## what it finds now
 
-Eight events the binary emits and the screen drops, each with its cost in the test. The worst two:
+Four events the binary emits and the screen drops, each with its cost in the test:
 
-- `reaction` - the drawing code exists at `apply.rs:1931` and is keyed to `reactions_changed`, which only the manager emits. So reactions are handled on a path the binary never takes.
-- `login` - `client.go` emits the line to show while signing in, and nothing reads it. The sign-in card opens blank, which is the one flow nobody can work around.
+- `read` - a read on another device never clears the unread mark here. Only our own `mark_all_read` moves it, through `read_state_changed`, so the screen and Slack disagree about what has been seen.
+- `channel_gone` - a channel someone removes us from stays in the sidebar until the next full sidebar request, and a message sent into it fails with no explanation of why.
+- `pinned` - a pin added or removed elsewhere does not change the pane.
+- `snooze` - a dnd snooze set elsewhere does not move the clock on screen.
 
-The reverse direction finds one: `typing_stop` is handled at `apply.rs:1895` and nothing in the sidecar ever emits it. `live.go` sends `typing_start` and there is no stop to match. It goes unnoticed because the hint does not need one - `app.rs` keeps `typing_at` and the loop drops the notice after silence - so the arm is unused rather than wrong. It is listed, not deleted: taking away a screen's only clear is a UI decision, and the test now fails if a new arm arrives with no emitter.
+Four more were closed in the same night the check was written, because each needed only an arm: `login` (the card that asks for a sign-in now shows the sidecar's own lines instead of opening blank), `error` (a failure with no reply to carry it now says so on the status line), `reaction` and `presence` (both onto arms that already existed, with the live payload read as well as the manager's).
 
-`stale` was the ninth and is closed: `apply.rs` marks the sidebar as wanted and says on the status line that the counts may be out of date. Re-asking for it is still owed and named in `docs/reconnect.md`.
+`stale` was the ninth and closed first: `apply.rs` marks the sidebar as wanted and says on the status line that the counts may be out of date. Re-asking for it is still owed and named in `docs/reconnect.md`.
 
 ## the rule
 

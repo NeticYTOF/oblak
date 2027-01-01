@@ -1461,7 +1461,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }
             // Someone's presence changed. Only a row that knows whose conversation it is can carry
             // the dot, which is why the sidebar row sends the DM's user id (review-log 515).
-            "presence_changed" => {
+            "presence_changed" | "presence" => {
                 let who = data
                     .get("user_id")
                     .and_then(|v| v.as_str())
@@ -1480,6 +1480,31 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     for row in app.rows.iter_mut().filter(|r| r.user == who) {
                         row.presence = presence;
                     }
+                }
+            }
+            // The sign-in flow's own words. client.go emits one line per step - what to open,
+            // what to paste, what Slack said - and the card that asked for the sign-in is the
+            // only thing that can show them. Nothing opens the card from here: a person who has
+            // not asked to sign in does not get a card appearing under their hands.
+            "login" => {
+                if let Some(card) = app.sign_in.as_mut() {
+                    if let Some(line) = data.get("text").and_then(|v| v.as_str()) {
+                        if !line.is_empty() {
+                            card.said.push(line.to_string());
+                        }
+                    }
+                }
+            }
+            // An error with no reply to carry it: a line the sidecar could not read, or a send
+            // it could only half finish. The status line is the one surface that always exists,
+            // so a failure that no answer will mention still says that it happened.
+            "error" => {
+                let message = data.get("message").and_then(|v| v.as_str()).unwrap_or_default();
+                let code = data.get("code").and_then(|v| v.as_str()).unwrap_or_default();
+                if !message.is_empty() {
+                    app.status = message.to_string();
+                } else if !code.is_empty() {
+                    app.status = format!("the sidecar reported {}", code);
                 }
             }
             // 6's state table: a rate limit the sidecar is waiting out, with the number of seconds
@@ -1928,25 +1953,36 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // A reaction on a row already on screen: added bumps its count, removed
             // takes one off and drops the name at zero, so the row never shows a
             // reaction nobody has.
-            "reactions_changed" => {
+            "reactions_changed" | "reaction" => {
                 let channel = data
                     .get("channel_id")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 let ts = data.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
+                // Two shapes for one event. The manager sends emoji/action; live.go relays
+                // Slack's own fields, name/on. Read both here rather than teach the sidecar a
+                // second vocabulary for a thing it already says.
                 let emoji = data
                     .get("emoji")
+                    .or_else(|| data.get("name"))
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
-                let added = data.get("action").and_then(|v| v.as_str()) == Some("added");
+                let added = data.get("action").and_then(|v| v.as_str()) == Some("added")
+                    || data.get("on").and_then(|v| v.as_bool()) == Some(true);
+                // A live reaction says who made it, and somebody else's reaction is not ours to
+                // draw as ours. The manager's answer is our own action, so it defaults to true.
+                let mine = match data.get("user_id").and_then(|v| v.as_str()) {
+                    Some(who) => !who.is_empty() && who == app.self_id.as_str(),
+                    None => true,
+                };
                 // One rule, two places: the channel's window in the store, and the thread's own
                 // rows, which are a page the sidecar sent rather than a window (review-log 352).
-                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool) {
+                fn react(m: &mut oblak_store::Message, emoji: &str, added: bool, mine: bool) {
                     match m.reactions.iter_mut().find(|r| r.name == emoji) {
                         Some(r) => {
                             if added {
                                 r.count += 1;
-                                r.mine = true;
+                                r.mine = mine;
                             } else if r.count > 1 {
                                 r.count -= 1;
                                 r.mine = false;
@@ -1959,7 +1995,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                                 m.reactions.push(oblak_store::Reaction {
                                     name: emoji.to_string(),
                                     count: 1,
-                                    mine: true,
+                                    mine,
                                 });
                             }
                         }
@@ -1968,12 +2004,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 if !emoji.is_empty() {
                     app.store.channel_mut(channel).edit(ts, |m| {
                         if m.channel_id == channel {
-                            react(m, emoji, added);
+                            react(m, emoji, added, mine);
                         }
                     });
                     for m in app.thread_messages.iter_mut() {
                         if m.channel_id == channel && m.ts == ts {
-                            react(m, emoji, added);
+                            react(m, emoji, added, mine);
                         }
                     }
                 }
