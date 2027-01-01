@@ -247,3 +247,26 @@ sessions only works if the other `crates/` files taken from sessions are the one
 are, because the whole subtree goes one way. The check for the fourth is that nothing in this branch's
 sidecar names anything `cache.go` defined - it was deleted in `6d99bc5`, the commit that wrote the whole
 client surface, and a grep for its symbols across `sidecar/` finds nothing.
+
+## the manifest sweep, and the proof that it works
+
+A key defined twice in one Cargo.toml table merges silently - git sees two additions in different places
+and takes both - so the conflict list can never warn about it. Run this in the merged tree; it prints one
+line per duplicate and nothing when the manifests are sound.
+
+It was proved before it was trusted: on `1a4f62d`, the merge before the fix, it prints
+`DUP crates/oblak-tui/Cargo.toml [dependencies] chrono`. On `5926202` it prints nothing.
+
+```powershell
+foreach ($f in @("Cargo.toml") + (Get-ChildItem crates -Recurse -Filter Cargo.toml).FullName) {
+  $section = ""; $seen = @{}
+  $lines = Get-Content $f
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^\s*\[(.+)\]\s*$') { $section = $matches[1]; continue }
+    if ($lines[$i] -match '^([a-z0-9_-]+)\s*[.=]') {
+      $key = $section + "|" + $matches[1]
+      if ($seen.ContainsKey($key)) { Write-Output ("DUP $f [$section] " + $matches[1]) } else { $seen[$key] = 1 }
+    }
+  }
+}
+```
