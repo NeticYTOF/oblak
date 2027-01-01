@@ -142,22 +142,21 @@ more:
 That is the contract. The layout, the keys and the empty state's wording are Opus's.
 
 
+
 ## measured on the merged tree, 1 January
 
-read against the merged tree rather than against `backend/audits` before it.
+a name can be answered in one of three places in this sidecar: the `commands` map in `commands.go`, a `case` label in the socket or client code, or nowhere. read against the merged tree, and counted per place rather than by substring.
 
-`sidecar/commands.go` answers both name sets. `conversation_open` and `open_dm`, `people` and `directory`, `members` and `directory`, `follow_thread` and `subscribe_thread`, `unsnooze` and `snooze`, `create_channel` and `create`, `rename_channel` and `rename`, `archive_channel` and `archive`, `save_thumb` and `thumb`, `upload_begin` and `upload_finish` and `upload_cancel`, `workspaces`, `connect_all`. So none of the thirteen renames breaks a command, and none of the eight removals has anything to remove: every one of those names is answered today.
-
-That does not make the renames pointless. Two names for one handler is two things to keep in step, and this TUI is the only caller that needs the second name. The renames go in as convergence, not as repair, and they are safe because the switch answers both.
-
-The real finding is `everyCommand`, the hand-written list in `sidecar/commandreply_test.go` of every name the switch answers, written out rather than derived so a test cannot agree with the switch by construction. Measured: the switch registers 73 names, the list carries 73, and 34 names do not overlap.
+`commands` registers 73 names. `everyCommand`, the hand-written list in `sidecar/commandreply_test.go`, carries 73. They overlap on 39 and disagree on 34 in each direction.
 
 Registered and missing from the list (34): add_bookmark, archive, close_dm, commands, create, create_section, delete_section, draft, edit_draft, finish_reminder, forward, mark_thread, mark_unread, move, mute, notify, remind, reminders, remove_bookmark, rename, save, saved, schedule, scheduled, set_keywords, set_profile, set_purpose, slash, star, statuses, threads, thumb, unsave, unschedule.
 
-Listed and not registered (34): archive_channel, channels, channels_page, connect, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, hello, login, logout, mark_all_read, members, notify_settings_get, notify_settings_set, own_profile, people, prefs, prefs_get, prefs_set, presence, rename_channel, save_thumb, search_files, session, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces. Of those, 13 appear somewhere in the sidecar at all, so they are either aliases or leftovers from a rename, and the rest are only in the list.
+Listed and not registered in the map (34): archive_channel, channels, channels_page, connect, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, hello, login, logout, mark_all_read, members, notify_settings_get, notify_settings_set, own_profile, people, prefs, prefs_get, prefs_set, presence, rename_channel, save_thumb, search_files, session, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces. Of those, 9 are answered by a case label elsewhere (channels, connect, hello, login, logout, members, people, presence, session) and 25 are answered nowhere: archive_channel, channels_page, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, mark_all_read, notify_settings_get, notify_settings_set, own_profile, prefs, prefs_get, prefs_set, rename_channel, save_thumb, search_files, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces.
 
-Two tests lean on that list: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. A name on the wrong side of it is covered by neither, and the list's own comment says adding a command without adding it to the list is the one-line miss the test cannot see. Half the surface is on the wrong side, which means the two tests have been passing over a surface they do not describe.
+That last group is the thirteen renames and the eight removals in one list, and it is why both were real work rather than tidying. `conversation_open`, `people`, `members`, `follow_thread`, `unsnooze`, `create_channel`, `rename_channel`, `archive_channel`, `save_thumb` and the four `upload_*` names go out into nothing on this sidecar: the socket gets them, finds no handler, and answers an error the TUI shows as a status line. A rename fixes that; a removal fixes it for the ones nobody wants.
 
-Fixing the list is a test change, so it waits for 4am like every other one. It is the first thing in the window after the build.
+Two tests lean on `everyCommand`: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. Neither describes this sidecar, because 34 of the names it registers are not in the list, and 34 names in the list are not commands. Both tests pass while covering the wrong surface, which is the failure mode the list's own comment names: adding a command without adding it to the list is the one-line miss the test cannot see. It has happened 34 times in one direction and 34 in the other.
 
-What is owed on the reply side is unchanged: `directory` answers `{"users": [...], "next_cursor": "..."}` and this TUI reads `data["people"]`. Two names, one shape each, and the mismatch is silent, because the card draws empty rather than wrong.
+Fixing the list is a test change, so it waits for 4am. It is the first thing in the window after the build.
+
+What is still owed on the reply side: `directory` answers `{"users": [...], "next_cursor": "..."}` and this TUI reads `data["people"]`. The ask now says `directory`, so the ask lands; the decode still looks for the old key and draws an empty card rather than a wrong one. That is the next piece of work, in `apply.rs`.
