@@ -1333,70 +1333,23 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 	}
 	w.know(who...)
 	kept := w.each(ctx, at)
-	out := obj{"found": kept, "why": why}
-	// The feed names messages; a card that lists Activity wants channels. So the fold happens
-	// here rather than in the UI, because it needs three things the sidecar already knows how to
-	// ask for and the UI does not: the channel's name, whether it is muted, and where the read
-	// cursor sits. One request per channel the feed actually named, and a failure leaves that
-	// column empty rather than losing the screen: a name is not worth the list.
 	where := make(map[string]string, len(at))
 	for _, pair := range at {
 		where[pair[1]] = pair[0]
 	}
-	type channelRow struct {
-		ChannelID   string `json:"channel_id"`
-		ChannelName string `json:"channel_name,omitempty"`
-		Mentions    int    `json:"mentions"`
-		Muted       bool   `json:"muted,omitempty"`
-		LastRead    string `json:"last_read,omitempty"`
-		LastTS      string `json:"last_ts"`
-	}
-	type threadRow struct {
-		ChannelID   string `json:"channel_id"`
-		ChannelName string `json:"channel_name,omitempty"`
-		RootTS      string `json:"root_ts"`
-		LastTS      string `json:"last_ts"`
-	}
-	rows := map[string]*channelRow{}
-	var order []string
-	threads := []threadRow{}
-	mentions := 0
-	for _, m := range kept {
-		channel := where[m.TS]
-		if channel == "" {
-			continue
-		}
-		if m.ThreadTS != "" && why[m.TS] == "replied" {
-			threads = append(threads, threadRow{ChannelID: channel, RootTS: m.ThreadTS, LastTS: m.TS})
-			continue
-		}
-		r, has := rows[channel]
-		if !has {
-			r = &channelRow{ChannelID: channel}
-			rows[channel] = r
-			order = append(order, channel)
-		}
-		if why[m.TS] == "mentioned you" {
-			r.Mentions++
-			mentions++
-		}
-		if m.TS > r.LastTS {
-			r.LastTS = m.TS
-		}
-	}
-	for _, id := range order {
-		if ch, err := w.channel(ctx, id); err == nil {
-			rows[id].ChannelName, rows[id].Muted, rows[id].LastRead = ch.Name, ch.Muted, ch.LastRead
+	channels, threads, mentions := foldActivity(kept, why, where)
+	// Three of the columns come from the channel itself, one request each and only for the
+	// channels the feed actually named. A failure leaves the column empty rather than failing
+	// the screen: a name is not worth losing the list over.
+	for i := range channels {
+		if ch, err := w.channel(ctx, channels[i].ChannelID); err == nil {
+			channels[i].ChannelName, channels[i].Muted, channels[i].LastRead = ch.Name, ch.Muted, ch.LastRead
 		}
 	}
 	for i := range threads {
 		if ch, err := w.channel(ctx, threads[i].ChannelID); err == nil {
 			threads[i].ChannelName = ch.Name
 		}
-	}
-	channels := make([]channelRow, 0, len(order))
-	for _, id := range order {
-		channels = append(channels, *rows[id])
 	}
 	// unread_channels and mentions count what this page of the feed named, not what the
 	// workspace holds: the feed asks for 25 items and Slack counts everything.
@@ -1803,4 +1756,64 @@ func (w *workspace) statuses(_ context.Context, _ args) (interface{}, error) {
 		return out[i]["name"].(string) < out[j]["name"].(string)
 	})
 	return obj{"statuses": out, "count": len(out)}, nil
+}
+
+// activityChannel is one channel the Activity feed named, folded from the messages it
+// returned: the newest message, how many of the reasons were mentions, and the three columns
+// that come from the channel itself rather than from the feed.
+type activityChannel struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name,omitempty"`
+	Mentions    int    `json:"mentions"`
+	Muted       bool   `json:"muted,omitempty"`
+	LastRead    string `json:"last_read,omitempty"`
+	LastTS      string `json:"last_ts"`
+}
+
+// activityThread is one replied thread, with the root the message itself carried.
+type activityThread struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name,omitempty"`
+	RootTS      string `json:"root_ts"`
+	LastTS      string `json:"last_ts"`
+}
+
+// foldActivity turns the feed's messages into the two lists a card draws: channels with their
+// newest message and their mentions, and threads with their root. A message the feed named
+// without a channel is dropped, because a row with no channel cannot be opened. The reason
+// strings are the feed's own words: "mentioned you" is a mention, "replied" with a thread_ts
+// is a thread, and a reaction is neither.
+func foldActivity(kept []wireMessage, why, where map[string]string) ([]activityChannel, []activityThread, int) {
+	rows := map[string]*activityChannel{}
+	var order []string
+	threads := []activityThread{}
+	mentions := 0
+	for _, m := range kept {
+		channel := where[m.TS]
+		if channel == "" {
+			continue
+		}
+		if m.ThreadTS != "" && why[m.TS] == "replied" {
+			threads = append(threads, activityThread{ChannelID: channel, RootTS: m.ThreadTS, LastTS: m.TS})
+			continue
+		}
+		r, has := rows[channel]
+		if !has {
+			r = &activityChannel{ChannelID: channel}
+			rows[channel] = r
+			order = append(order, channel)
+		}
+		if why[m.TS] == "mentioned you" {
+			r.Mentions++
+			mentions++
+		}
+		if m.TS > r.LastTS {
+			r.LastTS = m.TS
+		}
+	}
+	channels := make([]activityChannel, 0, len(order))
+	for _, id := range order {
+		channels = append(channels, *rows[id])
+	}
+	return channels, threads, mentions
 }
