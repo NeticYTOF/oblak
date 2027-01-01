@@ -142,9 +142,17 @@ thread (`follow`, `followed`, `sawReply`, `followedThreads`, `lastReply`, bounde
 and it is what makes `thread_upsert` mean anything. The workspace's `activity` (`commands.go:1275`)
 builds its thread rows from Slack's activity feed (`foldActivity`, `commands.go:1787-1823`) and keeps
 nothing between calls, so deleting `notify.go` deletes the follow table rather than moving it. Whether
-that is a loss depends on what the UI does with `subscribe_thread` today: the command exists
-(`commands.go:57`) and its effect is exactly what `thread_upsert` would report. Decide that before
-step 4, not after.
+that is a loss depends on what the UI does with `subscribe_thread` today. Checked, and the answer is
+that `thread_upsert` is not optional while the follow table is: the UI sends `subscribe_thread`
+(`main.rs:1423`, the menu item at `cards.rs:1141`, the `f` key), it applies `thread_upsert`
+(`apply.rs:1493`, whose comment says the sidecar says whether the thread is followed after every
+change), and `app.thread_following` (`app.rs:491`) is what the thread on screen reads. Without the
+event that indicator never moves. The rest of the notifier is smaller than it looks, though: the
+Activity thread rows the UI draws come from the reply's `threads[]` (`apply.rs:739-746`), which the
+workspace already fills from the feed, so only `followedThreads()` in diagnostics
+(`apply.rs:1053-1066`, `followed_threads`) and `sawReply`'s last ts would go with the table. So the
+port is `thread_upsert` plus somewhere to remember what was followed, and it is the smallest of the
+three costs here, not the largest.
 
 **c. no frame dedupe.** `notifierSeenMax` (512) is the manager's bounded set of frame keys, and Slack
 re-delivers frames after a reconnect, which is what it was for. The workspace's `frame` (`live.go:179`)
