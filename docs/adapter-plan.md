@@ -21,8 +21,12 @@ column.
 `directory`, `search`, `emoji`, `channels`, `activity`, `channel_info`, `usergroups`, `permalink`,
 `open_dm`, `save_file`, `upload`.
 
-**35 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
-because they were both written from the same `docs/protocol.md` before they diverged.
+**38 of them are answered today, and this is the bulk of the port: it is free.** thirty-five are
+entries in the sidecar's command map; `hello`, `session` and `connect` are answered by the client
+itself (client.go:154-158) rather than by the map, so an ask for them still gets an answer. the
+thirty-ninth name in the list, `channels`, is not a command on either side: it is `directory` with a
+kind, and it is in the renames below. the count is read off `sidecar/commands.go` rather than
+counted by hand, which is how it said 39 in one place and 42 in another.
 
 one caveat worth checking first, because it is cheap: `history` takes `channel_id`, `before` or
 `around`, and `limit` on both sides, but audits clamps `limit` to 50 by default and 200 at the most
@@ -80,7 +84,7 @@ free to leave alone, and free to use later: `saved`/`unsave`, `threads`, `mark_u
 
 ## 5. the order the work goes in
 
-1. **the 35 that already match.** change nothing, run the interface against the demo sidecar
+1. **the 38 that already match.** change nothing, run the interface against the demo sidecar
    (`oblak demo`), and find out what breaks. it will be the reply shapes, not the names: audits'
    `thumb` answers rgb rows, `directory` answers `users` plus `next_cursor`, `history` answers
    `messages` plus `has_more`.
