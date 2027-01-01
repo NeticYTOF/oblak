@@ -7,13 +7,15 @@ produce them are named so anybody can check a row without trusting this page.
 ## the numbers
 
 - `main` is `e249738`, 31 dec 21:05, "opus's theme work, committed as it stood on 31 dec".
-- `backend/audits` is main plus **202 commits**, and **behind main by 0**. main is an ancestor of it.
+- `backend/audits` is main plus **262 commits**, and **behind main by 0**. main is an ancestor of it.
+  the number moves every time work lands, so the gate reads it rather than trusting this line:
+  `git rev-list --count main..HEAD`, and `git merge-base --is-ancestor main HEAD` for the second.
 - `backend/sessions` is **1,626 commits ahead of main and 7 behind**. main is not an ancestor of it.
 - both branches left `0e29468` on 24 dec, three hours apart: sessions at 18:36, audits at 21:32.
 - sessions stopped on 29 dec 15:49. audits is live.
 
 **so `#2` is a fast-forward.** `git merge --ff-only backend/audits` on main has no conflicts, no
-resolution and no judgement: 202 commits land and the tree is audits'. that is the whole of #2.
+resolution and no judgement: the commits land and the tree is audits'. that is the whole of #2.
 
 **`#3` is the only real merge in the set**, and it is the one this page is about. `#1` targets
 sessions and is untouched.
