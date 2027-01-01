@@ -2923,8 +2923,6 @@ fn draw_pins(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
-/// the one under the cursor spelled out so a pick is never a guess at a glyph.
 /// One cell of a glyph grid: the glyph and enough spaces to fill five columns. Both grids go through
 /// `emoji_cell_for` now (review-log 550), so this is only what the tests call to check the glyph
 /// width - hence the gate.
@@ -2979,6 +2977,8 @@ fn emoji_cell_for(app: &App, name: &str, glyph: &str, area_width: u16) -> String
     emoji_cell_at(&text, width)
 }
 
+/// The reaction picker: the emoji in a grid, the cursor one marked, and the name of
+/// the one under the cursor spelled out so a pick is never a guess at a glyph.
 fn draw_react(f: &mut Frame, area: Rect, app: &App) {
     // The grid is as tall as the grid, and the head already says what this is: the border said
     // `actions` over a react picker, which was a leftover title (review-log 345).
