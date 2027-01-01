@@ -29,6 +29,12 @@ both branches and was a conflict whichever way it was resolved. the file on this
 count is right and the shape it suggests is wrong, because the two branches are not two attempts at
 the same files. they are two whole clients.
 
+they are not all the same kind of conflict either, and the kinds need different hands: **4 modify/delete**
+(the four files this branch does not have: window.rs, palette.rs, boot.rs, cache.go), **2 add/add**
+(sidecar/reconnect_test.go and sidecar/session_test.go - a file each branch wrote on its own, where the answer is to keep one side whole
+rather than to merge hunks), and **24 content** conflicts. `git merge-tree` prints the kind in the CONFLICT line,
+so the count is read rather than assumed.
+
 **two sidecars that speak different vocabularies.** the command names each side dispatches:
 
 - both have: `sidebar`, `history`, `thread`, `send`, `edit`, `delete`, `react`, `pin`, `pins`,
