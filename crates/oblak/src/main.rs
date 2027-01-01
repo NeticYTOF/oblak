@@ -5,6 +5,7 @@
 
 mod boot;
 mod ipc;
+mod kept;
 mod open;
 mod sidecar;
 
