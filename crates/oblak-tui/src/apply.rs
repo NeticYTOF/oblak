@@ -873,6 +873,9 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
 /// The person reply. Read field by field off the generic value for the same reason as
 /// the others: a title sent as a number costs the title and not the card.
 fn apply_person(app: &mut App, data: &serde_json::Value) {
+    // This is the person card map (`runtime.go:1587`), not `wireUser`: it spells these `deleted` and
+    // `timezone`. `wireUser` is the users list and spells the same two `is_deleted` and `tz`. Read
+    // the builder, not the struct.
     // An answer for a card nobody is looking at any more is dropped: the pane is opened by the key
     // that asks, so a closed pane means the person has moved on (review-log 678).
     if !app.person_open {
@@ -892,11 +895,11 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         real_name: field("real_name"),
         title: field("title"),
         email: field("email"),
-        timezone: field("tz"),
+        timezone: field("timezone"),
         status: field("status_text"),
         is_bot: flag("is_bot"),
-        deleted: flag("is_deleted"),
-        gone: flag("is_deleted"),
+        deleted: flag("deleted"),
+        gone: flag("deleted"),
         emoji: Some(field("status_emoji")).filter(|emoji| !emoji.is_empty()),
     });
     app.person_open = true;
