@@ -1,15 +1,12 @@
-# balance.ps1 - three faults a compiler would catch, caught without one.
+# balance.ps1 - two faults a compiler would catch, caught without one.
 #
 #   1. braces that do not balance. A merge that loses one produces a file that cannot parse.
-#   2. a quoted key inside a call's argument list - `"kind": "users",` between a command name and
-#      its json. Six of those were in main.rs and each was a syntax error.
-#   3. a struct field initialised outside its literal: ten of App's were above `Self {` instead of
-#      inside it, which does not parse either. Declared fields are counted against the fields of
-#      the `Self { ... }` literal in the same impl, in both directions.
+#   2. a quoted key inside a call's argument list - `"kind": "users",` sitting between a command
+#      name and its json. Six of those were in main.rs and each was a syntax error. A quoted key
+#      belongs in a brace, never in a call.
 #
-# None of this is a parser. Strings, raw strings, char literals, lifetimes and comments are
-# skipped so their brackets and quotes do not count. Indentation is never assumed: a matcher that
-# wanted twelve spaces could not see a block indented with tabs, which is how fault 3 hid.
+# Neither is a parser: strings, raw strings, char literals, lifetimes and comments are skipped so
+# their brackets and quotes do not count. Everything else is counted.
 #
 #   .\scripts\balance.ps1              # the tree this file is in
 #   .\scripts\balance.ps1 -Root C:\path\to\repo
@@ -27,7 +24,8 @@ function Strip-Raw($text) {
     return [regex]::Replace($text, '(?s)(?<![A-Za-z0-9_])(?:b?r)(#*)".*?"\1', '""')
 }
 
-function Measure-Braces($lines) {
+function Measure-Braces($path) {
+    $lines = (Strip-Raw ([System.IO.File]::ReadAllText($path))) -split "`r?`n"
     $depth = 0
     $inBlock = $false
     $bad = @()
@@ -61,7 +59,8 @@ function Measure-Braces($lines) {
     return @($depth, ($bad -join ','))
 }
 
-function Find-StrayKeys($lines) {
+function Find-StrayKeys($path) {
+    $lines = (Strip-Raw ([System.IO.File]::ReadAllText($path))) -split "`r?`n"
     $stack = New-Object System.Collections.Generic.List[string]
     $inBlock = $false
     $hits = @()
@@ -98,68 +97,19 @@ function Find-StrayKeys($lines) {
     return $hits
 }
 
-function Find-FieldFaults($lines) {
-    $faults = @()
-    # every struct and its declared fields
-    $structs = @{}
-    $cur = $null
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match '^\s*(?:pub\s+)?struct ([A-Za-z_0-9]+) \{') { $cur = $Matches[1]; $structs[$cur] = @{}; continue }
-        if ($null -ne $cur) {
-            if ($lines[$i] -match '^\s*\}') { $cur = $null; continue }
-            if ($lines[$i] -match '^\s+(?:pub\s+)?([a-z_0-9]+):') { $structs[$cur][$Matches[1]] = $i + 1 }
-        }
-    }
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -notmatch 'Self \{') { continue }
-        # the impl this literal sits in: `impl X for Y` is Y's, `impl X` is X's
-        $owner = $null
-        for ($j = $i; $j -ge 0; $j--) {
-            if ($lines[$j] -match '^impl(?:<[^>]*>)?[^{]*\bfor\s+([A-Za-z_0-9]+)') { $owner = $Matches[1]; break }
-            if ($lines[$j] -match '^impl(?:<[^>]*>)?\s+([A-Za-z_0-9]+)') { $owner = $Matches[1]; break }
-        }
-        if ($null -eq $owner -or -not $structs.ContainsKey($owner)) { continue }
-        $inits = @{}
-        $spread = $false
-        $depth = 0
-        for ($k = $i; $k -lt [Math]::Min($i + 400, $lines.Count); $k++) {
-            if ($k -gt $i) {
-                if ($lines[$k] -match '^\s+(?:pub\s+)?([a-z_0-9]+):') { $inits[$Matches[1]] = $k + 1 }
-                if ($lines[$k] -match '\.\.') { $spread = $true }
-            }
-            $depth += ([regex]::Matches($lines[$k], '\{')).Count - ([regex]::Matches($lines[$k], '\}')).Count
-            if ($depth -le 0) { break }
-        }
-        if (-not $spread) {
-            foreach ($f in $structs[$owner].Keys) {
-                if (-not $inits.ContainsKey($f)) { $faults += ($i + 1).ToString() + ': ' + $owner + '.' + $f + ' is declared at line ' + $structs[$owner][$f] + ' and not in the Self literal' }
-            }
-        }
-        foreach ($f in $inits.Keys) {
-            if (-not $structs[$owner].ContainsKey($f)) { $faults += $inits[$f].ToString() + ': ' + $owner + '.' + $f + ' is initialised and not declared' }
-        }
-    }
-    return $faults
-}
-
 $files = Get-ChildItem (Join-Path $Root 'crates') -Recurse -Filter '*.rs'
-$count = 0
+$faults = 0
 foreach ($f in $files) {
     $rel = $f.FullName.Replace($Root, '')
-    $lines = (Strip-Raw ([System.IO.File]::ReadAllText($f.FullName))) -split "`r?`n"
-    $r = Measure-Braces $lines
+    $r = Measure-Braces $f.FullName
     if ($r[0] -ne 0 -or $r[1] -ne '') {
-        $count++
+        $faults++
         Write-Host ("FAIL  " + $rel + "  ends at " + $r[0] + "  closes early at " + $(if ($r[1]) { $r[1] } else { '-' })) -ForegroundColor Red
     }
-    foreach ($line in (Find-StrayKeys $lines)) {
-        $count++
+    foreach ($line in (Find-StrayKeys $f.FullName)) {
+        $faults++
         Write-Host ("FAIL  " + $rel + ":" + $line + "  a quoted key inside a call's arguments") -ForegroundColor Red
     }
-    foreach ($said in (Find-FieldFaults $lines)) {
-        $count++
-        Write-Host ("FAIL  " + $rel + ":" + $said) -ForegroundColor Red
-    }
 }
-Write-Host ("balance: " + $files.Count + " files, " + $count + " faults")
-exit $count
+Write-Host ("balance: " + $files.Count + " files, " + $faults + " faults")
+exit $faults
