@@ -1576,6 +1576,15 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            "stale" => {
+                // The socket came back and the counts on screen were counted before it went
+                // down. Nothing re-asks for the sidebar yet - that is the TODO in
+                // docs/reconnect.md - but a screen that claims its numbers are current when
+                // they are not is the worse of the two, so the flag goes up and the line says
+                // so out loud.
+                app.sidebar_wanted = true;
+                app.status = "the sidebar may be out of date".into();
+            }
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
