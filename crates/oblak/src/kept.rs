@@ -22,25 +22,66 @@ struct State {
 pub struct Kept {
     path: Option<PathBuf>,
     state: State,
+    /// Something the person should be told once, when what was on disk could not be
+    /// read or what is being written cannot be.
+    said: Option<String>,
+    /// Whether a failed save has already been said. A channel change saves again, and a
+    /// sentence that repeats itself is noise.
+    warned: bool,
 }
 
 impl Kept {
     pub fn nowhere() -> Self {
-        Self { path: None, state: State::default() }
+        Self { path: None, state: State::default(), said: None, warned: false }
     }
 
     pub fn load(app: &mut App) -> Self {
         // beside the theme
         let path = oblak_tui::theme::default_path().map(|path| path.with_file_name("state.json"));
         let mut kept = Self::read(path);
+        if let Some(said) = kept.said.take() {
+            app.status = said;
+        }
         kept.give(app);
         kept
     }
 
     fn read(path: Option<PathBuf>) -> Self {
-        let read = path.as_ref().and_then(|path| std::fs::read_to_string(path).ok());
-        let state = read.and_then(|text| serde_json::from_str(&text).ok());
-        Self { path, state: state.unwrap_or(State { pictures: true, ..State::default() }) }
+        let mut kept = Self {
+            path,
+            state: State { pictures: true, ..State::default() },
+            said: None,
+            warned: false,
+        };
+        let Some(path) = kept.path.clone() else { return kept };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            // absent is the first run, and nothing is worth saying about it
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return kept,
+            Err(err) => return kept.aside(&path, format!("state.json could not be read ({err})")),
+        };
+        match serde_json::from_str::<State>(&text) {
+            Ok(state) => kept.state = state,
+            Err(err) => return kept.aside(&path, format!("state.json was not readable ({err})")),
+        }
+        kept
+    }
+
+    /// A file that cannot be read is not an empty one. Keep it, under .bad, so the drafts
+    /// in it can be found again; if it cannot even be moved, do not write this run at all
+    /// rather than write over what was never read.
+    fn aside(mut self, path: &std::path::Path, said: String) -> Self {
+        let bad = path.with_extension("json.bad");
+        match std::fs::rename(path, &bad) {
+            Ok(()) => self.said = Some(format!("{said}; the old one is at {}", bad.display())),
+            Err(err) => {
+                self.path = None;
+                self.said = Some(format!(
+                    "{said}, and it could not be moved aside ({err}); nothing will be saved this run"
+                ));
+            }
+        }
+        self
     }
 
     fn give(&mut self, app: &mut App) {
@@ -53,9 +94,11 @@ impl Kept {
         app.show_pictures = self.state.pictures;
     }
 
-    /// Write it down, when there is anything in it that was not there before.
-    pub fn save(&mut self, app: &App) {
-        let Some(path) = &self.path else { return };
+    /// Write it down, when there is anything in it that was not there before. A write
+    /// that fails comes back as a sentence, once: being told is better than typing into
+    /// something that is not keeping it.
+    pub fn save(&mut self, app: &App) -> Option<String> {
+        let Some(path) = self.path.clone() else { return None };
         let mut now = self.state.clone();
         if !app.team_id.is_empty() {
             now.team.clone_from(&app.team_id);
@@ -68,16 +111,28 @@ impl Kept {
         now.recent.clone_from(&app.recent);
         now.pictures = app.show_pictures;
         if now == self.state {
-            return;
+            return None;
         }
         // whole or not at all: a file that is half written is no file
         let half = path.with_extension("json.new");
         let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
             std::fs::write(&half, serde_json::to_vec_pretty(&now).map_err(std::io::Error::other)?)?;
-            std::fs::rename(&half, path)
+            std::fs::rename(&half, &path)
         });
-        if written.is_ok() {
-            self.state = now;
+        match written {
+            Ok(()) => {
+                self.state = now;
+                None
+            }
+            Err(err) => {
+                // a half left behind helps nobody read the folder
+                let _ = std::fs::remove_file(&half);
+                if self.warned {
+                    return None;
+                }
+                self.warned = true;
+                Some(format!("nothing is being saved ({err}); what you write here will not be kept"))
+            }
         }
     }
 }
@@ -98,7 +153,7 @@ mod tests {
         app.fold(0);
         app.recent = vec!["tada".into()];
         app.keep_drafts();
-        kept.save(&app);
+        let _ = kept.save(&app);
 
         let mut next = App::new("x");
         Kept::read(Some(path.clone())).give(&mut next);

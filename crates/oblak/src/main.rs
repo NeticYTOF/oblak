@@ -87,7 +87,10 @@ fn main() -> std::io::Result<()> {
         run(&mut terminal, &mut app, &mut wire, &rx, &mut kept)
     });
     app.leave();
-    kept.save(&app);
+    // the terminal is about to be given back, so the status line is no use here
+    if let Some(said) = kept.save(&app) {
+        eprintln!("{said}");
+    }
     give_back();
     ratatui::restore();
     result
@@ -270,7 +273,9 @@ fn run(
             match input {
                 Input::Term(event) => {
                     if matches!(event, Event::FocusLost) {
-                        kept.save(app);
+                        if let Some(said) = kept.save(app) {
+                            app.status = said;
+                        }
                     }
                     take(app, event);
                 }
@@ -283,7 +288,9 @@ fn run(
             }
         }
         if app.open_channel != was {
-            kept.save(app);
+            if let Some(said) = kept.save(app) {
+                app.status = said;
+            }
         }
     }
     Ok(())
