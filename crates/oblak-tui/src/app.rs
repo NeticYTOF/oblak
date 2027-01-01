@@ -3060,6 +3060,7 @@ impl App {
 // with it. Taken from 9df865d's app.rs rather than written again, so the shape is the one that
 // was written and reviewed.
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     Threads,
     Later,
@@ -3067,6 +3068,7 @@ pub enum View {
     Activity,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ask {
     pub cmd: &'static str,
     pub args: Value,
@@ -3079,6 +3081,7 @@ pub struct Ask {
     pub sent: Option<Instant>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct At {
     pub channel: String,
     pub ts: String,
@@ -3096,6 +3099,7 @@ pub(crate) enum Due {
     Look,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     Open(String),
     Copy(String),
@@ -3104,6 +3108,7 @@ pub enum Effect {
     Restart,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayKind {
     Themes,
     Switcher,
@@ -3121,6 +3126,7 @@ pub struct SignIn {
     pub said: Vec<String>,
 }
 
+#[derive(Debug, Clone)]
 pub struct Overlay {
     pub kind: OverlayKind,
     pub query: Draft,
