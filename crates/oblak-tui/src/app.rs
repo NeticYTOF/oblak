@@ -2792,6 +2792,16 @@ impl App {
         self.live = was.live;
     }
 
+    /// A shortcode's glyph, by the name the workspace uses for it.
+    ///
+    /// main also looks the name up in a map of the workspace's aliases before giving up. This
+    /// branch keeps no such map - what it has is `custom_emoji`, a list of the workspace's own
+    /// pictures, which draw as a placeholder glyph rather than as a character - so there is
+    /// nothing to look up and an alias resolves to nothing here instead of to its real name.
+    pub fn glyph(&self, name: &str) -> Option<&'static str> {
+        crate::emoji::glyph(name)
+    }
+
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
