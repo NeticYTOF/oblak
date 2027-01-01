@@ -1203,14 +1203,8 @@ where
                             // notification switches had nothing to read and nothing to write.
                             // `notify` is the command it answers for that screen.
                             if !app.self_id.is_empty() {
-                                let _ = c.send(
-                                    "presence",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "users": [app.self_id],
-                                    }),
-                                );
-                            }
+                                // presence is gone: client.go dispatches six names and this is not one
+                                // of them. set_presence is the write it answers; there is no read.
                         }
                         None => app.status = "no sidecar".into(),
                     },

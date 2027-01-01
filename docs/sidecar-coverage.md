@@ -65,7 +65,6 @@ line out, newline-delimited JSON on stdin/stdout.
 | `save_draft` | write one cloud draft: the words go in `blocks` as a rich text section, the target in `destinations`, and `is_from_composer:false` is sent because Slack refuses the request without it | `drafts.create` | - |
 | `delete_draft{draft_id, ts}` | remove one cloud draft; `ts` is the row's `updated`, sent as `client_last_updated_ts` padded to microseconds so a draft somebody edited on another device is not deleted from under them. An Enterprise Grid workspace may refuse with `team_is_restricted` when the session holds a team-level token, and that code is passed through as Slack sent it | `drafts.delete` | - |
 | `emoji` | workspace emoji table, kept on the session for 10 minutes; `refresh:true` fetches it again, and a refresh that fails is an error that leaves the previous table in place; a table that has expired is still served if the refetch fails, unless the session is dead | `emoji.list` | - |
-| `presence` | presence for up to 50 named users | `users.getPresence` | - |
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
 | `open_dm` | open or create a DM (`user_id`) or group DM (`user_ids`, up to 8 people, duplicates dropped) | `conversations.open` | `channel_upsert` |
