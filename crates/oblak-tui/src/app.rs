@@ -1630,18 +1630,18 @@ pub fn pick_entries(dir: &str) -> Vec<String> {
 
 impl App {
     pub fn new(team: &str) -> Self {
-			// the ten fields the merge lost
-			commands: Vec::new(),
-			complete: None,
-			live: false,
-			motion: Motion::default(),
-			outbox: Vec::new(),
-			overlay: None,
-			people: HashMap::new(),
-			reply_draft: Draft::default(),
-			thread: None,
-			theme: Theme::default(),
         Self {
+            // the ten fields the merge lost
+            commands: Vec::new(),
+            complete: None,
+            live: false,
+            motion: Motion::default(),
+            outbox: Vec::new(),
+            overlay: None,
+            people: HashMap::new(),
+            reply_draft: Draft::default(),
+            thread: None,
+            theme: Theme::default(),
             team: team.to_string(),
             team_id: String::new(),
             prefs: Vec::new(),
