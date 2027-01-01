@@ -894,6 +894,34 @@ Not done, and it is the other half of this pass: the payload shape of each of th
 name proves the button is wired; it says nothing about whether the arguments are the ones the
 handler reads, which is the same class of fault as the wire names.
 
+### the command payloads, read handler by handler, 2 jan
+
+Each command the client sends, against the `args` struct (`client.go:33-69`, 35 fields) and the
+handler that reads it. The faults are all one shape: a key the client writes that the sidecar has
+no field for, so it decodes as zero and the command runs on a default.
+
+1. **`save_file` sent `path`; the handler reads `to_path`** (`files.go:142`). Saving a file always
+   went to `~/Downloads`, whatever folder was chosen. Fixed in the client, both sites.
+2. **`set_status` sent `expires_at`; the handler reads `at`** (`commands.go:1651`). Latent rather
+   than live: the value sent was 0, which means no expiry either way. Fixed in the client.
+3. **`thumb` sends `file_id` and `path`; the handler reads `url`** (`files.go:301`). Not fixed: the
+   client does not have the URL at that call site, so this is a call-site or Go-side decision, not a
+   rename. Whatever asks for a thumbnail today gets nothing.
+4. **`open_dm` with a message sends `say`; the handler reads only `users`** (`commands.go:1584`).
+   `/msg @somebody hello` opens the conversation and never says hello. Not fixed: the words have to
+   be sent after the conversation opens, which is a handler change.
+5. **`files` never sends `page`.** The handler pages with `page` (`commands.go:1442-1444`) and its
+   comment says why a cursor would be wrong; the client asks once, so a channel shows its first
+   fifty files forever. Not fixed: files paging has no UI hook yet.
+
+Everything else matches. Six the automated diff flagged and this pass cleared by reading the call
+site: `mute`/`star` build `on` through a `with(...)` helper, `unpin`/`unsave` build `channel_id` and
+`ts` through `here`, `add_bookmark` sends all of `channel_id`, `url`, `name`, `forward` sends `to`,
+`move` sends `to`, `files` sends `user_id`, `schedule` sends `thread_ts` from the slash form. A diff
+that scans forward from a command name picks up the next call's keys; all six were that false
+positive, which is the fifth time tonight a name-plus-neighbours heuristic gave a confident wrong
+answer and the fifth time reading the call site fixed it.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.

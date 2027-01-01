@@ -696,7 +696,7 @@ where
                                     serde_json::json!({
                                         "team_id": app.team_id,
                                         "file_id": file_id,
-                                        "path": dir.to_string_lossy(),
+                                        "to_path": dir.to_string_lossy(),
                                     }),
                                 );
                             }
@@ -1371,7 +1371,7 @@ where
                                     "team_id": app.team_id,
                                     "text": text,
                                     "emoji": "",
-                                    "expires_at": 0,
+                                    "at": 0,
                                 }),
                             );
                             app.status = if text.is_empty() {
@@ -3361,7 +3361,7 @@ fn preview_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
                 serde_json::json!({
                     "team_id": app.team_id,
                     "file_id": file_id,
-                    "path": dir.to_string_lossy(),
+                    "to_path": dir.to_string_lossy(),
                 }),
             ) {
                 app.thumb_asks.push((id, file_id));
