@@ -985,6 +985,31 @@ it or the sidecar answers late. Wiring `refused()`-style release onto this branc
 the next step and it is not tonight's: it is the same change set that the window may have to cut
 loose, and adding to it before it has ever compiled is how a window is lost.
 
+### the reply dispatcher, and a shape it could not tell apart, 2 jan
+
+A reply has no command name on it: `apply_line` picks a handler by which keys the data carries, in
+a fixed order (`apply.rs:1338` onward, twenty-odd branches). So two answers that share their leading
+keys cannot be told apart by them, and the one that arrives first in the order wins.
+
+Found and fixed: **a files search was drawn as the channel's files.** The files list answers
+`{files, page, pages, total}` (`commands.go:1455`) and the files search answers `{files, total}`
+(`commands.go:1387`) - the same two keys at the front, and the search does not echo the `query` it
+was given. The branch that meant to catch searches required `query` on the answer, so it never fired,
+and every files search fell through to the list: the search pane stayed empty and the channel's
+files were replaced with the search hits. Fixed by asking for `page` or `pages`, which only the list
+carries (`3f0004c`).
+
+Two more, not fixed because neither changes what a person sees:
+
+- **`apply_people` is unreachable.** The client asks `directory` for people (`cards.rs:958`), which
+  answers `{users, next_cursor}`; and a `{people, next_cursor}` would be caught earlier by the
+  directory branch, whose guard accepts `people` as well as `users`. The `PeoplePayload` branch is
+  dead code that looks alive, in the same family as the dead event arms.
+- **The Activity answer's `stale` is not read.** The sidecar caches the feed for a minute and, on a
+  cached answer, copies the stored object and adds `stale: true` (`commands.go:1288`). The client's
+  own comment says `stale` is left empty rather than guessed, so a cached Activity screen cannot say
+  it is showing what was true a minute ago. The code knows; the screen does not.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
