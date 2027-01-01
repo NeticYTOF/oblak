@@ -231,3 +231,20 @@ sessions only works if the other `crates/` files taken from sessions are the one
 are, because the whole subtree goes one way. The check for the fourth is that nothing in this branch's
 sidecar names anything `cache.go` defined - it was deleted in `6d99bc5`, the commit that wrote the whole
 client surface, and a grep for its symbols across `sidecar/` finds nothing.
+
+## the merge-artifact sweep, 1 January night
+
+The class of thing a merge creates and a compiler finds first: a name declared twice, a file nothing declares, an import left over from the side that lost.
+
+**Found, and fixed.**
+
+- **Four wire types declared twice in package main.** `wireMessage`, `wireReaction`, `wireFile` and `wireDraft` each existed in both `wire.go` and `runtime.go`. That is a redeclaration error before anything else in the tree is read. The copies were not identical: `wire.go`'s message carried `ChannelID`, `BotName`, `Broadcast` and `ClientID`; `runtime.go`'s carried `UserName`, `LatestReply`, `Subtype`, `Blocks`, `Cards`, `Deleted` and `Permalink`, and `drafts.go` was reading `Updated` from the runtime copy. So the definition is the union, and `runtime.go`'s four copies are gone. One name had to be chosen rather than merged: both copies had a field for `is_system`, called `IsSystem` in one and `System` in the other, and two fields with one tag is legal and silently wrong - the later field wins and the other is always zero. `IsSystem` is the name, and the three uses of `System` moved to it.
+- **`rss_windows.go` had no build tag** while `rss_other.go` says `//go:build !windows`, so on Windows both compiled and `rssKB` was declared twice. Windows is the platform this runs on. Tagged.
+- **Thirteen files in `oblak-tui/src` that `lib.rs` never declared**: `backdrop`, `cards`, `cloud`, `complete`, `draft`, `emoji`, `icons`, `looks`, `markup`, `motion`, `paint`, `theme`, `when`. Eleven of them are reached by `crate::cards`, `crate::theme`, `crate::paint` and the rest, so this was not dead code: an undeclared module has no path to resolve, and the crate could not compile. Declared.
+
+**Dismissed, and why.**
+
+- `sidecar/live.go` importing `math/rand/v2` looked unused to a check that takes the last path segment as the package name. The package is `rand`. Not a finding.
+- `protect` and `unprotect` appear in both `session_crypto_other.go` and `session_crypto_windows.go`, and `rssKB` in `rss_other.go` and `rss_windows.go`. Those pairs are build-tagged and mutually exclusive - except the Windows one, which is the finding above.
+
+**The limit.** This is a static sweep: it sees declarations, not types. It cannot see a call that no longer matches its signature, a field renamed on one side, or a trait implemented for the wrong type. The compiler finds those first and this page does not pretend to.
