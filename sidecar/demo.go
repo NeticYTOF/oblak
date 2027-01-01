@@ -600,6 +600,55 @@ func (d *demoSlack) person(id string) obj {
 	return nil
 }
 
+
+// page cuts a list into the page a request asked for, the way Slack's cursor does: the cursor
+// is opaque to the caller and is an offset here, and it is empty when the list is finished.
+// Slack's docs for conversations.list, users.list and conversations.members all say the
+// answer carries `response_metadata.next_cursor`, and a fake that never sends one cannot show
+// a caller that stopped paging.
+func page[T any](all []T, f url.Values, limit int) ([]T, string) {
+	start := 0
+	if c := f.Get("cursor"); c != "" {
+		if n, err := strconv.Atoi(c); err == nil && n > 0 {
+			start = n
+		}
+	}
+	if start > len(all) {
+		start = len(all)
+	}
+	end := start + limit
+	next := ""
+	if end < len(all) {
+		next = strconv.Itoa(end)
+	} else {
+		end = len(all)
+	}
+	return all[start:end], next
+}
+
+// ---- what is a guess ----
+//
+// Everything else in this file is answered from Slack's own method docs, and a wrong shape
+// here is a wrong test: conversations.history, conversations.replies, conversations.list,
+// conversations.members, conversations.info, users.list, users.info, users.getPresence,
+// dnd.info, chat.postMessage, chat.update, chat.delete, chat.getPermalink,
+// chat.scheduleMessage, chat.scheduledMessages.list, chat.deleteScheduledMessage,
+// reactions.add, reactions.remove, pins.add, pins.remove, pins.list, files.list, files.info,
+// files.getUploadURLExternal, files.completeUploadExternal, usergroups.list, reminders.add,
+// reminders.list, reminders.complete, auth.test, stars.add, stars.remove,
+// users.profile.set, users.prefs.set, users.setPresence, dnd.setSnooze, dnd.endSnooze,
+// emoji.list, conversations.open, conversations.create, conversations.invite,
+// conversations.kick, conversations.close, conversations.rename, conversations.setTopic,
+// conversations.setPurpose, conversations.archive, conversations.join, conversations.leave.
+//
+// These are **not** in Slack's public docs and are guesses, shaped from what this client
+// reads: client.userBoot, client.counts, search.modules, search.messages and search.files,
+// channels, people, subscriptions.thread.getView and .add/.remove/.mark, saved.list and
+// .add/.update/.delete, bookmarks.list and .add/.remove, users.channelSections.list,
+// chat.command, commands.list, and drafts.list and .create/.delete. A guess that is wrong
+// makes a test pass against a Slack that does not exist. The first real workspace settles
+// each one, and docs/audits.md 37.4 lists the ones that matter first.
+
 func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 	id := f.Get("channel")
 	if id == "" {
@@ -1008,7 +1057,8 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		if ch.user != "" {
 			who = []string{ch.user, demoMe}
 		}
-		return obj{"members": who}, ""
+		list, next := page(who, f, 200)
+		return obj{"members": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "conversations.invite":
 		ch.members = append(slices.Clone(ch.members), strings.Split(f.Get("users"), ",")...)
 		return obj{"channel": d.describe(ch)}, ""
@@ -1065,9 +1115,11 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 				list = append(list, d.describe(c))
 			}
 		}
-		return obj{"channels": list}, ""
+		list, next := page(list, f, 200)
+		return obj{"channels": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "users.list":
-		return obj{"members": d.users}, ""
+		list, next := page(d.users, f, 200)
+		return obj{"members": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "users.info":
 		if u := d.person(f.Get("user")); u != nil {
 			return obj{"user": u}, ""
