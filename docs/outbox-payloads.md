@@ -59,12 +59,18 @@ handler turns `at` into `date_due`, so `remind_at`'s "saved, and due ..." wordin
 `mark_unread`, `subscribe_thread`, `add_bookmark`, `remove_bookmark`, `unschedule`,
 `finish_reminder`, `delete_section`, `drafts`, `save_draft`, `delete_draft`, `open_dm`'s `users`.
 
-## not settled by reading
+## the five that were built a few lines above the ask
 
-- `forward` (`cards.rs:860`), `move` (`:902`, `:906`), `upload` (`:603`), `subscribe_thread`
-  (`:1141`), `kick` from a card (`:1226`): the arguments are built a few lines above the ask, and each
-  needs the same one-minute read against its handler that this page gives the rest.
-- `typing` (`complete.rs:393`) and `slash` (`complete.rs:689`) carry their own shapes.
+Checked afterwards, and all five are complete: `forward {channel_id, ts, to}` against `in.To`
+(`commands.go:904-911`), `move {channel_id, to, id}` and `{channel_id, id}` against `in.To` and `in.ID`
+(`:1555-1568`), `upload {channel_id, thread_ts, paths, text}` against `in.Paths`, `in.Text`,
+`in.ChannelID`, `in.ThreadTS` (`files.go:196-228`), the card's `kick {channel_id, user_id}` against
+`in.UserID`, and `subscribe_thread {channel_id, root_ts, on}` against `in.RootTS` and `in.On`.
+
+One small thing in that last one: the card sends no `ts`, so `last_read` goes to Slack empty
+(`commands.go:1242`). Whether Slack minds an empty `last_read` on `subscriptions.thread.add` is not
+something reading settles; if it does, following a thread from the message menu fails while the key
+works, which would be the `save_file` shape a second time.
 
 ## what this page is for
 
