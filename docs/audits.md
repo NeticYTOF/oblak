@@ -1233,3 +1233,48 @@ func howMany(all []posted, method string) int {
   on the same channel `know` waits on rather than sleeping.
 - a rate limit is not a miss: `look` already waits and retries three times, and recording it would
   turn a busy minute into five minutes of missing names.
+
+## 22. `commands.go` end to end, done 1 jan
+
+The last file in the sidecar nobody had read line by line: 1467 lines, one function per thing the UI
+can ask of Slack. Six findings, one of them worth a fix before the window.
+
+1. **A rate limit while reading saved items or the activity feed is drawn as "those messages are
+   gone".** `each` (`commands.go:993`) runs up to six `conversations.replies` at a time and throws
+   every error away: `out[i], _ = w.one(...)` (`:1003`). A `saved` screen is up to forty of those
+   calls (`:1017`), an `activity` screen another forty (`:1112`), and Slack's rate limit for that
+   method is per minute per workspace. When it bites, the messages are dropped from the list and
+   the person is shown a saved list with holes in it, with no word about why. It is the same class
+   as the picture that said "not a picture": a plausible screen that is wrong. The fix is for
+   `each` to return the error it saw (or a count of what it could not read) and for the two callers
+   to pass it on; a partial list plus one sentence beats a silent hole.
+2. **`one` assumes `conversations.replies` with a reply's own ts answers with that reply**
+   (`:537`). It asks with `ts=<reply ts>&limit=1&inclusive=true` and keeps only a message whose ts
+   matches. If Slack answers with the thread's root instead - which is what that method is
+   documented to take, a parent ts - then `one` finds nothing, answers `message_not_found`, and
+   every reply fetched this way is dropped by `each` without a word. That covers saved replies and
+   the activity feed. This cannot be settled here: it needs his account and one reply. It is the
+   fifth thing to add to the list of what only a real session can answer.
+3. **`findUsers` shows people the paged list hides.** The search path (`:616`) appends every person
+   Slack's search box returns; the paged path below it skips anyone with `Deleted` set. So a
+   deactivated colleague appears when searched for by name and not when scrolled to. Either is
+   defensible; having both is not.
+4. **`setKeywords` shadows the `form` function with a local called `form`** (`:1301`). It works, and
+   it means that function cannot use the helper every other command uses. Worth renaming so the
+   next reader is not caught by it.
+5. **`markUnread` is `markRead` one microsecond earlier** (`:1049`). `justBefore` returns its input
+   unchanged when the ts is not `seconds.micros`, so a malformed ts marks the message *read*, the
+   opposite of what was asked, and says the wrong `last_read` back. A `bad_args` refusal would be
+   the honest answer.
+6. **The rest is in better shape than the size suggests.** `sidebar` runs its three calls in
+   parallel and only fails on errors that will not be there next time (`passing`), keeps unread DMs
+   past the fifty shown, and puts a section back if Slack's own list is broken (`inOrder`). Every
+   write that is already true is treated as done rather than failed (`done` with its codes), which
+   is what keeps a second click from looking like an error. The private methods each say what
+   happens when they are refused, and the ones that can fall back do: `activity` falls back to
+   searching for one's own mention, `boot` falls back to `users.conversations` when `client.userBoot`
+   is refused.
+
+What this read does not cover: nothing here was run. Findings 1 and 2 need a run to prove, 3 to 5
+are visible in the source. Finding 1 is the one worth doing first, and it wants its own test - a
+fake that answers a rate limit to one of the six and the message that comes back to the person.
