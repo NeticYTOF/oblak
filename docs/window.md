@@ -121,8 +121,10 @@ a red in any of those is the window working, not the window failing.
 
 `eacf050` is the last thing that went in on purpose: `sync_cloud_draft`, which writes a draft to the
 account after it is put away, and the three tests around it. it touches `cloud.rs` and `app.rs` and
-nothing else. **if it is the only red, revert that one commit and carry on**: `git revert --no-edit
-eacf050`, then run the same tests again. nothing else moves, and the drafts read path, the sidecar's
+nothing else. **if it is the only red, revert in this order.** `git revert --no-edit 1c01256` first: it is the
+later change to the same function, the stamp the delete is guarded with, and reverting `eacf050`
+under it would leave that stamp with nothing to guard. if the write path is still red after that,
+`git revert --no-edit eacf050`. then run the same tests again. nothing else moves, and the drafts read path, the sidecar's
 five commands and everything else of 1 jan stays.
 
 the same is true of the three tests it added: they are in `cloud.rs`'s tests module and go with it.
