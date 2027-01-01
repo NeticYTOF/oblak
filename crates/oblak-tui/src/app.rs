@@ -2649,6 +2649,81 @@ impl App {
         if kept { "" } else { ", for this run only" }
     }
 
+    /// Where the switcher can go: names that start with what was typed, then names that have
+    /// it, the ones with something new first within each, and after them the people there is no
+    /// conversation with yet.
+    pub fn places(&self) -> Vec<Place> {
+        let query = self.query();
+        let query = query.trim_start_matches(['#', '@']);
+        let known = |person: &Person| {
+            [&person.display_name, &person.real_name]
+                .iter()
+                .any(|name| name.to_lowercase().contains(query))
+        };
+        let has = |row: &Row| {
+            let person = self.people.get(&row.user);
+            row.name.to_lowercase().contains(query) || person.is_some_and(known)
+        };
+        let mut found: Vec<usize> = (0..self.rows.len()).filter(|i| has(&self.rows[*i])).collect();
+        found.sort_by_key(|i| {
+            let row = &self.rows[*i];
+            let begins = row.name.to_lowercase().starts_with(query);
+            (!begins, row.mention == 0, row.unread == 0)
+        });
+        let mut out: Vec<Place> = found.into_iter().map(Place::Row).collect();
+        if !query.is_empty() {
+            let talked = |id: &String| {
+                self.rows.iter().any(|row| {
+                    if row.user.is_empty() {
+                        row.kind == RowKind::Dm
+                            && self.people.get(id).is_some_and(|person| person.display_name == row.name)
+                    } else {
+                        &row.user == id
+                    }
+                })
+            };
+            let mut people: Vec<_> = self
+                .people
+                .iter()
+                .filter(|(id, person)| !person.deleted && known(person) && !talked(id))
+                .collect();
+            people.sort_by_key(|(_, person)| person.display_name.to_lowercase());
+            out.extend(people.into_iter().take(30).map(|(id, _)| Place::Person(id.clone())));
+        }
+        out
+    }
+
+    /// The looks the theme picker can show: the ones whose name or whose own description has
+    /// what has been typed.
+    pub fn themes(&self) -> Vec<Look> {
+        let query = self.query();
+        let has = |look: &Look| look.name().contains(&query) || look.recipe().about.contains(&query);
+        Look::ALL.into_iter().filter(has).collect()
+    }
+
+    /// Wear the look under the cursor, to see it before choosing it.
+    fn preview(&mut self) {
+        let Some(open) = self.overlay.as_ref().filter(|open| open.kind == OverlayKind::Themes) else {
+            return;
+        };
+        let look = self.themes().get(open.selected).copied().unwrap_or(open.before);
+        self.theme.wear(look);
+    }
+
+    /// Type into the open overlay, and let the card and the preview catch up with it.
+    pub fn edit_query(&mut self, edit: impl FnOnce(&mut Draft)) {
+        if let Some(open) = &mut self.overlay {
+            let was = open.query.text().to_owned();
+            edit(&mut open.query);
+            if open.query.text() == was {
+                return;
+            }
+            open.selected = 0;
+        }
+        self.query_changed();
+        self.preview();
+    }
+
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
@@ -3346,6 +3421,14 @@ pub struct SignIn {
     /// A browser is open and somebody is signing in to it.
     pub open: bool,
     pub said: Vec<String>,
+}
+
+/// Somewhere the switcher can go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    Row(usize),
+    /// Somebody there is no conversation with yet.
+    Person(String),
 }
 
 #[derive(Debug, Clone)]
