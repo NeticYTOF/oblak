@@ -694,7 +694,7 @@ Rules that matter:
 
 **Data**: `conversation_open{channel_id}`, `history{channel_id, before}`,
 `HistoryPage`, `message_new`, `message_changed`, `message_deleted`,
-`reactions_changed`, `ReadStateChanged`, `typing_start`, `Channel`, `Unread`.
+`reactions_changed`, `read_state_changed`, `typing_start`, `Channel`, `Unread`.
 
 ### 10.4 Threads
 
