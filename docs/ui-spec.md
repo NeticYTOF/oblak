@@ -531,6 +531,12 @@ After login, a workspace picker, because a person can be in several:
         ␣ toggle   ↵ add selected   esc cancel
 ```
 
+**Waiting, 2 jan**: the picker above is not built and cannot be yet. `connect_all`, the command that
+would bring several workspaces up, is answered only by the manager lineage (`runtime.go:2515`) and the
+workspace runtime has no case for it, and the sidecar's login emits prose (`login{text}`) and nothing
+else, so there is no `login{start}` and no `login{pick}` to open it. What exists is the sign-in card
+(`cards.rs:744`) and one saved workspace, which is what `docs/spec-audit.md` describes.
+
 **States**
 
 - `no session`: the two-line menu above.
@@ -548,8 +554,10 @@ After login, a workspace picker, because a person can be in several:
 **Keys**: `↵` sign in / add selected, `␣` toggle, `Esc` cancel, `r` retry, `q`
 quit.
 
-**Data**: `login{start}`, `login{pick}`, `SessionState`, `Session`. The browser
-window is the sidecar's business; the UI only reports what the sidecar says.
+**Data**: `login{text}` - a line of prose, and the only login event there is. `login{start}` and
+`login{pick}` are not emitted anywhere; the browser window is the sidecar's business and the UI only
+reports what the sidecar says, which today is what the browser flow printed. `SessionState` and
+`Session` are right.
 
 ### 10.2 The shell: rail, sidebar, header
 
