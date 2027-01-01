@@ -291,6 +291,7 @@ type workspace struct {
 	cancel context.CancelFunc
 
 	mu       sync.Mutex
+	hellos   int // frames of hello: the first is the connection, the rest are reconnects
 	users    map[string]wireUser
 	asking   map[string]chan struct{}
 	watched  []string // whose presence is wanted

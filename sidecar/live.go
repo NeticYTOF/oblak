@@ -187,8 +187,16 @@ func (w *workspace) frame(f frame) {
 		w.mu.Lock()
 		w.live = true
 		ids := w.watched
+		w.hellos++
+		again := w.hellos > 1
 		w.mu.Unlock()
 		emit("session", w.who.public("live"))
+		if again {
+			// a reconnect missed whatever was marked read while the socket was down, so the
+			// counts on screen are stale: docs/backend.md says do not pretend the gap did not
+			// happen, and the UI answers this event by asking for the sidebar again
+			emit("stale", obj{"what": "sidebar"})
+		}
 		// not from here: a frame's handler must not wait on a write
 		go w.watch(ids)
 	case "message":
