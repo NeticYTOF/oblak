@@ -641,6 +641,24 @@ pub struct App {
     pub folded: std::collections::HashSet<String>,
     /// Whether pictures are drawn or only named.
     pub show_pictures: bool,
+    /// The workspaces the session knows, by id and name.
+    pub teams: Vec<(String, String)>,
+    /// Until when notifications are held, in seconds since the epoch, nought when they are not.
+    pub snooze: i64,
+    /// The oldest message the open channel has shown a divider for.
+    pub new_from: Option<String>,
+    /// Whether there is something newer than what is on screen.
+    pub newer: bool,
+    /// Whether the sidebar counts unread replies in threads.
+    pub threads_unread: bool,
+    /// The workspace's own emoji, by name.
+    pub own_emoji: Vec<String>,
+    /// What a shortcode is an alias of, as the workspace names them.
+    pub emoji_alias: HashMap<String, String>,
+    /// Whether the list is on its way somewhere, which stops a second jump being taken.
+    pub moving: bool,
+    /// The lookups already made, so the same one is not asked for twice.
+    pub looked_up: std::collections::HashSet<(&'static str, String)>,
     pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
@@ -2001,6 +2019,15 @@ impl App {
             last_open: None,
             folded: std::collections::HashSet::new(),
             show_pictures: true,
+            teams: Vec::new(),
+            snooze: 0,
+            new_from: None,
+            newer: false,
+            threads_unread: false,
+            own_emoji: Vec::new(),
+            emoji_alias: HashMap::new(),
+            moving: false,
+            looked_up: std::collections::HashSet::new(),
             recent: Vec::new(),
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
