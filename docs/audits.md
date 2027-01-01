@@ -2349,3 +2349,84 @@ neither is a bug and both are the kind of thing the help cannot express:
 all four are applied now. 35.1 was the one worth fixing first and it was the only place in the
 file where a keystroke told other people something without asking first; the other three are the
 kind of thing that is only wrong on a bad day, which is why they are worth fixing on a quiet one.
+
+## 36. cards.rs, and the cost of one change made in a hurry
+
+1,269 lines, and the good news is that almost all of it is data: a card is a title, a hint, a list
+of lines, and what each line does. nothing here draws. that is why section 35's join confirmation
+was two lines and a type rather than a screen, and it is the single best decision in the interface
+crate - the painter reads the card, and a feature is a list.
+
+what this section turns up is smaller than the last two, and one of the findings is mine.
+
+### 36.1 the confirmation I widened is tinted as a warning
+
+`Do::Sure` renders two lines, and it tints the Yes line `Token::Danger` - red - because every
+confirmation it had until tonight was destructive: sign out, delete a message, remove somebody
+from a channel, archive, leave. a red Yes was right for all five.
+
+then 35.1 made joining a channel go through the same machinery, and joining is not destructive. so
+the card that asks whether to join now offers a red "Yes" under a sentence that says everybody
+will see you join. the sentence is right and the colour is now wrong, which is a small thing that
+is entirely my doing and belongs on the record before somebody sees it and wonders whether joining
+is dangerous.
+
+the fix is one of two, and it is a decision rather than a patch: either `Sure` carries the tint
+(the caller knows whether its question is destructive), or there is a second variant for
+confirmations that are only about being seen. the first is a field, the second is a variant, and
+both are cheaper than a red button that means two different things.
+
+### 36.2 a draft can become invisible without being lost
+
+`drafts_card` builds its lines with
+
+```rust
+let place = self.rows[self.row_of(channel)?].title();
+```
+
+inside a `filter_map`. the `?` is the whole finding: a draft whose channel is not in the sidebar
+is dropped from the list. the draft is still in `state.json` and still comes back when the channel
+is opened again, but "what is half written" is a card whose job is to be complete, and it silently
+is not.
+
+reachable the ordinary way: write something in a channel, leave the channel, open the drafts card.
+the draft is gone from the list and the only way back to it is to remember which channel it was in
+and open it. a line that says the channel's id with no title, or a title built from the id when the
+row is unknown, is enough.
+
+### 36.3 "everything is read" uses this machine's clock, and now disagrees with `m`
+
+`Do::ReadAll` marks every row with something unread read to
+`format!("{}.000000", chrono::Utc::now().timestamp())`. that is the same local-clock problem 35.3
+fixed for the sidebar's `m`, and here it cannot be fixed the same way: the whole point of marking
+everything read is the channels that are not open, and their messages are not held, so there is no
+ts to use. so `now` is the only option, and the honest thing is to say so in the code rather than
+leave two places doing the same thing two ways.
+
+it is worth naming anyway, because the two are now inconsistent on purpose and a later reader will
+assume one of them is a mistake.
+
+### 36.4 two smaller things, for the record
+
+- `Show::Person` calls `asked(...)`, which sets `waiting: true`, and then fills `card.items` with
+  what is already known. so the card shows a spinner over a list that is not empty, until the
+  reply lands. nothing is wrong with the data; the spinner is just saying "there is more" while
+  showing what there is, which is arguably true.
+- a link to a channel the sidebar does not have falls through to the browser. that is right for a
+  channel in another workspace and slightly wrong for one in this one that has not been loaded;
+  `channel_info` would have opened it here. small, and the browser is never the wrong answer, only
+  a slower one.
+
+### what it gets right
+
+- every card is data, and the painter is the only thing that knows a card is a screen.
+- `Do::Without` takes the line out of the card it was chosen from, so "no longer saved" removes
+  the row from the Later card in the same keystroke that tells Slack.
+- `Do::Sure` starts its cursor on the No line, so a confirmation cannot be accepted by a stray
+  Enter. that is the property that made 35.1 cheap.
+- `then` prompts all carry a hint that is an example of the syntax they accept, not a description
+  of it - "in 2h, at 17:00, tomorrow 9am" rather than "a time".
+- `follow_link` parses a Slack permalink properly: the channel, the `p` digits split into seconds
+  and micros at the last six, and a `thread_ts` out of the query.
+
+36.1 is the one to fix, and it is mine. 36.2 is worth a line of code. 36.3 and 36.4 are notes.
