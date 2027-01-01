@@ -85,8 +85,11 @@ pub fn handle(app: &mut App, key: KeyEvent) {
     // AltGr is reported as both, and it types a character
     let typed = ctrl == alt;
     let ctrl = ctrl && !alt;
-    // a line that was said is there until the next key
-    app.status.clear();
+    // a line that was said is there until the next key, unless it is about something that is
+    // still going on: a retry behind a rate limit must not be wiped by a keystroke
+    if !app.hold_status {
+        app.status.clear();
+    }
 
     match key.code {
         KeyCode::Char('q') if ctrl => {
@@ -256,7 +259,17 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) {
         }
         KeyCode::Char('m') => {
             if let Some(Stop::Row(row)) = app.current_stop() {
-                app.mark_row(row, &format!("{}.000000", chrono::Utc::now().timestamp()));
+                // Slack's own clock, not this one: a machine that is ahead would leave the read
+                // position in the future and the channel unreadable until the next message
+                let channel = app.rows[row].id.clone();
+                let newest = app
+                    .messages
+                    .iter()
+                    .rev()
+                    .find(|message| message.channel_id == channel && message.sending == Sending::Done)
+                    .map(|message| message.ts.clone());
+                let ts = newest.unwrap_or_else(|| format!("{}.000000", chrono::Utc::now().timestamp()));
+                app.mark_row(row, &ts);
             }
         }
         KeyCode::Char('.') => {
@@ -402,7 +415,13 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
         KeyCode::Down => drop(app.draft_mut().go(true)),
         KeyCode::Enter if shift => app.write(|draft| draft.push('\n')),
         KeyCode::Enter => match outside {
-            Some(channel) => app.ask_and("join", json!({"channel_id": channel}), "you are in"),
+            // joining is not private: everybody in the channel sees somebody arrive, so it is
+            // asked for by name before it is done
+            Some(channel) => {
+                let title = app.open_row().map_or_else(|| channel.clone(), |row| row.title());
+                let join = Do::Ask("join", json!({"channel_id": channel}), format!("you are in {title}"));
+                app.run(Do::Confirm(format!("Join {title}? everybody in it will see you join"), join.into()));
+            }
             None => app.send(alt),
         },
         KeyCode::Char('j') if !typed => app.write(|draft| draft.push('\n')),
@@ -410,11 +429,15 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
         KeyCode::Char('u') if !typed => app.write(|draft| draft.back_line()),
         KeyCode::Char('a') if !typed => app.write(|draft| draft.home()),
         KeyCode::Char('e') if !typed => app.write(|draft| draft.end()),
-        KeyCode::Char('c') if !typed && app.writing().is_empty() => app.status = "ctrl q quits".into(),
+        // a draft is not thrown away by a key: section 8.6 wants a confirm or an undo behind
+        // anything destructive, and there is no undo here, so ctrl c cancels an edit and stops
+        KeyCode::Char('c') if !typed && app.editing.is_some() => {
+            app.complete = None;
+            app.stop_editing();
+        }
         KeyCode::Char('c') if !typed => {
             app.complete = None;
-            // letting go of a change is not letting go of what was there before it
-            if app.editing.is_some() { app.stop_editing() } else { drop(app.draft_mut().take()) }
+            app.status = "ctrl q quits".into();
         }
         KeyCode::Char(c) if typed => app.write(|draft| draft.push(c)),
         _ => app.write(|draft| {
@@ -615,6 +638,85 @@ mod tests {
         }
     }
 
+    /// The open channel, with nobody in it.
+    fn an_outsider(app: &mut App) -> String {
+        let at = app.open_channel.expect("a channel is open");
+        app.rows[at].member = false;
+        app.rows[at].title()
+    }
+
+    #[test]
+    fn enter_in_a_channel_you_are_not_in_asks_before_it_joins() {
+        let mut app = fixture::app();
+        let title = an_outsider(&mut app);
+        let channel = app.rows[app.open_channel.unwrap()].id.clone();
+        app.focus = Focus::Composer;
+
+        handle(&mut app, key(KeyCode::Enter));
+
+        assert!(
+            app.outbox.is_empty(),
+            "nothing is asked of slack yet: {:?}",
+            app.outbox.iter().map(|ask| ask.cmd).collect::<Vec<_>>()
+        );
+        let card = app.overlay.as_ref().expect("a card asks first");
+        assert!(card.card.title.contains(&title), "the card names the channel: {:?}", card.card.title);
+
+        // the cursor starts on "No, leave it", so joining is a deliberate move
+        handle(&mut app, key(KeyCode::Up));
+        handle(&mut app, key(KeyCode::Enter));
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert_eq!(asked, ["join"], "and only then is it joined");
+        assert_eq!(app.outbox[0].args["channel_id"], channel.as_str());
+    }
+
+    #[test]
+    fn escape_on_the_join_card_joins_nothing_and_leaves_the_channel_open() {
+        let mut app = fixture::app();
+        an_outsider(&mut app);
+        app.focus = Focus::Composer;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.overlay.is_some(), "the card is up");
+
+        handle(&mut app, key(KeyCode::Esc));
+
+        assert!(app.overlay.is_none(), "the card is gone");
+        assert!(app.outbox.is_empty(), "and nothing was asked");
+        assert!(app.open_channel.is_some(), "and the channel is still open where it was");
+    }
+
+    #[test]
+    fn enter_in_a_channel_you_are_in_still_sends_without_a_card() {
+        let mut app = fixture::app();
+        app.focus = Focus::Composer;
+        say(&mut app, "hi");
+
+        handle(&mut app, key(KeyCode::Enter));
+
+        assert!(app.overlay.is_none(), "no card for a channel you are in");
+        assert_eq!(app.outbox.last().map(|ask| ask.cmd), Some("send"));
+    }
+
+    #[test]
+    fn a_line_about_a_rate_limit_survives_a_key() {
+        let mut app = fixture::app();
+        app.ask("history", json!({"channel_id": "C1"}));
+        let ask = app.outbox.pop().unwrap();
+        app.sent(9, ask);
+        let reply: oblak_protocol::Line = serde_json::from_value(json!({
+            "kind": "reply", "id": 9, "ok": false,
+            "error": {"code": "ratelimited", "message": "", "retry_after": 12}
+        }))
+        .unwrap();
+        crate::apply::apply_line(&mut app, &reply);
+        assert!(app.status.contains("rate limiting"), "the sentence is up: {}", app.status);
+
+        handle(&mut app, key(KeyCode::Char('x')));
+
+        assert!(app.status.contains("rate limiting"), "and a key does not wipe it: {}", app.status);
+    }
+
     #[test]
     fn every_letter_can_be_written() {
         let mut app = fixture::app();
@@ -769,10 +871,29 @@ mod tests {
         handle(&mut app, with(KeyCode::Up, KeyModifiers::CONTROL));
         assert!(app.editing.is_some());
         handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
-        assert!(app.editing.is_none());
-        assert_eq!(app.draft.text(), "half a thought");
+        assert!(app.editing.is_none(), "the change is let go");
+        assert_eq!(app.draft.text(), "half a thought", "and the draft is back");
+        assert!(app.outbox.is_empty(), "letting go asks slack for nothing");
+
+        // a second ctrl c, with nothing being changed, does not throw the draft away
+        // either: ui-spec 8.6 wants a confirm or an undo behind anything destructive, and
+        // there is no undo here
         handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
-        assert!(app.draft.is_empty());
+        assert_eq!(app.draft.text(), "half a thought", "the draft survives ctrl c: {}", app.draft.text());
+        assert!(app.status.contains("ctrl q quits"), "and it says how to quit: {}", app.status);
+    }
+
+
+    #[test]
+    fn ctrl_c_does_not_throw_a_draft_away() {
+        let mut app = fixture::app();
+        say(&mut app, "a thought worth keeping");
+
+        handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
+
+        assert_eq!(app.draft.text(), "a thought worth keeping", "the draft is still there");
+        assert!(app.status.contains("ctrl q quits"), "it says how to quit instead: {}", app.status);
+        assert!(app.outbox.is_empty(), "and nothing is asked of slack");
     }
 
     #[test]

@@ -293,3 +293,26 @@ fn a_message_says_how_far_it_has_got() {
     let text = read(&frame(&app, 140, 44));
     assert!(text.contains("not sent, not connected"), "{text}");
 }
+
+#[test]
+fn perf_frame_time() {
+    // docs/memory.md rule 7: key to paint, p99 under 16 ms at 200x60. five frames are drawn
+    // first because the first one builds whatever is built once, then a hundred are timed and
+    // the 99th of them is the number.
+    let app = plain();
+    let mut terminal = Terminal::new(TestBackend::new(200, 60)).unwrap();
+    for _ in 0..5 {
+        terminal.draw(|f| draw(f, &app)).unwrap();
+    }
+    let mut took: Vec<u128> = (0..100)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            terminal.draw(|f| draw(f, &app)).unwrap();
+            started.elapsed().as_micros()
+        })
+        .collect();
+    took.sort_unstable();
+    // 99 of the hundred came in at or under this one
+    let p99 = took[98];
+    assert!(p99 < 16_000, "p99 was {p99} microseconds, over the 16 ms budget at 200x60");
+}

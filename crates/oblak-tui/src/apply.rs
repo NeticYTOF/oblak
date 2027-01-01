@@ -18,6 +18,29 @@ const TYPING: Duration = Duration::from_secs(6);
 const READ: Duration = Duration::from_millis(700);
 /// How many times something is asked again when Slack says to slow down.
 const TRIES: u8 = 4;
+/// How long a screen may go unanswered before the person is told. A reply that never comes
+/// leaves whatever it was holding held for the rest of the session, so it is given up on
+/// rather than waited on.
+const PATIENCE: Duration = Duration::from_secs(20);
+/// A send is given longer. A slow send is Slack thinking, and a message given up on while it
+/// was in fact on its way would come back as a draft and then again as its own echo.
+const PATIENCE_SEND: Duration = Duration::from_secs(90);
+/// How many given-up asks are kept for an answer that may still come. An id that is never
+/// answered costs a few dozen bytes until it is pushed out by newer ones.
+const GAVE_UP_KEPT: usize = 32;
+
+fn patience(cmd: &str) -> Duration {
+    match cmd {
+        "send" | "upload" => PATIENCE_SEND,
+        _ => PATIENCE,
+    }
+}
+
+/// What is said when nothing came back. Nobody asked for this one by name, so it is a sentence
+/// rather than a code the person has to learn.
+fn no_answer() -> WireError {
+    WireError { code: "no_answer".into(), message: String::new(), retry_after: None, fatal: false }
+}
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -86,6 +109,12 @@ struct SidebarPayload {
     keywords: Option<Vec<String>>,
     groups: Option<Vec<String>>,
     notify: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DraftsPayload {
+    #[serde(default)]
+    drafts: Vec<crate::cloud::CloudDraft>,
 }
 
 #[derive(Deserialize)]
@@ -177,8 +206,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
             let nothing = Value::Null;
             let data = data.as_ref().unwrap_or(&nothing);
             // what was asked before a workspace was left is about that one
+            // a reply for an ask that was given up on is still that ask's answer
+            let given_up = app.take_given_up(*id);
             let guess = (!app.live).then(|| Ask { cmd: shape(data), ..Ask::default() });
-            if let Some(ask) = app.pending.remove(id).or(guess) {
+            if let Some(ask) = app.pending.remove(id).or(given_up).or(guess) {
                 answered(app, &ask, data);
             }
         }
@@ -220,6 +251,8 @@ fn shape(data: &Value) -> &'static str {
 }
 
 fn answered(app: &mut App, ask: &Ask, data: &Value) {
+    // something came back, so whatever was being waited on is no longer being waited on
+    app.hold_status = false;
     if !ask.said.is_empty() {
         app.status.clone_from(&ask.said);
     }
@@ -244,6 +277,11 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
         "history" => {
             if let Ok(payload) = serde_json::from_value::<HistoryPayload>(data.clone()) {
                 history(app, ask, payload);
+            }
+        }
+        "drafts" => {
+            if let Ok(payload) = serde_json::from_value::<DraftsPayload>(data.clone()) {
+                app.cloud_drafts = payload.drafts;
             }
         }
         "thread" => {
@@ -277,7 +315,10 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             let channel = text(&ask.args, "channel_id").to_owned();
             if let Some(row) = app.row_of(&channel) {
                 app.rows[row].unread = app.rows[row].unread.max(1);
-                app.rows[row].last_read = text(data, "last_read").to_owned();
+                let last = text(data, "last_read");
+                if !last.is_empty() {
+                    app.rows[row].last_read = last.to_owned();
+                }
             }
             if app.open_id() == Some(&channel) {
                 app.new_from = Some(text(&ask.args, "ts").to_owned());
@@ -362,6 +403,14 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             app.ask("sidebar", json!({}));
         }
         "mute" | "notify" | "star" | "move" | "delete_section" => app.ask("sidebar", json!({})),
+        // neither of these is followed by a socket event that refreshes the channel, so the
+        // member count on screen would keep the number it had before
+        "invite" | "kick" => {
+            let channel = text(&ask.args, "channel_id").to_owned();
+            if !channel.is_empty() {
+                app.ask("channel_info", json!({"channel_id": channel}));
+            }
+        }
         _ => app.fill_card(ask, data),
     }
 }
@@ -410,10 +459,13 @@ fn refused(app: &mut App, mut ask: Ask, error: &WireError) {
     {
         ask.tries += 1;
         app.status = format!("slack is rate limiting us, again in {wait}s");
+        // there is another try behind this one, so a key must not wipe the sentence
+        app.hold_status = true;
         app.later(Duration::from_secs(wait.clamp(1, 120)), Due::Again(ask));
         return;
     }
     let why = words(error);
+    app.hold_status = false;
     let at = At { channel: text(&ask.args, "channel_id").to_owned(), ts: text(&ask.args, "ts").to_owned() };
     match ask.cmd {
         "send" => {
@@ -682,7 +734,12 @@ fn heard(app: &mut App, event: &str, data: &Value) {
             if let Some(row) = app.row_of(&at.channel) {
                 let row = &mut app.rows[row];
                 (row.unread, row.mention) = (count("unread"), count("mention"));
-                row.last_read = text(data, "last_read").to_owned();
+                // an absent ts is an empty string, and an empty one parses as nought, which
+                // would make every message in the channel newer than the read position
+                let last = text(data, "last_read");
+                if !last.is_empty() {
+                    row.last_read = last.to_owned();
+                }
             }
             if app.tab == crate::app::Tab::Activity {
                 app.rebuild_order();
@@ -867,8 +924,17 @@ fn arrive(app: &mut App, message: Message, live: bool) {
     }
 }
 
+/// Whether a text names this id in a mention, and not one that merely starts the same way.
+fn mentions(text: &str, id: &str) -> bool {
+    let tag = format!("<@{id}");
+    !id.is_empty()
+        && text.match_indices(&tag).any(|(at, _)| {
+            text[at + tag.len()..].chars().next().is_none_or(|after| !after.is_alphanumeric())
+        })
+}
+
 fn meant_for_us(app: &App, message: &Message) -> bool {
-    !app.me.is_empty() && message.text.contains(&format!("<@{}", app.me))
+    mentions(&message.text, &app.me)
         || ["<!here", "<!channel", "<!everyone"].iter().any(|all| message.text.contains(all))
         || app.my_groups.iter().any(|group| message.text.contains(&format!("<!subteam^{group}")))
         || app.keywords.iter().any(|word| has_word(&message.text, word))
@@ -1067,6 +1133,33 @@ impl App {
         }
     }
 
+    /// Give up on what was never answered, once, and let go of what it was holding. A channel
+    /// whose page never came would otherwise stop growing for the rest of the session with
+    /// nothing said about it, and a card would keep its spinner for ever.
+    fn give_up_on_what_was_never_answered(&mut self) {
+        let late: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(|(_, ask)| ask.sent.is_some_and(|at| at.elapsed() > patience(ask.cmd)))
+            .map(|(id, _)| *id)
+            .collect();
+        if late.is_empty() {
+            return;
+        }
+        for id in late {
+            if let Some(ask) = self.pending.remove(&id) {
+                refused(self, ask.clone(), &no_answer());
+                // the answer may still come, and it is still the answer to this ask
+                self.gave_up.push((id, ask));
+            }
+        }
+        let over = self.gave_up.len().saturating_sub(GAVE_UP_KEPT);
+        if over > 0 {
+            self.gave_up.drain(..over);
+        }
+        self.status = "no answer came; that is not being waited on any more".to_owned();
+    }
+
     /// Do what has come due. Called before every frame.
     pub fn tick(&mut self) {
         let now = Instant::now();
@@ -1088,6 +1181,7 @@ impl App {
                 Due::Look => {}
             }
         }
+        self.give_up_on_what_was_never_answered();
         if !self.live {
             return;
         }
@@ -1252,6 +1346,114 @@ mod tests {
             &line(r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"1766000900.0","user_id":"U2","text":"elsewhere"}}"#),
         );
         assert_eq!(app.messages.len(), before);
+    }
+
+    #[test]
+    fn a_page_that_arrives_after_its_ask_was_given_up_on_still_lands() {
+        let mut app = App::new("x");
+        app.live = true;
+        app.paging = true;
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+        // as if it had gone out ten minutes ago and nothing had come back
+        app.pending.get_mut(&7).unwrap().sent = Some(Instant::now() - Duration::from_secs(600));
+        app.tick();
+        assert!(app.pending.is_empty() && !app.paging, "it was given up on");
+
+        let reply: Line = serde_json::from_value(json!({
+            "kind": "reply", "id": 7, "ok": true,
+            "data": {"channel_id": "C2", "messages": [
+                {"channel_id": "C2", "ts": "1700000000.000100", "user_id": "U1", "text": "the page that came late"}
+            ]}
+        }))
+        .unwrap();
+        apply_line(&mut app, &reply);
+
+        assert_eq!(app.messages.len(), 1, "the page is on screen after all");
+        assert_eq!(app.messages[0].text, "the page that came late");
+        assert!(app.gave_up.is_empty(), "and it is not kept for a second answer");
+    }
+
+    #[test]
+    fn pictures_are_bounded_by_a_count_and_a_flush() {
+        let mut app = App::new("x");
+        let small = || Picture { width: 1, height: 1, rgb: vec![0, 0, 0] };
+        for i in 0..48 {
+            app.keep_picture(format!("P{i}"), small());
+        }
+        assert_eq!(app.pictures.len(), 48, "the count is the bound, not the bytes");
+
+        app.keep_picture("last".into(), small());
+
+        assert_eq!(app.pictures.len(), 1, "one past the bound drops the whole map, so it cannot grow");
+        assert!(app.pictures.contains_key("last"), "and what came after the flush is held");
+    }
+
+    #[test]
+    fn an_ask_that_was_never_answered_is_said_once_and_lets_go_of_what_it_held() {
+        let mut app = App::new("x");
+        app.paging = true;
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+        // as if it had gone out ten minutes ago and nothing had come back
+        app.pending.get_mut(&7).unwrap().sent = Some(Instant::now() - Duration::from_secs(600));
+
+        app.tick();
+
+        assert!(app.pending.is_empty(), "an ask that is never answered is not waited on for ever");
+        assert!(!app.paging, "and the channel can be asked for another page");
+        assert!(app.status.contains("no answer"), "and the person is told: {}", app.status);
+    }
+
+    #[test]
+    fn an_ask_that_has_only_just_gone_out_is_left_alone() {
+        let mut app = App::new("x");
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+
+        app.tick();
+
+        assert_eq!(app.pending.len(), 1, "nothing is given up on in the first moments");
+        assert!(!app.status.contains("no answer"), "and nothing is said: {}", app.status);
+    }
+
+    #[test]
+    fn inviting_somebody_asks_for_the_channel_again() {
+        let mut app = crate::fixture::app();
+        let channel = app.open_id().unwrap().to_owned();
+        app.ask("invite", json!({"channel_id": channel, "users": ["U1"]}));
+        let ask = app.outbox.pop().unwrap();
+        app.sent(11, ask);
+
+        apply_line(&mut app, &line(r#"{"kind":"reply","id":11,"ok":true,"data":{}}"#));
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert!(asked.contains(&"channel_info"), "the member count is asked for again: {asked:?}");
+    }
+
+    #[test]
+    fn a_read_event_with_no_ts_keeps_the_position_the_channel_had() {
+        let mut app = crate::fixture::app();
+        let at = app.open_channel.expect("a channel is open");
+        let channel = app.rows[at].id.clone();
+        app.rows[at].last_read = "1700000000.000100".to_owned();
+
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":12,"event":"read","data":{{"channel_id":"{channel}","unread":2,"mention":1}}}}"#
+            )),
+        );
+
+        assert_eq!(app.rows[at].last_read, "1700000000.000100", "a read with no ts keeps the position it had");
+        assert_eq!((app.rows[at].unread, app.rows[at].mention), (2, 1), "and the counts still move");
+    }
+
+    #[test]
+    fn a_mention_is_matched_whole() {
+        assert!(mentions("hello <@U123ABC> how are you", "U123ABC"));
+        assert!(mentions("<@U123ABC|aarav> look at this", "U123ABC"));
+        assert!(!mentions("<@U123ABCD> look", "U123ABC"), "an id that starts the same way is somebody else");
+        assert!(!mentions("<@U123AB> look", "U123ABC"));
+        assert!(!mentions("nobody here", "U123ABC"));
+        assert!(!mentions("<@> odd", ""));
     }
 
     #[test]
@@ -1498,5 +1700,37 @@ mod tests {
         answer(&mut app, "history", json!({"channel_id": "C2", "has_more": true, "messages": keep}));
         assert_eq!(app.messages.len(), count);
         assert_eq!(app.messages[0].text, "older");
+    }
+
+    #[test]
+    fn test_no_prefetch() {
+        // docs/memory.md rule 2: one page per request, asked for when the top is reached, and
+        // never asked for twice while the first is still out. a prefetch is a page nobody
+        // scrolled to, and it is how a client that is meant to be lazy stops being one.
+        let mut app = crate::fixture::app();
+        app.state = SessionState::Live;
+        app.loaded = true;
+        app.more = true;
+        let oldest = app
+            .messages
+            .iter()
+            .find(|m| m.sending == Sending::Done)
+            .map(|m| m.ts.clone())
+            .expect("the fixture holds messages");
+
+        app.page();
+
+        let asked: Vec<String> = app.outbox.iter().map(|a| a.cmd.to_string()).collect();
+        assert_eq!(asked, ["history"], "one page, and only because it is needed");
+        assert_eq!(app.outbox[0].args["before"], oldest.as_str(), "from the oldest we hold");
+        assert_eq!(app.outbox[0].args["limit"], 50, "fifty, the default page");
+        assert!(app.paging, "and it waits for the answer");
+
+        app.page();
+        assert_eq!(app.outbox.len(), 1, "a second ask while the first is out is a prefetch: {asked:?}");
+
+        app.paging = false;
+        app.page();
+        assert_eq!(app.outbox.len(), 2, "the page after that is asked for once the first has landed");
     }
 }

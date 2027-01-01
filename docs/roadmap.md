@@ -4,8 +4,9 @@ Four tiers. Each one is usable when it is finished; none of them is a demo.
 
 Where it stands (24 December 2026): the surfaces of all four are built and run
 against `--demo`. No tier is done by its own test yet, because nothing has been run
-against real Slack. Still open: cloud drafts, a
-diagnostics screen, custom emoji as pictures, and the memory numbers.
+against real Slack. Cloud drafts and a statuses projection were built on 1 jan - the sidecar
+half of each; the interface half is opus's - so what is still open is a diagnostics screen,
+custom emoji as pictures, and the memory numbers.
 
 ## Tier 0 - it runs and he can use it
 
@@ -13,7 +14,8 @@ diagnostics screen, custom emoji as pictures, and the memory numbers.
   `message` events
 - store: channels, users, messages, window, drafts, `ui_state`
 - UI: frame, rail, sidebar, message list, text composer, status line, reconnect
-- login: browser window, workspace picker, DPAPI session record
+- login: browser window, DPAPI session record (no workspace picker in this tree: every workspace
+  found is validated and kept)
 
 **Done when**: he opens it on his laptop, reads three channels, sends a message,
 watches a reply arrive live, and killing the sidecar does not lose his place.

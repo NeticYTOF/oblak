@@ -1,6 +1,6 @@
 # oblak docs
 
-Four documents, in the order someone should read them.
+Eleven documents, in the order someone should read them.
 
 | File | What it answers |
 |---|---|
@@ -8,8 +8,39 @@ Four documents, in the order someone should read them.
 | [architecture.md](architecture.md) | The two processes, why the sidecar is Go, where state lives, the memory boundaries. |
 | [protocol.md](protocol.md) | Every entity, command and event between the UI and the sidecar. The contract. |
 | [ui-spec.md](ui-spec.md) | The whole interface: frame, palette, keys, every screen, every state, the performance contract, build order. |
+| [memory.md](memory.md) | Every limit in the app and where it is enforced: message caps, queue depth, upload size, line length, cache sizes. |
+| [roadmap.md](roadmap.md) | What is built, what is next, and what is deliberately not being built. |
+| [audits.md](audits.md) | What was checked against the tree, on what date, and what the other pages get wrong. Read it before trusting a number anywhere else. |
+| [design-queue-and-session.md](design-queue-and-session.md) | The two fixes after the first green build, designed: the event queue between the socket and the writer, and telling a dead session from a bad network. |
+| [design-store.md](design-store.md) | The two store fixes after that: a state file that cannot be read is kept rather than replaced, and a save that fails says so. |
+| [after-green.md](after-green.md) | What happens once the tree builds and the tests pass: the six unknowns one sign-in settles, what it will break, what to look at in the first real run. |
+| [rulack.md](rulack.md) | The client this one replaced, what it got wrong, and which of those oblak is repeating. |
 
 Rules for changing these:
+
+- **A plan that lands takes its document with it.** When a design page or an audits
+  section describes work that is then applied, the document changes in the same
+  commit as the code. Three documents in one night described intentions that had
+  already happened: audits 30 said a plan was unapplied six hours after it landed,
+  `oblak-store`'s own doc described a store nothing called, and design-store.md
+  named a file that does not exist. A document that outlives its intention is worse
+  than no document, because the next reader trusts it and the work looks undone.
+- **Never round-trip a file through line arrays.** Read the whole text, insert into the
+  string, write the whole text back. `ReadAllLines` and `WriteAllLines` rewrote every line
+  ending in protocol.md twice in one night: a one-line addition came out as 200 insertions
+  and 199 deletions, and the file had to be reverted and redone. The check is `git diff
+  --stat` before the commit: one line added says one insertion, and anything else is the
+  edit telling you it went wrong.
+- **A value is lost in one of three places, and fixing one of them looks like fixing the
+  bug.** At the socket: the event arrives, is passed to the interface, and is never kept.
+  At the store: it is kept, and nothing reads it back out. At the answer: the command reads
+  the store, but a fresher path - a list, a search - builds the answer from Slack and
+  bypasses it. Presence on 1 jan was all three in a row: `presence_change` emitted and
+  stored nothing; then it was stored and `directory` built its list from `users.list`, which
+  carries no presence; then both were right and a `user_change` would still have wiped it,
+  because `meet` writes a whole record from an answer that has no presence in it. When a
+  field looks right in the code and empty on the screen, walk the three in that order.
+
 
 - The spec is the source of truth for the interface. Change it first, then the
   code, in the same commit.
@@ -17,3 +48,6 @@ Rules for changing these:
   is a version bump.
 - backend.md records what was checked and when. If a Slack behaviour changes, the
   date and the source go in the file, not in a commit message nobody reads.
+- audits.md is the check on the other six. A claim in any page that audits.md
+  contradicts is wrong until the page is fixed, and the fix goes in the page, not
+  in audits.md alone.

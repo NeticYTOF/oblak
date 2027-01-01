@@ -94,8 +94,15 @@ pub enum Do {
     Jump { at: At, thread: Option<String> },
     React(At, String),
     Ask(&'static str, Value, String),
-    /// Ask first whether it is really wanted.
-    Sure(&'static str, Box<Do>),
+    /// Ask first whether it is really wanted. The question names what it is about, so it is
+    /// a String and not a literal: a confirmation that cannot say what it confirms is no
+    /// confirmation. The yes is tinted as a warning, because this is for the answers that
+    /// cannot be taken back.
+    Sure(String, Box<Do>),
+    /// Ask first, and the answer is not a warning: nothing is destroyed by it. Joining a
+    /// channel is the case this exists for - it is visible to other people, and it is undone
+    /// by leaving.
+    Confirm(String, Box<Do>),
     /// Take a line out of the card as well.
     Without(Box<Do>),
     Show(Show),
@@ -568,7 +575,9 @@ impl App {
             .iter()
             .filter_map(|(key, text)| {
                 let (channel, root) = key.split_once(':').map_or((key.as_str(), None), |(channel, root)| (channel, Some(root)));
-                let place = self.rows[self.row_of(channel)?].title();
+                // a draft whose channel has left the sidebar is still a draft, and the list of
+                // what is half written is the one place it must not go missing from
+                let place = self.row_of(channel).map_or_else(|| channel.to_owned(), |at| self.rows[at].title());
                 let line = item("\u{270e}", place.clone(), Do::Draft(key.clone())).about(text.split_whitespace().collect::<Vec<_>>().join(" "));
                 let line = if root.is_some() { line.note("in a thread") } else { line };
                 Some((place, line.drop(Do::Without(Do::DropDraft(key.clone()).into()))))
@@ -647,15 +656,8 @@ impl App {
                     self.ask_and(cmd, args, said);
                 }
             }
-            Do::Sure(question, does) => {
-                self.list(question, vec![
-                    item("\u{2713}", "Yes", *does).tint(Token::Danger),
-                    item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into())),
-                ]);
-                if let Some(open) = &mut self.overlay {
-                    open.selected = 1;
-                }
-            }
+            Do::Sure(question, does) => self.ask_first(question, *does, true),
+            Do::Confirm(question, does) => self.ask_first(question, *does, false),
             Do::Without(does) => {
                 if let Some(open) = &mut self.overlay {
                     let at = open.card.items.iter().position(|item| {
@@ -752,6 +754,19 @@ impl App {
             Do::Help => self.open_overlay(OverlayKind::Help),
             Do::Restart => self.effects.push(Effect::Restart),
             Do::Quit => self.quit = true,
+        }
+    }
+
+    /// Two lines, and the cursor on the one that does nothing. `danger` tints the yes, and it
+    /// is for the questions whose answer cannot be taken back.
+    fn ask_first(&mut self, question: String, does: Do, danger: bool) {
+        let mut yes = item("\u{2713}", "Yes", does);
+        if danger {
+            yes = yes.tint(Token::Danger);
+        }
+        self.list(question, vec![yes, item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into()))]);
+        if let Some(open) = &mut self.overlay {
+            open.selected = 1;
         }
     }
 
@@ -917,7 +932,12 @@ impl App {
                 self.show_card(Show::Search);
                 self.edit_query(|query| query.push_str(&place));
             }
-            Show::Drafts => self.drafts_card(),
+            Show::Drafts => {
+                // the account's own drafts are asked for when the card opens: the card draws the
+                // local ones, and whoever draws the cloud ones beside them has the list by then
+                self.ask_cloud_drafts();
+                self.drafts_card();
+            }
             Show::Notify(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
                 let now = if row.notify.is_empty() { "default" } else { row.notify.as_str() };
@@ -942,7 +962,7 @@ impl App {
                     .iter()
                     .map(|(id, name)| {
                         let here = *id == self.team_id;
-                        let out = Do::Sure("Sign out of it here?", Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
+                        let out = Do::Sure("Sign out of it here?".into(), Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
                         let does = if here { Do::Nothing } else { Do::Team(id.clone()) };
                         let there = self.elsewhere.get(id).copied().unwrap_or_default();
                         let note = match there {
@@ -1077,7 +1097,7 @@ impl App {
             item("\u{2197}", "Open it in Slack", Do::Open(self.slack_url(channel))).note("huddles, canvases"),
         ]);
         if row.is_channel() {
-            let sure = |question, cmd, said: &str| Do::Sure(question, Do::Ask(cmd, here.clone(), said.into()).into());
+            let sure = |question: &str, cmd, said: &str| Do::Sure(question.into(), Do::Ask(cmd, here.clone(), said.into()).into());
             items.push(item("\u{2263}", "Rename it\u{2026}", Do::Write(Then::Rename(id()))));
             if row.member {
                 items.push(item("\u{2715}", "Leave it", sure("Leave the channel?", "leave", "you have left")).tint(Token::Danger));
@@ -1132,7 +1152,7 @@ impl App {
 
     pub(crate) fn delete(&self, at: &At) -> Do {
         let gone = Do::Ask("delete", json!({"channel_id": at.channel, "ts": at.ts}), "deleted".into());
-        Do::Sure("Delete this message for everybody?", gone.into())
+        Do::Sure("Delete this message for everybody?".into(), gone.into())
     }
 
     /// Everything a message points to: what it is, and what opening it does.
@@ -1204,7 +1224,7 @@ impl App {
             if let Some(row) = self.open_row().filter(|row| row.is_channel()) {
                 let args = json!({"channel_id": row.id, "user_id": user});
                 let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown, row.title()));
-                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?", gone.into())).tint(Token::Danger));
+                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?".into(), gone.into())).tint(Token::Danger));
             }
         }
         items

@@ -14,6 +14,11 @@ type wireSession struct {
 	UserID   string `json:"user_id"`
 	UserName string `json:"user_name"`
 	State    string `json:"state,omitempty"`
+	// Close is the websocket close code Slack last gave, when it gave one. It rides along on
+	// the state change it explains, because it is the only evidence a real run can offer
+	// about which codes Slack uses for a session it has revoked. Nothing reads it yet.
+	Close     int    `json:"close,omitempty"`
+	CloseText string `json:"close_text,omitempty"`
 }
 
 // public is the part of a session the UI may have. The token and the cookie
@@ -109,6 +114,8 @@ type slackFile struct {
 	W        int    `json:"original_w"`
 	H        int    `json:"original_h"`
 	Thumb    string `json:"thumb_360"`
+	Thumb480 string `json:"thumb_480"`
+	Thumb800 string `json:"thumb_800"`
 	URL      string `json:"url_private_download"`
 	URLPlain string `json:"url_private"`
 	User     string `json:"user"`
@@ -166,13 +173,22 @@ func (f slackFile) wire() wireFile {
 	if link == "" {
 		link = f.URLPlain
 	}
-	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, f.Thumb, link}
+	// whichever of these a workspace fills in: a file with a picture should not draw a
+	// grey block because it happened to carry 480 and not 360
+	thumb := f.Thumb480
+	if thumb == "" {
+		thumb = f.Thumb
+	}
+	if thumb == "" {
+		thumb = f.Thumb800
+	}
+	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, thumb, link}
 }
 
 // system reports whether a subtype is Slack talking and not a person.
 func system(subtype string) bool {
 	switch subtype {
-	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "huddle_thread", "tombstone":
+	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "tombstone":
 		return false
 	}
 	return true
@@ -387,6 +403,9 @@ func (u slackUser) wire() wireUser {
 	if shown == "" {
 		shown = p.RealName
 	}
+	if shown == "" {
+		shown = u.Name
+	}
 	return wireUser{
 		ID: u.ID, Name: u.Name, DisplayName: shown, RealName: p.RealName, Title: p.Title, Email: p.Email,
 		Phone: p.Phone, Pronouns: p.Pronouns, TZ: u.TZ, TZOffset: u.TZOffset, StatusEmoji: p.StatusEmoji,
@@ -419,6 +438,10 @@ func (ch slackChannel) wire() wireChannel {
 	out := wireChannel{
 		ID: ch.ID, Name: ch.Name, Kind: "channel", Topic: ch.Topic.Value, Purpose: ch.Purpose.Value,
 		MemberCount: ch.NumMembers, IsArchived: ch.IsArchived, LastRead: ch.LastRead,
+		// absent is unknown, and unknown draws as a member. client.userBoot and
+		// users.conversations only return channels you are in, and search.modules says
+		// is_member when it means it, so only an explicit false takes a channel out of the
+		// sidebar or offers a join. an empty sidebar is the worst thing this can draw.
 		IsMember: ch.IsMember == nil || *ch.IsMember,
 	}
 	switch {
@@ -436,4 +459,16 @@ func (ch slackChannel) wire() wireChannel {
 		out.Kind = "private"
 	}
 	return out
+}
+
+// wireDraft is one cloud draft as the interface draws it.
+type wireDraft struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id,omitempty"`
+	ThreadTS  string `json:"thread_ts,omitempty"`
+	Text      string `json:"text"`
+	Created   int64  `json:"created,omitempty"`
+	// TS is the stamp this draft was last seen at, and the delete that follows an edit is
+	// guarded with it. empty means the answer carried no time at all.
+	TS string `json:"ts,omitempty"`
 }

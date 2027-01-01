@@ -457,7 +457,18 @@ pub fn keep(path: &std::path::Path, key: &str, value: &str) -> std::io::Result<(
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, patched(&text, key, value))
+    // whole or not at all: a theme half written is a theme lost, and a `.new` left behind
+    // means something went wrong rather than something is in progress
+    let half = path.with_extension("toml.new");
+    if let Err(err) = std::fs::write(&half, patched(&text, key, value)) {
+        let _ = std::fs::remove_file(&half);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&half, path) {
+        let _ = std::fs::remove_file(&half);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn patched(text: &str, key: &str, value: &str) -> String {
@@ -514,6 +525,24 @@ pub fn parse_color(value: &str) -> Option<Color> {
 mod tests {
     use super::*;
     use crate::paint::contrast;
+
+    #[test]
+    fn a_theme_file_is_written_whole_or_not_at_all() {
+        let dir = std::env::temp_dir().join(format!("oblak-theme-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("theme.toml");
+        std::fs::write(&path, "look = \"koi\"\n").unwrap();
+
+        keep(&path, "look", "ink").unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("look = \"ink\""), "the key was not written: {text}");
+        assert!(
+            !path.with_extension("toml.new").exists(),
+            "a half-written theme was left behind"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn nobody_who_picked_a_theme_is_given_another() {

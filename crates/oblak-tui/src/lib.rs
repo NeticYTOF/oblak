@@ -13,6 +13,7 @@ pub mod app;
 pub mod apply;
 pub mod backdrop;
 pub mod cards;
+pub mod cloud;
 pub mod complete;
 pub mod draft;
 pub mod emoji;

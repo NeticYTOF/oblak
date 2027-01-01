@@ -125,6 +125,9 @@ func (c *conn) failWith(id uint64, err error) error {
 		w.Code, w.Fatal = "session_expired", true
 	case errors.As(err, &said):
 		w.Code = said.Code
+		if said.Message == "" {
+			w.Message = plain(said.Code)
+		}
 	}
 	return c.write(reply{Kind: "reply", ID: id, Error: w})
 }
@@ -135,8 +138,10 @@ func serve(r io.Reader, c *conn, k *client) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
 	var running sync.WaitGroup
-	defer running.Wait()
+	// stop runs last, after the commands already asked for have been answered: a
+	// workspace cancelled underneath the writer is a reply nobody gets
 	defer k.stop()
+	defer running.Wait()
 	// writes keep the order they were asked for in, and nothing else has to
 	writes := make(chan command, 256)
 	defer close(writes)

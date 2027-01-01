@@ -12,21 +12,28 @@ import (
 
 // emit tells the UI something about this workspace, for as long as it is open.
 func (w *workspace) emit(name string, data interface{}) {
-	_ = w.out.emitWhile(w.ctx, name, data)
+	if w.q == nil {
+		// a workspace made by hand has no queue, and says things straight out
+		_ = w.out.emitWhile(w.ctx, name, data)
+		return
+	}
+	w.q.push(name, data)
 }
 
 // listen keeps a socket open until the workspace is closed. A gap is not
 // pretended away: the UI hears "reconnecting" and then "live", and asks again
 // for what it has on screen.
 func (w *workspace) listen() {
-	w.keep(w.frame, func() { w.emit("session", w.who.public("reconnecting")) })
+	w.keep(w.frame, func() { w.emit("session", w.public("reconnecting")) })
 }
 
 func (w *workspace) keep(onFrame func(frame), lost func()) {
-	for attempt := 0; w.ctx.Err() == nil; attempt++ {
+	refusals := 0
+	for attempt := 0; w.ctx.Err() == nil && !w.stopped(); attempt++ {
 		began := time.Now()
 		sock, err := dial(w.ctx, w.who.socketBase(), w.who.TeamID, w.who.Token, w.who.Cookie)
 		if err == nil {
+			refusals = 0
 			sock.onFrame = onFrame
 			w.mu.Lock()
 			w.sock = sock
@@ -35,11 +42,25 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 			err = sock.run(ctx)
 			cancel()
 			w.mu.Lock()
-			w.sock = nil
+			w.sock, w.live = nil, false
+			w.mu.Unlock()
+		}
+		if code, text, ok := closeCode(err); ok {
+			w.mu.Lock()
+			w.close, w.closeText = code, text
 			w.mu.Unlock()
 		}
 		if w.ctx.Err() != nil {
 			return
+		}
+		if refused(err) {
+			refusals++
+			if refusals >= 2 {
+				// Slack refused the handshake twice. No number of retries fixes a dead
+				// session; only a new sign-in does.
+				w.emit("session", w.public("expired"))
+				return
+			}
 		}
 		if time.Since(began) > time.Minute {
 			attempt = 0
@@ -48,9 +69,43 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 		wait := backoff(min(attempt, 5)) + time.Duration(rand.IntN(500))*time.Millisecond
 		select {
 		case <-time.After(wait):
+		case <-w.stop:
+			return
 		case <-w.ctx.Done():
 		}
 	}
+}
+
+// stopListening ends the socket loop for good: Slack has refused this session, so
+// dialling again cannot help. Nothing else is cancelled - the workspace stays usable, so
+// a later command is told invalid_auth rather than a context error.
+func (w *workspace) stopListening() {
+	if w.stop == nil {
+		return
+	}
+	w.stopOnce.Do(func() { close(w.stop) })
+}
+
+// stopped says whether the loop has been told to stop dialling.
+func (w *workspace) stopped() bool {
+	select {
+	case <-w.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// listening says whether Slack is delivering: a socket that has answered hello. A
+// socket that is dialled but has not said hello yet is not listening - nothing is
+// coming through it - and that is what decides whether an edit has to say
+// message_changed itself. With Slack delivering, it says it, and two of them is one
+// too many.
+func (w *workspace) listening() bool {
+	w.mu.Lock()
+	up := w.sock != nil && w.live
+	w.mu.Unlock()
+	return up
 }
 
 func (w *workspace) say(v obj) error {
@@ -60,7 +115,14 @@ func (w *workspace) say(v obj) error {
 	if sock == nil {
 		return &apiError{Code: "offline"}
 	}
-	return sock.send(v)
+	if err := sock.send(v); err != nil {
+		// the connection is gone and nothing has noticed yet. Close it so the loop
+		// reconnects now, and answer offline: a websocket error is not something the
+		// person sending it can do anything with.
+		sock.close()
+		return &apiError{Code: "offline"}
+	}
+	return nil
 }
 
 // watch asks for the presence of these people from now on.
@@ -127,10 +189,19 @@ func (w *workspace) frame(f frame) {
 	emit := w.emit
 	switch f.Type {
 	case "hello":
-		emit("session", w.who.public("live"))
 		w.mu.Lock()
+		w.live = true
 		ids := w.watched
+		w.hellos++
+		again := w.hellos > 1
 		w.mu.Unlock()
+		emit("session", w.public("live"))
+		if again {
+			// a reconnect missed whatever was marked read while the socket was down, so the
+			// counts on screen are stale: docs/backend.md says do not pretend the gap did not
+			// happen, and the UI answers this event by asking for the sidebar again
+			emit("stale", obj{"what": "sidebar"})
+		}
 		// not from here: a frame's handler must not wait on a write
 		go w.watch(ids)
 	case "message":
@@ -157,9 +228,11 @@ func (w *workspace) frame(f frame) {
 			ids = append(ids, id)
 		}
 		for _, id := range ids {
+			w.setPresence(id, e.Presence)
 			emit("presence", obj{"user_id": id, "presence": e.Presence})
 		}
 	case "manual_presence_change":
+		w.setPresence(w.who.UserID, e.Presence)
 		emit("presence", obj{"user_id": w.who.UserID, "presence": e.Presence})
 	case "dnd_updated":
 		until := int64(0)
@@ -204,10 +277,24 @@ func (w *workspace) frame(f frame) {
 	}
 }
 
+// mentionsMe says whether a message's text calls this person: by their id, or by one of the
+// three broadcasts. @channel and @here are exactly what somebody has Activity open for, so a
+// minute of staleness on those is the one minute that matters.
+func mentionsMe(text, userID string) bool {
+	return strings.Contains(text, "<@"+userID+">") ||
+		strings.Contains(text, "<!channel>") || strings.Contains(text, "<!here>") ||
+		strings.Contains(text, "<!everyone>")
+}
+
 func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) {
 	var m slackMessage
 	if json.Unmarshal(body, &m) != nil || channel == "" {
 		return
+	}
+	// a mention makes Activity wrong the moment it lands, so the held answer goes and the screen
+	// asks again. edits and deletions are not worth dropping it for.
+	if mentionsMe(m.Text, w.who.UserID) {
+		w.forgetActivity()
 	}
 	name := "message_new"
 	switch m.Subtype {

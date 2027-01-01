@@ -26,6 +26,11 @@ var ordered = map[string]bool{
 	"subscribe_thread": true, "slash": true, "schedule": true, "unschedule": true, "forward": true,
 	"join": true, "leave": true, "mute": true, "notify": true, "set_keywords": true, "star": true, "set_topic": true, "set_purpose": true, "rename": true,
 	"set_status": true, "set_presence": true, "snooze": true, "set_profile": true, "typing": true,
+	// everything that changes something belongs here: protocol.md promises that what changes
+	// is done one at a time in the order it was asked for, and these thirteen were not
+	"create": true, "invite": true, "kick": true, "archive": true, "move": true,
+	"create_section": true, "delete_section": true, "open_dm": true, "close_dm": true,
+	"add_bookmark": true, "remove_bookmark": true, "remind": true, "finish_reminder": true,
 }
 
 // slow commands move a file, and take as long as it takes.
@@ -34,6 +39,7 @@ var slow = map[string]bool{"upload": true, "save_file": true}
 var commands = map[string]handler{
 	"sidebar": (*workspace).sidebar, "history": (*workspace).history, "thread": (*workspace).thread,
 	"channel_info": (*workspace).channelInfo, "directory": (*workspace).directory, "person": (*workspace).person,
+	"statuses": (*workspace).statuses,
 
 	"send": (*workspace).send, "edit": (*workspace).edit, "delete": (*workspace).remove,
 	"schedule": (*workspace).schedule, "scheduled": (*workspace).scheduled, "unschedule": (*workspace).unschedule,
@@ -42,7 +48,10 @@ var commands = map[string]handler{
 
 	"react": (*workspace).react, "unreact": (*workspace).unreact, "emoji": (*workspace).emojiList,
 	"pin": (*workspace).pin, "unpin": (*workspace).unpin, "pins": (*workspace).pins,
-	"save": (*workspace).save, "unsave": (*workspace).unsave, "saved": (*workspace).saved,
+	"reactions": (*workspace).reactions,
+	"save":      (*workspace).save, "unsave": (*workspace).unsave, "saved": (*workspace).saved,
+	"drafts": (*workspace).drafts, "draft": (*workspace).draft, "save_draft": (*workspace).saveDraft,
+	"edit_draft": (*workspace).editDraft, "delete_draft": (*workspace).deleteDraft,
 
 	"mark_read": (*workspace).markRead, "mark_unread": (*workspace).markUnread, "mark_thread": (*workspace).markThread,
 	"subscribe_thread": (*workspace).subscribe, "threads": (*workspace).threads, "activity": (*workspace).activity,
@@ -464,7 +473,13 @@ func (w *workspace) wires(channel string, from []slackMessage) []wireMessage {
 	for _, m := range from {
 		out = append(out, m.wire(channel))
 	}
-	w.know(people(out)...)
+	// the words do not wait for the names of who said them: the page is what is being
+	// drawn, and the names arrive as user_upsert. waiting here cost up to nameWait on a
+	// cold channel, which is four times the cold-switch budget in ui-spec 9.1
+	// what is being drawn is what eviction must not take, and this is the sidecar's only
+	// sight of it: the people in the answer it is about to send
+	w.screenOn(people(out)...)
+	go w.know(people(out)...)
 	return out
 }
 
@@ -534,6 +549,11 @@ func (w *workspace) thread(ctx context.Context, in args) (interface{}, error) {
 }
 
 // one reads a single message, a reply or not.
+//
+// conversations.replies takes a thread's root ts. Given a reply's own ts, Slack answers with
+// the root, which is why the ts is checked rather than trusted. When it comes back without the
+// message that was asked for, the message is still in the channel's history, and asking for
+// exactly that second is one call - much better than dropping a saved reply and calling it gone.
 func (w *workspace) one(ctx context.Context, channel, ts string) (wireMessage, error) {
 	var page historyPage
 	err := w.call(ctx, "conversations.replies", form("channel", channel, "ts", ts, "limit", "1", "inclusive", "true"), &page)
@@ -541,6 +561,17 @@ func (w *workspace) one(ctx context.Context, channel, ts string) (wireMessage, e
 		return wireMessage{}, err
 	}
 	for _, m := range page.Messages {
+		if m.TS == ts {
+			return m.wire(channel), nil
+		}
+	}
+	var here historyPage
+	err = w.call(ctx, "conversations.history", form("channel", channel, "oldest", ts, "latest", ts,
+		"inclusive", "true", "limit", "1"), &here)
+	if err != nil {
+		return wireMessage{}, err
+	}
+	for _, m := range here.Messages {
 		if m.TS == ts {
 			return m.wire(channel), nil
 		}
@@ -600,6 +631,20 @@ func (w *workspace) members(ctx context.Context, in args) (interface{}, error) {
 	return obj{"users": list, "next_cursor": got.Meta.Next}, nil
 }
 
+// withPresence fills in a presence the answer did not carry, from what the socket has already told
+// us. users.list and Slack's own people search have no presence in them, so without this a directory
+// read says nothing about who is around even when the session knows - which is the same gap as
+// dropping the event, one step further on.
+func (w *workspace) withPresence(u wireUser) wireUser {
+	if u.Presence != "" {
+		return u
+	}
+	if was, ok := w.user(u.ID); ok {
+		u.Presence = was.Presence
+	}
+	return u
+}
+
 // find asks Slack's own search box for channels or people.
 func (w *workspace) find(ctx context.Context, module, query string, items interface{}) error {
 	var got struct {
@@ -619,7 +664,11 @@ func (w *workspace) findUsers(ctx context.Context, in args) (interface{}, error)
 		var found []slackUser
 		if w.find(ctx, "people", in.Query, &found) == nil && len(found) > 0 {
 			for _, u := range found {
-				list = append(list, u.wire())
+				if u.Deleted { // the paged path below hides them, so this one must too
+					continue
+				}
+				w.meet(u.wire())
+				list = append(list, w.withPresence(u.wire()))
 			}
 			return obj{"users": list, "next_cursor": ""}, nil
 		}
@@ -636,7 +685,8 @@ func (w *workspace) findUsers(ctx context.Context, in args) (interface{}, error)
 		for _, u := range got.Members {
 			has := strings.Contains(strings.ToLower(u.Name+" "+u.Profile.DisplayName+" "+u.Profile.RealName), query)
 			if has && !u.Deleted {
-				list = append(list, u.wire())
+				w.meet(u.wire())
+				list = append(list, w.withPresence(u.wire()))
 			}
 		}
 		if cursor = got.Meta.Next; cursor == "" || query == "" || len(list) >= 50 {
@@ -658,7 +708,8 @@ func (w *workspace) findChannels(ctx context.Context, in args) (interface{}, err
 		if w.find(ctx, "channels", in.Query, &found) == nil && len(found) > 0 {
 			for _, f := range found {
 				ch := f.slackChannel.wire()
-				ch.IsMember = f.IsMember != nil && *f.IsMember
+				// the browser offers join only on an explicit false, which wire() already
+				// gives: a search result that does not say is_member is unknown, not absent
 				ch.MemberCount = max(ch.MemberCount, f.Members)
 				ch.Topic, ch.Purpose = words(f.Topic), words(f.Purpose)
 				list = append(list, ch)
@@ -757,8 +808,44 @@ func (w *workspace) send(ctx context.Context, in args) (interface{}, error) {
 	return obj{"message": m.wire(in.ChannelID), "client_id": in.ClientID}, nil
 }
 
+// edit changes a message and, unless Slack is delivering events to say so, says so
+// itself. Slack sends message_changed for an edit while the socket is live, and that
+// stays Slack's job: emitting as well would draw the edit twice. While the socket is
+// down, or dialled and still waiting for hello, an edit used to be accepted and show
+// nothing, which is what this covers.
 func (w *workspace) edit(ctx context.Context, in args) (interface{}, error) {
-	return done(w.call(ctx, "chat.update", form("channel", in.ChannelID, "ts", in.TS, "text", in.Text), nil))
+	var got struct {
+		Channel string       `json:"channel"`
+		TS      string       `json:"ts"`
+		Text    string       `json:"text"`
+		Message slackMessage `json:"message"`
+	}
+	if err := w.call(ctx, "chat.update", form("channel", in.ChannelID, "ts", in.TS, "text", in.Text), &got); err != nil {
+		return done(err)
+	}
+	if w.listening() {
+		return done(nil)
+	}
+	m := got.Message
+	if m.TS == "" {
+		m.TS = in.TS
+	}
+	if m.Text == "" {
+		m.Text = in.Text
+	}
+	if m.User == "" {
+		m.User = w.who.UserID
+	}
+	channel := got.Channel
+	if channel == "" {
+		channel = in.ChannelID
+	}
+	said := m.wire(channel)
+	if said.EditedTS == "" {
+		said.EditedTS = strconv.FormatFloat(float64(time.Now().UnixNano())/1e9, 'f', 6, 64)
+	}
+	w.emit("message_changed", said)
+	return done(nil)
 }
 
 func (w *workspace) remove(ctx context.Context, in args) (interface{}, error) {
@@ -908,7 +995,11 @@ func (w *workspace) emojiList(ctx context.Context, _ args) (interface{}, error) 
 		}
 	}
 	sort.Strings(names)
-	return obj{"names": names, "aliases": aliases}, nil
+	total := len(names)
+	if total > maxEmojiNames {
+		names = names[:maxEmojiNames]
+	}
+	return obj{"names": names, "aliases": aliases, "total": total}, nil
 }
 
 func (w *workspace) pin(ctx context.Context, in args) (interface{}, error) {
@@ -937,7 +1028,33 @@ func (w *workspace) pins(ctx context.Context, in args) (interface{}, error) {
 	return obj{"found": w.wires(in.ChannelID, from)}, nil
 }
 
+// reactions is who reacted with what, all of them. A message carries a truncated
+// list once it has more than a few reactors - protocol.md says so of the Reaction
+// type - and this is the only way to open the number the UI is drawing.
+func (w *workspace) reactions(ctx context.Context, in args) (interface{}, error) {
+	var got struct {
+		Message struct {
+			Reactions []wireReaction `json:"reactions"`
+		} `json:"message"`
+	}
+	err := w.call(ctx, "reactions.get", form("channel", in.ChannelID, "timestamp", in.TS, "full", "true"), &got)
+	if err != nil {
+		return nil, err
+	}
+	list := got.Message.Reactions
+	if list == nil {
+		list = []wireReaction{}
+	}
+	var who []string
+	for _, r := range list {
+		who = append(who, r.Users...)
+	}
+	w.know(who...)
+	return obj{"channel_id": in.ChannelID, "ts": in.TS, "reactions": list}, nil
+}
+
 func (w *workspace) save(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	f := form("item_type", "message", "item_id", in.ChannelID, "ts", in.TS)
 	if in.At > 0 {
 		f.Set("date_due", strconv.FormatInt(in.At, 10))
@@ -950,12 +1067,14 @@ func (w *workspace) save(ctx context.Context, in args) (interface{}, error) {
 }
 
 func (w *workspace) unsave(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	return done(w.call(ctx, "saved.delete", form("item_type", "message", "item_id", in.ChannelID, "ts", in.TS), nil), "not_saved", "item_not_found") // private
 }
 
 // each reads many messages at once, and leaves out the ones that are gone.
 func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 	out := make([]wireMessage, len(at))
+	errs := make([]error, len(at))
 	var all sync.WaitGroup
 	few := make(chan struct{}, 6)
 	for i, where := range at {
@@ -964,7 +1083,7 @@ func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 		go func() {
 			defer all.Done()
 			defer func() { <-few }()
-			out[i], _ = w.one(ctx, where[0], where[1])
+			out[i], errs[i] = w.one(ctx, where[0], where[1])
 		}()
 	}
 	all.Wait()
@@ -974,11 +1093,45 @@ func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 			kept = append(kept, m)
 		}
 	}
+	w.sayWhatCouldNotBeRead(errs)
 	w.know(people(kept)...)
 	return kept
 }
 
+// sayWhatCouldNotBeRead says so when a screen could not be built in full. A message that is
+// gone is not a fault - the list is allowed to be shorter than the ids it was asked for - but
+// a rate limit is, and without this a rate limit and a deleted message look exactly the same:
+// a screen with holes in it and no word about why.
+func (w *workspace) sayWhatCouldNotBeRead(errs []error) {
+	limited, other := 0, 0
+	for _, err := range errs {
+		var rl *rateLimit
+		switch {
+		case err == nil:
+		case said(err, "message_not_found"):
+		case errors.As(err, &rl):
+			limited++
+		default:
+			other++
+		}
+	}
+	if limited+other == 0 {
+		return
+	}
+	what := fmt.Sprintf("%d of the %d messages here could not be read", limited+other, len(errs))
+	if limited > 0 {
+		what += ": slack is rate limiting us"
+	}
+	w.emit("error", obj{"code": "partial", "message": what})
+}
+
 func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
+	w.mu.Lock()
+	held, fresh := w.savedOut, w.savedOut != nil && time.Since(w.savedFor) < screenCache
+	w.mu.Unlock()
+	if fresh {
+		return held, nil
+	}
 	var got struct {
 		Items []struct {
 			Type    string `json:"item_type"`
@@ -1000,12 +1153,39 @@ func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
 			}
 		}
 	}
-	return obj{"found": w.each(ctx, at), "due": due}, nil
+	kept := w.each(ctx, at)
+	out := obj{"found": kept, "due": due}
+	// a screen that could not read everything is not kept: the second open would show the same
+	// holes and say nothing about them, and the one thing that screen exists to say is that
+	// something could not be read
+	if len(kept) == len(at) {
+		w.mu.Lock()
+		w.savedOut, w.savedFor = out, time.Now()
+		w.mu.Unlock()
+	}
+	return out, nil
+}
+
+// forgetScreens drops what a screen was answered, because something just changed it.
+func (w *workspace) forgetScreens() {
+	w.mu.Lock()
+	w.savedOut, w.activityOut = nil, nil
+	w.mu.Unlock()
+}
+
+// forgetActivity drops the held Activity answer and nothing else. Activity is the one screen whose
+// whole job is to be current, so a mention arriving while it is open must not wait out the minute
+// that Later keeps: a saved message does not become urgent, and a mention does.
+func (w *workspace) forgetActivity() {
+	w.mu.Lock()
+	w.activityOut = nil
+	w.mu.Unlock()
 }
 
 // ---- read and unread ----
 
 func (w *workspace) markRead(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	return done(w.call(ctx, "conversations.mark", form("channel", in.ChannelID, "ts", in.TS), nil))
 }
 
@@ -1023,7 +1203,24 @@ func justBefore(ts string) string {
 	return fmt.Sprintf("%d.%06d", seconds, micros)
 }
 
+// readsTS reports whether a ts is the shape Slack uses, seconds.microseconds, so a command
+// that has to step under one can refuse rather than pass through something it cannot read.
+func readsTS(ts string) bool {
+	whole, part, ok := strings.Cut(ts, ".")
+	if !ok || len(part) != 6 {
+		return false
+	}
+	_, err := strconv.ParseInt(whole, 10, 64)
+	_, err2 := strconv.ParseInt(part, 10, 64)
+	return err == nil && err2 == nil
+}
+
 func (w *workspace) markUnread(ctx context.Context, in args) (interface{}, error) {
+	// a ts it cannot read used to be passed through unchanged, which marked the message read -
+	// the opposite of what was asked. Refusing is the honest answer.
+	if !readsTS(in.TS) {
+		return nil, &apiError{Code: "bad_args", Message: "that is not a message timestamp"}
+	}
 	in.TS = justBefore(in.TS)
 	_, err := w.markRead(ctx, in)
 	return obj{"last_read": in.TS}, err
@@ -1074,6 +1271,12 @@ func (w *workspace) threads(ctx context.Context, _ args) (interface{}, error) {
 }
 
 func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) {
+	w.mu.Lock()
+	held, fresh := w.activityOut, w.activityOut != nil && time.Since(w.activityFor) < screenCache
+	w.mu.Unlock()
+	if fresh {
+		return held, nil
+	}
 	var got struct {
 		Items []struct {
 			Item struct {
@@ -1118,7 +1321,14 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 		at = append(at, [2]string{m.Channel, m.TS})
 	}
 	w.know(who...)
-	return obj{"found": w.each(ctx, at), "why": why}, nil
+	kept := w.each(ctx, at)
+	out := obj{"found": kept, "why": why}
+	if len(kept) == len(at) {
+		w.mu.Lock()
+		w.activityOut, w.activityFor = out, time.Now()
+		w.mu.Unlock()
+	}
+	return out, nil
 }
 
 // ---- search ----
@@ -1178,10 +1388,30 @@ func (w *workspace) fileList(from []slackFile) []obj {
 
 func (w *workspace) files(ctx context.Context, in args) (interface{}, error) {
 	var got struct {
-		Files []slackFile `json:"files"`
+		Files  []slackFile `json:"files"`
+		Paging struct {
+			Page  int `json:"page"`
+			Pages int `json:"pages"`
+			Total int `json:"total"`
+		} `json:"paging"`
 	}
-	err := w.call(ctx, "files.list", form("channel", in.ChannelID, "user", in.UserID, "count", "50"), &got)
-	return obj{"files": w.fileList(got.Files)}, err
+	// files.list pages with `paging`, not with a cursor: Slack's own example answer carries
+	// count, total, page and pages, and nothing that looks like next_cursor. a client that
+	// reads a cursor here would show the first fifty files of a channel forever.
+	page := max(in.Page, 1)
+	err := w.call(ctx, "files.list", form("channel", in.ChannelID, "user", in.UserID,
+		"count", "50", "page", strconv.Itoa(page)), &got)
+	if err != nil {
+		return nil, err
+	}
+	// an answer with no paging still says which page was asked for, and leaves pages at 0,
+	// which is unknown rather than one: a client that read 0 as "the only page" would stop
+	// asking for more of a list it has never seen the end of.
+	answered := got.Paging.Page
+	if answered == 0 {
+		answered = page
+	}
+	return obj{"files": w.fileList(got.Files), "page": answered, "pages": got.Paging.Pages, "total": got.Paging.Total}, nil
 }
 
 // ---- channels ----
@@ -1264,8 +1494,8 @@ func (w *workspace) told(ctx context.Context, channel, name, value string) (inte
 // setKeywords is the words that count as a mention. private
 func (w *workspace) setKeywords(ctx context.Context, in args) (interface{}, error) {
 	list := listed(in.Text)
-	form := url.Values{"name": {"highlight_words"}, "value": {strings.Join(list, ",")}}
-	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", form, nil)
+	fields := url.Values{"name": {"highlight_words"}, "value": {strings.Join(list, ",")}}
+	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", fields, nil)
 }
 
 func (w *workspace) star(ctx context.Context, in args) (interface{}, error) {
@@ -1380,9 +1610,35 @@ func (w *workspace) setStatus(ctx context.Context, in args) (interface{}, error)
 func (w *workspace) setProfile(ctx context.Context, in args) (interface{}, error) {
 	switch in.Name {
 	case "display_name", "title", "pronouns", "phone":
-		return done(w.profile(ctx, obj{in.Name: in.Text}))
+		if err := w.profile(ctx, obj{in.Name: in.Text}); err != nil {
+			return nil, err
+		}
+		w.tellOurProfile(in.Name, in.Text)
+		return nil, nil
 	}
 	return nil, &apiError{Code: "unknown_field"}
+}
+
+// tellOurProfile says our own record changed without waiting for Slack to say so. Whether
+// Slack sends user_change for your own display name is one of the six unknowns in
+// docs/audits.md 37.4, and the client should not depend on the answer: a name that stays the
+// old one until the next start looks like the change was refused.
+func (w *workspace) tellOurProfile(field, value string) {
+	u, had := w.user(w.who.UserID)
+	if !had {
+		u = wireUser{ID: w.who.UserID}
+	}
+	switch field {
+	case "display_name":
+		u.DisplayName = value
+	case "title":
+		u.Title = value
+	case "pronouns":
+		u.Pronouns = value
+	case "phone":
+		u.Phone = value
+	}
+	w.meet(u)
 }
 
 func (w *workspace) setPresence(ctx context.Context, in args) (interface{}, error) {
@@ -1428,4 +1684,37 @@ func (w *workspace) reminders(ctx context.Context, _ args) (interface{}, error) 
 
 func (w *workspace) finishReminder(ctx context.Context, in args) (interface{}, error) {
 	return done(w.call(ctx, "reminders.complete", form("reminder", in.ID), nil))
+}
+
+// ---- statuses ----
+
+// statuses lists the people who have one set, from the users this session has already met. the
+// bridge gives us the emoji and the words and nothing about when a status ends, so this answers
+// those two and says nothing about time: an expiry invented here would be a screen that lies about
+// when somebody goes back to being available.
+func (w *workspace) statuses(_ context.Context, _ args) (interface{}, error) {
+	w.mu.Lock()
+	met := make([]wireUser, 0, len(w.users))
+	for _, u := range w.users {
+		met = append(met, u)
+	}
+	w.mu.Unlock()
+
+	out := make([]obj, 0, len(met))
+	for _, u := range met {
+		if u.IsDeleted || (u.StatusEmoji == "" && u.StatusText == "") {
+			continue
+		}
+		out = append(out, obj{
+			"user_id":      u.ID,
+			"name":         u.Name,
+			"display_name": u.DisplayName,
+			"status_emoji": u.StatusEmoji,
+			"status_text":  u.StatusText,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i]["name"].(string) < out[j]["name"].(string)
+	})
+	return obj{"statuses": out, "count": len(out)}, nil
 }

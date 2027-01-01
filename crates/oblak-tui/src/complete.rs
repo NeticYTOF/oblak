@@ -531,11 +531,11 @@ impl App {
             "away" => self.ask_and("set_presence", json!({"state": "away"}), "you are away"),
             "archive" => {
                 let does = Do::Ask("archive", json!({"channel_id": place()?.id}), "archived".into());
-                self.run(Do::Sure("Archive it for everybody?", does.into()));
+                self.run(Do::Sure("Archive it for everybody?".into(), does.into()));
             }
             "leave" => {
                 let does = Do::Ask("leave", json!({"channel_id": place()?.id}), "you have left".into());
-                self.run(Do::Sure("Leave the channel?", does.into()));
+                self.run(Do::Sure("Leave the channel?".into(), does.into()));
             }
             "collapse" | "expand" => self.fold_all(name == "collapse"),
             "create" => {

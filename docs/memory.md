@@ -5,30 +5,53 @@ text. That only holds if laziness is structural, not a habit. This file is the
 list of things a later contributor is not allowed to quietly break, where each
 one lives, and how a test catches it.
 
+**On this branch, 31 dec:** four of the bounds below name modules that are not in
+this tree - the image cache, the sidecar's fixed-size caches, the notifier and the
+socket's frame queue - and eight of the test names below have no function here. The
+perf readings in the table at the end have no producer on this branch either: there is
+no `--frame-time` and no rss flag in `crates/oblak/src/main.rs`.
+`docs/audits.md` says which, and what a green run on this branch does and does not
+prove. The rules have not changed; the tree has not caught up with them.
+
 ## The rules
 
 ### 1. The store holds a window, not a history
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
-- Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
-- Test: `test_window_cap` inserts 5000 and asserts both the length and that the
-  oldest are gone.
+- The two numbers are `DEFAULT_CAP` and `HARD_CAP`, in `crates/oblak-store/src/lib.rs`.
+- Enforced in `crates/oblak-tui/src/apply.rs`: `arrive` trims the open channel's list to `DEFAULT_CAP` when the live
+  end is on screen, and `page` refuses to ask for another page past `HARD_CAP`.
+- This rule used to name `crates/oblak-store/src/window.rs` and `Window::insert`. Both were deleted on 1 jan because
+  nothing called them (`docs/audits.md` section 34). The caps did not move - they were always in `apply.rs`, and the
+  store was describing a window it never held.
+- Test: none on this branch. The test that proved the trim went with `window.rs`, and `apply.rs` has no replacement
+  yet. The one to write is a run of `message_new` events past `DEFAULT_CAP`, asserting the list length and that the
+  oldest message is the one that went. Until that exists this rule is enforced by reading, which is what this file
+  is for and also its weakness.
 
 ### 2. History is fetched one page at a time, on demand
 
 - 50 by default, 200 maximum, one page per request.
-- Enforced in the sidecar's `history` handler and in the UI's `load_older`.
-- Test: `test_page_cap` in the sidecar, `test_no_prefetch` in the UI (a fake
-  sidecar asserts exactly one `history` command per scroll to the top).
+- Enforced in the sidecar's `history` handler (`clampPage`, `api.go`) and in the UI at `apply.rs:1118`, which asks
+  for one page with `before` when the top of the list is reached. There is no function called `load_older` in this
+  tree; the page says so because this line used to name one.
+- Test: `TestPageCap` in `sidecar/api_test.go` clamps nine asked-for limits, literal, and
+  `test_no_prefetch` in `crates/oblak-tui/src/apply.rs` asserts one `history` ask when the top is
+  reached, none while it is still out, and the next one once it has landed. Both written on 1 jan,
+  neither compiled yet.
 
 ### 3. Nothing decodes off screen
 
-- Images decode when their row enters the visible range plus one screen.
-- Enforced in `crates/oblak-tui/src/imgcache.rs`: `decode(row)` is only called
-  from the paint path with the visible range.
-- Budget: 32 MiB of decoded bytes, LRU eviction.
-- Test: `test_image_budget` decodes 200 images and asserts peak bytes and that
-  off-screen rows hold metadata only.
+- A picture is decoded when its row is drawn and it is not already held, and at most 48 of them
+  are held at once (`PICTURES`, in `crates/oblak-tui/src/app.rs`, enforced by `keep_picture`).
+- The bound is a **count, not bytes**. At the limit the whole map is dropped rather than one entry:
+  a picture is cheap to ask for again, and a flush cannot grow.
+- What 48 weigh is `width * height * 3` each, where the width and height are what the painter asked
+  for with `thumb`. At a 120x60 thumb that is about 1 MB; at 400x200, about 11.5 MB.
+- This rule used to name `crates/oblak-tui/src/imgcache.rs` and a 32 MiB LRU budget. Neither is in
+  this tree (`docs/audits.md` section 38); the count above is what exists.
+- Test: `pictures_are_bounded_by_a_count_and_a_flush` in `crates/oblak-tui/src/apply.rs` fills the map past 48 and
+  asserts that only what came after the flush is held.
 
 ### 4. Startup loads four things
 
@@ -45,9 +68,17 @@ one lives, and how a test catches it.
 ### 5. No polling
 
 - Allowed timers: websocket ping (sidecar), reconnect backoff, typing expiry,
-  one unread refresh 60 s after a reconnect.
-- Enforced by review and by `rg "sleep\("`; every hit must be one of those four
-  and carry a comment naming it.
+  one unread refresh 60 s after a reconnect, and the bounded wait for a dead sidecar's last words
+  (`crates/oblak/src/ipc.rs`, `last_words`: ten looks of 15 ms, only after the child's stdout has closed, so a child
+  that closes stdout and keeps running is still reported gone at once). The fifth was added on 1 jan with section
+  31.3, and it is a wait rather than a poll: it ends as soon as there is something to say, and the alternative was a
+  sidecar that died without the window noticing. There is a second wait of the same kind:
+  `Ipc::drop` waits up to 300 ms for a child to leave before killing it. `crates/oblak/tests/timers.rs` walks both
+  crates' source and fails on any wait that is not one of these, which is the enforcement this rule asks for.
+- Enforced by review and by `rg "sleep\("`; every hit must be one of those five
+  and carry a comment naming it. Since 1 jan that is enforced by `crates/oblak/tests/timers.rs`
+  (`the_client_does_not_poll`), which walks both crates' source, skips everything after a file's
+  `#[cfg(test)]`, and fails on any wait that is not one of the five. Five are allowed; two are compiled.
 - Test: `test_no_timers` fails on an unlisted `sleep`/`interval` call site.
 
 ### 6. Bounded queues, bounded frames
@@ -55,22 +86,55 @@ one lives, and how a test catches it.
 - Event queue: 4096 frames. On overflow, coalesce counts and presence, and mark
   channels stale rather than growing.
 - Frame limit: 8 MiB both directions; over that is fatal.
-- Enforced in `crates/oblak/src/ipc/queue.rs` and the sidecar's `ipc` package.
-- Test: `test_queue_overflow`, `test_frame_limit`.
+- Enforced in `crates/oblak/src/ipc.rs` (`QUEUE_DEPTH = 4096`, line 12) and the sidecar's `ipc.go`. This line used to
+  name `crates/oblak/src/ipc/queue.rs`, which is not a path in this tree.
+- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` in `crates/oblak/src/ipc.rs`
+  fills a `sync_channel` of `QUEUE_DEPTH` with 4096 frames and proves the 4097th is refused rather
+  than the queue growing. Written on 1 jan, not compiled yet.
 
 ### 7. Paint allocates per frame
 
 - The frame buffer is allocated once and reused. No `String` per message row
   inside the draw path; text is written into the buffer.
 - Enforced in `crates/oblak-tui/src/paint.rs`.
-- Test: `perf_frame_time` (p99 under 16 ms at 200x60) plus an allocation counter
-  that fails if the frame allocates more than 64 KiB.
+- Test: `perf_frame_time` in `crates/oblak-tui/src/ui/tests.rs` draws a 200x60 frame a hundred
+  times after five warm ones and fails if the 99th is over 16 ms. written on 1 jan, not compiled,
+  and it is the one test here that can fail on a busy machine rather than on a regression. the
+  allocation counter (64 KiB a frame) still does not exist.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
 - Fixed-size caches: 4 channels x 200 messages, 2000 users, 500 channels.
 - Enforced in the sidecar's `cache` package, one struct, no globals.
-- Test: `test_cache_cap` drives 50 channels and asserts the numbers.
+- The cap is 2000 and it is enforced in `meet` (`client.go`). What goes when the map is full is the
+  person who has gone longest without being met or read, and **never one the last answer drew**:
+  `wires` calls `screenOn` with the people in the reply it is about to send, so the sidecar knows
+  what the interface is looking at without the interface having to tell it. If every person held is
+  on screen, the newcomer is not kept and the map stays at its cap. A person not kept costs one
+  lookup when they are asked about; a row losing its name under the painter costs the person
+  reading it.
+- Test: `TestCacheCap` meets 2001 people and holds 2000; `TestTheOnesOnScreenSurviveTheCap` draws
+  two, fills past the cap with 2500 more, and checks both are still there while the first met is
+  gone; `TestWhenEverythingHeldIsOnScreenNobodyIsDropped` fills to the cap, draws all of it, and
+  checks the newcomer is refused rather than a row being taken. All three in
+  `sidecar/client_test.go`, written 1 jan, not compiled.
+- Three more in this class were named in the coverage table on 1 jan, and each is now decided:
+  - **`App.rows`, the sidebar, is not a leak.** `apply.rs:546` replaces it with every sidebar answer
+    and a channel event appends one row, so it mirrors the workspace and its bound is the
+    workspace's channel count. a cap would hide channels, which is the failure `is_member` was
+    already changed to avoid, so it stays unbounded on purpose and the decision to bound it belongs
+    to whoever owns the interface.
+  - **the custom emoji names had no bound, and slack has none either** (its own help page states no
+    limit; workspaces carry thousands). `emojiList` now keeps the first 4,000 by name and returns
+    `total`, so a picker can say what it is not showing rather than quietly failing to find it.
+    `TestEmojiNamesAreCappedAndSayHowManyThereWere` sends 5,000 and checks 4,000 kept, the total,
+    and that the ones kept are the first by name.
+  - **`state.json` is the only one here that grows across runs** rather than with the workspace.
+    `kept.rs` keeps at most 200 drafts, cuts each at 64 KiB, and never drops a draft of the channel
+    that is open; and a `recent` list read from a file is cut to the 12 the client keeps.
+    `the_draft_being_typed_is_kept_and_the_rest_are_bounded`,
+    `a_draft_over_the_size_bound_is_cut_rather_than_written_whole` and
+    `a_recent_list_that_came_from_a_file_is_cut_to_what_the_client_keeps` prove all three.
 
 ## The numbers
 

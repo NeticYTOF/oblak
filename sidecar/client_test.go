@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -376,5 +377,135 @@ func TestTheSessionGoesNowhereElse(t *testing.T) {
 	}
 	if got := justBefore("100.000000"); got != "99.999999" {
 		t.Error(got)
+	}
+}
+
+// A thread is read in pages of 200 through next_cursor: a thread longer than one
+// page has to come back whole, and the demo honours limit and cursor, so this is
+// the loop in `thread` being exercised rather than a fake that answers everything.
+func TestAThreadLongerThanOnePageIsFollowedToTheEnd(t *testing.T) {
+	r, fake := newRig(t)
+	ch := fake.channel("C1")
+	if ch == nil {
+		t.Fatal("the demo has no C1")
+	}
+	root := fake.post(ch, &demoMsg{User: "U1", Text: "the root"})
+	for i := range 300 {
+		fake.post(ch, &demoMsg{User: "U2", Text: "reply " + strconv.Itoa(i), ThreadTS: root.TS})
+	}
+	r.connect()
+
+	var got found
+	r.must("thread", obj{"channel_id": "C1", "root_ts": root.TS}, &got)
+	if len(got.Replies) != 300 {
+		t.Fatalf("%d replies came back, wanted 300 across two pages", len(got.Replies))
+	}
+	if got.Replies[0].Text != "reply 0" || got.Replies[299].Text != "reply 299" {
+		t.Fatalf("the replies run %q to %q", got.Replies[0].Text, got.Replies[299].Text)
+	}
+}
+
+// And it stops: five pages of 200 is a thousand replies, and the sixth page is not
+// asked for. Without the cap a thread somebody left open would be read forever.
+func TestAThreadStopsAtFivePagesOfReplies(t *testing.T) {
+	r, fake := newRig(t)
+	ch := fake.channel("C1")
+	if ch == nil {
+		t.Fatal("the demo has no C1")
+	}
+	root := fake.post(ch, &demoMsg{User: "U1", Text: "the root"})
+	for i := range 1200 {
+		fake.post(ch, &demoMsg{User: "U2", Text: "reply " + strconv.Itoa(i), ThreadTS: root.TS})
+	}
+	r.connect()
+
+	var got found
+	r.must("thread", obj{"channel_id": "C1", "root_ts": root.TS}, &got)
+	if len(got.Replies) != 1000 {
+		t.Fatalf("%d replies came back, wanted the five-page cap of 1000", len(got.Replies))
+	}
+	if got.Replies[999].Text != "reply 999" {
+		t.Fatalf("the thousandth reply is %q", got.Replies[999].Text)
+	}
+}
+
+// test_cache_cap (docs/memory.md rule 8): the sidecar's memory does not grow with the
+// workspace. two thousand people are kept and the two thousand and first takes somebody's
+// place rather than being added beside them.
+func TestCacheCap(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	for i := range 2001 {
+		w.meet(wireUser{ID: "U" + strconv.Itoa(i)})
+	}
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held after 2001 were met, wanted the cap of 2000", held)
+	}
+}
+
+// The rule for the cap: the person who has gone longest without being used goes first, and
+// nobody the last answer drew is ever taken, even when that means the newcomer is not kept.
+func TestTheOnesOnScreenSurviveTheCap(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	// a page is drawn, so these two are what is on screen
+	w.meet(wireUser{ID: "U_drawn_a", DisplayName: "a"})
+	w.meet(wireUser{ID: "U_drawn_b", DisplayName: "b"})
+	w.screenOn("U_drawn_a", "U_drawn_b")
+
+	for i := range 2500 {
+		w.meet(wireUser{ID: "U" + strconv.Itoa(i)})
+	}
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held, wanted the cap of 2000", held)
+	}
+	for _, id := range []string{"U_drawn_a", "U_drawn_b"} {
+		if _, had := w.user(id); !had {
+			t.Fatalf("%s was on screen and was dropped", id)
+		}
+	}
+	// and the ones nobody is drawing did go: the first met is the first to leave
+	if _, had := w.user("U0"); had {
+		t.Fatal("the person met first was still held after 2500 more arrived")
+	}
+}
+
+// When every person held is on the screen, nobody is dropped: the newcomer is simply not kept,
+// and the map stays at its cap instead of growing or taking a row out from under the painter.
+func TestWhenEverythingHeldIsOnScreenNobodyIsDropped(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	ids := make([]string, 0, 2000)
+	for i := range 2000 {
+		id := "U" + strconv.Itoa(i)
+		ids = append(ids, id)
+		w.meet(wireUser{ID: id})
+	}
+	w.screenOn(ids...)
+
+	w.meet(wireUser{ID: "U_extra"})
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held, wanted the cap of 2000", held)
+	}
+	if _, had := w.user("U0"); !had {
+		t.Fatal("somebody on screen was dropped to make room")
+	}
+	if _, had := w.user("U_extra"); had {
+		t.Fatal("the map grew past its cap")
 	}
 }

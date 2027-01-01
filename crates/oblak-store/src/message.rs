@@ -134,4 +134,55 @@ mod tests {
         m.react("tada", "U2", false);
         assert!(m.reactions.is_empty());
     }
+
+    #[test]
+    fn a_reply_is_one_whose_thread_root_is_not_itself() {
+        let root = Message::text("C1", "1700000000.000100", "U1", "the root");
+        assert!(!root.is_reply());
+
+        let mut in_thread = Message::text("C1", "1700000000.000200", "U2", "a reply");
+        in_thread.thread_ts = Some("1700000000.000100".into());
+        assert!(in_thread.is_reply());
+
+        let mut self_root = Message::text("C1", "1700000000.000100", "U1", "the root");
+        self_root.thread_ts = Some("1700000000.000100".into());
+        assert!(!self_root.is_reply(), "a thread's root is not a reply to itself");
+    }
+
+    #[test]
+    fn the_order_key_sorts_by_when_it_was_sent() {
+        let first = Message::text("C1", "1700000000.000100", "U1", "a");
+        let second = Message::text("C1", "1700000000.000200", "U1", "b");
+
+        assert!(first.order_key() < second.order_key());
+        assert!((first.order_key() - 1_700_000_000.0001).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_ts_that_is_not_a_number_sorts_first_rather_than_panicking() {
+        let broken = Message::text("C1", "not a ts", "U1", "x");
+
+        assert_eq!(broken.order_key(), 0.0);
+        assert_eq!(broken.seconds(), 0);
+    }
+
+    #[test]
+    fn seconds_are_the_whole_seconds_of_the_ts() {
+        assert_eq!(Message::text("C1", "1700000000.000100", "U1", "a").seconds(), 1_700_000_000);
+        assert_eq!(Message::text("C1", "1700000000", "U1", "a").seconds(), 1_700_000_000);
+        assert_eq!(Message::text("C1", "", "U1", "a").seconds(), 0);
+        assert_eq!(Message::text("C1", "abc.5", "U1", "a").seconds(), 0);
+    }
+
+    #[test]
+    fn a_message_made_by_hand_is_done_and_carries_what_it_was_given() {
+        let m = Message::text("C1", "1700000000.000100", "U1", "on it");
+
+        assert_eq!(m.channel_id, "C1");
+        assert_eq!(m.ts, "1700000000.000100");
+        assert_eq!(m.user_id.as_deref(), Some("U1"));
+        assert_eq!(m.text, "on it");
+        assert!(m.reactions.is_empty());
+        assert_eq!(m.sending, Sending::Done);
+    }
 }

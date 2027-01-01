@@ -123,6 +123,7 @@ Nothing in the interface names a colour. A widget asks for a token:
 |---|---|
 | `bg` | the paper, and words on anything solid |
 | `border`, `border_focus` | the card, rules / the composer at rest, popups, thumbs |
+| `accent_dim` | the accent at low weight, in the look's own palette. a theme file can set it; no widget asks for it yet |
 | `text`, `text_strong` | message bodies / names, titles, unread, the draft |
 | `muted`, `faint` | read channels, headings / times, hints, muted channels |
 | `accent` | the open channel, where the keys are, us, thread links, send |
@@ -226,12 +227,15 @@ Everything that can be clicked has a key.
 At narrow widths the frame gives up things in this order, and never in another
 order:
 
-1. Below about 120 columns: the thread opens *over* the conversation, and closes
-   back to it.
+1. When fewer than 78 columns are left beside the sidebar (about 111 columns of
+   window with the sidebar showing): the thread opens *over* the conversation, and
+   closes back to it.
 2. Below 100 columns: the sidebar is 22 columns and names truncate.
-3. Below 80 columns: the sidebar is there only while the keys are in it (`Ctrl+B`).
+3. Below 80 columns: the sidebar is there only while the keys are in it (`Ctrl+B`),
+   and it is 26 columns wide when it is.
 4. Below 60 columns: the rail goes.
-5. Below 14 rows: the top bar goes, and the composer loses its row of marks.
+5. Below 14 rows: the top bar goes. Below 16 rows the composer loses its row of
+   marks (`crates/oblak-tui/src/ui/write.rs`).
 
 Below 32x10 the app draws one line: `oblak needs a bigger window`.
 
@@ -257,23 +261,28 @@ a divider is a source of bugs for no gain.
 
 One vocabulary, used everywhere, so the user learns it once.
 
-| State | Where it appears | Words |
-|---|---|---|
-| connecting | status line left | `connecting to <team>…` |
-| live | status line left | `● <team>` in `ok` |
-| reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` |
-| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` |
-| rate limited | status line centre | `slack is rate limiting us, retrying in 12s` |
-| syncing a channel | channel header right | `⟳` |
-| loading older | top of message list | `↑ loading older…` then nothing |
-| no more history | top of message list, once | `start of channel` |
-| sending | message row, right | `✓` dim |
-| send failed | message row, right | `✕ failed, press Enter to retry` in `danger` |
-| someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` |
-| offline | status line left | `⚠ no network` |
-| empty channel | message area centre | `nothing here yet. say something.` |
-| no results | results pane centre | `no results for "<query>"` |
-| not a member | message area centre | `you're not in this channel. press ↵ to join.` |
+| State | Where it appears | Words | Built, 1 jan |
+|---|---|---|---|
+| connecting | status line left | `connecting to <team>…` | yes |
+| live | status line left | `● <team>` in `ok` | yes |
+| reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` | yes, without the toast |
+| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` | other words: the status line |
+| rate limited | status line centre | `slack is rate limiting us, retrying in 12s` | other words: the status line |
+| syncing a channel | channel header right | `⟳` | not built |
+| loading older | top of message list | `↑ loading older…` then nothing | not built |
+| no more history | top of message list, once | `start of channel` | not built |
+| sending | message row, right | `✓` dim | yes |
+| send failed | message row, right | `✕ failed, press Enter to retry` in `danger` | other words: Enter opens the card, it does not retry |
+| someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` | yes |
+| offline | status line left | `⚠ no network` | other words: `not connected` |
+| empty channel | message area centre | `nothing here yet. say something.` | yes |
+| no results | results pane centre | `no results for "<query>"` | not built |
+| not a member | message area centre | `you're not in this channel. press ↵ to join.` | other words: `you are not in that channel`, and joining asks first |
+
+**State, 1 jan:** the last column is what the program does today. `not built` means the
+state has no line of its own in the client. `other words` means it does, in the words
+quoted, and those are the words to build from. Where a row is not built, the state is
+either silent or lands in the status line.
 
 Rules:
 
@@ -290,8 +299,8 @@ Rules:
 - An overlay is a centred box, on the paper, outlined in the look's hand, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
 - Only one overlay at a time. Opening another replaces it.
-- `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
-  inside.
+- `Esc` always closes. `Enter` activates the default action. `Tab` moves down the
+  list.
 - The area outside is veiled halfway to the paper, except behind the themes.
 - A list overlay (switcher, search, picker) has a query line at the top, results
   below, and a footer with `↑↓ move · ⏎ choose · esc close`.
@@ -316,17 +325,22 @@ Rules:
 
 Only for things that cannot be undone or that other people will see:
 
-- Deleting a message (others see it gone). `delete this message? y/n`, with the
-  first line of the message quoted in `muted`.
-- Leaving a channel. `leave #general? y/n`.
-- Deleting a draft. No confirmation; undo for 5 seconds instead.
+- Deleting a message (others see it gone). The card asks `Delete this message for
+  everybody?`, answered with `Enter` to do it or `Esc` to leave it.
+- Leaving a channel. `Leave the channel?`, the same two answers.
+- Deleting a draft. No confirmation; undo for 5 seconds instead. Not built, 1 jan:
+  there is no undo, and no key throws a draft away either - `Ctrl+C` cancels an edit
+  and otherwise only says how to quit.
 
 Everything else is immediate and undoable by doing the opposite.
 
 ### 7.4 Toasts
 
 One line, bottom right, over the status line, 3 seconds,
-never more than one at a time. Used only for results that have no other home:
+never more than one at a time.
+
+**Not built, 1 jan:** there is no toast in `oblak-tui`. Results land in the status
+line, which is the thing this section says they must not do. Used only for results that have no other home:
 `copied link`, `saved to C:\Users\…\Downloads\x.png`, `reconnected`. Errors go in
 the status line or the message row, not in a toast.
 
@@ -340,9 +354,9 @@ the status line or the message row, not in a toast.
 4. Global keys.
 
 `Esc` always means "back one level": overlay -> close, thread -> close, sidebar
-focus -> main, otherwise nothing. `q` never quits from a screen where it could be
-typing; quitting is `Ctrl+Q` anywhere, with a confirm only if a draft is
-non-empty.
+focus -> the composer, otherwise nothing. `q` never quits from a screen where it could be
+typing; quitting is `Ctrl+Q` anywhere, at once: drafts are kept, so there is
+nothing to confirm.
 
 The keys as they are built. `F1` shows the same list, from `HELP` in
 `crates/oblak-tui/src/keymap.rs`.
@@ -404,6 +418,7 @@ Alt+Enter               in a thread: reply, and to the channel too
 Ctrl+O                  send a file
 Ctrl+↑                  change what you said last
 Ctrl+W  Ctrl+U          delete a word, a line
+Ctrl+C                  cancel an edit; it never throws the draft away
 Esc  ↑                  to the messages, the draft stays
 ```
 
@@ -427,11 +442,25 @@ names where it is enforced and how a test catches it.
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
-| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
-| Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
+| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
+| Decoded image bytes | 48 pictures, flushed when full | `app.rs` | `pictures_are_bounded_by_a_count_and_a_flush` |
 | Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
 | Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
 | History page | 50 default, 200 max | sidecar | `test_page_cap` |
+
+**State on this branch, 1 jan:** almost every `perf_*` and `test_*` in the last column above
+is a name to write, not a name that exists. The three that do exist are `test_frame_limit`,
+`test_boot_commands`, and `pictures_are_bounded_by_a_count_and_a_flush`, which is the image
+budget's and was written 1 jan. Three of the module paths in the third column are not paths in
+this tree either: `store::window` was deleted (`docs/audits.md` 34), `imgcache` was never here
+and pictures are bounded by a count in `app.rs` (38), and `ipc::queue` is
+`crates/oblak/src/ipc.rs` (memory.md rule 6). The budgets themselves are still the budgets;
+what is missing is the instrument that would say whether they hold.
+
+**On this branch, 31 dec:** three rows above name things this tree does not have -
+`imgcache` (the decoded-image budget), the sidecar's caches, and the notifier's
+dedupe - and five of the test names in the table have no function here. The bounds
+that do hold, with the line that holds each one, are in `docs/audits.md`.
 
 ### 9.2 The boundaries
 
@@ -447,7 +476,9 @@ names where it is enforced and how a test catches it.
    there is a frame every 33 ms. Unfocused, or with the scenery off, nothing is drawn
    until something happens. Other timers are: websocket ping (sidecar), reconnect backoff,
    typing expiry, and a 60 s unread refresh after a reconnect. A `sleep(100ms)`
-   redraw loop is a bug.
+   redraw loop is a bug. The list above is what is allowed: two waits are compiled
+   today, both in `crates/oblak/src/ipc.rs`, and `crates/oblak/tests/timers.rs`
+   fails on any other.
 5. **Paint allocates per frame, not per message.** The frame buffer is reused;
    text is written into it. No `format!` inside the draw path for anything that
    repeats per row.
@@ -461,7 +492,9 @@ names where it is enforced and how a test catches it.
 
 - `rg "read_to_string|collect::<Vec" src/` in the message path: any whole-channel
   collect is a bug.
-- `rg "sleep\(" `: every hit must be one of the four allowed timers.
+- `rg "sleep\(" `: every hit must be one of the two waits in `crates/oblak/src/ipc.rs` (`last_words`
+and `Ipc::drop`). The rules allow up to five; two exist, and
+`crates/oblak/tests/timers.rs` fails on any other.
 - The frame loop must be the only caller of the paint functions.
 
 ## 10. The screens
@@ -505,8 +538,9 @@ After login, a workspace picker, because a person can be in several:
   sidecar opens the window; the UI never draws a login form and never sees a
   password.
 - `validating`: `checking session…` per workspace, one line each.
-- `expired`: `session expired. press ↵ to sign in again.` A full pane, not a
-  toast, because nothing else works.
+- `expired`: `session expired. press ↵ to sign in again.` Not built as a pane, 1 jan: the status line
+  says `session expired: <team>`, and the error line says `slack has ended this session.
+  sign in again from ctrl p`. The full pane, with a key of its own, is not built.
 - `dead`: `couldn't reach slack. r to retry.` with the last error in `muted`.
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
   again.`
@@ -707,13 +741,14 @@ edit own, `⌫` delete own, `Enter` in composer sends to the thread.
 - A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
   drop it.
 - Attachment chips on their own line above the input: `screenshot.png 412 KB ✕`.
-- The character count appears only past 3500 of Slack's 4000.
+- The character count appears only past 3500 of Slack's 4000. Not built, 1 jan: the
+composer has no count, and `Enter` does not refuse a long message.
 - Formatting is Slack's own syntax typed directly: `*bold*`, `_italic_`,
   `` `code` ``, `>` quote, ```` ``` ```` blocks, `:emoji:`. Where Slack
   has a toolbar there is a row of the markers, each written in the style it makes.
 
 **Completion**: typing `@`, `#` or `:` opens an inline completion list above the
-composer (max 8 rows), filtered by what follows, `Tab`/`↑↓` to move, `Enter` to
+composer (max 8 rows), filtered by what follows, `↑↓` to move, `Tab` or `Enter` to
 accept, `Esc` to dismiss. Completion reads only users/channels/emoji already in
 the store, and schedules a directory page when the filter has no match.
 
@@ -1084,8 +1119,9 @@ reply arrive live, kill the sidecar and watch it recover.
   sidecar replaced by a fake that replays protocol lines) and asserts the exact
   frame at 80x24, 120x40 and 200x60.
 - Memory and timing are measured, not estimated: `perf_rss_idle` and
-  `perf_frame_time` run on the fixture, and the numbers are printed in the commit
-  message.
+  `perf_frame_time` are meant to run on the fixture, and the numbers are meant to be printed in
+  the commit message. On this branch neither exists, so nothing in this document is measured yet -
+  see the note under the budget table.
 - Nothing is called working because it builds.
 
 ## 12. Appendix

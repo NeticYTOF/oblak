@@ -160,7 +160,10 @@ func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) 
 	if err != nil {
 		return nil, err
 	}
-	_, err = io.Copy(out, resp.Body)
+	_, err = copyAtMost(out, resp.Body, maxUpload)
+	if errors.Is(err, errOverLimit) {
+		err = errors.New("over a gigabyte, which Slack does not serve")
+	}
 	if shut := out.Close(); err == nil {
 		err = shut
 	}
@@ -171,13 +174,39 @@ func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) 
 	return obj{"path": out.Name()}, nil
 }
 
+// errOverLimit says a stream was longer than the caller would take. The caller turns it into
+// a sentence about the thing it was reading, because this one knows only the number.
+var errOverLimit = errors.New("over the limit")
+
+// copyAtMost copies a stream and stops when it turns out to be over limit. Without it a
+// download writes whatever arrives onto the person's disk until it fills: Slack serves no
+// file over a gigabyte, so a download bigger than that is not the file that was asked for.
+func copyAtMost(dst io.Writer, src io.Reader, limit int64) (int64, error) {
+	written, err := io.Copy(dst, io.LimitReader(src, limit+1))
+	if err != nil {
+		return written, err
+	}
+	if written > limit {
+		return written, errOverLimit
+	}
+	return written, nil
+}
+
 // upload sends files into a channel or a thread, all under one message.
 func (w *workspace) upload(ctx context.Context, in args) (interface{}, error) {
+	// nothing is asked for until every path is known to be sendable: a refusal that arrives
+	// after half the files are in Slack leaves files that are invisible and cannot be
+	// deleted from here, so the cheap refusals must cost nothing at all
+	for _, path := range in.Paths {
+		if _, err := weigh(path); err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+	}
 	var ids []string
 	for _, path := range in.Paths {
 		id, err := w.uploadOne(ctx, path)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+			return w.completeWhatLanded(ctx, in, ids, filepath.Base(path), err)
 		}
 		ids = append(ids, fmt.Sprintf(`{"id":%q}`, id))
 	}
@@ -188,30 +217,61 @@ func (w *workspace) upload(ctx context.Context, in args) (interface{}, error) {
 		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil))
 }
 
+// completeWhatLanded posts the files whose bytes are already in Slack. A file that was
+// uploaded and never completed counts against the workspace's storage and cannot be seen
+// or deleted from the client, so a failure partway cannot simply be returned.
+func (w *workspace) completeWhatLanded(ctx context.Context, in args, ids []string, failed string, why error) (interface{}, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%s: %w", failed, why)
+	}
+	_, err := w.call(ctx, "files.completeUploadExternal", form("files", "["+strings.Join(ids, ",")+"]",
+		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; the %d already sent could not be posted either: %v", failed, why, len(ids), err)
+	}
+	return nil, fmt.Errorf("%s: %w; the other %d were posted", failed, why, len(ids))
+}
+
+// weigh says whether a path can be sent, before any of it is. The refusals that are about
+// the file itself are then free, and a list of five files is not half-sent because the
+// fifth is a folder.
+func weigh(path string) (int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	about, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	switch {
+	case !about.Mode().IsRegular():
+		return 0, errors.New("not a file")
+	case about.Size() == 0:
+		return 0, errors.New("the file is empty")
+	case about.Size() > maxUpload:
+		return 0, errors.New("over a gigabyte")
+	}
+	return about.Size(), nil
+}
+
 func (w *workspace) uploadOne(ctx context.Context, path string) (string, error) {
+	size, err := weigh(path)
+	if err != nil {
+		return "", err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	about, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case !about.Mode().IsRegular():
-		return "", errors.New("not a file")
-	case about.Size() == 0:
-		return "", errors.New("the file is empty")
-	case about.Size() > maxUpload:
-		return "", errors.New("over a gigabyte")
-	}
 	var got struct {
 		URL string `json:"upload_url"`
 		ID  string `json:"file_id"`
 	}
 	err = w.call(ctx, "files.getUploadURLExternal", form("filename", filepath.Base(path),
-		"length", strconv.FormatInt(about.Size(), 10)), &got)
+		"length", strconv.FormatInt(size, 10)), &got)
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +283,7 @@ func (w *workspace) uploadOne(ctx context.Context, path string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	req.ContentLength = about.Size()
+	req.ContentLength = size
 	req.Header.Set("Content-Type", "application/octet-stream")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -243,21 +303,54 @@ func (w *workspace) thumb(ctx context.Context, in args) (interface{}, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	limited := io.LimitReader(resp.Body, maxThumbBytes)
+	// a picture over the limit is too large, not broken: without this the read is cut
+	// short, the decode fails, and the person is told their picture is not one
+	if size, err := strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64); err == nil && size > maxThumbBytes {
+		return nil, tooBig(size)
+	}
+	limited := &counting{r: io.LimitReader(resp.Body, maxThumbBytes+1)}
 	var head strings.Builder
 	about, _, err := image.DecodeConfig(io.TeeReader(limited, &head))
 	if err != nil {
+		if limited.n > maxThumbBytes {
+			return nil, tooBig(limited.n)
+		}
 		return nil, &apiError{Code: "not_a_picture"}
 	}
 	if about.Width > maxThumbSide || about.Height > maxThumbSide {
-		return nil, &apiError{Code: "picture_too_large"}
+		return nil, &apiError{Code: "picture_too_large", Message: fmt.Sprintf(
+			"the picture is %d by %d and %d by %d is the most this draws",
+			about.Width, about.Height, maxThumbSide, maxThumbSide)}
 	}
 	src, _, err := image.Decode(io.MultiReader(strings.NewReader(head.String()), limited))
 	if err != nil {
+		if limited.n > maxThumbBytes {
+			return nil, tooBig(limited.n)
+		}
 		return nil, &apiError{Code: "not_a_picture"}
 	}
 	wide, tall, rgb := shrink(src, min(max(in.Width, 1), 200), min(max(in.Height, 1), 200), shade(in.Under))
 	return obj{"id": in.ID, "width": wide, "height": tall, "rgb": base64.StdEncoding.EncodeToString(rgb)}, nil
+}
+
+// tooBig says the picture is over the limit and by how much, because "not a picture"
+// sends someone to look for a broken file that is not broken.
+func tooBig(size int64) error {
+	return &apiError{Code: "picture_too_large", Message: fmt.Sprintf(
+		"the picture is %.1f MB and %.1f MB is the most this draws", float64(size)/(1<<20), float64(maxThumbBytes)/(1<<20))}
+}
+
+// counting counts what was read through it, so a decode that fails can say whether it
+// failed because the picture is not one or because it was cut off at the limit.
+type counting struct {
+	r io.Reader
+	n int64
+}
+
+func (c *counting) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // shade reads rrggbb. What it cannot read is white, which is what a picture with
@@ -272,6 +365,26 @@ func shade(hex string) [3]uint64 {
 
 // shrink averages a picture down to fit a box, keeping its shape. Where it can
 // be seen through, what is under it shows.
+// sampler reads the pixels of a decoded picture without going through the Image interface
+// for every one of them. A 4096 by 4096 picture is sixteen million At calls, each handing
+// back a colour through an interface, all of it inside the sixty seconds a command is
+// allowed; the same picture read through RGBAAt is the same bytes without the boxing.
+// Anything not named here falls back to At, so a format nobody thought of is slow rather
+// than wrong.
+func sampler(src image.Image) func(x, y int) (uint32, uint32, uint32, uint32) {
+	switch m := src.(type) {
+	case *image.RGBA:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.RGBAAt(x, y); return c.RGBA() }
+	case *image.NRGBA:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.NRGBAAt(x, y); return c.RGBA() }
+	case *image.YCbCr:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.YCbCrAt(x, y); return c.RGBA() }
+	case *image.Gray:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.GrayAt(x, y); return c.RGBA() }
+	}
+	return func(x, y int) (uint32, uint32, uint32, uint32) { return src.At(x, y).RGBA() }
+}
+
 func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte) {
 	b := src.Bounds()
 	if b.Empty() {
@@ -282,6 +395,7 @@ func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte)
 		wide, tall = max(1, boxH*b.Dx()/b.Dy()), boxH
 	}
 	out := make([]byte, 0, wide*tall*3)
+	at := sampler(src)
 	for y := range tall {
 		for x := range wide {
 			x0, x1 := b.Min.X+x*b.Dx()/wide, b.Min.X+(x+1)*b.Dx()/wide
@@ -289,7 +403,7 @@ func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte)
 			var r, g, bl, a, n uint64
 			for py := y0; py < max(y1, y0+1); py++ {
 				for px := x0; px < max(x1, x0+1); px++ {
-					cr, cg, cb, ca := src.At(px, py).RGBA()
+					cr, cg, cb, ca := at(px, py)
 					r, g, bl, a, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), a+uint64(ca), n+1
 				}
 			}

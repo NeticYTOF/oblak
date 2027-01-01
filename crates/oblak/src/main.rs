@@ -86,8 +86,10 @@ fn main() -> std::io::Result<()> {
         listen(wire.tx.clone());
         run(&mut terminal, &mut app, &mut wire, &rx, &mut kept)
     });
-    app.leave();
-    kept.save(&app);
+    // the terminal is about to be given back, so the status line is no use here
+    if let Some(said) = kept.close(&mut app) {
+        eprintln!("{said}");
+    }
     give_back();
     ratatui::restore();
     result
@@ -212,6 +214,10 @@ fn pace(cost: Duration) -> Duration {
     (cost * 3 / 2).clamp(FRAME, SLOWEST)
 }
 
+/// How often a draft that is not on disk is written, at most. The whole state file is
+/// rewritten each time, so this is a throttle and not a debounce.
+const DRAFT_EVERY: Duration = Duration::from_secs(3);
+
 fn run(
     terminal: &mut Screen,
     app: &mut App,
@@ -224,6 +230,7 @@ fn run(
     let mut dissolve = Dissolve::default();
     let mut cost = Duration::ZERO;
     let mut due = Instant::now();
+    let mut since_kept = Instant::now();
     let page = backdrop::page_here();
     fine_clock();
     while !app.quit {
@@ -270,7 +277,9 @@ fn run(
             match input {
                 Input::Term(event) => {
                     if matches!(event, Event::FocusLost) {
-                        kept.save(app);
+                        if let Some(said) = kept.save(app) {
+                            app.status = said;
+                        }
                     }
                     take(app, event);
                 }
@@ -283,7 +292,18 @@ fn run(
             }
         }
         if app.open_channel != was {
-            kept.save(app);
+            if let Some(said) = kept.save(app) {
+                app.status = said;
+            }
+        }
+        // a draft is worth keeping and the whole file is written each time, so this is a
+        // throttle at three seconds rather than a save per keystroke: the most a crash can
+        // cost is what was typed in the last three seconds
+        if since_kept.elapsed() >= DRAFT_EVERY && kept.drafts_differ(app) {
+            if let Some(said) = kept.save(app) {
+                app.status = said;
+            }
+            since_kept = Instant::now();
         }
     }
     Ok(())

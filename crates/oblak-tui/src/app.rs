@@ -258,6 +258,8 @@ pub struct Ask {
     /// What to say when it has been done.
     pub said: String,
     pub tries: u8,
+    /// When it went out, so that one which is never answered can be given up on.
+    pub sent: Option<Instant>,
 }
 
 /// Something for the terminal or the system to do.
@@ -330,7 +332,7 @@ pub struct Elsewhere {
 const HELD: usize = 8;
 const PICTURES: usize = 48;
 /// How many emoji are remembered to have been used.
-const RECENT: usize = 12;
+pub const RECENT: usize = 12;
 
 pub struct App {
     pub team: String,
@@ -393,9 +395,19 @@ pub struct App {
     pub reply_draft: Draft,
     /// What was being written in other places, by channel or channel and thread.
     pub drafts: HashMap<String, String>,
+    /// The account's own drafts, from `drafts`. the local ones above are what is being typed.
+    pub cloud_drafts: Vec<crate::cloud::CloudDraft>,
+    /// The words last sent to the account for each draft key, so the same ones are not sent twice.
+    pub sent_drafts: HashMap<String, String>,
     /// The message that is being changed, while one is.
     pub editing: Option<At>,
     pub complete: Option<Complete>,
+    /// A line about something still going on - a rate limit with a retry behind it - which a
+    /// keystroke must not wipe.
+    pub hold_status: bool,
+    /// Asks that were given up on and whose answer may still arrive. The answer is applied when
+    /// it does, because a page that comes late is still the page that was asked for.
+    pub gave_up: Vec<(u64, Ask)>,
     pub status: String,
     /// The root of the thread that is open.
     pub thread: Option<String>,
@@ -453,6 +465,8 @@ impl App {
             team_id: String::new(),
             teams: Vec::new(),
             elsewhere: HashMap::new(),
+            hold_status: false,
+            gave_up: Vec::new(),
             last_in: HashMap::new(),
             moving: false,
             sign_in: None,
@@ -489,6 +503,8 @@ impl App {
             draft: Draft::default(),
             reply_draft: Draft::default(),
             drafts: HashMap::new(),
+        cloud_drafts: Vec::new(),
+        sent_drafts: HashMap::new(),
             editing: None,
             complete: None,
             status: String::new(),
@@ -621,7 +637,7 @@ impl App {
     }
 
     /// What a draft is kept under: where it would go.
-    fn draft_key(&self, thread: Option<&str>) -> Option<String> {
+    pub(crate) fn draft_key(&self, thread: Option<&str>) -> Option<String> {
         let channel = self.open_id()?;
         Some(match thread {
             Some(root) => format!("{channel}:{root}"),
@@ -649,6 +665,7 @@ impl App {
             let key = self.draft_key(Some(&root));
             self.put_away(key, reply);
         }
+        self.sync_cloud_draft();
     }
 
     /// What did not get there is something to be sent again, and not to be lost.
@@ -974,8 +991,16 @@ impl App {
         }
     }
 
-    /// It went out under this number.
-    pub fn sent(&mut self, id: u64, ask: Ask) {
+    /// The ask an id belonged to, if it was given up on, so that a late answer is still applied
+    /// to what asked for it rather than guessed at from the shape of its data.
+    pub fn take_given_up(&mut self, id: u64) -> Option<Ask> {
+        let at = self.gave_up.iter().position(|(had, _)| *had == id)?;
+        Some(self.gave_up.remove(at).1)
+    }
+
+    /// It went out under this number, and from this moment.
+    pub fn sent(&mut self, id: u64, mut ask: Ask) {
+        ask.sent = Some(Instant::now());
         self.pending.insert(id, ask);
     }
 

@@ -16,9 +16,16 @@ import (
 const (
 	// docs/memory.md rule 8: this side does not grow with the workspace
 	maxCachedUsers = 2000
+	// slack puts no ceiling on custom emoji and a workspace with thousands is ordinary, so
+	// the list is capped where it is handed over. the answer carries the total, so a picker
+	// can say what it is not showing instead of quietly not finding it
+	maxEmojiNames = 4000
 	// how long a page waits for the names in it before it goes without them
 	nameWait = 1500 * time.Millisecond
 	patience = 60 * time.Second
+	// how long a screen keeps what it was answered, so opening it twice in a minute costs
+	// one read. Later and Activity are N+1 calls each; see commands.go.
+	screenCache = 60 * time.Second
 )
 
 // args is every argument any command takes. One that a command has no use for
@@ -47,6 +54,7 @@ type args struct {
 	FileID    string   `json:"file_id"`
 	URL       string   `json:"url"`
 	ID        string   `json:"id"`
+	DraftID   string   `json:"draft_id"`
 	To        string   `json:"to"`
 	ClientID  string   `json:"client_id"`
 	State     string   `json:"state"`
@@ -63,6 +71,12 @@ type args struct {
 type obj = map[string]interface{}
 
 var errNoSession = &apiError{Code: "no_session"}
+
+// lookAgain is how long a person who could not be fetched is left alone. Long enough that
+// scrolling a channel does not ask again on every page, short enough that somebody briefly
+// unreachable comes back without restarting anything. A var, not a const, only so the test
+// can set it to zero.
+var lookAgain = 5 * time.Minute
 
 type client struct {
 	out *conn
@@ -118,6 +132,11 @@ func (k *client) handle(cmd command) {
 		}
 	}
 	data, err := k.run(cmd.Cmd, in)
+	// what the command caused is written before the answer to it, and the client that
+	// asked is by definition reading, so this flush cannot hang the socket
+	if w := k.current(); w != nil && w.q != nil {
+		w.q.flush()
+	}
 	if err != nil {
 		_ = k.out.failWith(cmd.ID, err)
 		return
@@ -166,7 +185,9 @@ func (k *client) run(name string, in args) (interface{}, error) {
 	}
 	data, err := do(w, ctx, in)
 	if ended(err) {
-		w.emit("session", w.who.public("expired"))
+		w.emit("session", w.public("expired"))
+		// Slack has already refused this session once, so the loop must not keep dialling
+		w.stopListening()
 	}
 	return data, err
 }
@@ -201,22 +222,30 @@ func (k *client) connect(team string) (interface{}, error) {
 	}
 	k.switching.Lock()
 	defer k.switching.Unlock()
-	// whatever comes of this, the one before is not what is on screen any more
-	k.swap(nil)
-	k.hush(who.TeamID)
-	defer k.overhear(who.TeamID)
+
+	// build the candidate and ask Slack about it before anything on screen changes: a
+	// session Slack refuses must not take away the one that was working
 	w := newWorkspace(who, k.out)
 	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
 	_, err := w.api.authTest(ctx)
 	cancel()
-	if ended(err) {
-		w.cancel()
-		_ = k.out.emit("session", who.public("expired"))
-		return nil, err
+	if err != nil {
+		// no verdict from Slack is not a dead session. With one already open, that one
+		// stays and the switch is refused here; on a cold start the socket keeps trying,
+		// which is what a person opening the app with the network down needs. Only the
+		// paths that return shut the candidate; the cold start keeps it.
+		if ended(err) || k.current() != nil {
+			w.cancel()
+			if ended(err) {
+				_ = k.out.emit("session", who.public("expired"))
+			}
+			return nil, err
+		}
 	}
+	k.hush(who.TeamID)
 	k.swap(w)
 	_ = k.out.emit("session", who.public("connecting"))
-	// no answer is not a dead session: the socket keeps trying
+	k.overhear(who.TeamID)
 	go w.listen()
 	return who.public("connecting"), nil
 }
@@ -275,22 +304,46 @@ type workspace struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	users   map[string]wireUser
-	asking  map[string]chan struct{}
-	watched []string // whose presence is wanted
-	sock    *socket
-	lookups chan struct{}
-	tally   tally // of one that is not open
+	mu        sync.Mutex
+	hellos    int                  // frames of hello: the first is the connection, the rest are reconnects
+	missed    map[string]time.Time // people who could not be fetched, and when
+	close     int                  // the last websocket close code Slack gave, and its words
+	closeText string
+	users     map[string]wireUser
+	seen      map[string]uint64 // when each was last met or read, for eviction
+	screen    map[string]bool   // who the last answer drew, which eviction never takes
+	tick      uint64
+	asking    map[string]chan struct{}
+	watched   []string // whose presence is wanted
+	sock      *socket
+	live      bool // a socket that has answered hello, so Slack is delivering
+	stop      chan struct{}
+	stopOnce  sync.Once
+	q         *queue // events on their way to the client, written by one goroutine
+	lookups   chan struct{}
+	tally     tally // of one that is not open
+	// what a screen was answered and when, so a second open in the same minute is free
+	savedFor    time.Time
+	savedOut    interface{}
+	activityFor time.Time
+	activityOut interface{}
 }
 
 func newWorkspace(who session, out *conn) *workspace {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &workspace{
+	w := &workspace{
 		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
+		seen: map[string]uint64{}, screen: map[string]bool{},
+		missed: map[string]time.Time{},
+		stop:   make(chan struct{}),
 	}
+	w.q = newQueue(func(ctx context.Context, name string, data interface{}) error {
+		return w.out.emitWhile(ctx, name, data)
+	})
+	go w.q.run(ctx)
+	return w
 }
 
 func (w *workspace) call(ctx context.Context, method string, form url.Values, out interface{}) error {
@@ -318,21 +371,129 @@ func (w *workspace) meet(u wireUser) {
 		return
 	}
 	w.mu.Lock()
+	if w.seen == nil {
+		w.seen = map[string]uint64{}
+	}
 	if _, had := w.users[u.ID]; !had && len(w.users) >= maxCachedUsers {
-		for id := range w.users {
-			delete(w.users, id)
-			break
+		if !w.makeRoomLocked() {
+			// everybody left is on the screen. somebody the interface is drawing is worth
+			// more than somebody it might ask for next, and a person not kept costs one
+			// lookup when they are asked about. the map does not grow either way.
+			w.mu.Unlock()
+			w.emit("user_upsert", obj{"user": u})
+			return
 		}
 	}
+	// a presence we already know is not wiped by an update that does not carry one: the socket
+	// sends presence as its own event, and losing it here would empty a person every time they
+	// edited their name.
+	if was, had := w.users[u.ID]; had && u.Presence == "" {
+		u.Presence = was.Presence
+	}
+	w.tick++
 	w.users[u.ID] = u
+	w.seen[u.ID] = w.tick
+	delete(w.missed, u.ID) // arrived by another route, so an old miss must not hold them back
 	w.mu.Unlock()
 	w.emit("user_upsert", obj{"user": u})
+}
+
+// setPresence keeps a presence change on the person it is about, so a directory read after a
+// reconnect says who is around instead of nothing until each person is asked for one at a time.
+// somebody not met yet is not created here: presence arrives for the people on screen, and a record
+// made from a presence event alone would be a name nobody has.
+func (w *workspace) setPresence(userID, presence string) {
+	if userID == "" || presence == "" {
+		return
+	}
+	w.mu.Lock()
+	if u, had := w.users[userID]; had {
+		u.Presence = presence
+		w.users[userID] = u
+	}
+	w.mu.Unlock()
+}
+
+// makeRoomLocked drops the person who has gone longest without being used and is not on the
+// screen, and says whether it found one. false means everybody held is being drawn, which is
+// the one case where the newcomer is not kept rather than somebody on screen being taken.
+func (w *workspace) makeRoomLocked() bool {
+	oldest := ""
+	var when uint64
+	for id, at := range w.seen {
+		if w.screen[id] {
+			continue
+		}
+		if oldest == "" || at < when {
+			oldest, when = id, at
+		}
+	}
+	if oldest == "" {
+		return false
+	}
+	delete(w.users, oldest)
+	delete(w.seen, oldest)
+	return true
+}
+
+// screenOn records who the answer being built is drawing. The interface draws what the sidecar
+// last answered, so this is as close as the sidecar gets to knowing what is on screen without
+// the interface telling it, and eviction never takes one of these.
+func (w *workspace) screenOn(ids ...string) {
+	if len(ids) == 0 {
+		return
+	}
+	screen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			screen[id] = true
+		}
+	}
+	w.mu.Lock()
+	w.screen = screen
+	w.mu.Unlock()
+}
+
+// public is the session as the UI may see it, with the last close code riding along when
+// there is one: it is the only evidence a real run can give about which codes Slack uses for
+// a session it has revoked.
+func (w *workspace) public(state string) wireSession {
+	out := w.who.public(state)
+	w.mu.Lock()
+	out.Close, out.CloseText = w.close, w.closeText
+	w.mu.Unlock()
+	return out
+}
+
+// forget records that a person could not be fetched, for a while. Without it every page
+// that names them asks again: one call each, on a workspace where a page is drawn every
+// few seconds.
+func (w *workspace) forget(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.missed == nil {
+		w.missed = map[string]time.Time{}
+	}
+	if len(w.missed) >= maxCachedUsers {
+		// full is forgotten whole rather than by a rule nobody can predict: they are asked
+		// for again, which is what would have happened anyway
+		w.missed = map[string]time.Time{}
+	}
+	w.missed[id] = time.Now()
 }
 
 func (w *workspace) user(id string) (wireUser, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	u, ok := w.users[id]
+	if ok {
+		// a read is a use: whoever is asked about is being drawn or about to be
+		if w.seen == nil {
+			w.seen = map[string]uint64{}
+		}
+		w.tick++
+		w.seen[id] = w.tick
+	}
 	return u, ok
 }
 
@@ -346,6 +507,9 @@ func (w *workspace) know(ids ...string) {
 			continue
 		}
 		if _, ok := w.users[id]; ok {
+			continue
+		}
+		if when, missed := w.missed[id]; missed && time.Since(when) < lookAgain {
 			continue
 		}
 		done, already := w.asking[id]
@@ -401,6 +565,9 @@ func (w *workspace) look(id string, done chan struct{}) {
 		}
 		if err == nil {
 			w.meet(u)
+		} else if w.ctx.Err() == nil {
+			// a page that names this person must not ask again on the next one
+			w.forget(id)
 		}
 		return
 	}

@@ -53,10 +53,56 @@ func newAPI(base, token, cookie string) *api {
 }
 
 type apiError struct {
-	Code string
+	Code    string
+	Message string // what to say when the code alone is not enough
+	// Transient says the same call could work in a moment. Slack's error tables list
+	// these as the server failing rather than the request. Nothing here retries on it: Slack
+	// says part of the operation may already have happened, so a retried write can write
+	// twice. It is for the screen, and for a read somebody chooses to repeat.
+	Transient bool
 }
 
-func (e *apiError) Error() string { return e.Code }
+func (e *apiError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Code
+}
+
+// plain is the sentence a person reads for a code we know. Slack's own code is not a
+// sentence, and a raw one on the screen is our failure rather than Slack's. Anything not
+// here keeps Slack's word: a wrong sentence is worse than an odd one.
+func plain(code string) string {
+	switch code {
+	case "no_text":
+		return "that message is empty"
+	case "invalid_name":
+		return "that name cannot be used here"
+	case "time_in_past":
+		return "that time has already passed"
+	case "user_not_found":
+		return "that person is not in this workspace"
+	case "thread_not_found":
+		return "that thread is gone"
+	case "draft_not_found":
+		return "that draft is gone"
+	case "channel_not_found":
+		return "that channel is not there, or you cannot see it"
+	case "message_not_found":
+		return "that message is gone"
+	case "not_in_channel":
+		return "you are not in that channel"
+	case "draft_copy_left":
+		return "the old draft is still there, so drafts holds two"
+	case "picture_too_large", "too_large":
+		return "that file is too big to send"
+	case "no_cloud_drafts":
+		return "this workspace does not keep drafts"
+	case "bad_args":
+		return "that request was missing something"
+	}
+	return code
+}
 
 type rateLimit struct{ seconds uint64 }
 
@@ -121,8 +167,19 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 	}
 	if !env.OK {
 		switch env.Error {
-		case "invalid_auth", "not_authed", "token_revoked", "account_inactive":
+		case "invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive":
 			return fmt.Errorf("%w: %s", errSessionDead, env.Error)
+		case "ratelimited":
+			// documented for every method we use, and it arrives as ok:false in a 200 body
+			// as well as behind a 429. the wait is in the same header either way, and without
+			// reading it here the client shows an error where it should have waited.
+			seconds, err := strconv.ParseUint(resp.Header.Get("Retry-After"), 10, 32)
+			if err != nil {
+				seconds = 30
+			}
+			return &rateLimit{max(seconds, 1)}
+		case "fatal_error", "internal_error", "service_unavailable", "request_timeout":
+			return &apiError{Code: env.Error, Transient: true}
 		case "":
 			return errors.New("slack said not ok with no error code")
 		default:

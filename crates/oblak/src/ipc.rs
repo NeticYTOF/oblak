@@ -19,6 +19,24 @@ pub enum Input {
     Gone(u64, String),
 }
 
+/// How many turns of the wait to give a child's last complaint. A crash writes it before it
+/// exits, and a child that is merely hung never writes one at all.
+const LAST_WORDS_TURNS: usize = 10;
+
+/// The last thing the sidecar complained about, if it arrives within the bounded wait. `between`
+/// is what happens between two looks, so that the wait can be slept through here and counted in
+/// a test.
+fn last_words(last: &std::sync::Mutex<String>, between: &mut impl FnMut()) -> String {
+    for _ in 0..LAST_WORDS_TURNS {
+        let said = last.lock().map(|said| said.clone()).unwrap_or_default();
+        if !said.is_empty() {
+            return said;
+        }
+        between();
+    }
+    last.lock().map(|said| said.clone()).unwrap_or_default()
+}
+
 #[derive(Debug)]
 pub enum IpcError {
     FrameTooLarge(usize),
@@ -76,13 +94,20 @@ impl Ipc {
                 }
             }
         });
-        let complaints = thread::spawn(move || {
-            let mut last = String::new();
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                last = line;
-            }
-            last
-        });
+        // the last thing it complained about, shared rather than handed back at the end: a
+        // child that closes stdout and stays alive would otherwise hold up the news that it
+        // is gone for as long as it felt like living
+        let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        {
+            let last = std::sync::Arc::clone(&last);
+            thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    if let Ok(mut said) = last.lock() {
+                        said.clone_from(&line);
+                    }
+                }
+            });
+        }
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             let mut buf = Vec::new();
@@ -104,7 +129,9 @@ impl Ipc {
             }
             drop(reader);
             if why.is_empty() {
-                why = complaints.join().unwrap_or_default();
+                // a crash says why on stderr just before it exits, so a moment is worth
+                // waiting for; the rest of the session is not
+                why = last_words(&last, &mut || thread::sleep(std::time::Duration::from_millis(15)));
             }
             let why = if why.is_empty() { why } else { format!(": {why}") };
             let _ = tx.send(Input::Gone(turn, why));
@@ -165,10 +192,53 @@ mod tests {
     }
 
     #[test]
+    fn a_complaint_that_arrives_while_waiting_is_the_last_word() {
+        let last = std::sync::Mutex::new(String::new());
+        let mut turns = 0;
+        let said = last_words(&last, &mut || {
+            turns += 1;
+            if turns == 3 {
+                *last.lock().unwrap() = "panic: no cookie".to_owned();
+            }
+        });
+        assert_eq!(said, "panic: no cookie", "the complaint is what the news says");
+        assert_eq!(turns, 3, "and it stops waiting as soon as there is one");
+    }
+
+    #[test]
+    fn a_child_that_never_complains_does_not_hold_up_the_news() {
+        let last = std::sync::Mutex::new(String::new());
+        let mut turns = 0;
+        let said = last_words(&last, &mut || turns += 1);
+        assert_eq!(said, "", "there is nothing to say");
+        assert_eq!(turns, LAST_WORDS_TURNS, "and the wait is bounded rather than open");
+    }
+
+    #[test]
     fn a_line_with_no_end_is_not_read_for_ever() {
         let mut from = std::io::BufReader::new(std::io::repeat(b'x'));
         let mut buf = Vec::new();
         assert_eq!(next_line(&mut from, &mut buf).unwrap(), MAX_LINE_BYTES + 1);
         assert!(matches!(parse_line(std::str::from_utf8(&buf).unwrap()), Err(IpcError::FrameTooLarge(_))));
+    }
+
+    // test_queue_overflow (docs/memory.md rule 6): the queue is a fixed-size channel. 4096
+    // frames fit, and the 4097th waits for room instead of growing the queue, which is what
+    // keeps a sidecar that is ahead of the interface from costing memory.
+    #[test]
+    fn test_queue_overflow() {
+        assert_eq!(QUEUE_DEPTH, 4096, "the number rule 6 names");
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Input>(QUEUE_DEPTH);
+        for i in 0..4096u64 {
+            assert!(tx.try_send(Input::Gone(i, String::new())).is_ok(), "frame {i} did not fit");
+        }
+        match tx.try_send(Input::Gone(4096, String::new())) {
+            Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+            Err(_) => panic!("the queue was closed"),
+            Ok(()) => panic!("the 4097th frame was taken, so the queue is not bounded at 4096"),
+        }
+        // and one taken out makes room for exactly one more
+        assert!(rx.recv().is_ok(), "the first frame is still there");
+        assert!(tx.try_send(Input::Gone(4097, String::new())).is_ok(), "one out, one in");
     }
 }
