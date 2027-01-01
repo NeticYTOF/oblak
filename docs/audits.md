@@ -825,6 +825,33 @@ page carries `[]wireMessage` (`runtime.go:561`), built by `toWireMessage` (`runt
 sets `Deleted = subtype == "tombstone"` and blanks the text. The name it sends is `deleted`, and the
 row now reads it.
 
+### the envelope kinds, enumerated, 2 jan
+
+Every `emit` in the sidecar, with the receiver or without it, literals only: 29 distinct kinds.
+Matched against the arms of the event match at `apply.rs:1473`.
+
+Two the sidecar sends and the client drops on the floor:
+
+- `elsewhere` (`quiet.go:67`, `quiet.go:112`). No arm for it, so a channel with activity elsewhere
+  never says so. The `Elsewhere` fields exist in `App` and nothing fills them.
+- `notify` (`notify.go:377`). Dropped the same way. A terminal can ring a bell or draw a line; doing
+  neither is a decision, and it is not written down anywhere.
+
+Three arms the sidecar never sends:
+
+- `sidebar` (`apply.rs:1731`) and `emoji` (`apply.rs:1735`). The sidecar says `stale` with
+  `what: "sidebar"` or `what: "emoji"` (`live.go:203`, `266`), and the `stale` arm handles that, so
+  these two are dead code that looks alive.
+- `typing_stop` (`apply.rs:2054`). The sidecar only emits `typing_start` (`live.go:223`,
+  `runtime.go:1081`); nothing sends a stop, so a typing line can only be cleared by the clock.
+
+Everything else matches one for one, including `presence` and `reaction`, which the sidecar does
+send (`live.go:232`, `236`, `215`) and which are aliases here rather than dead code.
+
+The limit: literals only. A kind built by concatenation would not appear in this list, and none was
+found; the two emit sites that take a variable (`live.go:319`, `sessions.go:556`) carry only names
+that also appear as literals.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
