@@ -377,6 +377,10 @@ F6            the next workspace
 F2  Ctrl+T    next theme, the list of themes
 F3            scenery on or off
 F1            help
+Ctrl+N        a new channel
+Ctrl+Shift+G  the workspace's user groups
+Ctrl+U  Ctrl+D  up or down one screen
+Alt+M         mute, or unmute, this channel
 Ctrl+Q        quit. Drafts are kept, so there is nothing to confirm
 Esc           back
 ```

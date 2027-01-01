@@ -2633,7 +2633,7 @@ mod tests {
         assert_eq!(sent.len(), 2, "an invite is two commands");
         assert_eq!(sent[0].0, "invite", "the invite goes first");
         assert_eq!(sent[0].1["users"], serde_json::json!(["U3"]));
-        assert_eq!(sent[1].0, "members", "then the list, so it is true again");
+        assert_eq!((sent[1].0.as_str(), sent[1].1["kind"].as_str()), ("directory", Some("members")), "then the list, so it is true again");
         let mut app = oblak_tui::fixture::app();
         app.open_channel = None;
         assert_eq!(
@@ -2662,7 +2662,7 @@ mod tests {
         assert_eq!(sent.len(), 2, "a kick is two commands");
         assert_eq!(sent[0].0, "kick", "the kick goes first");
         assert_eq!(sent[0].1["user_id"], serde_json::json!("U2"));
-        assert_eq!(sent[1].0, "members", "then the list, so it is true again");
+        assert_eq!((sent[1].0.as_str(), sent[1].1["kind"].as_str()), ("directory", Some("members")), "then the list, so it is true again");
         let mut app = oblak_tui::fixture::app();
         app.open_channel = None;
         assert_eq!(
@@ -2990,7 +2990,7 @@ mod tests {
         let rest = connect_requests(&app, &mut done);
         assert_eq!(
             names(&rest),
-            vec!["sidebar", "open_dm"],
+            vec!["sidebar", "history"],
             "and the channel is reopened after the sidebar"
         );
         let want = app.rows[app.open_channel.expect("the fixture opens a channel")]
