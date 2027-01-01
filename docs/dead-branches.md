@@ -68,7 +68,7 @@ common is that a reader should not mistake any of these for a working feature.
 | `snooze` | `live.go:242` | **alive** |
 | `stale` -> `sidebar`, `emoji` | `live.go:203`, `:266`, `:269`, `:272`, `:275` | **alive, both of them** - this is the pair most likely to be guessed wrong, because the word "stale" reads like a leftover. The workspace emits `sidebar` four times and `emoji` once |
 | `elsewhere` | `quiet.go:112` | **alive** |
-| `notify` | `notify.go:377` only | **delete or grow**: the workspace has no notifier, so a mention in another channel raises no event. If that behaviour is wanted it is a notifier to port, not an arm to keep |
+| `notify` | `notify.go:377` only | **grow a source, and it is on the port list**: the workspace has no notifier, so a mention in a channel you are not looking at raises nothing, and the arm sits there reading as working. It belongs beside `thread_upsert`, `members_changed` and `error` in `docs/manager-deletion.md` - a bell wired to a source that does not exist is the same fault as a comment claiming a command is gone |
 | `session`, `hello` | `client.go`, `main.go`, `live.go` | **alive** |
 | `message_new`, `message_changed`, `message_deleted` | `live.go:289-320` through a variable | **alive** |
 | `typing_start` | `live.go:223` | **alive** |

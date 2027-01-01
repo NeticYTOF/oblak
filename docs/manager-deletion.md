@@ -161,6 +161,11 @@ workspace already fills from the feed, so only `followedThreads()` in diagnostic
 port is `thread_upsert` plus somewhere to remember what was followed, and it is the smallest of the
 three costs here, not the largest.
 
+**b2. the bell has no source either.** `notify` is emitted only by `notify.go:377`, so with the notifier
+gone a mention in a channel nobody is looking at raises no event at all, and the client's arm for it
+(`apply.rs:1783`) reads as a working feature. That arm was added last night as a fix; what it needs is
+the notifier, not the arm. It goes on the port list with `thread_upsert`, `members_changed` and `error`.
+
 **c. no frame dedupe.** `notifierSeenMax` (512) is the manager's bounded set of frame keys, and Slack
 re-delivers frames after a reconnect, which is what it was for. The workspace's `frame` (`live.go:179`)
 and `message` (`live.go:289`) emit `message_new` for every frame with no seen-set; the only `seen` map
