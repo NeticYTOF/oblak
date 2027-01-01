@@ -56,8 +56,9 @@ type apiError struct {
 	Code    string
 	Message string // what to say when the code alone is not enough
 	// Transient says the same call could work in a moment. Slack's error tables list
-	// these as the server failing rather than the request, and anything that decides
-	// whether to try again should read this instead of matching the code string.
+	// these as the server failing rather than the request. Nothing here retries on it: Slack
+	// says part of the operation may already have happened, so a retried write can write
+	// twice. It is for the screen, and for a read somebody chooses to repeat.
 	Transient bool
 }
 

@@ -171,7 +171,11 @@ workspace it asked for.
   `token_revoked`, `token_expired` and `account_inactive`, and nothing else. A code Slack
   lists as its own failure rather than the request's (`fatal_error`, `internal_error`,
   `service_unavailable`, `request_timeout`) is marked transient on the way out, so a caller
-  decides whether to try again by asking the error instead of matching the string.
+  can tell a server failure from a refusal by asking the error instead of matching the string.
+  Nothing retries automatically, and nothing should: Slack says part of the operation may have
+  succeeded before the error was raised, so a retried write can write twice. The marking is
+  there for the screen - say what happened and let the person ask again - and for a read that
+  somebody chooses to repeat.
 - **Rate limits are visible.** `ratelimited` carries `retry_after`. Slack sends that code
   two ways, behind a 429 and inside an `ok:false` body, and both become the same thing here:
   the wait is read from the same header, and 30 seconds is used when it is missing. The UI
