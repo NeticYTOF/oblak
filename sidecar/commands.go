@@ -49,6 +49,8 @@ var commands = map[string]handler{
 	"pin": (*workspace).pin, "unpin": (*workspace).unpin, "pins": (*workspace).pins,
 	"reactions": (*workspace).reactions,
 	"save":      (*workspace).save, "unsave": (*workspace).unsave, "saved": (*workspace).saved,
+	"drafts": (*workspace).drafts, "draft": (*workspace).draft, "save_draft": (*workspace).saveDraft,
+	"edit_draft": (*workspace).editDraft, "delete_draft": (*workspace).deleteDraft,
 
 	"mark_read": (*workspace).markRead, "mark_unread": (*workspace).markUnread, "mark_thread": (*workspace).markThread,
 	"subscribe_thread": (*workspace).subscribe, "threads": (*workspace).threads, "activity": (*workspace).activity,

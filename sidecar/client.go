@@ -54,6 +54,7 @@ type args struct {
 	FileID    string   `json:"file_id"`
 	URL       string   `json:"url"`
 	ID        string   `json:"id"`
+	DraftID   string   `json:"draft_id"`
 	To        string   `json:"to"`
 	ClientID  string   `json:"client_id"`
 	State     string   `json:"state"`

@@ -460,3 +460,12 @@ func (ch slackChannel) wire() wireChannel {
 	}
 	return out
 }
+
+// wireDraft is one cloud draft as the interface draws it.
+type wireDraft struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id,omitempty"`
+	ThreadTS  string `json:"thread_ts,omitempty"`
+	Text      string `json:"text"`
+	Created   int64  `json:"created,omitempty"`
+}

@@ -78,6 +78,7 @@ type demoSlack struct {
 	next       int
 	users      []obj
 	channels   []*demoChannel
+	drafts     []obj
 	saved      []obj
 	scheduled  []obj
 	reminders  []obj
@@ -711,6 +712,48 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 			d.post(ch, &demoMsg{User: demoMe, Subtype: "channel_topic", Text: "set the channel topic: " + f.Get("topic")})
 		}
 		return obj{"channel": about}, ""
+	case "drafts.create":
+		text := draftText(json.RawMessage(f.Get("blocks")))
+		channel, thread := "", ""
+		var dest []draftDestination
+		_ = json.Unmarshal([]byte(f.Get("destinations")), &dest)
+		if len(dest) > 0 {
+			channel, thread = dest[0].ChannelID, dest[0].ThreadTS
+		}
+		if channel == "" || text == "" || f.Get("is_from_composer") == "" {
+			return nil, "invalid_arguments"
+		}
+		d.mu.Lock()
+		d.next++
+		one := obj{"id": fmt.Sprintf("DR%d", d.next), "channel_id": channel, "text": text, "date_created": time.Now().Unix()}
+		if thread != "" {
+			one["thread_ts"] = thread
+		}
+		d.drafts = append(d.drafts, one)
+		d.mu.Unlock()
+		return obj{"draft": one}, ""
+	case "drafts.list":
+		d.mu.Lock()
+		all := make([]obj, len(d.drafts))
+		copy(all, d.drafts)
+		d.mu.Unlock()
+		return obj{"drafts": all}, ""
+	case "drafts.delete":
+		id := f.Get("draft_id")
+		d.mu.Lock()
+		found := false
+		for i, one := range d.drafts {
+			if one["id"] == id {
+				d.drafts = append(d.drafts[:i], d.drafts[i+1:]...)
+				found = true
+				break
+			}
+		}
+		d.mu.Unlock()
+		if !found {
+			return nil, "draft_not_found"
+		}
+		return obj{}, ""
 	case "users.profile.set":
 		var p obj
 		_ = json.Unmarshal([]byte(f.Get("profile")), &p)
