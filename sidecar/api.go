@@ -68,6 +68,29 @@ func (e *apiError) Error() string {
 	return e.Code
 }
 
+// plain is the sentence a person reads for a code we know. Slack's own code is not a
+// sentence, and a raw one on the screen is our failure rather than Slack's. Anything not
+// here keeps Slack's word: a wrong sentence is worse than an odd one.
+func plain(code string) string {
+	switch code {
+	case "no_text":
+		return "that message is empty"
+	case "invalid_name":
+		return "that is not a name a channel can have"
+	case "time_in_past":
+		return "that time has already passed"
+	case "user_not_found":
+		return "that person is not in this workspace"
+	case "thread_not_found":
+		return "that thread is gone"
+	case "draft_not_found":
+		return "that draft is gone"
+	case "channel_not_found":
+		return "that channel is not there, or you cannot see it"
+	}
+	return code
+}
+
 type rateLimit struct{ seconds uint64 }
 
 func (e *rateLimit) Error() string { return fmt.Sprintf("ratelimited retry_after=%d", e.seconds) }

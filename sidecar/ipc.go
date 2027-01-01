@@ -125,6 +125,9 @@ func (c *conn) failWith(id uint64, err error) error {
 		w.Code, w.Fatal = "session_expired", true
 	case errors.As(err, &said):
 		w.Code = said.Code
+		if said.Message == "" {
+			w.Message = plain(said.Code)
+		}
 	}
 	return c.write(reply{Kind: "reply", ID: id, Error: w})
 }
