@@ -1384,6 +1384,33 @@ impl App {
         })
     }
 
+    /// The draft the composer is writing into: the reply draft while a thread is open.
+    pub fn draft_mut(&mut self) -> &mut Draft {
+        if self.thread.is_some() { &mut self.reply_draft } else { &mut self.draft }
+    }
+
+    /// The draft being written, for reading: the reply draft while a thread is open.
+    pub fn writing(&self) -> &Draft {
+        if self.thread.is_some() { &self.reply_draft } else { &self.draft }
+    }
+
+    /// What has been typed into the open overlay, trimmed and lowered, or nothing when no
+    /// overlay is open.
+    pub(crate) fn query(&self) -> String {
+        self.overlay.as_ref().map(|open| open.query.text().trim().to_lowercase()).unwrap_or_default()
+    }
+
+    /// Keep a draft under its key, or drop it when there is nothing in it. This branch keeps
+    /// its drafts as a list of pairs rather than a map, so the two cases are a retain and a
+    /// push, which is the same thing the map does.
+    fn put_away(&mut self, key: Option<String>, text: String) {
+        let Some(key) = key else { return };
+        self.drafts.retain(|(had, _)| had != &key);
+        if !text.trim().is_empty() {
+            self.drafts.push((key, text));
+        }
+    }
+
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
     /// a member, so an older payload cannot put a join prompt over a channel it just opened.
     pub fn open_member(&self) -> bool {
