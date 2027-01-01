@@ -301,6 +301,12 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		}
 		writeJSON(w, `{"ok":true,"channel":{"id":"D77"}}`)
 	})
+	mux.HandleFunc("/api/activity.feed", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, `{"ok":true,"items":[
+			{"item":{"type":"message_reaction","message":{"channel":"C1","ts":"10.0"},"reaction":{"user":"U2","name":"tada"}}},
+			{"item":{"type":"thread_reply","message":{"channel":"C1","ts":"11.0"}}}
+		]}`)
+	})
 	mux.HandleFunc("/api/conversations.info", func(w http.ResponseWriter, r *http.Request) {
 		if f.infoBody != "" {
 			writeJSON(w, f.infoBody)
