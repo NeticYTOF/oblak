@@ -63,7 +63,12 @@ pub struct Event {
 
 impl Reply {
     pub fn ok(id: u64, data: serde_json::Value) -> Self {
-        Self { id, ok: true, data: Some(data), error: None }
+        Self {
+            id,
+            ok: true,
+            data: Some(data),
+            error: None,
+        }
     }
 
     pub fn err(id: u64, code: &str, message: &str) -> Self {
@@ -89,16 +94,21 @@ pub enum SessionState {
     Live,
     Reconnecting,
     Expired,
+    /// Not something the sidecar says. The UI's own word for "there is nobody to
+    /// ask any more", set when the pipe itself is gone (`App::cut_off`).
     Dead,
 }
 
-/// One workspace we hold a session for.
+/// One workspace we hold a session for, as the sidecar sends it (`session.public`).
+///
+/// The five fields here are the five the sidecar sends. The API base and the team
+/// domain stay on that side of the pipe: the UI has never needed them, and a field
+/// this struct requires and the wire does not carry is a parse failure waiting for
+/// the first person to deserialise it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub team_id: String,
     pub team_name: String,
-    pub team_domain: String,
-    pub api_base: String,
     pub user_id: String,
     pub user_name: String,
     pub state: SessionState,
@@ -191,8 +201,12 @@ mod tests {
         assert!(ok.contains("\"ok\":true"));
         assert!(!ok.contains("error"));
 
-        let bad =
-            serde_json::to_string(&Line::Reply(Reply::err(2, "no_session", "there is no workspace open"))).unwrap();
+        let bad = serde_json::to_string(&Line::Reply(Reply::err(
+            2,
+            "no_session",
+            "there is no workspace open",
+        )))
+        .unwrap();
         assert!(bad.contains("\"ok\":false"));
         assert!(!bad.contains("\"data\""));
         assert!(bad.contains("\"code\":\"no_session\""));
@@ -223,6 +237,24 @@ mod tests {
             let text = serde_json::to_string(&state).unwrap();
             assert_eq!(text, format!("\"{word}\""));
             assert_eq!(serde_json::from_str::<SessionState>(&text).unwrap(), state);
+        }
+    }
+
+    // The fourth seam test, written as the sidecar writes it (sidecar/wire.go,
+    // session.public), like the three reply tests above.
+    #[test]
+    fn a_session_from_the_sidecar_parses_here() {
+        let text = r#"{"kind":"event","seq":4,"event":"session","data":
+            {"team_id":"T1","team_name":"acme","user_id":"U1","user_name":"aarav","state":"live"}}"#;
+        match serde_json::from_str::<Line>(text).unwrap() {
+            Line::Event(e) => {
+                assert_eq!(e.event, "session");
+                let s: Session = serde_json::from_value(e.data).unwrap();
+                assert_eq!(s.team_id, "T1");
+                assert_eq!(s.user_id, "U1");
+                assert_eq!(s.state, SessionState::Live);
+            }
+            _ => panic!("not an event"),
         }
     }
 
