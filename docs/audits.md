@@ -3401,3 +3401,28 @@ Three of those were losing something worth keeping, and the difference is visibl
 - **`save`** discards two answers (`saved.add`, and `saved.update` when the date moves). Left alone: `saved.add` answers ok and nothing else, so there is nothing to keep.
 
 What this pass does not cover, said plainly: it reads for a discarded answer and an ok-only reply. It does not read every field of every answer against the UI that draws it - that is the `apply_*` audit in `docs/adapter-plan.md`, and between the two pages a handler is checked at both ends.
+
+## the overdue rule and the two slow commands
+
+Read 2 jan, after the spec pass. `ipc.rs` keeps every command that has gone out and not been answered
+(`inflight`, `ipc.rs:92`), and the loop asks once a frame whether the oldest one has waited too long:
+`c.overdue(Duration::from_secs(45))` (`main.rs:501`). When one has, the status line names the command,
+which is the right shape - "the sidecar has not answered `history`" is something a person can act on.
+
+The rule does not know which commands are slow. The sidecar's own timeout has that distinction:
+`slow = {upload, save_file}` (`commands.go:37`) are the two that move bytes and they run without the
+60-second patience cap. So a large upload over a slow link legitimately takes longer than 45 seconds,
+and the client tells the person the sidecar has stopped answering while the transfer is working
+perfectly. It is a false alarm on the one screen where a person is most likely to believe it.
+
+The patch, for after the gate: give `overdue` the same exception the sidecar has - either a
+`const SLOW: [&str; 2] = ["upload", "save_file"]` consulted before reporting, or simply do not push
+those two into `inflight` in `send`, since neither has a reply anybody waits on. Two lines, and the
+second version also keeps `inflight` from holding a string for a transfer that may run for minutes.
+
+**A second, smaller thing in the same list.** `inflight` grows by one entry for every command sent,
+including `typing` (every four seconds while somebody types) and `presence`. Entries clear when the
+reply arrives, so a healthy pipe stays short. A sidecar that stops answering without dying - the exact
+case `overdue` exists for - leaves every entry behind it, and the loop keeps sending typing frames: an
+hour is 900 entries, each holding a command name. Not a leak worth a workstream, but a cap of a few
+hundred is a one-line guard, and `overdue` already walks the list every frame.
