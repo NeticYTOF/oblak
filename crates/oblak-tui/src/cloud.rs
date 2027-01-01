@@ -78,23 +78,41 @@ impl App {
         if !self.live {
             return;
         }
-        let Some(key) = self.draft_key(None) else { return };
-        let text = self.draft.text().to_owned();
+        let Some(channel) = self.open_id().map(str::to_owned) else { return };
+        let words = self.draft.text().to_owned();
+        self.sync_one_draft(&channel, None, words);
+        // a reply is a draft too, and it is the one most easily lost: it is written in a thread
+        // that had to be opened, and it is not on the channel's own line, where a draft is
+        // looked for. the account takes it in `destinations`, and so does this.
+        if let Some(root) = self.thread.clone() {
+            let reply = self.reply_draft.text().to_owned();
+            self.sync_one_draft(&channel, Some(&root), reply);
+        }
+    }
+
+    /// Put one draft into the account, when it is not already there.
+    ///
+    /// The rule that keeps this from writing the same draft on every focus loss: ask only when the
+    /// words differ from the last ones asked for. An existing cloud draft for this channel and
+    /// thread is edited rather than written again, so the account holds one draft per place rather
+    /// than a pile of them.
+    fn sync_one_draft(&mut self, channel: &str, thread: Option<&str>, text: String) {
+        let Some(key) = self.draft_key(thread) else { return };
         if text.trim().is_empty() {
             return;
         }
         if self.sent_drafts.get(&key).is_some_and(|sent| *sent == text) {
             return;
         }
-        let Some(channel) = self.open_id().map(str::to_owned) else { return };
+        let want = thread.unwrap_or("");
         let existing = self
             .cloud_drafts
             .iter()
-            .find(|draft| draft.channel_id == channel && draft.thread_ts.is_empty())
+            .find(|draft| draft.channel_id == channel && draft.thread_ts == want)
             .map(|draft| (draft.id.clone(), draft.ts.clone()));
         match existing {
-            Some((id, ts)) => self.edit_cloud_draft(&id, &channel, &text, "", &ts),
-            None => self.save_cloud_draft(&channel, &text, ""),
+            Some((id, ts)) => self.edit_cloud_draft(&id, channel, &text, want, &ts),
+            None => self.save_cloud_draft(channel, &text, want),
         }
         self.sent_drafts.insert(key, text);
     }
@@ -184,6 +202,31 @@ mod tests {
             ask.args["ts"], "1700000000",
             "the stamp the draft was last seen at goes with the delete"
         );
+    }
+
+    #[test]
+    fn a_reply_is_a_draft_and_reaches_the_account_too() {
+        let mut app = fixture::app();
+        app.live = true;
+        app.thread = Some("1700000000.1".into());
+        app.draft.push_str("on the channel");
+        app.reply_draft.push_str("half a reply");
+
+        app.keep_drafts();
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert_eq!(
+            asked,
+            ["save_draft", "save_draft"],
+            "the channel's draft and the reply are two drafts: {asked:?}"
+        );
+        assert_eq!(app.outbox[0].args["thread_ts"], "", "the channel draft has no thread");
+        assert_eq!(app.outbox[0].args["text"], "on the channel");
+        assert_eq!(
+            app.outbox[1].args["thread_ts"], "1700000000.1",
+            "the reply says which thread it is in, or the account files it as a channel draft"
+        );
+        assert_eq!(app.outbox[1].args["text"], "half a reply");
     }
 
     #[test]
