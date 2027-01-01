@@ -155,3 +155,22 @@ draft and the delete-after-edit guard compared against nothing: an empty guard t
 guard. `apply_cloud_drafts` now reads a number or a string. The fix landed inside `b823df4` with
 the test-shape changes rather than in its own commit, and the wire type is named in the comment
 there.
+
+## The thirteen commands this sidecar does not implement
+
+`tests::the_parity_page_lists_what_the_client_never_sends` fails, and it is not a test to make
+pass. This lineage's client asks for thirteen commands this sidecar has never heard of:
+
+    channels_page, subscribe_thread, prefs_get, prefs_set, notify_settings_get,
+    notify_settings_set, search_files, own_profile, disconnect, login,
+    upload_begin, upload_commit, upload_finish
+
+That is the lineage question wearing a test's clothes. The parity page is written against the
+manager's command set; this sidecar is the other lineage. Which set is authoritative is his call
+and it is still open, so nothing here is stubbed to green: a stub answers a command with a lie, and
+a lie in the wire layer is the kind that reads as working for a week. The test stays red and stays
+in the tree, because red is the true state.
+
+Same family, and also open: the four keys the brief never names (`alt+m`, `ctrl+n`,
+`ctrl+u / ctrl+d`, `ctrl+shift+g`), which is `tests::every_named_key_is_in_the_spec` failing on a
+document, not on code.
