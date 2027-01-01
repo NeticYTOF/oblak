@@ -64,6 +64,12 @@ type obj = map[string]interface{}
 
 var errNoSession = &apiError{Code: "no_session"}
 
+// lookAgain is how long a person who could not be fetched is left alone. Long enough that
+// scrolling a channel does not ask again on every page, short enough that somebody briefly
+// unreachable comes back without restarting anything. A var, not a const, only so the test
+// can set it to zero.
+var lookAgain = 5 * time.Minute
+
 type client struct {
 	out *conn
 	// load is where the saved sessions come from; the demo has its own
@@ -291,7 +297,8 @@ type workspace struct {
 	cancel context.CancelFunc
 
 	mu       sync.Mutex
-	hellos   int // frames of hello: the first is the connection, the rest are reconnects
+	hellos   int                  // frames of hello: the first is the connection, the rest are reconnects
+	missed   map[string]time.Time // people who could not be fetched, and when
 	users    map[string]wireUser
 	asking   map[string]chan struct{}
 	watched  []string // whose presence is wanted
@@ -310,7 +317,8 @@ func newWorkspace(who session, out *conn) *workspace {
 		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
-		stop: make(chan struct{}),
+		missed: map[string]time.Time{},
+		stop:   make(chan struct{}),
 	}
 	w.q = newQueue(func(ctx context.Context, name string, data interface{}) error {
 		return w.out.emitWhile(ctx, name, data)
@@ -351,8 +359,26 @@ func (w *workspace) meet(u wireUser) {
 		}
 	}
 	w.users[u.ID] = u
+	delete(w.missed, u.ID) // arrived by another route, so an old miss must not hold them back
 	w.mu.Unlock()
 	w.emit("user_upsert", obj{"user": u})
+}
+
+// forget records that a person could not be fetched, for a while. Without it every page
+// that names them asks again: one call each, on a workspace where a page is drawn every
+// few seconds.
+func (w *workspace) forget(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.missed == nil {
+		w.missed = map[string]time.Time{}
+	}
+	if len(w.missed) >= maxCachedUsers {
+		// full is forgotten whole rather than by a rule nobody can predict: they are asked
+		// for again, which is what would have happened anyway
+		w.missed = map[string]time.Time{}
+	}
+	w.missed[id] = time.Now()
 }
 
 func (w *workspace) user(id string) (wireUser, bool) {
@@ -372,6 +398,9 @@ func (w *workspace) know(ids ...string) {
 			continue
 		}
 		if _, ok := w.users[id]; ok {
+			continue
+		}
+		if when, missed := w.missed[id]; missed && time.Since(when) < lookAgain {
 			continue
 		}
 		done, already := w.asking[id]
@@ -427,6 +456,9 @@ func (w *workspace) look(id string, done chan struct{}) {
 		}
 		if err == nil {
 			w.meet(u)
+		} else if w.ctx.Err() == nil {
+			// a page that names this person must not ask again on the next one
+			w.forget(id)
 		}
 		return
 	}
