@@ -1378,7 +1378,14 @@ func (w *workspace) files(ctx context.Context, in args) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	return obj{"files": w.fileList(got.Files), "page": got.Paging.Page, "pages": got.Paging.Pages, "total": got.Paging.Total}, nil
+	// an answer with no paging still says which page was asked for, and leaves pages at 0,
+	// which is unknown rather than one: a client that read 0 as "the only page" would stop
+	// asking for more of a list it has never seen the end of.
+	answered := got.Paging.Page
+	if answered == 0 {
+		answered = page
+	}
+	return obj{"files": w.fileList(got.Files), "page": answered, "pages": got.Paging.Pages, "total": got.Paging.Total}, nil
 }
 
 // ---- channels ----
