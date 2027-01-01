@@ -191,7 +191,7 @@ func TestADirectMessageIsNamedAfterThePersonInIt(t *testing.T) {
 	}
 }
 
-func TestADirectMessageFallsBackToTheirRealName(t *testing.T) {
+func TestADirectMessageFallsBackToTheirHandle(t *testing.T) {
 	var buf bytes.Buffer
 	w := &workspace{out: newConn(&buf), ctx: context.Background(), users: map[string]wireUser{}}
 
