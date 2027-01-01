@@ -1,6 +1,6 @@
 # oblak docs
 
-Nine documents, in the order someone should read them.
+Eleven documents, in the order someone should read them.
 
 | File | What it answers |
 |---|---|
@@ -13,9 +13,18 @@ Nine documents, in the order someone should read them.
 | [audits.md](audits.md) | What was checked against the tree, on what date, and what the other pages get wrong. Read it before trusting a number anywhere else. |
 | [design-queue-and-session.md](design-queue-and-session.md) | The two fixes after the first green build, designed: the event queue between the socket and the writer, and telling a dead session from a bad network. |
 | [design-store.md](design-store.md) | The two store fixes after that: a state file that cannot be read is kept rather than replaced, and a save that fails says so. |
+| [after-green.md](after-green.md) | What happens once the tree builds and the tests pass: the six unknowns one sign-in settles, what it will break, what to look at in the first real run. |
+| [rulack.md](rulack.md) | The client this one replaced, what it got wrong, and which of those oblak is repeating. |
 
 Rules for changing these:
 
+- **A plan that lands takes its document with it.** When a design page or an audits
+  section describes work that is then applied, the document changes in the same
+  commit as the code. Three documents in one night described intentions that had
+  already happened: audits 30 said a plan was unapplied six hours after it landed,
+  `oblak-store`'s own doc described a store nothing called, and design-store.md
+  named a file that does not exist. A document that outlives its intention is worse
+  than no document, because the next reader trusts it and the work looks undone.
 - The spec is the source of truth for the interface. Change it first, then the
   code, in the same commit.
 - The protocol is a contract. Adding a field is fine; changing the meaning of one

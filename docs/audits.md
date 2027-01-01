@@ -2832,3 +2832,78 @@ a sentence there would be noise on each one, and its silence is the same deliber
 this is what the whole of 37 was for. the honest summary of the surface: the client can reach
 sixty-seven commands, sixty of which it can show an effect for, and the seven that cannot are one
 deliberate silence, one small gap, and five questions a real workspace answers in ten minutes.
+
+## 38. the other six memory rules, checked the same way
+
+`docs/memory.md` has eight rules, each with an enforcement point and a test named for it, and a
+table of six numbers at the end. rule 1 and rule 5 were fixed tonight (see the commits around
+`4e584ad`). this is the rest, checked against the tree: does the file it names exist, does the
+function it names exist, and does the test it names exist.
+
+| rule | the enforcement point it names | there? | the test it names | there? |
+| --- | --- | --- | --- | --- |
+| 1 the store holds a window | `oblak-store/src/window.rs` | **deleted tonight**, repointed at `apply.rs` | `test_window_cap_keeps_the_newest_and_drops_the_oldest` | gone with the file |
+| 2 one page at a time | `clampPage` in `api.go:222`, `apply.rs::page` | yes | `test_page_cap`, `test_no_prefetch` | **both missing** |
+| 3 nothing decodes off screen | `oblak-tui/src/imgcache.rs` | **missing** | `test_image_budget` | **missing** |
+| 4 startup loads four things | `apply.rs::begin` | yes | `test_boot_commands` | yes |
+| 5 no polling | `ipc.rs`, the sidecar | yes | `test_no_timers` | **missing** |
+| 6 bounded queues and frames | `ipc.rs::QUEUE_DEPTH`, `ipc.go` | yes | `test_queue_overflow`, `test_frame_limit` | one of the two |
+| 7 paint allocates per frame | `paint.rs` | yes | `perf_frame_time` | **missing** |
+| 8 the sidecar does not grow | "the sidecar's `cache` package" | **missing** | `test_cache_cap` | **missing** |
+
+and the numbers table names `perf_rss_idle`, `perf_rss_busy`, `perf_frame_time`,
+`perf_switch_cached` and `perf_switch_cold` as its producers. none of the five exists on this
+branch, which the page's own 31 dec note already says; what it could not say is that four of the
+eight rules have the same problem, because nobody had gone through them one at a time.
+
+### the two that are wrong in a more interesting way than "missing"
+
+**rule 3 is enforced, by something else, and the something else is not what the rule describes.**
+there is no `imgcache.rs` and no 32 MiB budget. what exists is `PICTURES: usize = 48` in `app.rs`,
+and `keep_picture`:
+
+```rust
+pub(crate) fn keep_picture(&mut self, id: String, picture: Picture) {
+    if self.pictures.len() >= PICTURES {
+        ...
+        self.pictures.clear();
+    ...
+    self.pictures.insert(id, picture);
+```
+
+so the bound is a **count of pictures, not bytes**, and the eviction is **a flush of all of them**,
+not an LRU. that is a defensible design - it is simple, it cannot grow, and a picture is cheap to
+fetch again - but it is not the rule, and the rule's number (32 MiB) cannot be computed from the
+code because nothing counts bytes.
+
+how big 48 pictures can be is a **guess**: each is `width * height * 3` bytes, and the width and
+height are whatever the painter asked the sidecar for with `thumb`. a thumb of 120x60 is about
+21 KB, so 48 of those is 1 MB; a thumb of 400x200 is 240 KB, so 48 of those is 11.5 MB. the range
+is wide enough that the honest statement is the formula, not a budget.
+
+**rule 8's numbers are real but its file is not.** there is no `sidecar/cache` package. the caps
+that exist are in the sidecar's own maps - section 17's note about `meet` evicting a person at two
+thousand is one of them - and where the other two numbers in the rule (4 channels x 200 messages,
+500 channels) are enforced is not something this document can say from the tree. **guess:** they may
+be aspirational in the same way `window.rs` was.
+
+### what holds
+
+rule 4 is the only one that holds end to end: `App::begin` asks `hello` and `session` and nothing
+else, the rest follows from the answers one at a time, `quiet.go` exists for the workspaces that are
+not open, and `test_boot_commands` asserts the sequence. rule 6 holds in code on both sides of the
+seam - 4096 frames, 8 MiB both directions, and `test_frame_limit` proves the limit. rule 2 holds in
+code: `clampPage` exists and `page` asks for one page with `before`.
+
+so: three rules hold in code with no test, one holds completely, two name files that are not in the
+tree, and two describe a mechanism that is not the mechanism. the page's disclaimer was right about
+the scale of the problem and wrong about the shape of it, and that is now written down where the
+next person will find it.
+
+### the fix, and why it is a rule rather than a patch
+
+adding seven tests and repointing two rules would take a window of its own, and it is worth doing
+for one reason: this file is the project's stated reason to exist. a memory budget nobody measures
+is a wish. but the deeper fix is the one now at the top of `docs/README.md`: a plan that lands takes
+its document with it, in the same commit. every one of tonight's three stale documents was written
+in good faith, described work that then happened, and was not touched when it did.
