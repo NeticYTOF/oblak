@@ -35,8 +35,10 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Enforced in the sidecar's `history` handler (`clampPage`, `api.go`) and in the UI at `apply.rs:1118`, which asks
   for one page with `before` when the top of the list is reached. There is no function called `load_older` in this
   tree; the page says so because this line used to name one.
-- Test: neither exists on this branch (`docs/audits.md` 38). The two to write are `test_page_cap` in the sidecar and `test_no_prefetch` in the UI (a fake
-  sidecar asserts exactly one `history` command per scroll to the top).
+- Test: `TestPageCap` in `sidecar/api_test.go` clamps nine asked-for limits, literal, and
+  `test_no_prefetch` in `crates/oblak-tui/src/apply.rs` asserts one `history` ask when the top is
+  reached, none while it is still out, and the next one once it has landed. Both written on 1 jan,
+  neither compiled yet.
 
 ### 3. Nothing decodes off screen
 
@@ -86,21 +88,27 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Frame limit: 8 MiB both directions; over that is fatal.
 - Enforced in `crates/oblak/src/ipc.rs` (`QUEUE_DEPTH = 4096`, line 12) and the sidecar's `ipc.go`. This line used to
   name `crates/oblak/src/ipc/queue.rs`, which is not a path in this tree.
-- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` does not exist on this branch.
+- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` in `crates/oblak/src/ipc.rs`
+  fills a `sync_channel` of `QUEUE_DEPTH` with 4096 frames and proves the 4097th is refused rather
+  than the queue growing. Written on 1 jan, not compiled yet.
 
 ### 7. Paint allocates per frame
 
 - The frame buffer is allocated once and reused. No `String` per message row
   inside the draw path; text is written into the buffer.
 - Enforced in `crates/oblak-tui/src/paint.rs`.
-- Test: none. `perf_frame_time` (p99 under 16 ms at 200x60) does not exist on this branch, and neither does the allocation counter
-  that fails if the frame allocates more than 64 KiB.
+- Test: `perf_frame_time` in `crates/oblak-tui/src/ui/tests.rs` draws a 200x60 frame a hundred
+  times after five warm ones and fails if the 99th is over 16 ms. written on 1 jan, not compiled,
+  and it is the one test here that can fail on a busy machine rather than on a regression. the
+  allocation counter (64 KiB a frame) still does not exist.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
 - Fixed-size caches: 4 channels x 200 messages, 2000 users, 500 channels.
 - Enforced in the sidecar's `cache` package, one struct, no globals.
-- Test: none. `test_cache_cap` does not exist, and the `cache` package it would drive is not in this tree either.
+- Test: `TestCacheCap` in `sidecar/client_test.go` meets 2001 people and holds 2000. the `cache`
+  package this rule used to name is still not in the tree; the cap that exists is `maxCachedUsers`
+  in `client.go`, enforced in `meet`, and that is what the test drives.
 
 ## The numbers
 
