@@ -2304,6 +2304,12 @@ the distinction the code does not make is between a line about something that ha
 line about something still going on. a `Due::`-shaped retry already knows it is still going on,
 and the status it sets could be marked as staying until it resolves.
 
+applied: `App` carries `hold_status`. `refused()` sets it in the branch that schedules a retry
+behind a rate limit, and `answered()` and the final refusal clear it, so the sentence stays while
+there is another try coming and goes as soon as one lands. `handle()` clears the status only when
+nothing is being held. the test sends a `ratelimited` reply through `apply_line` and then presses
+a key.
+
 ### 35.3 marking read from the sidebar uses this computer's clock
 
 `KeyCode::Char('m')` in the sidebar marks the row read up to `chrono::Utc::now()`. that is the
@@ -2314,6 +2320,9 @@ event puts it back, so this heals, but the window between is a channel that cann
 
 the cheap fix is to use the newest message's ts when there is one and now only when the channel is
 empty, which is what Slack's own clients do.
+
+applied, exactly that: the newest finished message of that channel when the channel is the open
+one, and this machine's clock only when there is nothing to take a ts from.
 
 ### 35.4 the two things the help says that the code qualifies
 
@@ -2337,5 +2346,6 @@ neither is a bug and both are the kind of thing the help cannot express:
 - the wheel over the sidebar scrolls the sidebar, over a message scrolls messages, over a
   completion list moves the choice, and anywhere else scrolls what is being read.
 
-35.1 is the one worth fixing. it is the only place in the file where a keystroke tells other
-people something without asking first.
+all four are applied now. 35.1 was the one worth fixing first and it was the only place in the
+file where a keystroke told other people something without asking first; the other three are the
+kind of thing that is only wrong on a bad day, which is why they are worth fixing on a quiet one.
