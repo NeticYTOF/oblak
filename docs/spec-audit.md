@@ -9,6 +9,28 @@ the sidecar answers, and whether the surface the spec describes exists. It does 
 visual and numeric claims (sections 4, 5, 7, 9 and the frame sketches in 10) - those need a frame, and
 none has been drawn since the merge.
 
+## the ten, in the order they would cost a builder
+
+1. **10.1's workspace picker has no handler on the live side** (seventh). `connect_all` is manager-only,
+   and the login events the picker needs do not exist. A whole first-run screen with no middle.
+2. **10.12 offers delete on somebody else's message** (sixth). The card draws it; the spec forbids it;
+   the sidecar refuses it. The one fault here that a person can press.
+3. **Five data lines name manager-only or nonexistent things** (eighth, ninth, tenth): `channels_page`,
+   `conversation_open`, `SendResult`, `upload_begin`/`upload_finish`, `prefs_get`/`prefs_set`,
+   `notify_settings_get`/`notify_settings_set`, `unsnooze`, `FileShared`. Every one is now corrected in
+   place with the correction marked.
+4. **`downloading (42%)` cannot be drawn** (ninth). No progress event exists on the live side; it is the
+   `save_progress`/`upload_progress` gap seen from the screen.
+5. **Diagnostics is promised and the key does nothing** (second). The arm is empty by design until the
+   sidecar's answer grows or the pane shrinks.
+6. **`mark_all_read` is promised in 10.11 and unasked everywhere** (first). One sentence, one control.
+7. **Presence is never fetched** (third). The socket pushes it; nothing asks.
+8. **Typing in a thread shows in the channel** (fifth). `thread_ts` is sent and dropped.
+9. **The events are named in two vocabularies** (tenth). PascalCase in the spec, snake_case on the wire,
+   no table between them.
+10. **12.3 called built things out of scope** (fourth). Fixed; listed because it was the one a reader
+    would have believed without checking.
+
 ## where the spec promises something nothing implements
 
 **1. `mark_all_read` exists in 10.11 and nowhere else.** Line 925: "A `Mark all read` action exists
