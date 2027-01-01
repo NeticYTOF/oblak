@@ -248,3 +248,17 @@ The class of thing a merge creates and a compiler finds first: a name declared t
 - `protect` and `unprotect` appear in both `session_crypto_other.go` and `session_crypto_windows.go`, and `rssKB` in `rss_other.go` and `rss_windows.go`. Those pairs are build-tagged and mutually exclusive - except the Windows one, which is the finding above.
 
 **The limit.** This is a static sweep: it sees declarations, not types. It cannot see a call that no longer matches its signature, a field renamed on one side, or a trait implemented for the wrong type. The compiler finds those first and this page does not pretend to.
+## the path sweep, one level down: seven types the merge lost
+
+Every `crate::` path in `oblak-tui` was resolved against the module that should hold it, and every grouped `use crate::x::{...}` against the declarations in that module's file. 831 paths, 7 unresolved.
+
+The check was proved before it was believed: given a body that declares `Real` and `made`, it finds both and flags `Nonesuch`, which is not there. It also produced one false positive worth naming - `looks::hex` is `pub(crate) const fn hex`, which the first version of the pattern missed because of the `const` before `fn`.
+
+The seven real ones:
+
+- `crate::app::View`, `Ask`, `At`, `Due`, `Effect`, `OverlayKind`, `SignIn`, imported by `cards.rs` line 7 and, for `At`, `Due` and `OverlayKind`, by `complete.rs` line 5.
+- None of the seven is declared anywhere in the crate: not in `app.rs`, not in `ui.rs`, not under another name that the pattern would miss.
+
+That is the merge rule coming apart at the seams. The content decision for `crates/` was "take one side", but `app.rs` is not that side: the two files asking for these types came from the side whose `app.rs` had them, and the `app.rs` in the tree is the other one. So this is not a rename or a decode - it is seven types that existed on one branch and were resolved away.
+
+They are UI types, and the UI is not mine to invent. The honest options, for whoever draws it: take `app.rs` from the other side and lose whatever this one added, or port the seven types across and reconcile them with what `app.rs` has now. The second is the one that keeps both halves, and it needs someone who knows what `View`, `Ask`, `Due` and `OverlayKind` were meant to be rather than someone guessing at their shape.
