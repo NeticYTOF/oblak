@@ -70,7 +70,7 @@ line out, newline-delimited JSON on stdin/stdout.
 | `open_dm` | open or create a DM (`user_id`) or group DM (`user_ids`, up to 8 people, duplicates dropped) | `conversations.open` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `members_changed` |
 | `kick` | remove one person from a channel | `conversations.kick` | `members_changed` |
-| `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
+| `activity` | what the feed named, folded onto its channels: one row per channel with its name, mute, read cursor, newest ts and mention count; one row per replied thread with its root; plus `mentions`, `unread_channels` (both counted over the page the feed returned, not the workspace) and `stale` (true when the answer came from the held copy); `found` and `why` carry the messages and the reason for each | `activity.feed`, `conversations.info` per channel, `search.messages` when the feed is refused | - |
 | `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |

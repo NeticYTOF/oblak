@@ -198,3 +198,16 @@ These fields the card draws and the answer does not carry. They are left at thei
 - `unread_channels` and `mentions` in the header - these were Slack's counts, and the feed answer carries no counts at all. The header has no source on this sidecar until the handler starts sending one.
 
 Two ways out, both of them someone else's call: the handler grows the counts and the names, which is a sidecar change, or the card draws a list of messages with a reason each, which is a card change. This page exists so that choice is made rather than assumed.
+## activity: the decision, and what was built
+
+The two ways out at the foot of the section above were a choice, and the choice is made: the sidecar is ours, so the handler grows rather than the card shrinking.
+
+`activity` now answers all of it:
+
+- `channels[]`, one row per channel the feed named, with `channel_id`, `channel_name`, `mentions`, `muted`, `last_read` and `last_ts`. The name, the mute and the read cursor come from one `conversations.info` per channel, and a failure there leaves that column empty rather than losing the screen, because a name is not worth the list.
+- `threads[]`, one row per reply the feed named, with `channel_id`, `channel_name`, `root_ts` and `last_ts`. The root is the message's own `thread_ts`, which the message store already carried; nothing new is asked for.
+- `mentions` and `unread_channels`, counted from the page of the feed that was read. Said out loud in the code, because the feed asks for 25 items and Slack counts the whole workspace: these are counts of what is on screen, not of what exists.
+- `stale`, which is no longer empty. The answer is held for the screen's minute, and a copy served from that hold now carries `stale: true` while the stored answer keeps saying what it said when it was made.
+- `found` and `why` are still in the answer. They are the evidence the fold was made from, and a card that wants to draw messages with a reason each can read them without a second request.
+
+The TUI reads the channels path as the primary one and the fold over `found` stays as the fallback, so a reply of either shape draws.
