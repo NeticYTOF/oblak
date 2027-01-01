@@ -1449,6 +1449,35 @@ impl App {
         }
     }
 
+    /// Open an overlay on the thing that was asked for. Whatever was open is closed first, and
+    /// the look a themes overlay was opened from is remembered so leaving can put it back.
+    pub fn open_overlay(&mut self, kind: OverlayKind) {
+        self.close_overlay();
+        let before = self.theme.look();
+        let selected = match kind {
+            OverlayKind::Themes => Look::ALL.iter().position(|look| *look == before).unwrap_or(0),
+            _ => 0,
+        };
+        self.card_number += 1;
+        self.overlay = Some(Overlay {
+            kind,
+            query: Draft::default(),
+            selected,
+            card: Card::default(),
+            number: self.card_number,
+            before,
+        });
+    }
+
+    /// Close without choosing. A look that was only being tried on comes off.
+    pub fn close_overlay(&mut self) {
+        if let Some(open) = self.overlay.take() {
+            if open.kind == OverlayKind::Themes {
+                self.theme.wear(open.before);
+            }
+        }
+    }
+
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
     /// a member, so an older payload cannot put a join prompt over a channel it just opened.
     pub fn open_member(&self) -> bool {
