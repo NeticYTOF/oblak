@@ -42,3 +42,23 @@ func TestAnUpdateWithoutAPresenceDoesNotWipeTheOneWeHave(t *testing.T) {
 		t.Fatalf("title = %q, so the update itself was lost", got)
 	}
 }
+
+func TestADirectoryAnswerCarriesThePresenceTheSessionAlreadyKnows(t *testing.T) {
+	w := newWorkspace(session{}, newConn(io.Discard))
+	w.meet(wireUser{ID: "U1", Name: "alice"})
+	w.setPresence("U1", "active")
+
+	// users.list and the people search have no presence in them, so the answer brings none and
+	// the store is what makes the directory able to say who is around
+	if got := w.withPresence(wireUser{ID: "U1", Name: "alice"}); got.Presence != "active" {
+		t.Fatalf("presence = %q, wanted the active the session already knew", got.Presence)
+	}
+	// an answer that does bring one keeps its own
+	if got := w.withPresence(wireUser{ID: "U1", Presence: "away"}); got.Presence != "away" {
+		t.Fatalf("presence = %q, wanted the answer's own away", got.Presence)
+	}
+	// and somebody never seen borrows nobody else's
+	if got := w.withPresence(wireUser{ID: "U-OTHER"}); got.Presence != "" {
+		t.Fatalf("presence = %q for somebody never seen", got.Presence)
+	}
+}
