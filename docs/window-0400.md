@@ -29,7 +29,10 @@ sidecar").
    - `FAULTS 1`, exit code 1
 
    Any other line is a real merge artifact and stops the window.
-5. **`go build ./...` then `go vet ./...` in `sidecar`** - both exit 0. **Do not run `go test ./...` in
+5. **`go build ./...` then `go vet ./...` in `sidecar`** - both exit 0. **This window has the machine
+   first, and two other builds are waiting on it:** report to main the moment both commands are done,
+   whatever they said, so the next one can start. If the step is still running at 04:25, say so and keep
+   going - the machine is ours until this finishes or we call it. **Do not run `go test ./...` in
    this window.** The Go test package cannot build and that is known before the window starts:
    `server`, `newServer` and `serveWith` are declared nowhere in the repo and nine test files use them,
    and manager-era names are 287 references across 71 files. The 570 "test functions" are declarations
