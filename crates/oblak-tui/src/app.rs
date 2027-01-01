@@ -233,6 +233,25 @@ impl Person {
         }
     }
 }
+/// What is waiting in a workspace that is not open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub unread: bool,
+    pub mention: u32,
+    /// Slack no longer takes its session.
+    pub expired: bool,
+}
+
+/// How far a list is scrolled, which only the painter can work out.
+#[derive(Debug, Default)]
+pub struct Scroll {
+    /// Lines between the end of the list and the bottom of the window.
+    pub up: std::cell::Cell<usize>,
+    /// The most `up` can be, as of the last frame.
+    pub most: std::cell::Cell<usize>,
+    /// The last message there was when it was last drawn.
+    pub last: std::cell::RefCell<String>,
+}
 
 /// One bookmark: what to call it and where it goes. A bookmark with no link still
 /// lists, because the title is the only thing the user can act on.
@@ -659,6 +678,17 @@ pub struct App {
     pub moving: bool,
     /// The lookups already made, so the same one is not asked for twice.
     pub looked_up: std::collections::HashSet<(&'static str, String)>,
+    /// Things for the terminal or the system to do, taken by the loop each frame.
+    pub effects: Vec<Effect>,
+    /// What is waiting in each workspace that is not the open one.
+    pub elsewhere: HashMap<String, Elsewhere>,
+    /// How far the message list is scrolled.
+    pub scroll: Scroll,
+    /// How far the thread pane is scrolled.
+    pub thread_scroll: Scroll,
+    /// The words last written to the account for each place, so the same draft is not written
+    /// twice. This one is this branch's own: main has no cloud drafts at all.
+    pub sent_drafts: HashMap<String, String>,
     pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
@@ -2028,6 +2058,11 @@ impl App {
             emoji_alias: HashMap::new(),
             moving: false,
             looked_up: std::collections::HashSet::new(),
+            effects: Vec::new(),
+            elsewhere: HashMap::new(),
+            scroll: Scroll::default(),
+            thread_scroll: Scroll::default(),
+            sent_drafts: HashMap::new(),
             recent: Vec::new(),
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
