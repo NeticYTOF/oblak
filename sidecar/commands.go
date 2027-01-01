@@ -1173,6 +1173,15 @@ func (w *workspace) forgetScreens() {
 	w.mu.Unlock()
 }
 
+// forgetActivity drops the held Activity answer and nothing else. Activity is the one screen whose
+// whole job is to be current, so a mention arriving while it is open must not wait out the minute
+// that Later keeps: a saved message does not become urgent, and a mention does.
+func (w *workspace) forgetActivity() {
+	w.mu.Lock()
+	w.activityOut = nil
+	w.mu.Unlock()
+}
+
 // ---- read and unread ----
 
 func (w *workspace) markRead(ctx context.Context, in args) (interface{}, error) {

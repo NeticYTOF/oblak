@@ -282,6 +282,11 @@ func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) 
 	if json.Unmarshal(body, &m) != nil || channel == "" {
 		return
 	}
+	// a mention makes Activity wrong the moment it lands, so the held answer goes and the screen
+	// asks again. edits and deletions are not worth dropping it for.
+	if strings.Contains(m.Text, "<@"+w.who.UserID+">") {
+		w.forgetActivity()
+	}
 	name := "message_new"
 	switch m.Subtype {
 	case "message_deleted":
