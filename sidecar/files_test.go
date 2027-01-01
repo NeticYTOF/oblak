@@ -535,3 +535,60 @@ func TestAFailurePartwayStillPostsWhatLanded(t *testing.T) {
 		t.Errorf("the comment posted with the landed file is %q", got)
 	}
 }
+
+// hiddenPicture is an Image and nothing more, so shrink cannot take a shortcut through it.
+type hiddenPicture struct{ image.Image }
+
+// The shortcut through RGBAAt must be the same picture, not a faster different one: the
+// same source read both ways has to come out byte for byte identical, alpha included.
+func TestAShrunkPictureIsTheSameWhicheverWayItIsRead(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 64, 48))
+	for x := range 64 {
+		for y := range 48 {
+			img.Set(x, y, color.NRGBA{R: uint8(x * 4), G: uint8(y * 5), B: uint8(x + y), A: uint8(x * 4)})
+		}
+	}
+	under := [3]uint64{0x20, 0x20, 0x20}
+
+	wide, tall, fast := shrink(img, 8, 8, under)
+	wantWide, wantTall, slow := shrink(hiddenPicture{img}, 8, 8, under)
+	if wide != wantWide || tall != wantTall {
+		t.Fatalf("the shortcut drew %d by %d, the interface drew %d by %d", wide, tall, wantWide, wantTall)
+	}
+	if !bytes.Equal(fast, slow) {
+		differ := 0
+		for i := range fast {
+			if i >= len(slow) || fast[i] != slow[i] {
+				differ++
+			}
+		}
+		t.Fatalf("the shortcut changed the picture: %d of %d bytes differ", differ, len(fast))
+	}
+}
+
+// The number the change is judged on: allocations per shrink of a 2048 by 2048 picture,
+// read the fast way and through the interface. Run at 04:00 with -benchmem -count=3.
+func BenchmarkShrinkOfABigPicture(b *testing.B) {
+	img := image.NewNRGBA(image.Rect(0, 0, 2048, 2048))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i)
+	}
+	under := [3]uint64{0x10, 0x10, 0x10}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		shrink(img, 200, 200, under)
+	}
+}
+
+func BenchmarkShrinkOfABigPictureThroughTheInterface(b *testing.B) {
+	img := image.NewNRGBA(image.Rect(0, 0, 2048, 2048))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i)
+	}
+	hidden := hiddenPicture{img}
+	under := [3]uint64{0x10, 0x10, 0x10}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		shrink(hidden, 200, 200, under)
+	}
+}

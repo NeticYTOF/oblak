@@ -344,6 +344,26 @@ func shade(hex string) [3]uint64 {
 
 // shrink averages a picture down to fit a box, keeping its shape. Where it can
 // be seen through, what is under it shows.
+// sampler reads the pixels of a decoded picture without going through the Image interface
+// for every one of them. A 4096 by 4096 picture is sixteen million At calls, each handing
+// back a colour through an interface, all of it inside the sixty seconds a command is
+// allowed; the same picture read through RGBAAt is the same bytes without the boxing.
+// Anything not named here falls back to At, so a format nobody thought of is slow rather
+// than wrong.
+func sampler(src image.Image) func(x, y int) (uint32, uint32, uint32, uint32) {
+	switch m := src.(type) {
+	case *image.RGBA:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.RGBAAt(x, y); return c.RGBA() }
+	case *image.NRGBA:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.NRGBAAt(x, y); return c.RGBA() }
+	case *image.YCbCr:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.YCbCrAt(x, y); return c.RGBA() }
+	case *image.Gray:
+		return func(x, y int) (uint32, uint32, uint32, uint32) { c := m.GrayAt(x, y); return c.RGBA() }
+	}
+	return func(x, y int) (uint32, uint32, uint32, uint32) { return src.At(x, y).RGBA() }
+}
+
 func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte) {
 	b := src.Bounds()
 	if b.Empty() {
@@ -354,6 +374,7 @@ func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte)
 		wide, tall = max(1, boxH*b.Dx()/b.Dy()), boxH
 	}
 	out := make([]byte, 0, wide*tall*3)
+	at := sampler(src)
 	for y := range tall {
 		for x := range wide {
 			x0, x1 := b.Min.X+x*b.Dx()/wide, b.Min.X+(x+1)*b.Dx()/wide
@@ -361,7 +382,7 @@ func shrink(src image.Image, boxW, boxH int, under [3]uint64) (int, int, []byte)
 			var r, g, bl, a, n uint64
 			for py := y0; py < max(y1, y0+1); py++ {
 				for px := x0; px < max(x1, x0+1); px++ {
-					cr, cg, cb, ca := src.At(px, py).RGBA()
+					cr, cg, cb, ca := at(px, py)
 					r, g, bl, a, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), a+uint64(ca), n+1
 				}
 			}
