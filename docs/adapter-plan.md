@@ -143,20 +143,14 @@ That is the contract. The layout, the keys and the empty state's wording are Opu
 
 ## measured on the merged tree, 1 January
 
-the rename table above was read off `backend/audits` before the merge, and it describes a tree that no longer exists. read against the merged tree it is wrong in both directions, so it is recorded here rather than acted on.
+read against the merged tree rather than against `backend/audits` before it.
 
-`sidecar/commandreply_test.go` holds `everyCommand`, the list of every name the switch answers, written out by hand on purpose so a test cannot agree with the switch by construction. it contains both name sets:
+`sidecar/commands.go` answers both name sets. `conversation_open` and `open_dm`, `people` and `directory`, `members` and `directory`, `follow_thread` and `subscribe_thread`, `unsnooze` and `snooze`, `create_channel` and `create`, `rename_channel` and `rename`, `archive_channel` and `archive`, `save_thumb` and `thumb`, `upload_begin` and `upload_finish` and `upload_cancel`, `workspaces`, `connect_all`. So none of the thirteen renames breaks a command, and none of the eight removals has anything to remove: every one of those names is answered today.
 
-- `conversation_open` and `open_dm`
-- `people`, `members`, `directory`, `channels_page`, `channels`
-- `follow_thread` and `subscribe_thread`
-- `unsnooze` and `snooze`
-- `create_channel`, `rename_channel`, `archive_channel`, `save_thumb`
-- `upload`, `upload_begin`, `upload_commit`, `upload_finish`, `upload_cancel`
-- `workspaces`, and `connect_all` (the one name left out of the list on purpose: it connects every stored session, which is a real request with his token, so no test gets to run it)
+That does not make the renames pointless. Two names for one handler is two things to keep in step, and this TUI is the only caller that needs the second name. The renames go in as convergence, not as repair, and they are safe because the switch answers both.
 
-so the thirteen renames are not owed: the TUI can keep asking with the names it already asks with and be understood. and the eight removals are not owed either - there is nothing to remove, because every one of those commands is answered.
+The real finding is `everyCommand`. It is the hand-written list in `sidecar/commandreply_test.go` of every name the switch answers, written out rather than derived so that a test cannot agree with the switch by construction. It has drifted: the switch registers more names than the list carries, and the names it leaves out are exactly the audits-era ones, `create`, `rename`, `archive`, `thumb`, `statuses`, `schedule`, `scheduled`, `unschedule`, `forward`, `slash`, `commands`, `save`, `unsave`, `saved`, `draft`, `edit_draft`, `mark_thread`, `move`, `mute`, `notify`, `set_keywords`, `star`. Two tests lean on that list: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. A command missing from the list is covered by neither, and the list's own comment says adding a command without adding it to the list is the one-line miss the test cannot see. That comment was right, and it has happened about twenty times.
 
-four of the plan's targets are worse than unnecessary. `create`, `rename`, `archive` and `thumb` are not names the switch answers at all, so a TUI that asked with them would get no reply for a command that works today. those four were applied on this branch for about ten minutes tonight and reverted; the commits stay in the history with this page as the correction.
+Fixing the list is the next piece of work, and it is a test change, so it waits for 4am like every other one.
 
-what is actually owed is on the reply side, not the ask side. `directory` answers `{"users": [...], "next_cursor": "..."}`, and this TUI reads `data["people"]`. two names, one shape each, and the mismatch is silent: the card draws empty rather than wrong. that is a decode change in `apply.rs`, and it is the next piece of work.
+What is owed on the reply side is unchanged: `directory` answers `{"users": [...], "next_cursor": "..."}` and this TUI reads `data["people"]`. Two names, one shape each, and the mismatch is silent, because the card draws empty rather than wrong.
