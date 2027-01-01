@@ -49,7 +49,29 @@ pub fn safe_name(name: &str) -> String {
     if last.is_empty() || last == "." || last == ".." {
         return String::new();
     }
-    last.chars().filter(|c| !c.is_control()).collect()
+    let cleaned: String = last.chars().filter(|c| !c.is_control()).collect();
+    // Windows reserves a handful of names for devices in every directory and with any extension:
+    // `CON`, `NUL.txt` and `COM1` name a device rather than a file, and a write to one fails with a
+    // sentence about a device that reads as a mystery to whoever hits it. An underscore after the
+    // stem keeps the name recognisable and makes it a file.
+    let (stem, rest) = match cleaned.split_once('.') {
+        Some((stem, rest)) => (stem.trim_end(), format!(".{rest}")),
+        None => (cleaned.as_str(), String::new()),
+    };
+    if is_device(stem) {
+        return format!("{stem}_{rest}");
+    }
+    cleaned
+}
+
+/// Whether a name is one of Windows' reserved device names. They are reserved in every directory and
+/// with any extension, so `NUL`, `nul.txt` and `C:\x\COM1` are all devices rather than files.
+fn is_device(stem: &str) -> bool {
+    const DEVICES: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    DEVICES.iter().any(|d| d.eq_ignore_ascii_case(stem))
 }
 
 #[cfg(test)]
@@ -92,5 +114,17 @@ mod tests {
         assert_eq!(safe_name(""), "");
         assert_eq!(safe_name("a\u{0}b.txt"), "ab.txt");
         assert_eq!(safe_name("  spaced.txt  "), "spaced.txt");
+    }
+
+    // A file called `CON` is a device rather than a file, and the write fails with a sentence about a
+    // device that reads as a mystery. The name keeps its shape and gains an underscore.
+    #[test]
+    fn a_device_name_becomes_a_file() {
+        assert_eq!(safe_name("CON"), "CON_");
+        assert_eq!(safe_name("nul.txt"), "nul_.txt");
+        assert_eq!(safe_name("COM1.log"), "COM1_.log");
+        assert_eq!(safe_name("../../NUL"), "NUL_");
+        assert_eq!(safe_name("conference.pdf"), "conference.pdf");
+        assert_eq!(safe_name("console.log"), "console.log");
     }
 }
