@@ -1643,6 +1643,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             row.name = name.to_string();
                         }
                     }
+                    // Archiving says only this: `{id, archived}` (`runtime.go:2912`). Read it,
+                    // or a channel archived while the client is open keeps drawing as live.
+                    if let Some(archived) = data.get("archived").and_then(|v| v.as_bool()) {
+                        row.archived = archived;
+                    }
                 }
             }
             // A read marker that moved, here or on another device. Slack sends the marker and

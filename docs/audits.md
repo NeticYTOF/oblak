@@ -999,6 +999,13 @@ and every files search fell through to the list: the search pane stayed empty an
 files were replaced with the search hits. Fixed by asking for `page` or `pages`, which only the list
 carries (`3f0004c`).
 
+The patch is a patch, not the design. The design fix is Go-side and small: **a reply should echo the
+command name it answers.** Every ambiguity above comes from the client inferring the shape from the
+keys it happens to carry, and every future one will come from the same place - two answers that share
+a leading key, a shape that gains a field and moves to an earlier branch, a search that stops echoing
+its query. One field, `"cmd"`, beside `id` and `ok`, and the whole twenty-branch chain becomes a
+lookup. It is not tonight: it touches every handler and the protocol number.
+
 Two more, not fixed because neither changes what a person sees:
 
 - **`apply_people` is unreachable.** The client asks `directory` for people (`cards.rs:958`), which
