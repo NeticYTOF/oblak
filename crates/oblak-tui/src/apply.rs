@@ -1739,6 +1739,43 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     _ => app.status = "something on screen may be out of date".into(),
                 }
             }
+            "elsewhere" => {
+                // A workspace that is not the open one: how much is waiting there, and whether
+                // Slack still takes its session (`quiet.go:67`, `quiet.go:112`). Whether a row
+                // draws a dot is the UI's; the state has to be true here or the UI has nothing
+                // to draw.
+                let team = data.get("team_id").and_then(|v| v.as_str()).unwrap_or_default();
+                if !team.is_empty() {
+                    let entry = app.elsewhere.entry(team.to_string()).or_default();
+                    if data.get("state").and_then(|v| v.as_str()) == Some("expired") {
+                        entry.expired = true;
+                    } else {
+                        entry.unread = data.get("unread").and_then(|v| v.as_bool()).unwrap_or(false);
+                        entry.mention = data.get("mention").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                        entry.expired = false;
+                    }
+                }
+            }
+            "notify" => {
+                // The sidecar's own notification, already deduped per message and carrying the
+                // reasons it fired (`notify.go:377`). A terminal's way of saying so is the bell,
+                // so this sets the one field the loop rings once and clears, the same path a
+                // mention takes; the status line says which channel. Deliberately nothing more:
+                // no title change, no flash.
+                let name = data
+                    .get("channel_name")
+                    .and_then(|v| v.as_str())
+                    .filter(|n| !n.is_empty())
+                    .map(|n| n.to_string())
+                    .or_else(|| {
+                        data.get("channel_id")
+                            .and_then(|v| v.as_str())
+                            .map(|n| n.to_string())
+                    });
+                if let Some(name) = name {
+                    app.mention_notice = Some(name);
+                }
+            }
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {
                     app.team = team.to_string();
