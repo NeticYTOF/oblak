@@ -48,8 +48,8 @@ go test -p 1 -count=1 ./...
 ```
 
 **green: one line, `ok  github.com/NeticYTOF/oblak/sidecar`, and no `FAIL`.**
-**expected: 264 test functions** in 42 test files over 17 source files, and 10 `t.Run` sites that
-add subtests on top. with `-v` that is 264 `--- PASS` lines or more, never fewer: the count only
+**expected: 265 test functions** in 43 test files over 17 source files, and 10 `t.Run` sites that
+add subtests on top. with `-v` that is 265 `--- PASS` lines or more, never fewer: the count only
 grows, and a run that reports fewer has skipped a file, not passed it.
 runtime is not known yet, because nothing here has ever been compiled. record it; it becomes the
 baseline for every window after this one.
