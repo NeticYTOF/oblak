@@ -693,8 +693,8 @@ Rules that matter:
 **Keys**: as 8.4.
 
 **Data**: `conversation_open{channel_id}`, `history{channel_id, before}`,
-`HistoryPage`, `MessageNew`, `MessageChanged`, `MessageDeleted`,
-`ReactionsChanged`, `ReadStateChanged`, `TypingStart`, `Channel`, `Unread`.
+`HistoryPage`, `message_new`, `message_changed`, `message_deleted`,
+`reactions_changed`, `ReadStateChanged`, `typing_start`, `Channel`, `Unread`.
 
 ### 10.4 Threads
 
@@ -730,7 +730,7 @@ to the main list with the root selected.
 **Keys**: `t` or `Esc` close, `f` follow/unfollow, `j`/`k` move, `r` react, `e`
 edit own, `⌫` delete own, `Enter` in composer sends to the thread.
 
-**Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `ThreadUpsert`,
+**Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `thread_upsert`,
 `subscribe_thread`, `send{thread_ts}`, `TypingStart{thread_ts}`.
 
 ### 10.5 The composer
@@ -784,7 +784,7 @@ the store, and schedules a directory page when the filter has no match.
 
 **Data**: `send{channel_id, text, thread_ts?, client_id}`, `edit`, `Draft` (store),
 `directory{kind:"users"}`, `directory{kind:"channels"}`, `upload` for files (its own command, not a field
-on `send`), emoji from the store's emoji table. **Corrected 2 jan:** `SendResult` is manager-only - a
+on `send`), emoji from the store's emoji table. **Corrected 2 jan:** `send_result` is manager-only - a
 send is a command here, and its failure is that command's own `ok:false` - and
 `upload_begin`/`upload_finish` exist nowhere.
 
@@ -807,7 +807,7 @@ first, then the ones this workspace uses most, then categories by name search.
 they simply are not listed, with no error.
 
 **Data**: the store's emoji table (loaded once per session, cached), `react`,
-`unreact`, `ReactionsChanged`.
+`unreact`, `reactions_changed`.
 
 ### 10.7 Files, attachments, images
 
@@ -895,7 +895,7 @@ from the previous query dimmed), `no results`, `rate limited` (status line),
 - Presence: `●` active, `○` away, `◌` do not disturb, `?` unknown.
 - `Enter` opens (or creates) the DM; `@` inserts a mention into the composer.
 
-**Data**: `person{user_id}`, `User`, `UserUpsert`, `PresenceChanged`,
+**Data**: `person{user_id}`, `User`, `user_upsert`, `presence_changed`,
 `conversations.open`.
 
 ### 10.10 DMs and group DMs
@@ -942,7 +942,7 @@ filters.
   sidecar (`commands.go:56`) and the appendix lists it against this screen.
 
 **Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
-mentions, `ThreadUpsert` for followed threads, `mark_read`.
+mentions, `thread_upsert` for followed threads, `mark_read`.
 
 ### 10.12 Message actions
 
@@ -980,7 +980,7 @@ one is too old`, and the composer closes with the text preserved as a draft.
 - Shown on DM rows and in the DM header. Not shown next to message senders; Slack
   itself only shows it in the DM list and profiles, and a column of dots in a
   channel is noise.
-- `PresenceChanged` updates the row in place. **Corrected 2 jan:** nothing fetches presence. No path
+- `presence_changed` updates the row in place. **Corrected 2 jan:** nothing fetches presence. No path
   sends the `presence` command, so a DM row shows a dot when Slack pushes one and nothing when it does
   not. Fetching it for the DMs in the visible range, and never for the whole workspace, is what this
   section asks for and what no code does yet.
@@ -989,7 +989,7 @@ one is too old`, and the composer closes with the text preserved as a draft.
 
 **Typing**
 
-- A `TypingStart` for the open channel replaces the composer's help line:
+- A `typing_start` for the open channel replaces the composer's help line:
   `alice is typing…`, `alice and bob are typing…`, `alice, bob and 2 others are
   typing…`. It clears on `expires_at` or when a message from that person arrives.
 - Typing in a thread shows only in that thread pane.
@@ -1001,7 +1001,7 @@ one is too old`, and the composer closes with the text preserved as a draft.
   shows in the channel. **Waiting:** that two-line fix in the handler.
 - Typing indicators are never shown for the sidebar, only for what is open.
 
-**Data**: `TypingStart`, `typing`, `PresenceChanged`, `set_presence`,
+**Data**: `typing_start`, `typing`, `presence_changed`, `set_presence`,
 `User.presence`.
 
 ### 10.14 Notifications
@@ -1225,6 +1225,12 @@ are measured.
 
 ## commands and the surface that asks for them
 
+**Names in this document are the wire names exactly.** An event is `message_new`, not `MessageNew`; a
+command is `save_file`, not `SaveFile`. The capitalised words that remain - `Channel`, `Message`, `User`,
+`Unread`, `HistoryPage` - are the shapes of a reply, not names on the pipe. This paragraph exists because
+the document used to name events in one vocabulary and the sidecar in another, with no table between
+them, which left a builder to invent the mapping. Decided 2 jan: the spec describes what crosses the
+pipe, so it uses the pipe's spelling.
 One row per command the sidecar answers, with the files in the TUI that ask for it, read out of the sources rather than remembered. The test beside this page fails when a command has no row, because a spec that falls behind the surface is a page nobody can trust.
 
 | Command | Asked by |
