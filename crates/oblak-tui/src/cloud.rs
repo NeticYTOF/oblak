@@ -54,11 +54,10 @@ impl App {
         );
     }
 
-    /// Throw one away. A timestamp goes with it when the caller has one, and the sidecar sends
-    /// it, so a draft somebody changed on another device is not deleted out from under them -
-    /// but the sync path has no timestamp to give, so on that path the guard is not in force.
-    /// Carrying the ts on `CloudDraft` is the fix, and it is written down in docs/audits.md
-    /// rather than half-done here.
+    /// Throw one away. The stamp the draft was last seen at goes with it, so a draft somebody
+    /// changed on another device is not deleted out from under them. `sync_cloud_draft` passes
+    /// the stamp it read with the draft; a draft whose answer carried no time passes none, and
+    /// then the delete goes without the guard rather than with a made-up number.
     pub fn delete_cloud_draft(&mut self, id: &str, ts: &str) {
         if id.is_empty() {
             return;
