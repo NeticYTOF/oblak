@@ -2275,9 +2275,21 @@ channel should show you the channel. but then a Tab to the composer and an Enter
 a channel you deliberately left, and the only trace is the row moving back into the sidebar.
 
 what a run would prove: leave a channel, open it again from a link, press Tab then Enter, and ask
-whether `join` went out. it will. the fix is a card with the channel's name and one key to
-confirm, which the card machinery already has - `Do::Ask` is used for exactly this shape
-elsewhere.
+whether `join` went out. it will.
+
+### 35.1 applied
+
+`Do::Sure` already asks first and already puts the cursor on "No, leave it", but its question was
+`&'static str`, so it could not name the channel. it is `String` now - a confirmation that cannot
+say what it confirms is the same defect in a smaller place - and the seven call sites take
+`.into()`. Enter in a channel the person is not in runs `Sure("Join #x? everybody in it will see
+you join")` around the same `Do::Ask("join")`, so nothing is joined without a deliberate move and
+Esc closes the card with the row still open and the outbox still empty.
+
+three tests, and they drive `handle()` rather than `composer_keys`, which is the difference
+between testing the keys and testing a function the keys call: the card names the channel and
+nothing has been asked of Slack; Up then Enter puts `join` with that channel in the outbox; Esc
+leaves the outbox empty and the channel open; and a channel you are in still sends with no card.
 
 ### 35.2 the status line is cleared by any key, including a refusal that has not been read
 
