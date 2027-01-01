@@ -496,8 +496,7 @@ where
             if !ids.is_empty() {
                 if let Some(c) = side.ipc() {
                     let _ = c.send(
-                        "directory",
-                            "kind": "users",
+                        "people",
                         serde_json::json!({
                             "team_id": app.team_id,
                             "user_ids": ids,
@@ -641,7 +640,7 @@ where
                         match side.ipc() {
                             Some(c) => {
                                 let _ = c.send(
-                                    "open_dm",
+                                    "conversation_open",
                                     serde_json::json!({
                                         "team_id": app.team_id,
                                         "channel_id": id,
@@ -822,7 +821,6 @@ where
                         Some(c) => {
                             let _ = c.send(
                                 "directory",
-                                "kind": "users",
                                 serde_json::json!({ "team_id": app.team_id, "limit": 200 }),
                             );
                             // The groups come with the people, because both feed the one
@@ -1124,7 +1122,7 @@ where
                                     }),
                                 )
                             } else {
-                                c.send("snooze", serde_json::json!({ "team_id": app.team_id }))
+                                c.send("unsnooze", serde_json::json!({ "team_id": app.team_id }))
                             };
                         }
                         None => app.status = "no sidecar".into(),
@@ -1268,8 +1266,7 @@ where
                             match open {
                                 Some(channel_id) => {
                                     let _ = c.send(
-                                        "directory",
-                                            "kind": "members",
+                                        "members",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1294,8 +1291,7 @@ where
                                     // cursor are the same command.
                                     app.members_paging = true;
                                     let _ = c.send(
-                                        "directory",
-                                            "kind": "members",
+                                        "members",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1411,7 +1407,7 @@ where
                         match (open, side.ipc()) {
                             (Some(channel_id), Some(c)) => {
                                 let _ = c.send(
-                                    "subscribe_thread",
+                                    "follow_thread",
                                     serde_json::json!({
                                         "team_id": app.team_id,
                                         "channel_id": channel_id,
@@ -1665,7 +1661,7 @@ fn rename_commands(
         .ok_or("open a channel first")?;
     Ok([
         (
-            "rename",
+            "rename_channel",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1712,8 +1708,7 @@ fn invite_commands(
             }),
         ),
         (
-            "directory",
-                "kind": "members",
+            "members",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1743,8 +1738,7 @@ fn kick_commands(
             }),
         ),
         (
-            "directory",
-                "kind": "members",
+            "members",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1762,7 +1756,7 @@ fn create_channel_commands(
 ) -> [(&'static str, serde_json::Value); 2] {
     [
         (
-            "create",
+            "create_channel",
             serde_json::json!({
                 "team_id": app.team_id,
                 "name": name,
@@ -1782,7 +1776,7 @@ fn archive_commands(
 ) -> [(&'static str, serde_json::Value); 2] {
     [
         (
-            "archive",
+            "archive_channel",
             serde_json::json!({ "team_id": app.team_id, "channel_id": channel_id }),
         ),
         ("sidebar", serde_json::json!({ "team_id": app.team_id })),
@@ -1884,7 +1878,7 @@ fn connect_requests(
     // heard of it. One request puts it back.
     if done.connect && done.reopen && live {
         if let Some(args) = reopen_args(app) {
-            out.push(("open_dm", args));
+            out.push(("conversation_open", args));
         }
         done.reopen = false;
     }
@@ -2611,7 +2605,7 @@ mod tests {
             })
             .collect();
         assert_eq!(sent.len(), 2, "a create is two commands");
-        assert_eq!(sent[0].0, "create", "the create goes first");
+        assert_eq!(sent[0].0, "create_channel", "the create goes first");
         assert_eq!(sent[0].1["name"], serde_json::json!("launch-2027"));
         assert_eq!(
             sent[0].1["private"],
@@ -2639,7 +2633,7 @@ mod tests {
             })
             .collect();
         assert_eq!(sent.len(), 2, "an archive is two commands");
-        assert_eq!(sent[0].0, "archive", "the archive goes first");
+        assert_eq!(sent[0].0, "archive_channel", "the archive goes first");
         assert_eq!(sent[0].1["channel_id"], serde_json::json!("C1"));
         assert_eq!(sent[1].0, "sidebar", "then the sidebar");
     }
@@ -2662,7 +2656,7 @@ mod tests {
             })
             .collect();
         assert_eq!(sent.len(), 2, "a rename is two commands");
-        assert_eq!(sent[0].0, "rename", "the name goes first");
+        assert_eq!(sent[0].0, "rename_channel", "the name goes first");
         assert_eq!(
             sent[0].1["name"],
             serde_json::json!("general-renamed"),
@@ -2912,7 +2906,7 @@ mod tests {
         let rest = connect_requests(&app, &mut done);
         assert_eq!(
             names(&rest),
-            vec!["sidebar", "open_dm"],
+            vec!["sidebar", "conversation_open"],
             "and the channel is reopened after the sidebar"
         );
         let want = app.rows[app.open_channel.expect("the fixture opens a channel")]
@@ -3380,7 +3374,7 @@ fn preview_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
             let _ = std::fs::create_dir_all(&dir);
             dir.push(format!("{}.png", file_id));
             if let Ok(id) = c.send(
-                "thumb",
+                "save_thumb",
                 serde_json::json!({
                     "team_id": app.team_id,
                     "file_id": file_id,

@@ -34,6 +34,8 @@ one caveat worth checking first, because it is cheap: `history` takes `channel_i
 
 ## 2. a different name for the same thing: one line in the UI
 
+> measured on the merged tree 1 Jan: the sidecar answers both name sets, so these rows are not work that is owed. see "measured on the merged tree" at the foot of this page. four of the targets below are not commands the switch answers.
+
 | opus's UI asks | tonight's backend calls it | note |
 | --- | --- | --- |
 | `conversation_open` | `open_dm`, or `history` | sessions has both this and `open_dm`, so one of them is opening a channel rather than a DM. check which before renaming |
@@ -138,3 +140,23 @@ more:
   skips deleted people. The card does not need to filter.
 
 That is the contract. The layout, the keys and the empty state's wording are Opus's.
+
+## measured on the merged tree, 1 January
+
+the rename table above was read off `backend/audits` before the merge, and it describes a tree that no longer exists. read against the merged tree it is wrong in both directions, so it is recorded here rather than acted on.
+
+`sidecar/commandreply_test.go` holds `everyCommand`, the list of every name the switch answers, written out by hand on purpose so a test cannot agree with the switch by construction. it contains both name sets:
+
+- `conversation_open` and `open_dm`
+- `people`, `members`, `directory`, `channels_page`, `channels`
+- `follow_thread` and `subscribe_thread`
+- `unsnooze` and `snooze`
+- `create_channel`, `rename_channel`, `archive_channel`, `save_thumb`
+- `upload`, `upload_begin`, `upload_commit`, `upload_finish`, `upload_cancel`
+- `workspaces`, and `connect_all` (the one name left out of the list on purpose: it connects every stored session, which is a real request with his token, so no test gets to run it)
+
+so the thirteen renames are not owed: the TUI can keep asking with the names it already asks with and be understood. and the eight removals are not owed either - there is nothing to remove, because every one of those commands is answered.
+
+four of the plan's targets are worse than unnecessary. `create`, `rename`, `archive` and `thumb` are not names the switch answers at all, so a TUI that asked with them would get no reply for a command that works today. those four were applied on this branch for about ten minutes tonight and reverted; the commits stay in the history with this page as the correction.
+
+what is actually owed is on the reply side, not the ask side. `directory` answers `{"users": [...], "next_cursor": "..."}`, and this TUI reads `data["people"]`. two names, one shape each, and the mismatch is silent: the card draws empty rather than wrong. that is a decode change in `apply.rs`, and it is the next piece of work.
