@@ -116,6 +116,16 @@ every test written on 1 jan was written without a compiler. the ones with the mo
 
 a red in any of those is the window working, not the window failing.
 
+## if only the drafts write path is red
+
+`eacf050` is the last thing that went in on purpose: `sync_cloud_draft`, which writes a draft to the
+account after it is put away, and the three tests around it. it touches `cloud.rs` and `app.rs` and
+nothing else. **if it is the only red, revert that one commit and carry on**: `git revert --no-edit
+eacf050`, then run the same tests again. nothing else moves, and the drafts read path, the sidecar's
+five commands and everything else of 1 jan stays.
+
+the same is true of the three tests it added: they are in `cloud.rs`'s tests module and go with it.
+
 ## the four numbers to write down
 
 1. free memory in GB before the build.
