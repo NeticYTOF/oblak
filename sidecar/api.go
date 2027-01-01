@@ -118,12 +118,15 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 	if form == nil {
 		form = url.Values{}
 	}
-	form.Set("token", a.token)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+method, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// The token goes in a header, not the body. A proxy that logs request bodies is common,
+	// and a header is not in that log; a body field is. Slack's web API takes the bearer
+	// header, and the cookie beside it is what makes an xoxc session work.
+	req.Header.Set("Authorization", "Bearer "+a.token)
 	req.Header.Set("Cookie", a.cookie)
 	req.Header.Set("User-Agent", "Mozilla/5.0 oblak/0.1")
 
