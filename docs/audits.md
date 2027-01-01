@@ -3485,3 +3485,25 @@ The fix is two files: `history` reads `in.After` and passes it, and `api.history
 sets `oldest` on the form when it is non-empty (`conversations.history` takes `oldest` for exactly this).
 It is written here rather than made because it changes an API signature in a file nobody has compiled
 since the merge, and the window has enough of those already.
+
+## the preview decoder allocates the whole photograph, and the comment says it does not
+
+`preview.rs` opens with "Everything is scaled to the cell grid it will be drawn into, so a 6000-pixel
+photograph costs the same as a small icon" (line 11). The scaling happens in `blocks()`, which runs
+*after* `decode()` has allocated the whole image: `vec![0; output_buffer_size()]` for a png
+(`preview.rs:83`) and the decoder's own full-size buffer plus a `Vec<[u8; 3]>` of every pixel for both
+formats. A 6000x4000 photograph is 24 million pixels, which is 72 MB in the `Rgb` alone and as much
+again inside the decoder, before a single cell is drawn.
+
+The input is a sidecar thumbnail, capped at 6 MiB on the wire (`files.go:28`, `maxThumbBytes`), and
+Slack's own thumbnail is already resized, so the ordinary case is small. The bound that is missing is on
+*pixels*: six megabytes of a well-compressed jpeg is a very large image, and nothing between the file and
+`decode` looks at the dimensions before the allocation.
+
+Two things to do after the gate, in this order: make the comment true by checking the dimensions from
+`read_info` / `decoder.info()` and refusing (or scaling on decode) above a pixel budget - the numbers
+already exist, `maxThumbBytes` is the byte cap and a pixel cap belongs beside it - and then decide
+whether a refused preview says anything to the person or is silently a shape, as it is today.
+
+The one-line version, if the gate leaves time: a `const MAX_PIXELS: u32 = 16_000_000;` and a check after
+`read_info()`, which is before any pixel buffer is allocated.
