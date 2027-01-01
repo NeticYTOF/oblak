@@ -2214,6 +2214,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                                     name: emoji.to_string(),
                                     count: 1,
                                     mine,
+                                    users: Vec::new(),
                                 });
                             }
                         }
@@ -2348,6 +2349,7 @@ fn reactions_of(list: Vec<WireReaction>, me: &str) -> Vec<oblak_store::Reaction>
             mine: !me.is_empty() && r.users.iter().any(|u| u == me),
             name: r.name,
             count: r.count,
+            users: r.users,
         })
         .collect()
 }
@@ -4641,6 +4643,7 @@ mod tests {
             name: name.to_string(),
             count,
             mine,
+            users: Vec::new(),
         };
         apply_line(
             &mut app,

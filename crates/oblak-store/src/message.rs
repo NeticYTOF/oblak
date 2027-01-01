@@ -29,6 +29,11 @@ pub struct Reaction {
     pub name: String,
     pub count: u32,
     pub mine: bool,
+    /// Who reacted, as Slack's `users` on a reaction (`sidecar/client.go:51`). The row does not
+    /// draw them, but `mine` is worked out from this list, so dropping it here meant decoding the
+    /// list, using it once and throwing it away (`apply.rs:2348`).
+    #[serde(default)]
+    pub users: Vec<String>,
 }
 
 /// One card on a message: a link preview or a bot's own attachment, already flattened by the
@@ -155,7 +160,7 @@ impl Message {
             }
             None => {
                 if on {
-                    self.reactions.push(Reaction { name: name.to_string(), count: 1, mine: ours });
+                    self.reactions.push(Reaction { name: name.to_string(), count: 1, mine: ours, users: Vec::new() });
                 }
             }
         }
