@@ -10,7 +10,7 @@ Three kinds of line:
 {"kind":"cmd","id":12,"cmd":"history","args":{...}}      UI -> sidecar
 {"kind":"reply","id":12,"ok":true,"data":{...}}          sidecar -> UI
 {"kind":"event","seq":4411,"event":"message_new","data":{...}}   sidecar -> UI
-{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"…","retry_after":30}}
+{"kind":"reply","id":12,"ok":false,"error":{"code":"ratelimited","message":"â€¦","retry_after":30}}
 ```
 
 - `id` is a UI-side integer, monotonically increasing, never reused.
@@ -55,54 +55,55 @@ A message is `(channel_id, ts)`. A reply has a `thread_ts` that is not its own `
 
 ## 2. Commands
 
-`→` is what the reply's `data` holds. Where nothing is named, `ok` is the answer.
+`â†’` is what the reply's `data` holds. Where nothing is named, `ok` is the answer.
 
 ```
-hello{}                                 → protocol, sidecar
-session{}                               → sessions[], open
-connect{team_id}                        → Session. Opens the socket
+hello{}                                 â†’ protocol, sidecar
+session{}                               â†’ sessions[], open
+connect{team_id}                        â†’ Session. Opens the socket
 login{}  login_cancel{}                 sign in through a browser window; its progress is `login` events
 logout{team_id}
 
-sidebar{}                               → sections[], channels[], threads{unread, mention},
+sidebar{}                               â†’ sections[], channels[], threads{unread, mention},
                                           keywords[], groups[] (the ones we are in),
                                           notify (where a channel sets none)
-history{channel_id, before?|around?, limit?}   → messages[], has_more, has_newer
-thread{channel_id, root_ts}             → root, replies[], subscribed
-channel_info{channel_id}                → channel
+history{channel_id, before?|around?, limit?}   â†’ messages[], has_more, has_newer
+thread{channel_id, root_ts}             â†’ root, replies[], subscribed
+channel_info{channel_id}                â†’ channel
 directory{kind: users|channels|members, query?, channel_id?, cursor?}
-                                        → users[] or channels[], next_cursor
-person{user_id}                         → user
-usergroups{}                            → usergroups[{id, handle, name}]
+                                        â†’ users[] or channels[], next_cursor
+person{user_id}                         â†’ user
+usergroups{}                            â†’ usergroups[{id, handle, name}]
 
-send{channel_id, text, thread_ts?, broadcast?, client_id}   → message, client_id
+send{channel_id, text, thread_ts?, broadcast?, client_id}   â†’ message, client_id
 edit{channel_id, ts, text}              delete{channel_id, ts}
-forward{channel_id, ts, to, text?}      permalink{channel_id, ts}   → url
+forward{channel_id, ts, to, text?}      permalink{channel_id, ts}   â†’ url
 schedule{channel_id, text, at, thread_ts?}   scheduled{}   unschedule{channel_id, id}
-slash{channel_id, name, text}           → text      commands{}   → commands[]
+slash{channel_id, name, text}           â†’ text      commands{}   â†’ commands[]
 typing{channel_id, thread_ts?}
 
-react{channel_id, ts, emoji, others[]}  unreact{…}
-emoji{}                                 → names[], aliases{}
-pin{channel_id, ts}  unpin{…}           pins{channel_id}   → found[]
-reactions{channel_id, ts}                → reactions[]  who reacted, all of them
-save{channel_id, ts, at?}  unsave{…}    saved{}            → found[], due
+react{channel_id, ts, emoji, others[]}  unreact{â€¦}
+emoji{}                                 â†’ names[], aliases{}
+pin{channel_id, ts}  unpin{â€¦}           pins{channel_id}   â†’ found[]
+reactions{channel_id, ts}                â†’ reactions[]  who reacted, all of them
+save{channel_id, ts, at?}  unsave{â€¦}    saved{}            â†’ found[], due
 remind{text, at}  reminders{}  finish_reminder{id}
 
 mark_read{channel_id, ts}  mark_unread{channel_id, ts}
 mark_thread{channel_id, root_ts, ts}  subscribe_thread{channel_id, root_ts, on}
-threads{}                               → found[], unread
-activity{}                              → found[], why
-search{query, kind, page?}              → found[] or files[], total, page
-files{channel_id?}                      → files[{file, user_id, at}]
+threads{}                               â†’ found[], unread
+activity{}                              â†’ found[], why
+drafts{}  draft{draft_id}  save_draft{channel_id, text, thread_ts?}  edit_draft{draft_id, channel_id, text, ts?}  delete_draft{draft_id, ts?}  -> drafts[], draft{}  (a workspace without cloud drafts says no_cloud_drafts)
+search{query, kind, page?}              â†’ found[] or files[], total, page
+files{channel_id?}                      â†’ files[{file, user_id, at}]
 
 join leave archive close_dm {channel_id}    create{name, private}
-rename{channel_id, name}                set_topic{channel_id, text}  set_purpose{…}
+rename{channel_id, name}                set_topic{channel_id, text}  set_purpose{â€¦}
 invite{channel_id, users[]}             kick{channel_id, user_id}
-open_dm{users[]}                        → channel
+open_dm{users[]}                        â†’ channel
 mute{channel_id, on}  star{channel_id, on}
 notify{channel_id, name}                name is everything, mentions, nothing or default
-set_keywords{text}                      → keywords[]. Written with commas between them
+set_keywords{text}                      â†’ keywords[]. Written with commas between them
 move{channel_id, to?, id?}              out of section id, into section to
 create_section{name}  delete_section{id}
 bookmarks{channel_id}  add_bookmark{channel_id, name, url}  remove_bookmark{channel_id, id}
@@ -112,8 +113,8 @@ set_profile{name, text}                 name is display_name, title, pronouns or
 snooze{minutes}                         0 turns notifications back on
 
 upload{channel_id, paths[], text?, thread_ts?}
-save_file{file_id, to_path?}            → path
-thumb{id, url, width, height, under?}         → width, height, rgb (base64, three bytes a pixel)
+save_file{file_id, to_path?}            â†’ path
+thumb{id, url, width, height, under?}         â†’ width, height, rgb (base64, three bytes a pixel)
 ```
 
 `others` in `react` are the other names the same emoji goes by. Slack keeps a

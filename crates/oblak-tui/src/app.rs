@@ -395,6 +395,8 @@ pub struct App {
     pub reply_draft: Draft,
     /// What was being written in other places, by channel or channel and thread.
     pub drafts: HashMap<String, String>,
+    /// The account's own drafts, from `drafts`. the local ones above are what is being typed.
+    pub cloud_drafts: Vec<crate::cloud::CloudDraft>,
     /// The message that is being changed, while one is.
     pub editing: Option<At>,
     pub complete: Option<Complete>,
@@ -499,6 +501,7 @@ impl App {
             draft: Draft::default(),
             reply_draft: Draft::default(),
             drafts: HashMap::new(),
+        cloud_drafts: Vec::new(),
             editing: None,
             complete: None,
             status: String::new(),

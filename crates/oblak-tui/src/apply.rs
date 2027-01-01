@@ -112,6 +112,12 @@ struct SidebarPayload {
 }
 
 #[derive(Deserialize)]
+struct DraftsPayload {
+    #[serde(default)]
+    drafts: Vec<crate::cloud::CloudDraft>,
+}
+
+#[derive(Deserialize)]
 struct HistoryPayload {
     channel_id: String,
     #[serde(default)]
@@ -271,6 +277,11 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
         "history" => {
             if let Ok(payload) = serde_json::from_value::<HistoryPayload>(data.clone()) {
                 history(app, ask, payload);
+            }
+        }
+        "drafts" => {
+            if let Ok(payload) = serde_json::from_value::<DraftsPayload>(data.clone()) {
+                app.cloud_drafts = payload.drafts;
             }
         }
         "thread" => {
