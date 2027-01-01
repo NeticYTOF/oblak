@@ -816,7 +816,7 @@ pub struct App {
     pub thumbs: Vec<(String, String)>,
     pub thumb_asks: Vec<(u64, String)>,
     pub quit: bool,
-	// ---- the ten fields the merge lost ----
+    // ---- the ten fields the merge lost ----
     pub commands: Vec<(String, String)>,
     pub complete: Option<Complete>,
     pub live: bool,
@@ -3106,8 +3106,8 @@ pub struct Overlay {
     pub query: Draft,
     pub selected: usize,
     pub card: Card,
-	/// Which card this is, so a late answer to another does not land in it.
+    /// Which card this is, so a late answer to another does not land in it.
     pub number: u64,
-	/// The look to go back to when a preview is not kept.
+    /// The look to go back to when a preview is not kept.
     before: Look,
 }
