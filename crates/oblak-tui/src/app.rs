@@ -817,16 +817,16 @@ pub struct App {
     pub thumb_asks: Vec<(u64, String)>,
     pub quit: bool,
 	// ---- the ten fields the merge lost ----
-	pub commands: Vec<(String, String)>,
-	pub complete: Option<Complete>,
-	pub live: bool,
-	pub motion: Motion,
-	pub outbox: Vec<Ask>,
-	pub overlay: Option<Overlay>,
-	pub people: HashMap<String, Person>,
-	pub reply_draft: Draft,
-	pub theme: Theme,
-	pub thread: Option<String>,
+    pub commands: Vec<(String, String)>,
+    pub complete: Option<Complete>,
+    pub live: bool,
+    pub motion: Motion,
+    pub outbox: Vec<Ask>,
+    pub overlay: Option<Overlay>,
+    pub people: HashMap<String, Person>,
+    pub reply_draft: Draft,
+    pub theme: Theme,
+    pub thread: Option<String>,
 }
 
 /// The entries of one directory, folders first with a trailing separator, then files,
@@ -3102,12 +3102,12 @@ pub struct SignIn {
 }
 
 pub struct Overlay {
-	pub kind: OverlayKind,
-	pub query: Draft,
-	pub selected: usize,
-	pub card: Card,
+    pub kind: OverlayKind,
+    pub query: Draft,
+    pub selected: usize,
+    pub card: Card,
 	/// Which card this is, so a late answer to another does not land in it.
-	pub number: u64,
+    pub number: u64,
 	/// The look to go back to when a preview is not kept.
-	before: Look,
+    before: Look,
 }
