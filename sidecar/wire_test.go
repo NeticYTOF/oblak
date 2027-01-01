@@ -331,6 +331,17 @@ func TestAUserWithNoDisplayNameFallsBackToTheirRealOne(t *testing.T) {
 	}
 }
 
+func TestAUserWithNeitherNameFallsBackToTheirHandle(t *testing.T) {
+	// the last of the three: a person with a handle and nothing else is drawn
+	// as the handle rather than as an empty line in the sidebar
+	var u slackUser
+	parse(t, `{"id":"U01","name":"aarav"}`, &u)
+
+	if w := u.wire(); w.DisplayName != "aarav" {
+		t.Fatalf("display name = %q, wanted the handle", w.DisplayName)
+	}
+}
+
 func TestThePublicSessionCarriesNoTokenAndNoCookie(t *testing.T) {
 	s := session{TeamID: "T01", TeamName: "acme", UserID: "U01", UserName: "aarav",
 		Token: "xoxc-a-token", Cookie: "d=xoxd-a-cookie"}
