@@ -3329,6 +3329,7 @@ impl App {
     /// Replace the draft whole, with the caret at the end of it, so no site can leave a caret
     /// pointing into text that is gone.
     pub fn draft_set(&mut self, text: impl Into<String>) {
+        let text: String = text.into();
         self.draft = Draft::from(text);
         self.caret = None;
         self.anchor = None;
