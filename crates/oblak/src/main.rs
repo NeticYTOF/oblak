@@ -483,6 +483,15 @@ where
                 let _ = c.send("emoji", serde_json::json!({ "team_id": app.team_id }));
             }
         }
+        // A request the sidecar never answered is the one failure no event reports. The wait is
+        // past the longest context the sidecar puts on its own calls - 30 seconds - so a line
+        // here means the sidecar itself has stopped, and it names the command that is stuck. A
+        // calm screen that waits forever is the same fault as a fake success, only slower.
+        if let Some(c) = side.ipc() {
+            if let Some(cmd) = c.overdue(std::time::Duration::from_secs(45)) {
+                app.status = format!("the sidecar has not answered {} in 45 seconds", cmd);
+            }
+        }
         if app.sidebar_wanted {
             app.sidebar_wanted = false;
             if let Some(c) = side.ipc() {

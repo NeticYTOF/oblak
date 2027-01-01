@@ -1818,6 +1818,18 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         _ => oblak_protocol::SessionState::Connecting,
                     };
                 }
+                // A session the sidecar could not open says why, in Slack's own words
+                // (`sessions.go:345`). The state already sends the person to the sign-in card;
+                // the reason goes on the status line, so the card stays the UI's to draw.
+                if app.state == oblak_protocol::SessionState::Expired {
+                    if let Some(why) = data
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .filter(|w| !w.is_empty())
+                    {
+                        app.status = format!("signed out: {}", why);
+                    }
+                }
                 // A session line that says live is a connection that has just opened, and
                 // whatever the old one had in flight is never coming back: a history page
                 // that was asked for, an upload that was halfway. Left set they are the two
