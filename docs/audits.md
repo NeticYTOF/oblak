@@ -1887,8 +1887,11 @@ the fix, applied on the client side:
   given up on is dropped without a word. for a `send` that is harmless - the socket's own echo
   carries the `client_id` and puts the message right - but for a `history` the page is lost and
   the channel has to be scrolled again. the fix is to remember the ids that were given up on and
-  shape a reply for one of them the same way the `--fake` path does; until then this paragraph is
-  the honest limit of 31.1 rather than a property of it.
+  shape a reply for one of them the same way the `--fake` path does; applied since: `App.gave_up` keeps a given-up ask by id,
+  bounded to 32, and `apply_line` answers a reply from it before falling back to the shape guess.
+  the kept ask is the real one, so its args are the real args: a late page is applied to the
+  channel it was asked for, and `history`'s own guard drops it if that channel has been left.
+  one test gives up on an ask ten minutes old and then delivers its page.
 
 the sidecar half needs nothing: `client.go:139` already answers an id whose reply could not be
 written with `too_large`.
