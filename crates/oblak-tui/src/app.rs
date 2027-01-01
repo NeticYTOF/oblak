@@ -2724,6 +2724,27 @@ impl App {
         self.preview();
     }
 
+    /// The message at one place, wherever this client is holding it: the open channel, or the
+    /// thread pane when the same message is in both.
+    pub fn message(&self, at: &At) -> Option<&Message> {
+        self.messages()
+            .iter()
+            .chain(&self.thread_messages)
+            .find(|message| message.ts == at.ts && message.channel_id == at.channel)
+    }
+
+    /// Take a message away wherever it is held, and close the pane if the pane was its thread.
+    pub fn remove(&mut self, at: &At) {
+        let is = |message: &Message| message.ts == at.ts && message.channel_id == at.channel;
+        self.messages_mut().retain(|message| !is(message));
+        self.thread_messages.retain(|message| !is(message));
+        self.msg_cursor = self.msg_cursor.min(self.messages().len().saturating_sub(1));
+        self.thread_cursor = self.thread_cursor.min(self.thread_messages.len().saturating_sub(1));
+        if self.thread_root.as_deref() == Some(at.ts.as_str()) && self.open_id() == Some(at.channel.as_str()) {
+            self.close_thread();
+        }
+    }
+
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
