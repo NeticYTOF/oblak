@@ -4014,6 +4014,27 @@ mod tests {
         );
     }
 
+    // A files search from the live sidecar answers `{files, total}` with no `query` and no `page`:
+    // the search does not echo the query and the list is the one that carries the page
+    // (`commands.go:1387`). The dispatcher used to tell the two apart by `query`, which a search
+    // never sends, so the answer was drawn as the channel's files and the search pane stayed empty.
+    // The test above feeds the shape with a query in it, which nothing produces.
+    #[test]
+    fn a_files_search_without_a_query_still_fills_the_pane() {
+        let mut app = crate::fixture::app();
+        app.search_open = true;
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":9,"ok":true,"data":{"total":1,"files":[{"id":"F1","name":"runbook.pdf","bytes":412000}]}}"#,
+            ),
+        );
+        assert_eq!(app.file_hits.len(), 1, "the search pane takes the answer");
+        assert_eq!(app.file_hits[0].name, "runbook.pdf");
+        assert_eq!(app.search_total, 1);
+        assert!(!app.searching, "and the line is done");
+    }
+
     // `u` with the unread older than the loaded page pages back and lands on the divider when the
     // page arrives, instead of saying where the messages are and stopping (review-log 447).
     #[test]
