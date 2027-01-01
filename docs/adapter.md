@@ -39,14 +39,14 @@ The last one is the cheapest: the list is already decoded and discarded.
 | `App.keywords` as a field (cards.rs:820, 1047) | `App::keywords()` (`app.rs:3589`) | a method here, a field there; nothing new is learned by storing it twice |
 | `App.messages` as a field (complete.rs:421, 491, 492) | `App::messages()` (`app.rs:3080`) | same |
 | `OverlayKind::Composer` (cards.rs:732, 1249; complete.rs:222) | the existing `OverlayKind` variants | the variant does not exist and Slack says nothing about it; the UI picks the overlay it already has |
-| `Section.kind` / `Section.id` (cards.rs:894, 898, 900, 901, 1083; complete.rs:629) | `Section.name`, `rows`, `collapsed` | Slack's `users.channelSections.list` would give `id` and `type`, but this client never asks for it: `channelSections` was manager-only and went with the tag. Until a command fetches it, there is no source, and the UI reads `name` |
+| `Section.kind` / `Section.id` (cards.rs:894, 898, 900, 901, 1083; complete.rs:629) | `Section.name`, `rows`, `collapsed` | Slack's `users.channelSections.list` would give `id` and `type`, but this client never asks for it: `channelSections` was manager-only (`runtime.go:246`) and went with the tag. The command that would fill it is `channel_sections`, one `users.channelSections.list` call decoded like `conversations.list`; until it exists there is no source, and the UI reads `name` |
 | `String` where a `Draft` is (keymap.rs:828, 846, 3364) and a `Draft` where a `String` is (keymap.rs:738) | `Draft` is a struct with `From<&str>` and `From<String>` and `Deref<Target = str>` | the composer's text is a `Draft` here; the call sites convert |
 
 ## 4. no wire source at all
 
 | name | asked by | why there is no source |
 | --- | --- | --- |
-| `Row.notify` | cards.rs:943, 1094 | a channel's notification level comes from `notify_settings`, which was the manager's command and went with the tag. Nothing in the client asks Slack for it yet, so the column has nothing true to print |
+| `Row.notify` | cards.rs:943, 1094 | a channel's notification level comes from `notify_settings`, which was the manager's command and went with the tag. Nothing in the client asks Slack for it yet, so the column has nothing true to print. On the port list in `docs/manager-deletion.md`: the port is a command, not an event |
 | `App.typed`, `App.presence` as fields | complete.rs:389, 392, 479; cards.rs:1017 | both are client state, not data Slack sends. Whatever holds them is the client's own choice |
 
 ## what this does not settle
