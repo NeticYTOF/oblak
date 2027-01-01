@@ -889,7 +889,8 @@ where
                             if !cursor.is_empty() {
                                 args["cursor"] = serde_json::Value::String(cursor);
                             }
-                            let _ = c.send("channels", args);
+                            // channels is gone: nothing dispatches it, so the browser asked, got an error and
+                            // drew an empty list. the sidebar is the channel list this build has.
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -929,11 +930,9 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::MarkAllRead => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "mark_all_read",
-                                serde_json::json!({ "team_id": app.team_id }),
-                            );
+                        Some(_c) => {
+                            // mark_all_read is gone: nothing dispatches it. mark_read and mark_unread are the two
+                            // this sidecar answers, and both need a channel and a timestamp.
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -1128,16 +1127,10 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::SetPref { name, on } => match side.ipc() {
-                        Some(c) => {
-                            let _ = c.send(
-                                "set_pref",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "name": name,
-                                    "value": on,
-                                }),
-                            );
+                    Action::SetPref { name: _name, on: _on } => match side.ipc() {
+                        Some(_c) => {
+                            // set_pref is gone: nothing dispatches it, so every switch in the settings card was
+                            // writing to a socket that had no handler behind it.
                             app.status = format!("{} {}", name, if on { "on" } else { "off" });
                         }
                         None => app.status = "no sidecar".into(),
@@ -1206,18 +1199,16 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Diagnostics => match side.ipc() {
-                        Some(c) => {
-                            let _ = c
-                                .send("diagnostics", serde_json::json!({ "team_id": app.team_id }));
+                        Some(_c) => {
+                            // diagnostics is gone: nothing dispatches it.
                         }
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Settings => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
-                            // The notification switches are the workspace's own: they come back
-                            // from `prefs` and nowhere else (review-log 374).
-                            let _ = c.send("prefs", serde_json::json!({ "team_id": app.team_id }));
+                            // dnd and prefs are gone: this sidecar dispatches neither, so the
+                            // notification switches had nothing to read and nothing to write.
+                            // `notify` is the command it answers for that screen.
                             if !app.self_id.is_empty() {
                                 let _ = c.send(
                                     "presence",

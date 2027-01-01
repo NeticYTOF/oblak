@@ -51,3 +51,11 @@ Rules for changing these:
 - audits.md is the check on the other six. A claim in any page that audits.md
   contradicts is wrong until the page is fixed, and the fix goes in the page, not
   in audits.md alone.
+
+## every edit is read back, and the window checks for a half-edited tree
+
+A replace that matches nothing exits 0 and says nothing, so a script that reports success has reported that it ran, not that it changed anything. On this tree the trap is line endings: `crates/oblak/src/main.rs` takes CRLF and the Rust and Go sources beside it take LF, so a replace written with one ending silently misses in the other file. Three edits did exactly that in one night and all three were found by reading the file back, none by the exit code.
+
+The rule is the same one the frames and the numbers already follow. Read every edit back from the file before believing it, and read the whole changed region rather than the line that was meant to move, because the failure is a change that did not happen.
+
+The window carries the other half. Before it compiles anything it looks for the shape a half-applied edit leaves: a comment with no code under it, an import that nothing uses, a binding renamed in one arm and not its twin, a function whose only caller is gone. A tree that is half edited compiles into an error that reads like a real one, and at 4am the difference between a real error and a stale half is an hour.
