@@ -130,3 +130,28 @@ shape of `Row`, `Person`, `Reaction`, `FileRef` and `App`. The rule that sorts t
 carries grows the backend type, with the payload key and the builder named in a comment; vocabulary
 and shape the UI invented conforms to the backend. The remaining fields, by where the datum comes
 from, are the next piece of work.
+
+## The tree compiles
+
+The Rust tree compiles for the first time since the merge. `cargo check --workspace` exits 0,
+warnings only, at `f47f467`. What it cost, by the count after each fix:
+
+132 -> 126 -> 105 -> 99 -> 98 -> 97 -> 94 -> 90 -> 85 -> 80 -> 69 -> 63 -> 59 -> 54 -> 51 -> 48
+-> 45 -> 42 -> 41 -> 33 -> 23 -> 20 -> 16 -> 14 -> 11 -> 8 -> 6 -> 1 -> 0
+
+The first 108 were Go, in the manager lineage's three `//go:build manager` files, not Rust; the
+Rust count starts at 99 after the syntax faults and the imports. The steps that moved it most were
+the six restored `use` lines in app.rs (22 errors on that file to 2), the wire fields the UI had
+invented and the backend already carried (`Person.presence`, `Row.topic`, `Section.id`), and the
+cloud draft struct that replaced a tuple which could not hold `thread_ts`.
+
+Compiling is not working. Nothing here has been run against a real Slack workspace, the sidecar's
+login stays his to run, and `go vet` is still red on the three tagged files until that lineage is
+finished or removed.
+
+**`draftSeconds` is a number on the wire.** `sidecar/drafts.go` declares `type draftSeconds int64`
+and it serialises as a JSON number. The draft stamp read only a string, so `ts` was empty on every
+draft and the delete-after-edit guard compared against nothing: an empty guard that reads like a
+guard. `apply_cloud_drafts` now reads a number or a string. The fix landed inside `b823df4` with
+the test-shape changes rather than in its own commit, and the wire type is named in the comment
+there.
