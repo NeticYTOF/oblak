@@ -219,7 +219,7 @@ impl App {
     /// Look again at what could be meant by the word that is being written.
     pub fn recomplete(&mut self) {
         let was = self.complete.take();
-        if self.focus != crate::app::Focus::Composer {
+        if !self.composer_focus {
             return;
         }
         let before = self.writing().before().to_owned();

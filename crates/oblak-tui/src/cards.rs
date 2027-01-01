@@ -729,7 +729,7 @@ impl App {
                 }
                 None => {
                     if self.open_id() == Some(&key) { self.close_thread() } else { self.go(&key) }
-                    self.focus = crate::app::Focus::Composer;
+                    self.composer_focus = true;
                 }
             },
             Do::DropDraft(key) => {
@@ -940,7 +940,10 @@ impl App {
             }
             Show::Notify(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
-                let now = if row.notify.is_empty() { "default" } else { row.notify.as_str() };
+                // The level is not known: notify_settings was the manager's command and is on the
+                // port list (docs/manager-deletion.md), so nothing is marked current rather than
+                // "default" being claimed for a channel nobody asked about.
+                let now = "";
                 let items = [
                     ("everything", "Every message"), ("mentions", "Only what is meant for you"),
                     ("nothing", "Nothing"), ("default", "What goes for every other channel"),
@@ -1091,7 +1094,7 @@ impl App {
             item("\u{25a4}", "Files", Do::Show(Show::Files(Some(id())))),
             item("\u{2605}", if starred { "Take the star off" } else { "Star it" }, Do::Ask("star", with("on", !starred), if starred { "no longer starred" } else { "starred" }.into())),
             item("\u{25a0}", if row.muted { "Unmute it" } else { "Mute it" }, Do::Ask("mute", with("on", !row.muted), if row.muted { "unmuted" } else { "muted" }.into())),
-            item("\u{25a0}", "What makes a noise here\u{2026}", Do::Show(Show::Notify(id()))).note(row.notify.clone()),
+            item("\u{25a0}", "What makes a noise here\u{2026}", Do::Show(Show::Notify(id()))),
             item("\u{25be}", "Move to a section\u{2026}", Do::Show(Show::Sections(id()))),
             item("\u{25a2}", "Copy its link", Do::Copy(self.slack_url(channel), "copied the link")),
             item("\u{2197}", "Open it in Slack", Do::Open(self.slack_url(channel))).note("huddles, canvases"),
@@ -1246,7 +1249,7 @@ impl App {
         let words = self.editable(&message.text);
         *self.draft_mut() = Draft::from(words.as_str());
         self.editing = Some(at.clone());
-        self.focus = crate::app::Focus::Composer;
+        self.composer_focus = true;
     }
 
     /// Put things back as they were before a message was being changed.
