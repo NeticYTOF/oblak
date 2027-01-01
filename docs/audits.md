@@ -716,6 +716,18 @@ Written before the window runs, so the morning has an order instead of a decisio
    are enforced somewhere; whether a file over the limit is refused with a sentence a person can act on, or fails
    halfway, has not been read.
 
+6. **`Effect::Restart` is pushed and never drained.** `Do::Restart` pushes it (`cards.rs:755`) and nothing in
+   `crates/oblak/src` reads `app.effects`, so restarting the sidecar from the interface does nothing at all.
+   What it needs is the loop: `app.forget()`, then start the sidecar again and pump it - main has that as
+   `effects()` in its own `main.rs`, and this branch's loop holds the same handle under another name.
+7. **`Effect::Open` is pushed and never drained.** A link in a message pushes it (`cards.rs:793`) and nothing
+   takes it, so opening a link does nothing. What it needs is an opener: this branch already hands a saved file
+   to the desktop with `open::with_desktop`, and a url goes the same way. Copy was the third effect and no longer
+   pushes one at all: it puts its words in `pending_copy`, which the loop already takes once a frame (649a193).
+8. **`App::tab` is written nowhere.** The field exists with the rail's three views and only `mark_row` reads it,
+   to rebuild the order when the activity view is the one on screen. Nothing sets it, so the rail is inert and the
+   activity view cannot be reached. Setting it is the UI's call, not a backend one.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
