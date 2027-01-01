@@ -24,3 +24,23 @@ func TestAMentionDropsTheActivityAnswerAndLeavesLaterAlone(t *testing.T) {
 		t.Fatalf("Later lost its minute because a mention arrived, and a saved message does not become urgent")
 	}
 }
+
+func TestAMentionIsByIdOrByABroadcast(t *testing.T) {
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"hey <@U1> look at this", true},
+		{"hey <@U2> look at this", false},
+		{"<!channel> standup in five", true},
+		{"<!here> quick one", true},
+		{"<!everyone> all hands", true},
+		{"nothing is being asked of anybody", false},
+		{"a <@U10> is not <@U1>", false},
+	}
+	for _, c := range cases {
+		if got := mentionsMe(c.text, "U1"); got != c.want {
+			t.Errorf("%q: %v, wanted %v", c.text, got, c.want)
+		}
+	}
+}

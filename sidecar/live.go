@@ -277,6 +277,15 @@ func (w *workspace) frame(f frame) {
 	}
 }
 
+// mentionsMe says whether a message's text calls this person: by their id, or by one of the
+// three broadcasts. @channel and @here are exactly what somebody has Activity open for, so a
+// minute of staleness on those is the one minute that matters.
+func mentionsMe(text, userID string) bool {
+	return strings.Contains(text, "<@"+userID+">") ||
+		strings.Contains(text, "<!channel>") || strings.Contains(text, "<!here>") ||
+		strings.Contains(text, "<!everyone>")
+}
+
 func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) {
 	var m slackMessage
 	if json.Unmarshal(body, &m) != nil || channel == "" {
@@ -284,7 +293,7 @@ func (w *workspace) message(channel string, body json.RawMessage, e slackEvent) 
 	}
 	// a mention makes Activity wrong the moment it lands, so the held answer goes and the screen
 	// asks again. edits and deletions are not worth dropping it for.
-	if strings.Contains(m.Text, "<@"+w.who.UserID+">") {
+	if mentionsMe(m.Text, w.who.UserID) {
 		w.forgetActivity()
 	}
 	name := "message_new"
