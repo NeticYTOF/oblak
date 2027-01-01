@@ -1997,3 +1997,53 @@ is the first time any of it is checked. 31.5 needed nothing.
 with this the seam is read from all three ends - the store (29), the sidecar (30), the binary
 (31) - and the five findings here are the only places where one end assumes something the other
 never promised.
+
+## 32. the unproven batch, and where it would break first
+
+everything written today has been written without a compiler. this is the list of what could
+break in the window, in the order it is likely to, with what was checked by reading so the window
+does not have to check it again. it is not a substitute for the compiler; it is what can be done
+before one is allowed to run.
+
+### what was checked by reading, and holds
+
+- imports. `Instant` is already imported in `app.rs` (`use std::time::{Duration, Instant}`), and
+  `Duration` in `apply.rs`. nothing new was imported for the deadline.
+- name collisions, which is how the last batch of written-but-uncompiled code failed. `close` on
+  `Kept` collides with nothing - `App` has `close_thread` and `close_overlay`, different type,
+  different name. `patience`, `no_answer`, `last_words`, `LAST_WORDS_TURNS` and `PATIENCE` each
+  appear once in the workspace, checked across every `.rs` file.
+- every `Ask { .. }` literal in the tree already ends in `..Ask::default()`, thirteen of them, so
+  the new `sent` field cannot break a construction. `Option<Instant>` satisfies the three derives
+  on `Ask` (`Default`, `Clone`, `PartialEq`) - `Instant` is `Copy`, so the `is_some_and` in the
+  filter takes a copy rather than moving out of a borrow.
+- `kept` is already a `mut` binding in `main.rs`, because `save` took `&mut self` before `close`
+  did.
+- the sweep in `tick` is placed before the `if !self.live { return; }` on purpose: a dead sidecar
+  has already had `refuse()` called on it, so the sweep finds nothing, and a live one that has
+  gone quiet is exactly the case this is for.
+
+### what could break first, in order
+
+1. `apply.rs`'s two tests build `App::new("x")`, which may have `live == false`. `tick` then
+   returns right after the sweep, which is what the tests want; but if the window finds the sweep
+   has been put after the `live` check, the first test fails on `paging`. the fix is to move the
+   call, not to soften the assertion.
+2. `kept.rs`'s test reaches `oblak_tui::app::Ask` from outside the tui crate. `app` is a public
+   module and `Ask` is `pub` with `pub` fields, checked; the fixture app must also open `C2` and
+   not be editing, which the existing tests in that module already depend on.
+3. `ipc.rs`: `last_words` is called with a closure that sleeps, and the `Arc<Mutex<String>>` is
+   moved into the stderr thread while the reader thread holds a clone. if the borrow checker
+   objects, the shape it wants is a second clone before the move, not a `static`.
+4. `sidecar/small_test.go` has never been through gofmt. it is the first step in the window for
+   that reason, and a formatting diff is not a finding.
+5. the deleted-person test answers `search.modules` with `items` as a list of people, which is
+   what `find` unmarshals into `[]slackUser`; the field it depends on is `deleted`. if the fake's
+   shape is wrong the test fails on the count, which is the assertion doing its job.
+
+### the honest limit
+
+this page can tell the window where to look first. it cannot tell anyone that any of it works.
+twenty-four commits today and not one of them compiled, which is the same criticism rulack earned
+and the reason `docs/rulack.md` exists. the difference is that these are written to be broken by
+the compiler on purpose, one small thing at a time, rather than a thousand lines at once.
