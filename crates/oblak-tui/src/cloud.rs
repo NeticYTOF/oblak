@@ -84,7 +84,7 @@ impl App {
         // a reply is a draft too, and it is the one most easily lost: it is written in a thread
         // that had to be opened, and it is not on the channel's own line, where a draft is
         // looked for. the account takes it in `destinations`, and so does this.
-        if let Some(root) = self.thread.clone() {
+        if let Some(root) = self.thread_root.clone() {
             let reply = self.reply_draft.text().to_owned();
             self.sync_one_draft(&channel, Some(&root), reply);
         }
@@ -208,7 +208,7 @@ mod tests {
     fn a_reply_is_a_draft_and_reaches_the_account_too() {
         let mut app = fixture::app();
         app.live = true;
-        app.thread = Some("1700000000.1".into());
+        app.thread_root = Some("1700000000.1".into());
         app.draft.push_str("on the channel");
         app.reply_draft.push_str("half a reply");
 

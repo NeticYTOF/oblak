@@ -598,7 +598,7 @@ impl App {
         }
         let Some(channel) = self.open_id().map(str::to_owned) else { return Err("no channel is open".into()) };
         let words = self.draft_mut().take();
-        let args = json!({"channel_id": channel, "thread_ts": self.thread, "paths": paths, "text": self.outgoing(&words)});
+        let args = json!({"channel_id": channel, "thread_ts": self.thread_root, "paths": paths, "text": self.outgoing(&words)});
         self.status = "uploading\u{2026}".into();
         self.ask_and("upload", args, "uploaded");
         self.overlay = None;
@@ -612,7 +612,7 @@ impl App {
             return Err("write the message first, then say when".into());
         }
         let Some(channel) = self.open_id().map(str::to_owned) else { return Err("no channel is open".into()) };
-        let args = json!({"channel_id": channel, "thread_ts": self.thread, "text": self.outgoing(&words), "at": at});
+        let args = json!({"channel_id": channel, "thread_ts": self.thread_root, "text": self.outgoing(&words), "at": at});
         self.ask_and("schedule", args, format!("it will be sent {}", when::soon(at)));
         self.draft_mut().take();
         Ok(())
@@ -737,7 +737,7 @@ impl App {
                 let here = self.open_id().map(str::to_owned).unwrap_or_default();
                 if key == here {
                     self.draft.take();
-                } else if self.thread.as_ref().is_some_and(|root| key == format!("{here}:{root}")) {
+                } else if self.thread_root.as_ref().is_some_and(|root| key == format!("{here}:{root}")) {
                     self.reply_draft.take();
                 }
             }
@@ -1136,7 +1136,7 @@ impl App {
             items.push(item("\u{2197}", "Links and files", Do::Show(Show::Links(this()))).note("o"));
         }
         if let Some(root) = message.thread_ts.clone().or((message.reply_count > 0).then(|| message.ts.clone())) {
-            let on = self.thread.as_ref() == Some(&root) && self.replies.subscribed;
+            let on = self.thread_root.as_ref() == Some(&root) && self.thread_following;
             let args = json!({"channel_id": at.channel, "root_ts": root, "on": !on});
             items.push(item("\u{25d4}", if on { "Stop following the thread" } else { "Follow the thread" }, Do::Ask("subscribe_thread", args, if on { "not following it" } else { "following it" }.into())));
         }
@@ -1238,8 +1238,8 @@ impl App {
             return;
         }
         // a reply is changed where replies are written, and the rest where they are
-        let in_thread = self.replies.messages.iter().any(|had| had.ts == at.ts);
-        if !in_thread && self.thread.is_some() {
+        let in_thread = self.thread_messages.iter().any(|had| had.ts == at.ts);
+        if !in_thread && self.thread_root.is_some() {
             self.close_thread();
         }
         self.keep_drafts();
@@ -1254,7 +1254,7 @@ impl App {
         if self.editing.take().is_none() {
             return;
         }
-        let key = match (&self.thread, self.open_id()) {
+        let key = match (&self.thread_root, self.open_id()) {
             (Some(root), Some(channel)) => format!("{channel}:{root}"),
             (None, Some(channel)) => channel.to_owned(),
             _ => String::new(),

@@ -390,7 +390,7 @@ impl App {
             && let Some(channel) = self.open_id().map(str::to_owned)
         {
             self.typed = Some(Instant::now());
-            self.ask("typing", json!({"channel_id": channel, "thread_ts": self.thread}));
+            self.ask("typing", json!({"channel_id": channel, "thread_ts": self.thread_root}));
         }
     }
 
@@ -415,7 +415,7 @@ impl App {
         {
             // what is still on its way has nothing to put a reaction on yet
             let sent = |message: &&Message| message.sending == Sending::Done;
-            let last = if self.thread.is_some() {
+            let last = if self.thread_root.is_some() {
                 self.thread_page().into_iter().rfind(sent)
             } else {
                 self.messages.iter().rfind(sent)
@@ -443,10 +443,10 @@ impl App {
             self.status = "no channel is open".into();
             return;
         };
-        let thread = self.thread.clone();
+        let thread = self.thread_root.clone();
         self.draft_mut().take();
         self.say(&channel, thread, &words, broadcast);
-        if self.thread.is_some() {
+        if self.thread_root.is_some() {
             self.thread_scroll.up.set(0);
         } else {
             self.scroll.up.set(0);
@@ -479,9 +479,9 @@ impl App {
         self.typed = None;
         if self.open_id() == Some(channel) {
             if message.is_reply() {
-                if self.thread == message.thread_ts {
-                    self.replies.messages.push(message.clone());
-                    self.reply_cursor = self.replies.messages.len();
+                if self.thread_root == message.thread_ts {
+                    self.thread_messages.push(message.clone());
+                    self.thread_cursor = self.thread_messages.len().saturating_sub(1);
                 }
             } else {
                 self.new_from = None;
@@ -653,7 +653,7 @@ impl App {
             }
             "schedule" => {
                 let (what, at) = about_when(rest, now).ok_or("say what and when: /schedule good morning tomorrow at 9")?;
-                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread, "text": self.outgoing(&what), "at": at});
+                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread_root, "text": self.outgoing(&what), "at": at});
                 self.ask_and("schedule", args, format!("it will be sent {}", when::soon(at)));
             }
             "search" => {
@@ -662,7 +662,7 @@ impl App {
             }
             "shrug" => {
                 let words = format!("{rest} \u{af}\\_(\u{30c4})_/\u{af}");
-                self.say(&here()?.id, self.thread.clone(), words.trim(), false);
+                self.say(&here()?.id, self.thread_root.clone(), words.trim(), false);
             }
             "status" => match rest {
                 "" => self.show_card(Show::Status),
@@ -685,7 +685,7 @@ impl App {
                 if !self.commands.is_empty() && !known && name != "me" {
                     return Err(format!("there is no command /{name}"));
                 }
-                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread, "name": name, "text": self.outgoing(rest)});
+                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread_root, "name": name, "text": self.outgoing(rest)});
                 self.ask("slash", args);
             }
         }

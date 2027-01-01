@@ -835,7 +835,6 @@ pub struct App {
     pub people: HashMap<String, Person>,
     pub reply_draft: Draft,
     pub theme: Theme,
-    pub thread: Option<String>,
     /// Waits that are running, and what is done when each is over: the loop asks for the
     /// nearest so it can sleep exactly that long.
     pub due: Vec<(Instant, Due)>,
@@ -1400,12 +1399,12 @@ impl App {
 
     /// The draft the composer is writing into: the reply draft while a thread is open.
     pub fn draft_mut(&mut self) -> &mut Draft {
-        if self.thread.is_some() { &mut self.reply_draft } else { &mut self.draft }
+        if self.thread_root.is_some() { &mut self.reply_draft } else { &mut self.draft }
     }
 
     /// The draft being written, for reading: the reply draft while a thread is open.
     pub fn writing(&self) -> &Draft {
-        if self.thread.is_some() { &self.reply_draft } else { &self.draft }
+        if self.thread_root.is_some() { &self.reply_draft } else { &self.draft }
     }
 
     /// What has been typed into the open overlay, trimmed and lowered, or nothing when no
@@ -1486,7 +1485,7 @@ impl App {
         let (words, reply) = (self.draft.text().to_owned(), self.reply_draft.text().to_owned());
         let key = self.draft_key(None);
         self.put_away(key, words);
-        if let Some(root) = self.thread.clone() {
+        if let Some(root) = self.thread_root.clone() {
             let key = self.draft_key(Some(&root));
             self.put_away(key, reply);
         }
@@ -1800,7 +1799,6 @@ impl App {
             overlay: None,
             people: HashMap::new(),
             reply_draft: Draft::default(),
-            thread: None,
             theme: Theme::default(),
             team: team.to_string(),
             team_id: String::new(),
@@ -2567,6 +2565,26 @@ impl App {
 
     /// The rows the pane draws: the store's window for the channel on screen. This is the store
     /// being the source, not a copy of it - there is no `Vec` beside it any more (review-log 352).
+    /// Apply `change` to every copy of one message this client holds: the copy in the open
+    /// channel and the copy in the thread pane. A reaction, a pin or an edit has to land in both,
+    /// or the pane and the list behind it disagree about the same message.
+    pub fn change(&mut self, at: &At, change: impl Fn(&mut Message)) {
+        for message in self.messages_mut() {
+            if message.ts == at.ts && message.channel_id == at.channel {
+                change(message);
+            }
+        }
+        for message in &mut self.thread_messages {
+            if message.ts == at.ts && message.channel_id == at.channel {
+                change(message);
+            }
+        }
+    }
+
+    /// The messages the thread pane is showing, oldest first, as the page the sidecar sent them.
+    pub fn thread_page(&self) -> Vec<&Message> {
+        self.thread_messages.iter().collect()
+    }
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
