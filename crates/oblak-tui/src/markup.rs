@@ -102,7 +102,7 @@ fn inline(app: &App, text: &str, base: Style) -> Vec<(String, Style)> {
                 let name = word(&rest[1..]);
                 let known = matches!(name, "here" | "channel" | "everyone")
                     || name == app.name_of(&app.me)
-                    || app.people.values().any(|known| known.display_name == name || known.handle == name)
+                    || app.people.values().any(|known| known.shown() == name || known.handle == name)
                     || app.groups.iter().any(|(_, handle)| handle == name);
                 (known && !name.is_empty()).then(|| (vec![mention(app, name)], name.len() + 1))
             }

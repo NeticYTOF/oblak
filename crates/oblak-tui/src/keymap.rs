@@ -6977,6 +6977,8 @@ mod tests {
     fn enter_on_a_person_opens_their_dm() {
         let mut app = crate::fixture::app();
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U9".to_string(),
             display_name: "Alice".to_string(),
@@ -7237,6 +7239,8 @@ mod tests {
     fn at_on_a_person_card_mentions_them() {
         let mut app = crate::fixture::app();
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U9".to_string(),
             display_name: "Alice".to_string(),

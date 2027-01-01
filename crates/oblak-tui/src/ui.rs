@@ -7170,6 +7170,8 @@ mod tests {
     fn the_person_card_names_the_keys_it_answers() {
         let mut app = crate::fixture::app();
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U7".to_string(),
             display_name: "Dana Reed".to_string(),
@@ -7944,6 +7946,8 @@ mod tests {
         // Answered, it carries the id behind the separator.
         app.person_asked = true;
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U1".into(),
             display_name: "ada".into(),
@@ -7969,6 +7973,8 @@ mod tests {
         app.person_open = true;
         app.person_asked = true;
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U1".into(),
             display_name: "ada".into(),
@@ -8470,6 +8476,8 @@ mod tests {
             frame
         );
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "U1".into(),
             display_name: "ada".into(),
@@ -8548,6 +8556,8 @@ mod tests {
         app.person_open = true;
         app.person_asked = true;
         app.person = Some(crate::app::Person {
+            gone: false,
+            emoji: None,
             handle: String::new(),
             id: "alice".into(),
             display_name: "alice".into(),

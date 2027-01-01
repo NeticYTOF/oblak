@@ -399,14 +399,14 @@ impl App {
         let Some(person) = self.people.get(id) else { return item("\u{25cb}", id, does) };
         let (sign, tint) = presence_sign(person.presence);
         let mut about = person.title.clone();
-        if !person.real.is_empty() && person.real != person.shown {
-            about = if about.is_empty() { person.real.clone() } else { format!("{}, {about}", person.real) };
+        if !person.real_name.is_empty() && person.real_name != person.shown() {
+            about = if about.is_empty() { person.real_name.clone() } else { format!("{}, {about}", person.real_name) };
         }
-        let status = match self.glyph(&person.emoji) {
+        let status = match self.glyph(person.emoji.as_deref().unwrap_or_default()) {
             Some(glyph) => format!("{glyph} {}", person.status),
             None => person.status.clone(),
         };
-        let name = if person.bot { format!("{}  app", person.shown) } else { person.shown.clone() };
+        let name = if person.is_bot { format!("{}  app", person.shown()) } else { person.shown().to_string() };
         item(sign, name, does).tint(tint).about(about).note(status)
     }
 
@@ -819,7 +819,7 @@ impl App {
             Then::Date => ("Go back to a day", "yesterday, monday, 3 weeks ago, 2026-12-01", None),
             Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords.join(", "))),
             Then::Profile("title") => ("What you do", "your title", self.people.get(&self.me).map(|me| me.title.clone())),
-            Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown.clone())),
+            Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown().to_string())),
         };
         self.prompt(title, hint, &now.unwrap_or_default(), then);
     }
@@ -1002,7 +1002,7 @@ impl App {
             ("house_with_garden", "Working remotely", "at 23:59"),
         ];
         let mut items = vec![item("\u{2026}", "Something else\u{2026}", Do::Write(Then::Status))];
-        if self.people.get(&self.me).is_some_and(|me| !me.status.is_empty() || !me.emoji.is_empty()) {
+        if self.people.get(&self.me).is_some_and(|me| !me.status.is_empty() || me.emoji.is_some()) {
             items.push(item("\u{2715}", "Clear it", Do::Ask("set_status", json!({"emoji": "", "text": "", "at": 0}), "your status is cleared".into())));
         }
         for (name, words, until) in usual {
@@ -1193,11 +1193,11 @@ impl App {
             _ => "away",
         };
         items.push(item(sign, word, Do::Nothing).tint(tint));
-        if !person.status.is_empty() || !person.emoji.is_empty() {
-            items.push(item(self.glyph(&person.emoji).unwrap_or("\u{263a}"), person.status.clone(), Do::Nothing).note("status"));
+        if !person.status.is_empty() || person.emoji.is_some() {
+            items.push(item(self.glyph(person.emoji.as_deref().unwrap_or_default()).unwrap_or("\u{263a}"), person.status.clone(), Do::Nothing).note("status"));
         }
         for (name, what) in [
-            ("name", &person.real),
+            ("name", &person.real_name),
             ("handle", &format!("@{}", person.handle)),
             ("title", &person.title),
             ("pronouns", &person.pronouns),
@@ -1223,7 +1223,7 @@ impl App {
             items.push(item("\u{25a4}", "Their files", Do::Show(Show::FilesOf(user.to_owned()))));
             if let Some(row) = self.open_row().filter(|row| row.is_channel()) {
                 let args = json!({"channel_id": row.id, "user_id": user});
-                let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown, row.title()));
+                let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown(), row.title()));
                 items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?".into(), gone.into())).tint(Token::Danger));
             }
         }

@@ -103,7 +103,7 @@ impl App {
         if let Some((id, _)) = self.people.iter().find(|(_, person)| person.handle == name && !person.gone) {
             return Some(id);
         }
-        let mut found = self.people.iter().filter(|(_, person)| person.shown == name && !person.gone);
+        let mut found = self.people.iter().filter(|(_, person)| person.shown() == name && !person.gone);
         let one = found.next()?;
         found.next().is_none().then_some(one.0.as_str())
     }
@@ -113,7 +113,7 @@ impl App {
         let person = self.people.get(id);
         person
             .into_iter()
-            .flat_map(|person| [&person.shown, &person.handle])
+            .flat_map(|person| [person.shown(), &person.handle])
             .find(|name| !name.is_empty() && self.called(name) == Some(id))
             .map_or_else(|| format!("<@{id}>"), |name| format!("@{name}"))
     }
@@ -141,7 +141,7 @@ impl App {
         for (id, handle) in self.groups.iter().filter(|(_, handle)| fits(handle)) {
             offer(handle, format!("<!subteam^{id}>"));
         }
-        for name in self.people.values().flat_map(|person| [&person.shown, &person.handle]).filter(|name| fits(name)) {
+        for name in self.people.values().flat_map(|person| [person.shown(), &person.handle]).filter(|name| fits(name)) {
             if let Some(id) = self.called(name) {
                 offer(name, format!("<@{id}>"));
             }
@@ -284,14 +284,14 @@ impl App {
         };
         let mut found: Vec<(u8, bool, Choice)> = Vec::new();
         for (id, person) in &self.people {
-            if person.gone || person.shown.is_empty() {
+            if person.gone || person.shown().is_empty() {
                 continue;
             }
-            let Some(rank) = rank(&[&person.shown, &person.handle, &person.real]) else { continue };
+            let Some(rank) = rank(&[person.shown(), &person.handle, &person.real_name]) else { continue };
             let (sign, _) = crate::cards::presence_sign(person.presence);
             let near = self.rows.iter().any(|row| row.user_id.as_ref() == Some(id));
-            let note = if person.real == person.shown { String::new() } else { person.real.clone() };
-            found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown.clone(), note, with: format!("{} ", self.call(id)) }));
+            let note = if person.real_name == person.shown() { String::new() } else { person.real_name.clone() };
+            found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown().to_string(), note, with: format!("{} ", self.call(id)) }));
         }
         for (name, note) in [("here", "everybody who is here now"), ("channel", "everybody in the channel"), ("everyone", "everybody there is")] {
             if let Some(rank) = rank(&[name]).filter(|rank| *rank == 0) {
@@ -708,7 +708,7 @@ mod tests {
     fn names_go_out_as_slack_has_them_and_come_back_as_they_were_written() {
         let mut app = fixture::app();
         app.groups = vec![("S1".into(), "on-call".into())];
-        app.people.get_mut("U3").unwrap().shown = "Carol Ann".into();
+        app.people.get_mut("U3").unwrap().display_name = "Carol Ann".into();
         for (written, sent) in [
             ("hi @alice, see #pxl & <b>", "hi <@U1>, see <#C1> &amp; &lt;b&gt;"),
             ("@Carol Ann's turn @here", "<@U3>'s turn <!here>"),
@@ -730,8 +730,8 @@ mod tests {
     #[test]
     fn a_name_two_people_go_by_never_reaches_the_wrong_one() {
         let mut app = fixture::app();
-        app.people.get_mut("U3").unwrap().shown = "alex".into();
-        app.people.get_mut("U5").unwrap().shown = "alex".into();
+        app.people.get_mut("U3").unwrap().display_name = "alex".into();
+        app.people.get_mut("U5").unwrap().display_name = "alex".into();
         assert_eq!(app.outgoing("@alex"), "@alex");
         typed(&mut app, "@alex");
         let sent: Vec<String> = app.complete.clone().unwrap().items.iter().map(|item| app.outgoing(item.with.trim())).collect();

@@ -215,6 +215,23 @@ pub struct Person {
     pub status: String,
     pub is_bot: bool,
     pub deleted: bool,
+    /// Whether the person is gone from the workspace: main calls this `gone`, this branch has
+    /// carried it as `deleted` and now has both, filled from the same wire field.
+    pub gone: bool,
+    /// The emoji of the person's status, when they set one.
+    pub emoji: Option<String>,
+}
+
+impl Person {
+    /// The name to draw for this person. There is one stored name: the display name when the
+    /// workspace gave one, and the handle when it did not, which is what Slack itself shows.
+    pub fn shown(&self) -> &str {
+        if self.display_name.is_empty() {
+            &self.handle
+        } else {
+            &self.display_name
+        }
+    }
 }
 
 /// One bookmark: what to call it and where it goes. A bookmark with no link still
@@ -2849,6 +2866,27 @@ impl App {
             self.folded.insert(name.clone());
         }
         self.toggle_section(&name);
+    }
+
+    /// Say no to everything that was still on its way.
+    ///
+    /// This branch keeps no queue of asks to drain. A message that was going lives in the list as
+    /// one being sent, so refusing means finding those and handing each one to send_failed, which
+    /// puts its words back in the box and says why. main's refuse drains its pending and outbox
+    /// through refused(); there is no such queue here, and importing one would be a behaviour
+    /// change dressed as a port. What this cannot do is mark the message failed on screen: the
+    /// words come back to the box, which is the part that matters at quit.
+    pub fn refuse(&mut self) {
+        let going: Vec<String> = self
+            .messages()
+            .iter()
+            .chain(&self.thread_messages)
+            .filter(|message| message.sending == oblak_store::Sending::Going)
+            .map(|message| message.text.clone())
+            .collect();
+        for text in going {
+            self.send_failed(&text, "offline");
+        }
     }
 
     pub fn messages(&self) -> &[Message] {
