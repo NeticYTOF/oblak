@@ -698,6 +698,24 @@ What each new test is there to catch, so a failure reads as information rather t
 A failure here is the result we wanted. Nothing gets softened to make it pass: if a test is wrong, the commit that
 changes it says which side was wrong and why, the way the five Go models were named on 1 jan.
 
+## 16. the next list, after the 2 jan window
+
+Written before the window runs, so the morning has an order instead of a decision.
+
+1. **The two test branches are now here.** `backend/queue-tests` and `backend/store-tests` were merged onto this
+   branch on 1 jan (`f0423f9`, `4cbd190`). Once the window is green they are duplicates of what is in this branch, and
+   deleting them from origin is a question for him, not a thing to do quietly.
+2. **One path for `emit`, not two.** `emit` says things straight out when a workspace has no queue, which exists
+   because the tests build workspaces by hand. Once the queue is proved, the test helper can build a queue (or a
+   `newWorkspace`) and the fallback can go, so there is one way an event reaches the client and not two.
+3. **The theme file's in-place write** (`theme.rs:452`) is planned in `docs/design-store.md` section 7 and waits on a
+   ruling, because it is in `crates/oblak-tui`.
+4. **`client.go` read line by line.** It is the last big file nobody has read end to end: the command loop, the
+   workspace switch, `hush`/`overhear`, and what happens to a command that arrives while a switch is in flight.
+5. **`upload` and `saveFile` against the limits in `files.go`.** `maxUpload`, `maxThumbBytes` and `maxResponseBytes`
+   are enforced somewhere; whether a file over the limit is refused with a sentence a person can act on, or fails
+   halfway, has not been read.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
