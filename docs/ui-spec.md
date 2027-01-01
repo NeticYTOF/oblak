@@ -1016,14 +1016,16 @@ Rules:
 - Never notify for your own messages, edits, or reactions.
 - Honour Slack's own DND and per-channel mute: `m` on a channel mutes it, and a
   muted channel produces no bell, no title change and no toast.
-- Keywords: a config list, matched case-insensitively on word boundaries, treated
-  as a mention.
+- Keywords: Slack's own list, written with `set_keywords`, matched by Slack rather than here. It is
+  not a local config list; a second copy on this device would disagree with the one that decides.
 
 **Settings that affect it** live in 10.15: bell on/off, notify on `mentions |
 dms | all | nothing`, keywords, quiet hours.
 
-**Data**: `notify_settings_get`/`notify_settings_set`, `snooze`/`unsnooze`,
-`Unread`, `Channel.muted`.
+**Data**: `notify` (a channel's level, through `users.prefs.setNotifications`) and `snooze`
+(`minutes: 0` turns it off), `Unread`, `Channel.muted`. **Corrected 2 jan:** this line used to name
+`notify_settings_get`/`notify_settings_set` and `unsnooze`, which are manager methods the workspace
+runtime does not answer - a client asking gets `unknown_cmd`.
 
 ### 10.15 Settings
 
