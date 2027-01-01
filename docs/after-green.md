@@ -75,6 +75,11 @@ if those seven hold, the client works in the sense `docs/rulack.md` says matters
 
 - the trim in rule 1 of `docs/memory.md`: a run of `message_new` past `DEFAULT_CAP` asserting the
   length and that the oldest went. it replaced a test that was deleted with `window.rs`.
+- the seven tests `docs/memory.md` names and does not have (audits 38): `test_page_cap` and
+  `test_no_prefetch` for rule 2, `test_image_budget` for rule 3, `test_no_timers` for rule 5,
+  `test_queue_overflow` for rule 6, `perf_frame_time` for rule 7, `test_cache_cap` for rule 8. two
+  of them - `test_no_timers` and `test_image_budget` - are the ones that would catch a regression
+  rather than describe a feature, and they are the two to write first.
 - whatever the first window finds broken in the batch written on 1 jan. the list of what is unproven
   is in the 04:00 prompt and in `docs/audits.md` 32.
 
