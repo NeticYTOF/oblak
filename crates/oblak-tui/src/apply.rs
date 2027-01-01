@@ -627,7 +627,8 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
     // What the card wants and the answer does not carry is left empty rather than guessed:
     // `channel_name`, `muted`, `last_read`, `root_ts`, the two header totals, and `stale`. The
     // page names them one by one.
-    if let Some(found) = data.get("found").and_then(|v| v.as_array()) {
+    if data.get("channels").is_none() {
+        if let Some(found) = data.get("found").and_then(|v| v.as_array()) {
         let why = data.get("why").and_then(|v| v.as_object());
         let mut rows: Vec<crate::app::ActivityRow> = Vec::new();
         for m in found {
@@ -672,10 +673,11 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
         app.activity_loaded = true;
         app.activity_asked = true;
         app.activity_cursor = 0;
-        if app.activity.is_empty() {
-            app.status = "nothing unread".into();
+            if app.activity.is_empty() {
+                app.status = "nothing unread".into();
+            }
+            return;
         }
-        return;
     }
     app.activity = data
         .get("channels")
@@ -690,7 +692,11 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
                     Some(crate::app::ActivityRow {
                         kind: crate::app::ActivityKind::Unread,
                         channel_id: id.to_string(),
-                        channel_name: String::new(),
+                        channel_name: r
+                            .get("channel_name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
                         mentions: num(r.get("mentions")),
                         muted: r.get("muted").and_then(|v| v.as_bool()).unwrap_or(false),
                         last_read: r

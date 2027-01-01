@@ -1323,6 +1323,81 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 	w.know(who...)
 	kept := w.each(ctx, at)
 	out := obj{"found": kept, "why": why}
+	// The feed names messages; a card that lists Activity wants channels. So the fold happens
+	// here rather than in the UI, because it needs three things the sidecar already knows how to
+	// ask for and the UI does not: the channel's name, whether it is muted, and where the read
+	// cursor sits. One request per channel the feed actually named, and a failure leaves that
+	// column empty rather than losing the screen: a name is not worth the list.
+	where := make(map[string]string, len(at))
+	for _, pair := range at {
+		where[pair[1]] = pair[0]
+	}
+	type channelRow struct {
+		ChannelID   string `json:"channel_id"`
+		ChannelName string `json:"channel_name,omitempty"`
+		Mentions    int    `json:"mentions"`
+		Muted       bool   `json:"muted,omitempty"`
+		LastRead    string `json:"last_read,omitempty"`
+		LastTS      string `json:"last_ts"`
+	}
+	type threadRow struct {
+		ChannelID   string `json:"channel_id"`
+		ChannelName string `json:"channel_name,omitempty"`
+		RootTS      string `json:"root_ts"`
+		LastTS      string `json:"last_ts"`
+	}
+	rows := map[string]*channelRow{}
+	var order []string
+	threads := []threadRow{}
+	mentions := 0
+	for _, m := range kept {
+		channel := where[m.TS]
+		if channel == "" {
+			continue
+		}
+		if m.ThreadTS != "" && why[m.TS] == "replied" {
+			threads = append(threads, threadRow{ChannelID: channel, RootTS: m.ThreadTS, LastTS: m.TS})
+			continue
+		}
+		r, has := rows[channel]
+		if !has {
+			r = &channelRow{ChannelID: channel}
+			rows[channel] = r
+			order = append(order, channel)
+		}
+		if why[m.TS] == "mentioned you" {
+			r.Mentions++
+			mentions++
+		}
+		if m.TS > r.LastTS {
+			r.LastTS = m.TS
+		}
+	}
+	for _, id := range order {
+		if ch, err := w.channel(ctx, id); err == nil {
+			rows[id].ChannelName, rows[id].Muted, rows[id].LastRead = ch.Name, ch.Muted, ch.LastRead
+		}
+	}
+	for i := range threads {
+		if ch, err := w.channel(ctx, threads[i].ChannelID); err == nil {
+			threads[i].ChannelName = ch.Name
+		}
+	}
+	channels := make([]channelRow, 0, len(order))
+	for _, id := range order {
+		channels = append(channels, *rows[id])
+	}
+	// unread_channels and mentions count what this page of the feed named, not what the
+	// workspace holds: the feed asks for 25 items and Slack counts everything.
+	out := obj{
+		"channels":        channels,
+		"threads":         threads,
+		"mentions":        mentions,
+		"unread_channels": len(channels),
+		"stale":           false,
+		"found":           kept,
+		"why":             why,
+	}
 	if len(kept) == len(at) {
 		w.mu.Lock()
 		w.activityOut, w.activityFor = out, time.Now()
