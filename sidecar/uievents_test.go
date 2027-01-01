@@ -159,10 +159,28 @@ func TestEveryHandledEventHasAnEmitter(t *testing.T) {
 			}
 		}
 	}
+	// The other direction: an arm for an event nobody sends. These are the same
+	// fault as a handler written against a name the fake invented, just quieter,
+	// because an arm that never fires looks exactly like an arm that works.
+	orphans := map[string]string{}
+	orphans["typing_stop"] = "nothing in the sidecar emits it: live.go emits typing_start and there is no stop to match. the hint still clears, because app.rs keeps typing_at and the loop drops the notice after silence, so the arm is unused rather than wrong. listed instead of deleted because deleting a screen's only clear is a UI decision"
+
 	for name := range handled {
+		if where, ok := emitted[name]; ok {
+			if why, listed := orphans[name]; listed {
+				t.Errorf("%q has an emitter now (%s): take it off the orphan list. %s", name, where, why)
+			}
+			continue
+		}
+		if _, listed := orphans[name]; listed {
+			continue
+		}
+		t.Errorf("apply.rs handles %q and no Go file in the sidecar emits it: the arm is dead, and the reason it looks alive is a test fixture on the other side of the wire", name)
+	}
+	for name, why := range orphans {
 		if _, ok := emitted[name]; !ok {
-			t.Errorf("apply.rs handles %q and no Go file in the sidecar emits it: the arm is dead, and the reason it looks alive is a test fixture on the other side of the wire", name)
+			t.Logf("orphan arm: %s - %s", name, why)
 		}
 	}
-	t.Logf("%d names emitted anywhere in the sidecar, %d handled by apply.rs", len(emitted), len(handled))
+	t.Logf("%d names emitted anywhere in the sidecar, %d handled by apply.rs, %d orphan arms", len(emitted), len(handled), len(orphans))
 }

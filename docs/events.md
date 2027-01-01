@@ -23,6 +23,8 @@ Eight events the binary emits and the screen drops, each with its cost in the te
 - `reaction` - the drawing code exists at `apply.rs:1931` and is keyed to `reactions_changed`, which only the manager emits. So reactions are handled on a path the binary never takes.
 - `login` - `client.go` emits the line to show while signing in, and nothing reads it. The sign-in card opens blank, which is the one flow nobody can work around.
 
+The reverse direction finds one: `typing_stop` is handled at `apply.rs:1895` and nothing in the sidecar ever emits it. `live.go` sends `typing_start` and there is no stop to match. It goes unnoticed because the hint does not need one - `app.rs` keeps `typing_at` and the loop drops the notice after silence - so the arm is unused rather than wrong. It is listed, not deleted: taking away a screen's only clear is a UI decision, and the test now fails if a new arm arrives with no emitter.
+
 `stale` was the ninth and is closed: `apply.rs` marks the sidebar as wanted and says on the status line that the counts may be out of date. Re-asking for it is still owed and named in `docs/reconnect.md`.
 
 ## the rule
