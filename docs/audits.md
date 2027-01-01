@@ -966,6 +966,16 @@ arrives, and `overdue` hands back the oldest one past 45 seconds - the sidecar p
 calls - and the loop says `the sidecar has not answered <cmd> in 45 seconds`. A calm screen that
 waits forever is the same fault as a fake success, only slower.
 
+What that fix does not do, said plainly: it says the words and does not unblock anything. A
+`history` the sidecar never answered still leaves `history_asked` set, a card still waits, a send
+still sits at `Sending`. Section 31.1 describes the other lineage's answer to that - an `Ask`
+carrying the moment it went out, and `refused()` with a `no_answer` code letting go of what the ask
+held - and none of it exists on this branch: there is no `app.pending` here. So the honest state is
+that the person is told, and the state behind the line is still stuck until the next ask replaces
+it or the sidecar answers late. Wiring `refused()`-style release onto this branch's `overdue` is
+the next step and it is not tonight's: it is the same change set that the window may have to cut
+loose, and adding to it before it has ever compiled is how a window is lost.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
