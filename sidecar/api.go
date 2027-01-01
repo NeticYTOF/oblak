@@ -96,6 +96,10 @@ func plain(code string) string {
 		return "the old draft is still there, so drafts holds two"
 	case "picture_too_large", "too_large":
 		return "that file is too big to send"
+	case "no_cloud_drafts":
+		return "this workspace does not keep drafts"
+	case "bad_args":
+		return "that request was missing something"
 	}
 	return code
 }

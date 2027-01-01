@@ -17,6 +17,8 @@ func TestTheCodesAPersonMeetsComeBackAsSentences(t *testing.T) {
 		"channel_not_found": "that channel is not there, or you cannot see it",
 		"draft_copy_left":   "the old draft is still there, so drafts holds two",
 		"picture_too_large": "that file is too big to send",
+		"no_cloud_drafts":   "this workspace does not keep drafts",
+		"bad_args":          "that request was missing something",
 	}
 	for code, sentence := range want {
 		if got := plain(code); got != sentence {
