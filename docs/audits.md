@@ -623,6 +623,43 @@ flag. The last channel is only honoured when the sidebar already has a row for i
 `boot`/`sidebar` has come back over IPC, so the file cannot put a channel on screen before the sidecar has spoken.
 `Kept::load` runs before `wire.start` (`main.rs:64-65`), which is exactly why that guard in `apply.rs` matters.
 
+## 14. the window, 1 jan 04:00-04:22, and what it proved
+
+The first time anything in this repo was compiled. One attempt per tree, no retry with different flags, free memory
+around 1.3 GB throughout, nothing failed on memory.
+
+| what | command | result |
+|---|---|---|
+| sidecar | `cd sidecar && go test -p 1 -count=1 ./...` | `ok github.com/NeticYTOF/oblak/sidecar 122.049s`, exit 0 |
+| `main` at `e249738` | `cargo test --workspace`, `CARGO_BUILD_JOBS=1` | 128 passed, 0 failed, exit 0 |
+| this branch at `043691e` | `cargo test --workspace`, `CARGO_BUILD_JOBS=1` | 142 passed, 0 failed, exit 0 |
+
+Per binary: `main` - oblak 4, oblak-protocol 2, oblak-store 7, oblak-tui 115. This branch - oblak 4,
+tests/commands.rs 2, oblak-protocol 9, oblak-store 12, oblak-tui 115. The sidecar holds 190 test functions in 13
+files, 166 of them new here; with the twelve new Rust tests that is 178. Every one of the twelve passed on its first
+run. There is no `scripts/` folder on this branch or on `main`, so the gate is `cargo test --workspace`.
+
+What it cost, and both are worth remembering:
+
+- **One compile error**: `forms_test.go:1213: declared and not used: seen`. A static check the night before counted
+  uses of a name per file and passed it, because another test in the same file uses a `seen`; the compiler counts per
+  function. A text check is not a compiler, and saying so at the time did not make the file compile.
+- **Five failing tests, all five the test's model rather than the code**: the extra reaction names are alternatives
+  tried while Slack says `invalid_name` (`commands.go:884`); threads and members resolve their names after the page
+  they came with; the fake answers every message read with the same message, so a second saved message could only be
+  checked by a fake that reads the request; and an upload's `files` are `{file, user_id, at}` wrappers
+  (`commands.go:1204`) because the card draws who put the file there and when. All five were fixed by correcting the
+  test, and the PR body names each one.
+
+What changes now that the tree is proved:
+
+- **the event queue is the top item** (section 12's first bug), designed in `docs/design-queue-and-session.md` with
+  its tests on `backend/queue-tests`; the dead session follows it, same page.
+- **the store patch after that** (`docs/design-store.md`, tests on `backend/store-tests`). The `pictures` default in
+  section 13 is still nobody's plan and is the one a person actually feels.
+- **PR #2 is open and unmerged** (`backend/audits` into `main`). His folder is checked out on `main` at `e249738`,
+  and main does not move until he has seen it.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
