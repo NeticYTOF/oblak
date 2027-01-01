@@ -748,6 +748,42 @@ What found it: the same sweep that checks `use crate::module::{...}` one level i
 name that did not resolve, and pulling that thread turned up the rest of the shape. Worth remembering:
 a missing method in the interface is a small thing next to a type the two sides disagree about.
 
+### the wire, read side by side, 2 jan
+
+Every Go struct in `sidecar/` that carries json tags, against the Rust struct each event is decoded
+into. No renames on the Rust side, so a serde field name is the wire name exactly. Biggest first.
+
+1. **`deleted` against `is_deleted`.** `wireMessage` sends `deleted,omitempty`; `WireMessage` reads
+   `is_deleted`. Every message Slack reports deleted decodes as a live one. Silent, wrong on screen,
+   and a delete event would look like it did nothing.
+2. **A person's clock.** `wireUser` sends `tz`; the person card is built by reading `timezone`, so
+   every person's timezone is empty and the card's local-time line is blank for everybody.
+3. **`is_deleted` against `deleted`, on a person.** The same fault one struct over: a person who has
+   left the workspace draws as present.
+4. **`is_archived` against `archived`, on a channel.** `wireChannel` sends `is_archived`;
+   `SidebarChannel` reads `archived`, so every archived channel draws as active. The older generic
+   decode path reads `archived` off the raw value, so the two paths disagree about the same channel.
+5. **`is_member`, and the member flag.** `wireChannel` sends it and `SidebarChannel` has no member
+   field at all. Membership is read from a generic value in two other places (`apply.rs:475` and the
+   `channel_upsert` event), so whether a channel counts as one you are in depends on which payload
+   last touched the row. Half-handled is worse than either.
+6. **Four fields sent and never read, which now have homes in the store and nothing to fill them:**
+   `pinned`, `is_broadcast`, `client_id`, `bot_name`. A pinned message draws unpinned; a reply sent to
+   the channel as well draws as a plain reply; our own message's `client_id` never comes back, so the
+   echo of a message just sent cannot be matched to the one drawn; a bot's message has no name.
+7. **Sent and ignored, with no reader yet:** `subtype`, `latest_reply`, `permalink`, `reply_users`,
+   and `user_name` on a message.
+8. **Deliberate:** `wireCard`'s `image` is dropped, because a terminal cannot fetch a picture nobody
+   asked for.
+
+What matches: `threadPayload`, `historyPayload`, `sidebarPayload`, `wireReaction`, `wireFile`,
+`wireSection` and the envelope (`kind`, `seq`, `event`, `data`).
+
+What this list cannot see: a name that decodes into the wrong Rust type, and a field the Go side omits
+under `omitempty` that Rust does not default. Rust defaults nearly everything on the way in, which is
+why those do not appear here. Items 1, 3 and 4 are one-word fixes each and are the three to make
+before a live run.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
