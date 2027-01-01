@@ -1269,7 +1269,7 @@ where
                                 Some(channel_id) => {
                                     let _ = c.send(
                                         "directory",
-                                            "kind": "users",
+                                            "kind": "members",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1295,7 +1295,7 @@ where
                                     app.members_paging = true;
                                     let _ = c.send(
                                         "directory",
-                                            "kind": "users",
+                                            "kind": "members",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1713,7 +1713,7 @@ fn invite_commands(
         ),
         (
             "directory",
-                "kind": "users",
+                "kind": "members",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1744,7 +1744,7 @@ fn kick_commands(
         ),
         (
             "directory",
-                "kind": "users",
+                "kind": "members",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
