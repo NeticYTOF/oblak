@@ -101,6 +101,12 @@ impl Kept {
         app.show_pictures = self.state.pictures;
     }
 
+    /// Whether there is a draft in the app that is not in what was last written.
+    pub fn drafts_differ(&self, app: &App) -> bool {
+        let now: BTreeMap<String, String> = app.drafts.clone().into_iter().collect();
+        now != self.state.drafts
+    }
+
     /// Write it down, when there is anything in it that was not there before. A write
     /// that fails comes back as a sentence, once: being told is better than typing into
     /// something that is not keeping it.
@@ -269,6 +275,23 @@ mod tests {
             kept.save(&app).is_none(),
             "a second save with nothing changed says nothing, so the warning cannot fire on the early return"
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_that_is_not_on_disk_is_a_difference() {
+        let dir = a_folder("differ");
+        let mut kept = Kept::read(Some(dir.join("state.json")));
+        let mut app = oblak_tui::fixture::app();
+        app.drafts.clear();
+        assert!(!kept.drafts_differ(&app), "nothing typed is nothing to keep");
+
+        app.draft.push_str("half a thought");
+        app.keep_drafts();
+        assert!(kept.drafts_differ(&app), "a draft that is not on disk is a difference");
+
+        let _ = kept.save(&app);
+        assert!(!kept.drafts_differ(&app), "and writing it makes it not one");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

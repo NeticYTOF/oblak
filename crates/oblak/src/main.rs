@@ -215,6 +215,10 @@ fn pace(cost: Duration) -> Duration {
     (cost * 3 / 2).clamp(FRAME, SLOWEST)
 }
 
+/// How often a draft that is not on disk is written, at most. The whole state file is
+/// rewritten each time, so this is a throttle and not a debounce.
+const DRAFT_EVERY: Duration = Duration::from_secs(3);
+
 fn run(
     terminal: &mut Screen,
     app: &mut App,
@@ -227,6 +231,7 @@ fn run(
     let mut dissolve = Dissolve::default();
     let mut cost = Duration::ZERO;
     let mut due = Instant::now();
+    let mut since_kept = Instant::now();
     let page = backdrop::page_here();
     fine_clock();
     while !app.quit {
@@ -291,6 +296,15 @@ fn run(
             if let Some(said) = kept.save(app) {
                 app.status = said;
             }
+        }
+        // a draft is worth keeping and the whole file is written each time, so this is a
+        // throttle at three seconds rather than a save per keystroke: the most a crash can
+        // cost is what was typed in the last three seconds
+        if since_kept.elapsed() >= DRAFT_EVERY && kept.drafts_differ(app) {
+            if let Some(said) = kept.save(app) {
+                app.status = said;
+            }
+            since_kept = Instant::now();
         }
     }
     Ok(())
