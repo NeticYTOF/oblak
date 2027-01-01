@@ -2946,3 +2946,12 @@ methods the client never calls, which costs nothing. `invalid_name` and `invalid
 guarded by our own handlers before Slack sees them, so the fake's copy of them is unreachable: that
 is the right shape, because a refusal we can word ourselves is better than one that comes back as a
 code, but it means these two lines in the fake will never fail a test.
+
+- **The draft delete guard is not in force on the path that runs most.** `delete_draft` carries a
+  `ts` so a draft somebody changed on another device is not deleted out from under them, and
+  `delete_cloud_draft` passes it. `sync_cloud_draft` does not have one to pass: `CloudDraft` keeps
+  the id, the channel, the thread and the words, and not the timestamp it was last seen at. So every
+  edit made by the sync path deletes the old draft with an empty ts. The fix is a `ts` field on
+  `CloudDraft`, filled where the drafts answer is parsed, and passed through the edit call. It is
+  two files and a struct, so it is a job for a compiling window rather than for tonight, and it is
+  written here so it cannot be mistaken for done.
