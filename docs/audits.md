@@ -1039,8 +1039,22 @@ True claims, left alone: `channels` (the browser uses `directory` with `kind: "c
 picker is `session`, which answers `sessions`).
 
 The pattern is the merge's shadow: a comment written while reading the other lineage's sidecar, left
-in place as if it described this one. It reads as diligence and it kills a feature. A stub is a claim
-about the sidecar, and a claim about the sidecar is checkable in one grep of the command table.
+in place as if it described this one. It reads as diligence and it kills a feature.
+
+**The rule that comes out of it: any comment that makes a claim about the sidecar's behaviour is a
+claim that can be checked in one grep. Check it when you write it, and check it again when you rely
+on it.** A stub is a claim about the sidecar like any other. The lineage question is settled, so a
+comment written while reading the other sidecar is suspect until it has been checked against this one
+- and the ones above were not wrong because they were careless, but because they were true of a
+sidecar that lost.
+
+One more found while sweeping, not a comment but the same shape: **`uploadCancel` exists and nothing
+can call it.** `manager.uploadCancel` (`runtime.go:1998`) gives back a ticket and stops a transfer,
+and the client has `Action::CancelUpload`; the command is not in the workspace table and not in the
+`client.run` switch, so no name reaches it. `m.workspaces()` (`runtime.go:2229`) is in the same
+position, though the picker gets its list from `session` and does not need it. Two functions that look
+alive from the Go side and cannot be reached from the client - which is why "the sidecar has no
+handler for it" was half true: it has one, and nothing dispatches it.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
