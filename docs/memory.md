@@ -18,9 +18,16 @@ prove. The rules have not changed; the tree has not caught up with them.
 ### 1. The store holds a window, not a history
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
-- Enforced in `crates/oblak-store/src/window.rs`. `Window::insert` trims.
-- Test: `test_window_cap_keeps_the_newest_and_drops_the_oldest` inserts 5000 and asserts both the length and that the
-  oldest are gone.
+- The two numbers are `DEFAULT_CAP` and `HARD_CAP`, in `crates/oblak-store/src/lib.rs`.
+- Enforced in `crates/oblak-tui/src/apply.rs`: `arrive` trims the open channel's list to `DEFAULT_CAP` when the live
+  end is on screen, and `page` refuses to ask for another page past `HARD_CAP`.
+- This rule used to name `crates/oblak-store/src/window.rs` and `Window::insert`. Both were deleted on 1 jan because
+  nothing called them (`docs/audits.md` section 34). The caps did not move - they were always in `apply.rs`, and the
+  store was describing a window it never held.
+- Test: none on this branch. The test that proved the trim went with `window.rs`, and `apply.rs` has no replacement
+  yet. The one to write is a run of `message_new` events past `DEFAULT_CAP`, asserting the list length and that the
+  oldest message is the one that went. Until that exists this rule is enforced by reading, which is what this file
+  is for and also its weakness.
 
 ### 2. History is fetched one page at a time, on demand
 
