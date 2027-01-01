@@ -858,6 +858,42 @@ arms of the inner match on `what` inside the live `stale` arm, so they were neve
 nothing. A line-number list of `"x" =>` patterns does not tell you which match a line belongs to;
 read the shape of the match, not the line.
 
+### the commands, enumerated, 2 jan
+
+The sidecar accepts 77 in the workspace table (`commands.go:39-76`) plus five at the client level
+(`client.go:152-171`: `hello`, `session`, `connect`, `login`, `login_cancel`, `logout`). The client
+sends 69 of them.
+
+How the client set was built, because the first two attempts were wrong: a name is written in three
+shapes. Inline (`self.ask_and("notify", ...)`), multi-line (`c.send(` then `"thread",` on the next
+line, 28 commands), and through a helper with a variable (`self.asked(title, hint, "reminders",
+json!({}))`, `let cmd = if ours { "unreact" } else { "react" }`). Matching only the inline shape
+missed 39 commands and produced a list of 24 "never sent" that were nearly all sent. This is the
+fourth time tonight that matching a name against a list gave a plausible wrong answer.
+
+**Nothing the client sends is unaccepted.** `connect`, `login`, `logout`, `session` and `hello` are
+not in the workspace table because they are handled before it, in `client.go:152-171`. No dead
+buttons of that kind.
+
+**Accepted, and the client cannot reach them.** Four command names do not appear anywhere in the
+client crate, in any shape:
+
+- `draft` (one draft by id). `drafts` is sent; the single-draft read is not.
+- `mark_all_read`. Nothing in the client asks for it, so there is no "mark everything read".
+- `mark_thread`. The thread is marked by `mark_read` with a `thread_ts`, so this one may be
+  redundant rather than missing; the sidecar has both.
+- `statuses`. The status picker shows what the client already has; it never asks Slack.
+
+Four more appear only as a label or a decode and never in a request: `dnd`, `presence`, `threads`,
+`diagnostics`. `diagnostics` is the one that matters - it has a key binding (`app.rs:64`) and a card
+label (`app.rs:1801`), so a screen exists that would ask for it and nothing does. `threads` is
+redundant with `activity` filtered to followed threads, which the client does send. `presence` is
+redundant with `set_presence` plus the presence events. `dnd` is redundant with `snooze`.
+
+Not done, and it is the other half of this pass: the payload shape of each of the 69. Reading the
+name proves the button is wired; it says nothing about whether the arguments are the ones the
+handler reads, which is the same class of fault as the wire names.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
