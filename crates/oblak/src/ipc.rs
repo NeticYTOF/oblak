@@ -92,6 +92,17 @@ pub struct Ipc {
     inflight: Vec<(u64, String, std::time::Instant)>,
 }
 
+/// The commands that move bytes. They take as long as they take - the sidecar exempts them from its
+/// own timeout (`commands.go:37`) - so they are never waited on here. A transfer that runs past the
+/// overdue limit is working, and saying it has stopped answering would be a false alarm on the one
+/// screen where somebody is watching it happen.
+const SLOW: [&str; 2] = ["upload", "save_file"];
+
+/// How many unanswered requests are remembered. A sidecar that stops answering without dying is the
+/// case `overdue` exists for, and the loop keeps sending typing frames into it: without a cap the
+/// list grows by one every four seconds for as long as somebody keeps typing.
+const INFLIGHT_MAX: usize = 256;
+
 impl Ipc {
     pub fn spawn(path: &str) -> std::io::Result<Self> {
         Self::spawn_with(path, &[])
@@ -207,7 +218,14 @@ impl Ipc {
             .and_then(|_| self.stdin.flush());
         match written {
             Ok(()) => {
-                self.inflight.push((id, cmd.to_string(), std::time::Instant::now()));
+                // A transfer is not waited on, and the list of what is waiting is capped: both are
+                // about the one failure no event reports, a sidecar that is alive and silent.
+                if !SLOW.contains(&cmd) {
+                    if self.inflight.len() >= INFLIGHT_MAX {
+                        self.inflight.remove(0);
+                    }
+                    self.inflight.push((id, cmd.to_string(), std::time::Instant::now()));
+                }
                 Ok(id)
             }
             Err(e) => {
