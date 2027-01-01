@@ -2876,11 +2876,19 @@ impl App {
             .find(|message| message.ts == at.ts && message.channel_id == at.channel)
     }
 
-    /// Take a message away wherever it is held, and close the pane if the pane was its thread.
-    pub fn remove(&mut self, at: &At) {
+    /// Mark a message deleted wherever it is held, and close the pane if the pane was its thread.
+    pub fn mark_deleted(&mut self, at: &At) {
         let is = |message: &Message| message.ts == at.ts && message.channel_id == at.channel;
-        self.messages_mut().retain(|message| !is(message));
-        self.thread_messages.retain(|message| !is(message));
+        for message in self.messages_mut() {
+            if is(message) {
+                message.is_deleted = true;
+            }
+        }
+        for message in self.thread_messages.iter_mut() {
+            if is(message) {
+                message.is_deleted = true;
+            }
+        }
         self.msg_cursor = self.msg_cursor.min(self.messages().len().saturating_sub(1));
         self.thread_cursor = self.thread_cursor.min(self.thread_messages.len().saturating_sub(1));
         if self.thread_root.as_deref() == Some(at.ts.as_str()) && self.open_id() == Some(at.channel.as_str()) {

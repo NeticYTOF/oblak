@@ -699,7 +699,7 @@ impl App {
                     self.post(&message);
                 }
             }
-            Do::Forget(at) => self.remove(&at),
+            Do::Forget(at) => self.mark_deleted(&at),
             Do::ReadAll => {
                 let now = format!("{}.000000", chrono::Utc::now().timestamp());
                 for row in 0..self.rows.len() {
