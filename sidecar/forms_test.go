@@ -621,6 +621,58 @@ func TestStarringAndFollowingAskTheTwoMethods(t *testing.T) {
 	}
 }
 
+// Two say-and-forget commands nothing held: mark_thread and slash. Both answer nothing, so a
+// wrong field name would do nothing at all and say nothing about it, which is the whole reason
+// this file exists.
+func TestMarkingAThreadReadAsksForThatOneThread(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	if _, err := w.markThread(context.Background(), args{
+		ChannelID: "C1", RootTS: "1700000000.000100", TS: "1700000000.000200"}); err != nil {
+		t.Fatalf("mark_thread: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "subscriptions.thread.mark" {
+		t.Fatalf("posted %+v", all)
+	}
+	for field, want := range map[string]string{
+		"channel": "C1", "thread_ts": "1700000000.000100", "ts": "1700000000.000200", "read": "1",
+	} {
+		if got := all[0].form.Get(field); got != want {
+			t.Errorf("mark_thread sent %s=%q, wanted %q", field, got, want)
+		}
+	}
+}
+
+func TestASlashCommandGoesAsChatCommandWithAClientToken(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{"chat.command": `{"ok":true,"response":"shrugged"}`})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.slash(context.Background(), args{ChannelID: "C1", Name: "shrug", Text: "why", ThreadTS: "1.1"})
+	if err != nil {
+		t.Fatalf("slash: %v", err)
+	}
+	all := seen()
+	if len(all) != 1 || all[0].method != "chat.command" {
+		t.Fatalf("posted %+v", all)
+	}
+	for field, want := range map[string]string{
+		"channel": "C1", "command": "/shrug", "disp": "/shrug", "text": "why", "thread_ts": "1.1",
+	} {
+		if v := all[0].form.Get(field); v != want {
+			t.Errorf("slash sent %s=%q, wanted %q", field, v, want)
+		}
+	}
+	if all[0].form.Get("client_token") == "" {
+		t.Error("no client_token was sent, and a command without one is dropped")
+	}
+	out, ok := got.(obj)
+	if !ok || out["text"] != "shrugged" {
+		t.Errorf("slash answered %v, wanted the response slack gave", got)
+	}
+}
+
 func aProfile(t *testing.T, w *workspace, send func(*workspace, context.Context) error, seen func() []posted) map[string]interface{} {
 	t.Helper()
 	srv, recorded := aSlackThatAnswers(t, nil)
