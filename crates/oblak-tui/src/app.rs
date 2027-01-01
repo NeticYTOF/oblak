@@ -2973,9 +2973,14 @@ impl App {
         }
     }
 
-    /// Put words on the clipboard through the loop, which is the only thing that can.
+    /// Put words on the clipboard. They go in `pending_copy`, which the loop takes once a frame,
+    /// so no key ever waits on the clipboard.
+    ///
+    /// main pushes an Effect::Copy and drains it in its own loop. This branch already had
+    /// `pending_copy` for a permalink, and one way to the clipboard is enough, so this uses it
+    /// rather than adding the second.
     pub fn copy(&mut self, text: String, said: &str) {
-        self.effects.push(Effect::Copy(text));
+        self.pending_copy = Some(text);
         self.status = said.into();
     }
 
