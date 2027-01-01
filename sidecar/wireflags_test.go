@@ -28,13 +28,13 @@ func TestADeletedMessageCarriesNoText(t *testing.T) {
 func TestASystemRowIsMarkedAndAPersonsRowIsNot(t *testing.T) {
 	system := []string{"channel_join", "channel_leave", "channel_topic", "channel_purpose", "channel_archive", "pinned_item"}
 	for _, s := range system {
-		if w := toWireMessage(slackMessage{TS: "1.1", Subtype: s}, ""); !w.System {
+		if w := toWireMessage(slackMessage{TS: "1.1", Subtype: s}, ""); !w.IsSystem {
 			t.Errorf("subtype %q was drawn as something a person typed", s)
 		}
 	}
 	human := []string{"", "bot_message", "thread_broadcast", "reply_broadcast", "file_share", "me_message", "message_reply"}
 	for _, s := range human {
-		if w := toWireMessage(slackMessage{TS: "1.1", Subtype: s}, ""); w.System {
+		if w := toWireMessage(slackMessage{TS: "1.1", Subtype: s}, ""); w.IsSystem {
 			t.Errorf("subtype %q was drawn as a system notice", s)
 		}
 	}

@@ -119,37 +119,6 @@ type sidebarPayload struct {
 // wireMessage is what the UI gets for one message. Everything a message row
 // draws is in here: the message list must not need a second request per row to
 // know that something was edited, reacted to, or had a file attached.
-type wireMessage struct {
-	TS          string         `json:"ts"`
-	UserID      string         `json:"user_id,omitempty"`
-	UserName    string         `json:"user_name,omitempty"`
-	Text        string         `json:"text"`
-	ThreadTS    string         `json:"thread_ts,omitempty"`
-	ReplyCount  int            `json:"reply_count,omitempty"`
-	ReplyUsers  []string       `json:"reply_users,omitempty"`
-	LatestReply string         `json:"latest_reply,omitempty"`
-	Subtype     string         `json:"subtype,omitempty"`
-	EditedTS    string         `json:"edited_ts,omitempty"`
-	Reactions   []wireReaction `json:"reactions,omitempty"`
-	Files       []wireFile     `json:"files,omitempty"`
-	// Blocks is how many of the message's blocks are interactive - a button, a select, an actions
-	// row. A terminal cannot press one, so the row says so in a line of its own rather than drawing
-	// a button that does nothing; the blocks themselves are GUI furniture and are not shipped
-	// (review-log 393).
-	Blocks int `json:"blocks,omitempty"`
-	// Cards: link previews and bot attachments, capped. A message with none
-	// carries no field at all.
-	Cards []wireCard `json:"cards,omitempty"`
-	// Deleted, System, Pinned and Permalink are derived from the message Slack
-	// already sent, not asked for: a tombstone carries no text, a system row is
-	// not something a person typed, pinned_to is on the message, and a permalink
-	// is built from the workspace domain rather than fetched per row.
-	Deleted   bool   `json:"deleted,omitempty"`
-	System    bool   `json:"is_system,omitempty"`
-	Pinned    bool   `json:"pinned,omitempty"`
-	Permalink string `json:"permalink,omitempty"`
-}
-
 // wireCard is a link preview or a bot card, already flattened. Anything Slack
 // only means for a GUI (fields, buttons, colours) is dropped rather than shipped
 // to a UI that cannot draw it.
@@ -163,37 +132,11 @@ type wireCard struct {
 
 // wireReaction keeps the names resolved, because a row of raw user ids is not
 // what the screen shows.
-type wireReaction struct {
-	Name  string   `json:"name"`
-	Count int      `json:"count"`
-	Users []string `json:"users"`
-}
-
 // wireDraft is one cloud draft as the composer needs it. The page used to call this
 // a `key` plus `files`; the key is the channel and thread, and the files a draft
 // carries are Slack's own file ids, which this client does not keep.
-type wireDraft struct {
-	ID        string `json:"id"`
-	ChannelID string `json:"channel_id,omitempty"`
-	ThreadTS  string `json:"thread_ts,omitempty"`
-	Text      string `json:"text"`
-	Created   int64  `json:"created"`
-	Updated   string `json:"updated,omitempty"`
-}
-
 // wireFile is the file as the message list needs it: no bytes, just enough to
 // draw a chip or ask for the thumbnail.
-type wireFile struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Mimetype string `json:"mimetype"`
-	Size     int64  `json:"size"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Thumb    string `json:"thumb,omitempty"`
-	URL      string `json:"url,omitempty"`
-}
-
 type historyPayload struct {
 	ChannelID    string        `json:"channel_id"`
 	Messages     []wireMessage `json:"messages"`
@@ -768,7 +711,7 @@ func toWireMessage(msg slackMessage, permalinkBase string) wireMessage {
 		// A deleted message must not carry its text, whatever Slack left in it.
 		w.Text = ""
 	}
-	w.System = isSystemSubtype(msg.Subtype)
+	w.IsSystem = isSystemSubtype(msg.Subtype)
 	w.Pinned = len(msg.PinnedTo) > 0
 	w.Blocks = interactiveBlocks(msg.Blocks)
 	if permalinkBase != "" && msg.TS != "" {
