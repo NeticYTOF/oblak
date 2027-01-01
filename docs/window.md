@@ -122,6 +122,8 @@ every test written on 1 jan was written without a compiler. the ones with the mo
 
 a red in any of those is the window working, not the window failing.
 
+**the one red that is already known**: `merge/sessions-option1` carries an `app.rs` from a different lineage than the files around it. `ask` and `ask_and` were ported on 2 jan (`d468373`) and six derives with them (`53fbace`), but a name-level diff against `main`'s `app.rs` still finds about thirty method names that `main` defines, this branch defines nowhere, and something in the crate calls - `open_overlay`, `row_of`, `open_id`, `draft_mut`, `message`, `change`, `go`, `places` among them. Some of those are false positives from names that also belong to other types (`remove`, `fold`, `step`, `query`), so the list is a lead and not a count. If the build stops on a missing `App` method, that is this gap and not a new regression: report it and stop rather than porting one method at a time, because the fix is the lineage decision in `docs/merge-plan.md`, not a drip of patches at four in the morning.
+
 ## if only the drafts write path is red
 
 `eacf050` is where the drafts write path went in: `sync_cloud_draft`, which writes a draft to the
