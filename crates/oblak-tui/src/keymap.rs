@@ -606,9 +606,6 @@ fn prompting(app: &App) -> bool {
         || app.editing.is_some()
 }
 
-/// The composer, which has the keys by default. Every printable key is a word, enter
-/// sends, tab or esc hands the keys to the message list and keeps what was written, and
-/// the control keys that are not text still work.
 /// A completion in the composer: letters narrow it, up/down or j/k move, tab or enter
 /// takes the name, esc drops it and leaves what was typed.
 fn completion_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -708,6 +705,9 @@ fn edit_last_message(app: &mut App) -> Action {
 /// Slack's own limit on a message, in characters. 471.
 const MAX_MESSAGE_CHARS: usize = 4000;
 
+/// The composer, which has the keys by default. Every printable key is a word, enter
+/// sends, tab or esc hands the keys to the message list and keeps what was written, and
+/// the control keys that are not text still work.
 fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     // `Alt+Enter` sends into the thread of the message under the cursor without opening the pane,
     // which is 8.5's "send to thread". The other half of that line - quoting the selection - is not
@@ -931,14 +931,6 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
 
 /// The quick switcher: letters narrow the list, arrows move, enter opens the row
 /// under the cursor, esc closes without opening anything.
-/// The person card closes on esc or a second `i`; there is nothing to move in it.
-/// The activity view: j/k or the arrows move, enter opens that channel, esc or `A`
-/// closes.
-/// The channel browser: j/k or the arrows move, enter opens a channel the user is in
-/// and joins one they are not, and moving past the last row asks for the next page.
-/// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
-/// the composer, esc or `D` closes.
-/// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
 /// The workspace picker: j/k or the arrows move, enter switches the whole client to the
 /// workspace under the cursor, esc or the settings row closes it.
 fn ws_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -1527,6 +1519,7 @@ fn help_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The reaction detail closes on esc or a second `R`; there is nothing to move in it.
 fn reactions_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('R') => {
@@ -1537,6 +1530,8 @@ fn reactions_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The drafts list: j/k or the arrows move, enter opens that channel with its draft in
+/// the composer, esc or `D` closes.
 fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('D') => {
@@ -1570,6 +1565,8 @@ fn drafts_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The channel browser: j/k or the arrows move, enter opens a channel the user is in
+/// and joins one they are not, and moving past the last row asks for the next page.
 fn browse_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('C') => {
@@ -1611,6 +1608,8 @@ fn browse_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The activity view: j/k or the arrows move, enter opens that channel, esc or `A`
+/// closes.
 fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('A') => {
@@ -1742,6 +1741,7 @@ fn activity_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The person card closes on esc or a second `i`; there is nothing to move in it.
 fn person_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc | KeyCode::Char('i') => {
@@ -1891,9 +1891,6 @@ fn pin_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
-/// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
-/// emoji under the cursor to the message it was opened on, backspace removes it,
-/// Esc cancels.
 /// The composer's emoji picker. The grid is the reaction picker's, the keys are the same, and
 /// only what enter does differs: it writes the shortcode into the draft.
 fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -1962,6 +1959,9 @@ fn emoji_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The reaction picker: arrows or hjkl move by one and by a row, Enter adds the
+/// emoji under the cursor to the message it was opened on, backspace removes it,
+/// Esc cancels.
 fn react_keys(app: &mut App, key: KeyEvent) -> Action {
     let rows = app.emoji_rows();
     let last = rows.len().saturating_sub(1);

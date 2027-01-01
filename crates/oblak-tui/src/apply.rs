@@ -949,8 +949,6 @@ fn apply_pins(app: &mut App, payload: PinsPayload) {
     }
 }
 
-/// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
-/// not break an older UI.
 /// The workspaces the sidecar holds. A row with no team id is dropped rather than drawn:
 /// every command needs the id, so a row without one is a row that cannot be opened.
 fn apply_workspaces(app: &mut App, list: &[serde_json::Value]) {
@@ -1204,6 +1202,8 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
     }
 }
 
+/// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
+/// not break an older UI.
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply {

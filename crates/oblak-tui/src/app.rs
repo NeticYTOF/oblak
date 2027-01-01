@@ -148,7 +148,6 @@ pub struct Workspace {
     pub state: String,
 }
 
-/// One row of the activity view: a channel Slack reports as unread.
 /// What an Activity row is about: a channel with unreads, or a thread being followed. The two
 /// are different things on screen and different things to open, which is why this is a kind
 /// and not a flag.
@@ -186,6 +185,7 @@ impl ActivityFilter {
     }
 }
 
+/// One row of the activity view: a channel Slack reports as unread.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivityRow {
     pub kind: ActivityKind,
@@ -829,9 +829,6 @@ pub struct App {
     pub thread: Option<String>,
 }
 
-/// The entries of one directory, folders first with a trailing separator, then files,
-/// each sorted. Reading a directory that will not open gives nothing rather than an
-/// error the picker cannot show.
 /// The reactions the picker offers: the name Slack takes on the wire, and the glyph
 /// drawn for it. Names, not glyphs, because `reactions.add` wants `thumbsup`, and a
 /// glyph sent as the name is a rejection the user would never see.
@@ -1578,13 +1575,13 @@ impl App {
     }
 }
 
-/// How big a preview is, in cells. Fixed rather than following the pane: a picture that
-/// resizes with the window is a decode per resize, and the cache exists to avoid exactly
-/// that.
 /// How many messages a page of history holds. A first page shorter than this is the whole
 /// channel, which is the answer `reached_start` gives without spending a request on it.
 pub const HISTORY_PAGE: usize = 50;
 
+/// How big a preview is, in cells. Fixed rather than following the pane: a picture that
+/// resizes with the window is a decode per resize, and the cache exists to avoid exactly
+/// that.
 pub const PREVIEW_COLS: u16 = 40;
 pub const PREVIEW_ROWS: u16 = 8;
 
@@ -1609,6 +1606,9 @@ impl App {
     }
 }
 
+/// The entries of one directory, folders first with a trailing separator, then files,
+/// each sorted. Reading a directory that will not open gives nothing rather than an
+/// error the picker cannot show.
 pub fn pick_entries(dir: &str) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
