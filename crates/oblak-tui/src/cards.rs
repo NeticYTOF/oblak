@@ -628,10 +628,10 @@ impl App {
         let Some(message) = self.message(at).filter(|message| message.sending == Sending::Done) else { return };
         let same = |had: &str| had == name || (emoji::glyph(had).is_some() && emoji::glyph(had) == emoji::glyph(name));
         let had = message.reactions.iter().find(|had| same(&had.name));
-        let ours = had.is_some_and(|had| had.users.contains(&self.me));
+        let ours = had.is_some_and(|had| had.users.iter().any(|u| u == self.my_id()));
         // by the name it is already there under, or it would be there twice
         let name = had.map_or(name, |had| had.name.as_str()).to_owned();
-        let me = self.me.clone();
+        let me = self.my_id().to_string();
         self.change(at, |message| message.react(&name, &me, !ours));
         if !ours {
             self.used(&name);
@@ -818,8 +818,8 @@ impl App {
             Then::Status => ("Status", ":palm_tree: away for a while in 3h", None),
             Then::Date => ("Go back to a day", "yesterday, monday, 3 weeks ago, 2026-12-01", None),
             Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords().join(", "))),
-            Then::Profile("title") => ("What you do", "your title", self.people.get(&self.me).map(|me| me.title.clone())),
-            Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown().to_string())),
+            Then::Profile("title") => ("What you do", "your title", self.people.get(self.my_id()).map(|me| me.title.clone())),
+            Then::Profile(_) => ("What you are called", "your display name", self.people.get(self.my_id()).map(|me| me.shown().to_string())),
         };
         self.prompt(title, hint, &now.unwrap_or_default(), then);
     }
@@ -927,7 +927,7 @@ impl App {
             }
             Show::SearchIn(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
-                let who = row.user.as_ref().and_then(|id| self.people.get(id)).map(|person| person.handle.clone());
+                let who = self.people.get(row.user.as_str()).map(|person| person.handle.clone());
                 let place = who.filter(|who| !who.is_empty()).map_or_else(|| format!("in:#{} ", row.name), |who| format!("in:@{who} "));
                 self.show_card(Show::Search);
                 self.edit_query(|query| query.push_str(&place));
@@ -1069,8 +1069,8 @@ impl App {
         if !row.member {
             items.push(item("+", "Join it", Do::Ask("join", here.clone(), format!("you are in {}", row.title()))));
         }
-        if let Some(user) = &row.user {
-            items.push(item("@", "Their profile", Do::Show(Show::Person(user.clone()))));
+        if !row.user.is_empty() {
+            items.push(item("@", "Their profile", Do::Show(Show::Person(row.user.clone()))));
         }
         if row.is_channel() {
             items.push(item("\u{2263}", "Topic\u{2026}", Do::Write(Then::Topic(id()))).about(markup::plain(self, &row.topic)));
@@ -1248,7 +1248,7 @@ impl App {
         self.keep_drafts();
         let words = self.editable(&message.text);
         *self.draft_mut() = Draft::from(words.as_str());
-        self.editing = Some(at.clone());
+        self.editing = Some(at.ts.clone());
         self.composer_focus = true;
     }
 

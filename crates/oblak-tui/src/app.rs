@@ -766,7 +766,7 @@ pub struct App {
     /// Which of the rail's three views the sidebar is showing.
     pub tab: Tab,
     pub recent: Vec<String>,
-    pub drafts: Vec<(String, String)>,
+    pub drafts: std::collections::HashMap<String, String>,
     /// Slack's own cloud drafts. A struct rather than the (id, channel id, text) tuple it was: the Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
     pub cloud_drafts: Vec<crate::cloud::CloudDraft>,
@@ -1586,9 +1586,9 @@ impl App {
     /// push, which is the same thing the map does.
     fn put_away(&mut self, key: Option<String>, text: String) {
         let Some(key) = key else { return };
-        self.drafts.retain(|(had, _)| had != &key);
+        self.drafts.remove(&key);
         if !text.trim().is_empty() {
-            self.drafts.push((key, text));
+            self.drafts.insert(key, text);
         }
     }
 
@@ -2149,7 +2149,7 @@ impl App {
             sent_drafts: HashMap::new(),
             tab: Tab::Home,
             recent: Vec::new(),
-            drafts: Vec::new(),
+            drafts: std::collections::HashMap::new(),
             cloud_drafts: Vec::new(),
             drafts_wanted: false,
             draft_dirty: false,
@@ -2368,23 +2368,18 @@ impl App {
             return;
         }
         let text = self.draft.text().to_owned();
-        match self.drafts.iter_mut().find(|(id, _)| id == channel_id) {
-            Some((_, slot)) => *slot = text.clone(),
-            None => self.drafts.push((channel_id.to_string(), text.clone())),
+        match self.drafts.get_mut(channel_id) {
+            Some(slot) => *slot = text.clone(),
+            None => { self.drafts.insert(channel_id.to_string(), text.clone()); }
         }
         if text.is_empty() {
-            self.drafts
-                .retain(|(id, t)| !(id == channel_id && t.is_empty()));
+            self.drafts.remove(channel_id);
         }
     }
 
     /// The text kept for a channel, or nothing.
     pub fn kept_draft(&self, channel_id: &str) -> String {
-        self.drafts
-            .iter()
-            .find(|(id, _)| id == channel_id)
-            .map(|(_, text)| text.clone())
-            .unwrap_or_default()
+        self.drafts.get(channel_id).cloned().unwrap_or_default()
     }
 
     /// What to write back as a cloud draft: the open channel and the composer's text,
@@ -2656,7 +2651,7 @@ impl App {
     /// for it: a draft was invisible from the one place a person switches channels, and the `D`
     /// pane is not where you look while deciding where to go (review-log 440).
     pub fn has_draft(&self, channel_id: &str) -> bool {
-        self.drafts.iter().any(|(id, _)| id == channel_id)
+        self.drafts.contains_key(channel_id)
     }
 
     pub fn draft_rows(&self) -> Vec<DraftRow> {

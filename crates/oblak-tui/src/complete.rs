@@ -401,7 +401,8 @@ impl App {
         if words.is_empty() {
             return;
         }
-        if let Some(at) = self.editing.clone() {
+        if let Some(ts) = self.editing.clone() {
+            let at = crate::app::At { channel: self.open_id().unwrap_or_default().to_string(), ts };
             let text = self.outgoing(&words);
             if self.message(&at).is_some_and(|had| had.text != text) {
                 self.ask("edit", json!({"channel_id": at.channel, "ts": at.ts, "text": text}));

@@ -168,6 +168,17 @@ impl Message {
 
     /// Sort key. Slack ts is "seconds.micros", which sorts as a decimal string
     /// only because the integer part is fixed width for any date we care about.
+    /// The ts as whole seconds, which is what `when::ago` takes. Slack writes a ts as
+    /// "<seconds>.<micros>"; a ts that does not parse reads as zero, which draws no time
+    /// rather than a wrong one. The UI asked for this and the store is where the ts lives.
+    pub fn seconds(&self) -> i64 {
+        self.ts
+            .split('.')
+            .next()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }
+
     pub fn order_key(&self) -> f64 {
         self.ts.parse().unwrap_or(0.0)
     }

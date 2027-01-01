@@ -172,7 +172,7 @@ fn reference(app: &App, inside: &str, base: Style) -> (String, Style) {
         None => (inside, None),
     };
     if let Some(id) = target.strip_prefix('@') {
-        return mention(app, label.unwrap_or_else(|| app.name_of(id)));
+        return mention(app, &label.map(str::to_string).unwrap_or_else(|| app.name_of(id)));
     }
     if let Some(id) = target.strip_prefix('#') {
         let name = label.filter(|label| !label.is_empty()).unwrap_or_else(|| {
