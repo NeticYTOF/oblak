@@ -885,10 +885,19 @@ client crate, in any shape:
 - `statuses`. The status picker shows what the client already has; it never asks Slack.
 
 Four more appear only as a label or a decode and never in a request: `dnd`, `presence`, `threads`,
-`diagnostics`. `diagnostics` is the one that matters - it has a key binding (`app.rs:64`) and a card
-label (`app.rs:1801`), so a screen exists that would ask for it and nothing does. `threads` is
-redundant with `activity` filtered to followed threads, which the client does send. `presence` is
-redundant with `set_presence` plus the presence events. `dnd` is redundant with `snooze`.
+`diagnostics`.
+
+`diagnostics` is the one worth deciding about, and the decision is to wire it: it has a key binding
+(`app.rs:64`) and a card label (`app.rs:1801`), and the answer is the only thing that says why the
+client is showing what it is showing - memory, queue depth, whether the socket is up, which the
+`diagnostics` handler (`commands.go`, the end of the file) already assembles. Removing it would mean
+deleting a key binding and a card that the UI was given; wiring it is one `c.send` at the same place
+every other card action sends. It is not wired tonight because the card it draws was never checked
+against the answer shape, and a card that shows nothing is worse than a card that is not there.
+
+The other three stay unwired on purpose: `dnd` is `snooze`, `presence` is `set_presence` plus the
+presence events, and `threads` is `activity` filtered to followed threads, which the client does
+send.
 
 Not done, and it is the other half of this pass: the payload shape of each of the 69. Reading the
 name proves the button is wired; it says nothing about whether the arguments are the ones the
