@@ -663,6 +663,41 @@ What changes now that the tree is proved:
 - **PR #2 is open and unmerged** (`backend/audits` into `main`). His folder is checked out on `main` at `e249738`,
   and main does not move until he has seen it.
 
+## 15. the 04:00 window on 2 jan, and what it is for
+
+The branch is not the tree that was proved at 04:22 on 1 jan any more. Four patches landed after it (`830a110`,
+`5a2e17a`, `b6e6e84` and the docs), and the tests for them came with them: nine in the sidecar
+(`queue_test.go` 4, `queue_socket_test.go` 1, `session_death_test.go` 4) and four pasted into `kept.rs`. That is 199
+sidecar tests and 146 Rust tests on this branch, against 190 and 142 that were green.
+
+So this window is not a regression check, it is the first compile of:
+
+- `sidecar/queue.go` and the `emit`/`flush` wiring around it,
+- `dialError`, `refused`, the refusals counter and the `stop` channel,
+- `kept.rs`'s `aside`, the new `save` signature and its three call sites in `main.rs`.
+
+The order, one attempt each, failures verbatim:
+
+1. `cd sidecar && go test -p 1 -count=1 ./...`. These nine test files have never been compiled, so a compile error is
+   the likeliest result and the only thing to fix in the window - then the suite again, once.
+2. `cargo test --workspace` with `CARGO_BUILD_JOBS=1` and debug off. `main`'s tree does not need a second run: it was
+   proved at `e249738` and has not moved.
+
+What each new test is there to catch, so a failure reads as information rather than noise:
+
+- `TestASlowClientDoesNotKillTheSocket` waits five seconds for a pong from a fake Slack while the client's stdout is
+  an unread pipe. If it fails, the queue is not doing its job, and the failure message says which goroutine is stuck.
+- `TestTheReaderNeverWaitsOnAWrite` and `TestADroppedEventIsCountedAndSaidOnce` hold the queue's two promises: push
+  never waits, and what is dropped is counted and said once.
+- `TestTwoRefusedHandshakesInARowEndTheSession`, `TestABadNetworkIsNeverASignIn` and
+  `TestAGoodConnectionBetweenRefusalsResetsTheCount` hold the state machine's invariant: only a refusal is a sign-in.
+- `TestAnApiThatSaysTheSessionIsDeadStopsTheLoop` holds the `stop` channel, and is the one that would catch a
+  `cancel()` creeping back in place of it.
+- The four in `kept.rs` hold the store's two: what cannot be read is kept, and what cannot be written says so.
+
+A failure here is the result we wanted. Nothing gets softened to make it pass: if a test is wrong, the commit that
+changes it says which side was wrong and why, the way the five Go models were named on 1 jan.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
