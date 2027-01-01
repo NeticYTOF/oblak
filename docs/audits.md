@@ -1278,3 +1278,41 @@ can ask of Slack. Six findings, one of them worth a fix before the window.
 What this read does not cover: nothing here was run. Findings 1 and 2 need a run to prove, 3 to 5
 are visible in the source. Finding 1 is the one worth doing first, and it wants its own test - a
 fake that answers a rate limit to one of the six and the message that comes back to the person.
+
+## 23. `docs/protocol.md` against the code, done 1 jan
+
+The protocol doc is the contract the UI is written against, so a place where it promises more than
+the sidecar does is a bug in one of them. Four checks, one gap.
+
+What agrees, checked rather than assumed:
+
+- **The 8 MiB line limit.** `maxLineBytes` is 8 MiB (`ipc.go:17`), the scanner's buffer is raised to
+  it (`ipc.go:136`), and a write over it is refused (`ipc.go:72`). Without the `Buffer` call the
+  scanner would stop at 64 KB, which is the usual way this doc and the code drift apart.
+- **`history` is 50 by default and at most 200** (`api.go:224-226`), and nothing else pages.
+- **Every event in §3 has an emitter.** `message_new` looked like it had none until the frame
+  handler was read: `live.go:270` names it in a variable and emits it from there. A grep for
+  `emit("message_new"` answers zero and is wrong; the check has to be for the name anywhere.
+- **Reads run beside writes, eight at once** (`ipc.go:134-176`): ordered commands go through a
+  256-buffered channel to one goroutine, everything else gets a slot out of eight.
+
+The gap:
+
+**`ordered` covers 31 commands and the doc claims every command that changes something.** Thirteen
+that change something are missing from it: `create`, `invite`, `kick`, `archive`, `move`,
+`create_section`, `delete_section`, `open_dm`, `close_dm`, `add_bookmark`, `remove_bookmark`,
+`remind`, `finish_reminder` (`commands.go:23`). Each of those runs in the eight-wide pool, so two of
+them can be in flight at once and a later one can finish first: an `archive` can overtake a `rename`
+of the same channel, an `invite` can overtake a `kick` of the same person.
+
+Whether that matters is a judgement, not a fact: none of these pairs is likely to be clicked twice
+in the same second, and Slack resolves the last write. But the doc says "things that change
+something are done one at a time in the order they were asked for", and that is not what the code
+does. Either the thirteen go into `ordered` - one line each, and the cost is that a slow
+`create_section` waits behind a slow `invite` - or the doc says which commands are ordered and
+which are not. I would put them in `ordered`: the promise in the doc is the better behaviour, and
+the list is a map of names, so the change cannot break a caller.
+
+Also worth knowing while reading this file: `slow` (`upload`, `save_file`) only means "no sixty
+second patience", not "ordered". Two uploads can run at once, which is right, and a `send` can
+overtake an upload, which the doc says is also right.
