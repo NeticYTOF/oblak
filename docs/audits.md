@@ -1925,9 +1925,13 @@ handle - therefore never produces `Gone`. the client stays `live`, the frame loo
 `STILL`, and the screen waits for answers that cannot come. the person sees a still window, not
 a dead session.
 
-the fix is small and local: send `Gone` first, then report the last stderr line only if it
-arrives within a short wait. or keep the last line in an `Arc<Mutex<String>>` the reader thread
-reads at leisure, so `join` is not on the path to `Gone` at all.
+the fix, applied: the last complaint lives in an `Arc<Mutex<String>>` that the stderr thread
+writes and the reader thread reads, so `join` is off the path to `Gone` entirely. a crash writes
+its last words before it exits, so the reader gives them ten turns of fifteen milliseconds and
+then says whatever it has - bounded, and never as long as the child is alive. the two tests count
+the turns instead of sleeping through them: one checks that a complaint arriving on the third
+look is what the news says, the other that a child which never complains costs exactly the bound
+and no more.
 
 what a run would prove: a fake sidecar that prints nothing, closes stdout and sleeps ten
 seconds. today the window stays quiet; it should say the sidecar stopped.
