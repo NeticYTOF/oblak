@@ -1684,3 +1684,53 @@ the UI is that I do not touch it without a word. One line from him and it is a f
 the UI's own word for "there is nobody to ask any more" (`app.rs`, `cut_off`). Sharing one enum for
 both jobs is fine; what is not fine is a reader of the crate believing `dead` is something the
 sidecar will say. A comment on the variant would do it.
+
+## 29. the Rust store and the TUI's event handling, read for the seam, done 1 jan
+
+Only the parts that make a claim on the sidecar: what the store expects to receive, what the TUI
+reads out of an event or a reply, and what it does when a line does not parse. Nothing about drawing.
+
+### what holds, and how it was checked
+
+- **Every event the sidecar emits has an arm in the UI's event match**, all seventeen: session,
+  login, user_upsert, presence, snooze, typing_start, message_new, message_changed, message_deleted,
+  reaction, pinned, read, channel_upsert, channel_gone, elsewhere, stale, error. Nothing is sent
+  that the UI drops, and nothing is handled that is never sent.
+- **Every key the UI reads out of an event or a reply is a key the sidecar sends.** The list is
+  short - channel, channel_id, channels, id, keywords, last_read, mention, message, name, names, on,
+  open, path, presence, protocol, rgb, state, team_id, text, thread_ts, ts, unread, until, url, user,
+  user_id, user_name, users, what - and each one has a sender on the other side.
+- **The typed payloads are all defensive.** `WireChannel`, `WireSection`, `Message`, `Reaction` and
+  `FileRef` each carry `#[serde(default)]` at the container, so a field the sidecar omits is a
+  default rather than a parse failure. That matters because the sidecar omits empty fields
+  everywhere (`omitempty`), including `topic`, `purpose`, `presence`, `last_read` and `notify` on a
+  channel, and a section's `id` on the three sections Slack does not name.
+- **The sidecar's discovery is right**: `--sidecar PATH`, then `OBLAK_SIDECAR`, then the same
+  directory as the UI, then `PATH` (`main.rs`, `sidecar_path`), and the README's build line puts
+  `oblak-sidecar.exe` next to the UI, which is the case that has to work.
+- **The startup hello is real and nobody depends on its order**: the sidecar emits it before
+  `serve` (`main.go`), and the UI also asks for it as a command, so a sidecar that failed before
+  writing it still answers.
+- **A reaction is a delta and the UI applies it as one**: the sidecar sends
+  `{channel_id, ts, name, user_id, on}` and the UI finds the row and calls `Message::react`, matching
+  an alias to the name the pill already has. The window's comment that reactions "land by replacing
+  a row" is about edits; the delta path is the one that runs.
+
+### two near-misses worth recording as discipline
+
+1. **A serde attribute sits on the line above the struct.** I twice read a struct without its
+   `#[serde(default)]` line - because the context I printed started at the struct - and twice
+   concluded the sidebar and the message list could not parse real data. Both times the attribute
+   was there. The rule that would have saved both: print from three lines before the struct, not
+   from the struct.
+2. **Two queues with two numbers are not a contradiction.** `QUEUE_DEPTH` in the UI and `queueDepth`
+   in the sidecar are different queues. §25 has the correction.
+
+### one marginal note
+
+`Message::order_key` parses a ts into an `f64` and orders rows by it. An `f64` holds about 15 to 16
+significant digits and a Slack ts at 1.7e9 carries 16, so the resolution is roughly a quarter of a
+microsecond against Slack's microsecond fractions: two messages a microsecond apart still sort
+correctly, and two messages a hundred nanoseconds apart cannot exist because Slack's fractions are
+microseconds. It works, and it works by about a factor of four. If the window ever needs a tie
+breaker, compare the ts as two integers rather than as a float; there is no bug today.
