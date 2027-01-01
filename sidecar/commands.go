@@ -631,6 +631,20 @@ func (w *workspace) members(ctx context.Context, in args) (interface{}, error) {
 	return obj{"users": list, "next_cursor": got.Meta.Next}, nil
 }
 
+// withPresence fills in a presence the answer did not carry, from what the socket has already told
+// us. users.list and Slack's own people search have no presence in them, so without this a directory
+// read says nothing about who is around even when the session knows - which is the same gap as
+// dropping the event, one step further on.
+func (w *workspace) withPresence(u wireUser) wireUser {
+	if u.Presence != "" {
+		return u
+	}
+	if was, ok := w.user(u.ID); ok {
+		u.Presence = was.Presence
+	}
+	return u
+}
+
 // find asks Slack's own search box for channels or people.
 func (w *workspace) find(ctx context.Context, module, query string, items interface{}) error {
 	var got struct {
@@ -653,7 +667,8 @@ func (w *workspace) findUsers(ctx context.Context, in args) (interface{}, error)
 				if u.Deleted { // the paged path below hides them, so this one must too
 					continue
 				}
-				list = append(list, u.wire())
+				w.meet(u.wire())
+				list = append(list, w.withPresence(u.wire()))
 			}
 			return obj{"users": list, "next_cursor": ""}, nil
 		}
@@ -670,7 +685,8 @@ func (w *workspace) findUsers(ctx context.Context, in args) (interface{}, error)
 		for _, u := range got.Members {
 			has := strings.Contains(strings.ToLower(u.Name+" "+u.Profile.DisplayName+" "+u.Profile.RealName), query)
 			if has && !u.Deleted {
-				list = append(list, u.wire())
+				w.meet(u.wire())
+				list = append(list, w.withPresence(u.wire()))
 			}
 		}
 		if cursor = got.Meta.Next; cursor == "" || query == "" || len(list) >= 50 {
