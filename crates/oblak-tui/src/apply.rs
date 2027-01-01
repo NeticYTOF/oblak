@@ -18,6 +18,26 @@ const TYPING: Duration = Duration::from_secs(6);
 const READ: Duration = Duration::from_millis(700);
 /// How many times something is asked again when Slack says to slow down.
 const TRIES: u8 = 4;
+/// How long a screen may go unanswered before the person is told. A reply that never comes
+/// leaves whatever it was holding held for the rest of the session, so it is given up on
+/// rather than waited on.
+const PATIENCE: Duration = Duration::from_secs(20);
+/// A send is given longer. A slow send is Slack thinking, and a message given up on while it
+/// was in fact on its way would come back as a draft and then again as its own echo.
+const PATIENCE_SEND: Duration = Duration::from_secs(90);
+
+fn patience(cmd: &str) -> Duration {
+    match cmd {
+        "send" | "upload" => PATIENCE_SEND,
+        _ => PATIENCE,
+    }
+}
+
+/// What is said when nothing came back. Nobody asked for this one by name, so it is a sentence
+/// rather than a code the person has to learn.
+fn no_answer() -> WireError {
+    WireError { code: "no_answer".into(), message: String::new(), retry_after: None, fatal: false }
+}
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -1067,6 +1087,27 @@ impl App {
         }
     }
 
+    /// Give up on what was never answered, once, and let go of what it was holding. A channel
+    /// whose page never came would otherwise stop growing for the rest of the session with
+    /// nothing said about it, and a card would keep its spinner for ever.
+    fn give_up_on_what_was_never_answered(&mut self) {
+        let late: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(|(_, ask)| ask.sent.is_some_and(|at| at.elapsed() > patience(ask.cmd)))
+            .map(|(id, _)| *id)
+            .collect();
+        if late.is_empty() {
+            return;
+        }
+        for id in late {
+            if let Some(ask) = self.pending.remove(&id) {
+                refused(self, ask, &no_answer());
+            }
+        }
+        self.status = "no answer came; that is not being waited on any more".to_owned();
+    }
+
     /// Do what has come due. Called before every frame.
     pub fn tick(&mut self) {
         let now = Instant::now();
@@ -1088,6 +1129,7 @@ impl App {
                 Due::Look => {}
             }
         }
+        self.give_up_on_what_was_never_answered();
         if !self.live {
             return;
         }
@@ -1252,6 +1294,32 @@ mod tests {
             &line(r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"1766000900.0","user_id":"U2","text":"elsewhere"}}"#),
         );
         assert_eq!(app.messages.len(), before);
+    }
+
+    #[test]
+    fn an_ask_that_was_never_answered_is_said_once_and_lets_go_of_what_it_held() {
+        let mut app = App::new("x");
+        app.paging = true;
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+        // as if it had gone out ten minutes ago and nothing had come back
+        app.pending.get_mut(&7).unwrap().sent = Some(Instant::now() - Duration::from_secs(600));
+
+        app.tick();
+
+        assert!(app.pending.is_empty(), "an ask that is never answered is not waited on for ever");
+        assert!(!app.paging, "and the channel can be asked for another page");
+        assert!(app.status.contains("no answer"), "and the person is told: {}", app.status);
+    }
+
+    #[test]
+    fn an_ask_that_has_only_just_gone_out_is_left_alone() {
+        let mut app = App::new("x");
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+
+        app.tick();
+
+        assert_eq!(app.pending.len(), 1, "nothing is given up on in the first moments");
+        assert!(!app.status.contains("no answer"), "and nothing is said: {}", app.status);
     }
 
     #[test]

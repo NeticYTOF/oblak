@@ -1855,17 +1855,28 @@ in `ipc.go:17` - so the numbers agree. nothing ties them together. the rust cons
 by a test; the go one is only used by a test, so a change on the go side alone would not be
 caught, and the symptom would be a stuck ask rather than a failed test.
 
-the fix has two halves and only one of them is mine:
+the fix, applied on the client side:
 
-- sidecar: nothing to do, and a test worth having so it stays true. a fake slack that returns a
-  body over the limit for one request, and the assertion is that a reply with that id came back
-  at all. `client.go:139` is the line that makes it true.
-- client: a deadline per ask, and one sentence on the status line when it passes. the client
-  half is ui-adjacent but not drawing - it is a `Due::` entry and a status string, the same
-  mechanism `mark_read` and `typing` already use.
+- `Ask` carries `sent: Option<Instant>`, set in `App::sent`, which is the one place an ask goes
+  out and so the only place that could know when.
+- `App::tick` gives up on any ask older than its patience: twenty seconds for a screen, ninety
+  for a send and an upload, because a send given up on while it was in fact on its way would
+  come back as a draft and then again as its own echo.
+- giving up goes through `refused()` with a `no_answer` error, and that is the point of it: that
+  is the one path that already lets go of what an ask was holding. a `history` clears `paging`
+  so the channel pages again, a card clears `waiting`, a send keeps its text. one sentence on
+  the status line says what happened, and it is said once because the ask is out of `pending`
+  by then.
+- a reply that arrives after the deadline still lands, because `apply.rs` already keeps an
+  `or(guess)` for an id it does not know.
+
+the sidecar half needs nothing: `client.go:139` already answers an id whose reply could not be
+written with `too_large`.
 
 what a run would prove: a fake sidecar that answers one `history` and swallows the next. today
-the page never loads again. after the fix the status line says the answer did not come.
+the page never loads again. after this the status line says the answer did not come, and the
+channel asks again. the test plants an ask ten minutes old rather than sleeping for one, and a
+second test checks that a fresh ask is left alone.
 
 ### 31.2 quitting does not do what a dead sidecar does
 

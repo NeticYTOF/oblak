@@ -258,6 +258,8 @@ pub struct Ask {
     /// What to say when it has been done.
     pub said: String,
     pub tries: u8,
+    /// When it went out, so that one which is never answered can be given up on.
+    pub sent: Option<Instant>,
 }
 
 /// Something for the terminal or the system to do.
@@ -974,8 +976,9 @@ impl App {
         }
     }
 
-    /// It went out under this number.
-    pub fn sent(&mut self, id: u64, ask: Ask) {
+    /// It went out under this number, and from this moment.
+    pub fn sent(&mut self, id: u64, mut ask: Ask) {
+        ask.sent = Some(Instant::now());
         self.pending.insert(id, ask);
     }
 
