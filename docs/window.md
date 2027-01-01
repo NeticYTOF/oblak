@@ -1,0 +1,122 @@
+# the 04:00 window, step by step, with what green looks like
+
+written the night before, so the window checks a result against an expectation instead of accepting
+whatever comes back. every number here was counted from the tree at `856a5d7`; the commands are the
+ones the wake prompt runs, in the same order.
+
+a green run is not "no red text". it is these numbers, in this order, each one either matching or
+explained.
+
+## 1. free memory, before anything is compiled
+
+```
+Get-CimInstance Win32_OperatingSystem | Select-Object FreePhysicalMemory
+```
+
+`FreePhysicalMemory` is in kilobytes. **green: 1,572,864 or more**, which is 1.5 GB.
+below it: report the number and stop. a build that swaps is worse than a build that waits.
+
+## 2. the tree is the one that was pushed
+
+```
+git -C 'C:\Github Code etc v2\oblak-instinct' status --porcelain
+git -C 'C:\Github Code etc v2\oblak-instinct' rev-parse HEAD
+git -C 'C:\Github Code etc v2\oblak-instinct' ls-remote origin refs/heads/backend/audits
+git -C 'C:\Github Code etc v2\oblak-instinct' rev-list --count origin/main..HEAD
+```
+
+**green: no lines from `status`, the two hashes equal, and the count is 206 or more.**
+at `856a5d7` the count was 206. anything uncommitted at this point is work nobody will see.
+
+## 3. gofmt
+
+```
+gofmt -l sidecar
+```
+
+**green: nothing printed.** if it prints files, run `gofmt -l -w sidecar`, then `gofmt -l sidecar`
+again and it must print nothing. a file that stays listed is a file gofmt cannot parse, which is a
+build error wearing a different hat.
+
+## 4. the go tests
+
+```
+cd sidecar
+$env:CARGO_BUILD_JOBS = "1"
+go test -p 1 -count=1 ./...
+```
+
+**green: one line, `ok  github.com/NeticYTOF/oblak/sidecar`, and no `FAIL`.**
+**expected: 230 test functions** in 25 test files over 16 source files, and 10 `t.Run` sites that
+add subtests on top. with `-v` that is 230 `--- PASS` lines or more, never fewer: the count only
+grows, and a run that reports fewer has skipped a file, not passed it.
+runtime is not known yet, because nothing here has ever been compiled. record it; it becomes the
+baseline for every window after this one.
+
+if it fails to build, the failure is almost certainly one of the bets listed at the end of this
+page, and the compiler names the file, which names the bet.
+
+## 5. the two benchmarks
+
+```
+go test -bench=Shrink -benchmem -count=3 ./...
+```
+
+**green: six lines, two benchmarks three times each, and no `FAIL`.**
+expected shape: `BenchmarkShrinkOfABigPicture` and `BenchmarkShrinkOfABigPictureThroughTheInterface`,
+each with `ns/op`, `B/op` and `allocs/op`.
+**the number to check is the ratio, not a threshold.** the first is the fast path and the second
+goes through the `image.Image` interface; the fast one must not be slower and must not allocate
+more. if it is, the shortcut in `shrink` is wrong and the benchmark has just said so.
+record all six numbers in the report. they are the measurement `docs/memory.md` rule 3 is judged on.
+
+## 6. the rust half
+
+```
+cd ..
+$env:CARGO_BUILD_JOBS = "1"
+cargo test --workspace
+```
+
+**green: `test result: ok` for each of the four crates, and no `FAILED`.**
+**expected: 160 `#[test]` functions** across 36 files in `oblak`, `oblak-protocol`, `oblak-store`
+and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 160 or more.
+the tests that matter tonight, and the ones most likely to be wrong because no compiler has seen
+them:
+
+- `ctrl_c_does_not_throw_a_draft_away`, and `letting_go_of_a_change_keeps_what_was_there_before_it`,
+  both in `keymap.rs`, both asserting that a draft survives ctrl c.
+- `TestAThreadLongerThanOnePageIsFollowedToTheEnd` and `TestAThreadStopsAtFivePagesOfReplies` in the
+  go half, against the demo, 300 replies across two pages and 1,200 stopping at 1,000.
+
+## 7. the report, before anything is merged
+
+report, in this order: free memory, the head hash, gofmt's output, the go `ok` line with its count
+and runtime, the six benchmark numbers, and the four `test result` lines. then, and only then, the
+merge question, which is `docs/merge-plan.md` and not a judgement to be made at five in the morning.
+
+**if any step is red, stop at it.** the run is still useful: a named failure is worth more than a
+green run of the wrong thing, and nothing merges red.
+
+## what is a bet, and therefore where a red is most likely
+
+every test written on 1 jan was written without a compiler. the ones with the most riding on them:
+
+- the twelve commits of 1 jan, and the four tests added last: `mark_thread` and `slash` forms, the
+  thread paging pair, `TestAUserWithNeitherNameFallsBackToTheirHandle`,
+  `TestOurOwnProfileChangeIsSaidWithoutWaitingForSlack`, and the two ctrl c tests.
+- `wire.go`'s display name chain, three steps deep, and the `is_member` rule that absent is unknown.
+- the 60-second cache in Later and Activity, which is the only place a timer was added and the only
+  place `test_no_timers` cannot see.
+- `ipc.go`'s shutdown order, changed on 1 jan, which no test asserts directly.
+
+a red in any of those is the window working, not the window failing.
+
+## the four numbers to write down
+
+1. free memory in GB before the build.
+2. the go test count and its runtime.
+3. the six benchmark figures.
+4. the rust test count.
+
+they are what makes the next window able to say "this changed" instead of "this looks fine".
