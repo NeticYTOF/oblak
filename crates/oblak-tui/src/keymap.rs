@@ -2308,19 +2308,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
         }
     }
     if app.thread_open {
-        app.thread_open = false;
-        app.thread_root = None;
-        app.thread_messages.clear();
-        app.thread_participants.clear();
-        app.thread_cursor = 0;
-        // The count belonged to that opening of the pane: a new thread starts with nothing waiting
-        // (review-log 500).
-        app.new_replies = 0;
-        // Closing the pane cannot leave the keys in it: a pane that is not on screen must not be
-        // the thing the next keystroke goes to.
-        if app.focus == Focus::Thread {
-            app.focus = Focus::Main;
-        }
+        app.close_thread();
         return Action::None;
     }
     let m = match app.messages().get(app.msg_cursor) {
@@ -2329,14 +2317,7 @@ fn open_or_close_thread(app: &mut App) -> Action {
     };
     let root = m.thread_ts.clone().unwrap_or_else(|| m.ts.clone());
     let channel = m.channel_id.clone();
-    // Open the pane now, empty, rather than when the reply lands: the second press of
-    // `t` closes it, and until the page arrives it says there are no replies yet.
-    app.thread_root = Some(root.clone());
-    app.thread_messages.clear();
-    app.thread_participants.clear();
-    app.thread_cursor = 0;
-    app.new_replies = 0;
-    app.thread_open = true;
+    app.open_root(&root);
     Action::OpenThread(channel, root)
 }
 

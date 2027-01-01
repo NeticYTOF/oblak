@@ -2585,6 +2585,38 @@ impl App {
     pub fn thread_page(&self) -> Vec<&Message> {
         self.thread_messages.iter().collect()
     }
+    /// Open the thread pane on `root`, empty, rather than when the page lands: the key that opened
+    /// it closes it again, and until the replies arrive the pane says there are none yet
+    /// (review-log 500). The channel is the one the root's own message is in.
+    pub fn open_root(&mut self, root: &str) {
+        self.thread_root = Some(root.to_string());
+        self.thread_channel = self
+            .messages()
+            .get(self.msg_cursor)
+            .map(|message| message.channel_id.clone())
+            .or_else(|| self.open_id().map(str::to_owned));
+        self.thread_messages.clear();
+        self.thread_participants.clear();
+        self.thread_cursor = 0;
+        self.new_replies = 0;
+        self.thread_open = true;
+    }
+
+    /// Close the thread pane and forget what was in it. The waiting count belonged to that opening
+    /// of the pane, so the next thread starts with nothing waiting (review-log 500), and closing
+    /// cannot leave the keys in a pane that is no longer on screen.
+    pub fn close_thread(&mut self) {
+        self.keep_drafts();
+        self.thread_open = false;
+        self.thread_root = None;
+        self.thread_messages.clear();
+        self.thread_participants.clear();
+        self.thread_cursor = 0;
+        self.new_replies = 0;
+        if self.focus == Focus::Thread {
+            self.focus = Focus::Main;
+        }
+    }
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
