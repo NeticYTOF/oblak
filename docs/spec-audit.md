@@ -1,0 +1,64 @@
+# the ui spec against the code
+
+2 jan, before the window. `docs/ui-spec.md` is the first deliverable of this build: Opus writes the
+interface from it without reading the tree. A spec that states something the code does not do costs a
+day in the wrong direction, which is the comment fault one level up.
+
+This pass checks the claims that reading can settle: command names, the fields a command carries, what
+the sidecar answers, and whether the surface the spec describes exists. It does **not** check the
+visual and numeric claims (sections 4, 5, 7, 9 and the frame sketches in 10) - those need a frame, and
+none has been drawn since the merge.
+
+## where the spec promises something nothing implements
+
+**1. `mark_all_read` exists in 10.11 and nowhere else.** Line 925: "A `Mark all read` action exists
+behind a confirm." Nothing in the client sends `mark_all_read` - no `c.send`, no `app.outbox` ask - and
+the spec's own appendix row (line 1234) says it is waiting on a screen. The same document says both
+things. The sidecar has the command (`commands.go:56`, `markAllRead`); what is missing is the control.
+
+**2. Diagnostics is promised as a screen and the key does nothing.** 10.16 promises sidecar version,
+protocol version, session state, socket state, the last 20 errors, RSS of both processes, queue depth,
+image cache bytes, row counts, copyable with `y`. `Ctrl+Shift+D` does return `Action::Diagnostics`
+(`keymap.rs:264`), and `main.rs`'s arm for it is empty except for a comment saying why: the workspace's
+`diagnostics` answers a thinner shape than the pane draws, so wiring it now would be a pane that looks
+broken (`main.rs:1219-1227`). The spec should say the screen is waiting, the way the appendix does for
+five commands, or the pane should be drawn to the answer the sidecar actually gives.
+
+**3. Presence is never fetched.** 10.13: "Presence is fetched only for DMs in the visible sidebar
+range, never for the whole workspace." No code sends `presence` - not from the loop, not from the
+outbox. The client learns presence only from the websocket's `presence_change` and writes it with
+`set_presence`. The command exists in the sidecar (`commands.go:60`) and the spec's command table lists
+`presence` as asked by `app.rs, apply.rs, ui.rs`, which are matches on the *event* name rather than a
+send. So a DM row shows a dot when Slack happens to push one and nothing when it does not.
+
+**4. "Out of scope for v1" names things that are built.** 12.3 lists scheduled messages and reminders
+as out of scope. The client asks `schedule`, `scheduled`, `remind`, `reminders`, `unschedule` and
+`finish_reminder` (`cards.rs`, `complete.rs`), the sidecar answers all six, and the appendix gives each
+a row. Either the appendix is right and 12.3 is stale, or the surfaces should not be there.
+
+## where the spec is silent about what the code does
+
+- **The outbox.** Nothing in the spec says that a card's ask is sent verbatim and unchecked. That is
+  the mechanism behind both payload faults found tonight (`save_file`'s missing `to_path`, `open_dm`'s
+  dropped `say`), and a builder reading the spec would not know the rule it has to follow: a payload
+  must be complete at the moment it is pushed.
+- **`team_id`.** No handler in the workspace runtime reads it, and almost no ask sends it. The spec's
+  12.1 table says where fields come from but never says which of them the sidecar ignores.
+- **The five commands with no surface** are listed in the appendix and not in the screens. A builder
+  reading 10.11 will build the `Mark all read` control the appendix says does not exist yet.
+
+## checked and correct
+
+The appendix command table's 83 rows agree with the sidecar's `commands` map, and the five it calls
+unasked (`draft`, `login_cancel`, `mark_all_read`, `mark_thread`, `statuses`) really are unasked by
+either path. 12.1's sources for messages, reactions, pins, bookmarks, read cursor, search and files all
+match the handlers that fill them.
+
+## what this pass did not settle
+
+- Whether `typing` can say start and stop. The spec (10.13) describes both; the client's ask carries
+  only `channel_id` and `thread_ts` (`complete.rs:393`), with no flag, so the sidecar can only send one
+  of the two. Which one it sends is a two-line read in `live.go` that this pass did not do.
+- Every visual and numeric claim. Section 9's budgets, section 5's regions and the three frame
+  sketches need a drawn frame, and the last one predates the merge.
+
