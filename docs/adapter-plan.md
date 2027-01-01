@@ -1,0 +1,108 @@
+# option 1: opus's UI onto tonight's backend
+
+the plan for putting the interface on `backend/sessions` in front of the sidecar on `backend/audits`,
+without touching the sidecar's names. it is a mapping and a list of what the interface stops asking
+for, not the work itself.
+
+**the ground rule: the interface changes, the backend does not.** every rename below is one line in
+the Rust half. the backend keeps its names because 230 Go tests, `docs/protocol.md`,
+`docs/audits.md` and the demo workspace all say them, and renaming them would put every one of those
+out of date to save a match arm in Rust.
+
+the two vocabularies were read out of the two branches: sessions' `sidecar/ipc.go` dispatch and
+audits' `sidecar/commands.go` table. every name sessions' interface can send is one of the first
+column.
+
+## 1. same name, same meaning: nothing to do
+
+`hello`, `session`, `connect`, `sidebar`, `history`, `send`, `edit`, `delete`, `react`, `unreact`,
+`pin`, `unpin`, `pins`, `bookmarks`, `reactions`, `files`, `thread`, `join`, `leave`, `invite`,
+`kick`, `set_topic`, `set_status`, `set_presence`, `snooze`, `typing`, `person`, `directory`,
+`search`, `emoji`, `activity`, `channel_info`, `usergroups`, `permalink`, `open_dm`, `save_file`,
+`upload`.
+
+**42 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
+because they were both written from the same `docs/protocol.md` before they diverged.
+
+one caveat worth checking first, because it is cheap: `history` takes `channel_id`, `before` or
+`around`, and `limit` on both sides, but audits clamps `limit` to 50 by default and 200 at the most
+(`TestPageCap`), so an interface that asks for 300 gets 200 and must not assume otherwise.
+
+## 2. a different name for the same thing: one line in the UI
+
+| opus's UI asks | tonight's backend calls it | note |
+| --- | --- | --- |
+| `conversation_open` | `open_dm` | check the args: sessions names the people, audits takes `users` |
+| `people` | `directory` | audits' `directory` takes `kind`; `kind: "people"` is the same page |
+| `members` | `directory` | `kind: "members"` with a `channel_id` |
+| `channels_page` | `directory` | audits pages with `cursor`; the sidebar list itself is `sidebar` |
+| `follow_thread` | `subscribe_thread` | same handler, two names, one of them has to go |
+| `create_channel` | `create` | |
+| `rename_channel` | `rename` | |
+| `archive_channel` | `archive` | |
+| `search_files` | `search` | audits' `search` takes `kind: "files"` |
+| `save_thumb` | `thumb` | audits returns rgb rows to paint; sessions' name suggests a file on disk. check which the painter wants |
+| `own_profile` | `person` | `person` with our own user id |
+| `notify_settings_get` | `notify` | audits' `notify` both sets and reports the channel's level |
+| `unsnooze` | `snooze` | audits' `snooze` with `minutes: 0` ends it (`dnd.endSnooze`) |
+
+**13 renames.** each is one string in the Rust half and nothing else.
+
+## 3. what the interface stops asking for
+
+these have no equivalent, and pretending otherwise is how a port grows a second backend. each one
+becomes a card or a status line that says the feature is not in this build, which is what
+`docs/audits.md` already does for huddles, canvases and apps.
+
+| asks for | why it goes |
+| --- | --- |
+| `upload_begin`, `upload_commit`, `upload_finish`, `upload_cancel` | audits' `upload` takes a path and does ticket, bytes and complete in one command. the chunked path was sessions' own design; a cancelled upload is a command that does not come back rather than one that is withdrawn |
+| `drafts`, `save_draft`, `delete_draft` | audits keeps drafts in the interface (`App.drafts`) and never asks the sidecar. the server-side drafts list is sessions' |
+| `workspaces`, `connect_all` | audits' sidecar keeps other workspaces quiet (`quiet.go`) and has no command to list or connect them; the interface shows one workspace |
+| `presence`, `dnd` | presence arrives on the socket and `person` carries it; there is no separate command to ask |
+| `diagnostics` | there is no diagnostics surface on this backend |
+| `mark_all_read` | audits has `mark_read` per channel; a bulk one is new backend work, not a rename |
+| `prefs`, `prefs_get`, `set_pref`, `prefs_set` | audits splits this into `notify`, `set_keywords`, `mute` and `star`. the prefs screen narrows to those four, or it waits for a new command |
+| `logout`, `login` | audits' `login` is a subcommand of the binary, not a line on the protocol. signing in from the interface needs a new command before the sign-in card can work |
+| `upload_finish` | same as the split upload above |
+
+**nine groups.** the interface loses a drafts screen, a workspaces switcher, a diagnostics card, a
+prefs page in its present shape, and signing in from inside the client. those are the real cost of
+option 1, and they are features, not renames.
+
+## 4. what tonight's backend has that the interface never asks for
+
+free to leave alone, and free to use later: `saved`/`unsave`, `threads`, `mark_unread`,
+`mark_thread`, `slash`, `schedule`/`scheduled`/`unschedule`, `forward`, `remind`/`reminders`/
+`finish_reminder`, `move`, `create_section`/`delete_section`, `close_dm`, `add_bookmark`/
+`remove_bookmark`, `set_profile`, `set_purpose`, `mute`, `set_keywords`, `star`, `channels`,
+`commands`.
+
+## 5. the order the work goes in
+
+1. **the 42 that already match.** change nothing, run the interface against the demo sidecar
+   (`oblak demo`), and find out what breaks. it will be the reply shapes, not the names: audits'
+   `thumb` answers rgb rows, `directory` answers `users` plus `next_cursor`, `history` answers
+   `messages` plus `has_more`.
+2. **the 13 renames.** one commit, mechanical, and each one is provable by the demo answering.
+3. **the nine that go.** one commit that deletes the ask sites and puts a card where the screen was.
+   nothing here should touch the sidecar.
+4. **only then**, if he wants them: `mark_all_read`, a `login` command, and a prefs command. those
+   are backend work with tests, and they belong in the same queue as everything else the sidecar
+   owes.
+
+## 6. what this plan assumes, and what would break it
+
+- it assumes the interface's ask sites are a subset of what sessions' sidecar dispatches. they are,
+  by construction: the interface was written against that sidecar.
+- it assumes the two sides agree on the *shape* of a reply where the names agree. that is the one
+  assumption not yet tested, and step 1 is where it gets tested. if a reply's shape differs, the fix
+  is in the interface's deserialiser, not in the backend.
+- it does not assume anything about opus's theme, which is already on main (`e249738`) and which the
+  interface carries. nothing in this plan touches `palette.rs`, `theme.rs` or a single colour.
+
+## 7. what is not decided here
+
+whether option 1 is the right option at all. `docs/merge-plan.md` says what choosing it costs: the
+1,626 commits on `backend/sessions` stop being the trunk, and the sidecar they were written against
+stops being the one that ships. this page only says how, if that is the choice.
