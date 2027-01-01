@@ -2286,6 +2286,10 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            pinned: m.pinned,
+            is_broadcast: m.is_broadcast,
+            client_id: m.client_id,
+            bot_name: m.bot_name,
             ..Default::default(),
         })
         .collect();
@@ -2503,6 +2507,10 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            pinned: m.pinned,
+            is_broadcast: m.is_broadcast,
+            client_id: m.client_id,
+            bot_name: m.bot_name,
             ..Default::default(),
         })
         .collect();
@@ -2599,6 +2607,10 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            pinned: m.pinned,
+            is_broadcast: m.is_broadcast,
+            client_id: m.client_id,
+            bot_name: m.bot_name,
             ..Default::default(),
         })
         .collect();
