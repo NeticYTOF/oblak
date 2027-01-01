@@ -2468,7 +2468,8 @@ the commit that added it, or both. a row that cannot be proved from the tree say
 what would settle it. "partly" always carries its gap in the same row, because "partly" on its own
 is the word that hides everything. and the value this table turns on is `built, shown by the
 socket`: a command the sidecar can send whose only visible effect comes back as a gateway event
-rather than as the reply. a good number of the sixty-seven are that, and calling them "built"
+rather than as the reply. a good number of the 73 are that - the count is the command map, captured in
+`docs/coverage-raw.md` and regenerated rather than remembered - and calling them "built"
 without the distinction would overstate the client.
 
 the raw lists are in `docs/coverage-raw.md`: the command map, the gateway switch, the
