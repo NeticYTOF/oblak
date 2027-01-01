@@ -498,8 +498,7 @@ where
                 if let Some(c) = side.ipc() {
                     let _ = c.send(
                         "directory",
-                            "kind": "users",
-                        serde_json::json!({
+                        serde_json::json!({ "kind": "users",
                             "team_id": app.team_id,
                             "user_ids": ids,
                         }),
@@ -822,8 +821,7 @@ where
                         Some(c) => {
                             let _ = c.send(
                                 "directory",
-                                "kind": "users",
-                                serde_json::json!({ "team_id": app.team_id, "limit": 200 }),
+                                serde_json::json!({ "kind": "users", "team_id": app.team_id, "limit": 200 }),
                             );
                             // The groups come with the people, because both feed the one
                             // `@` list and a mention of a group is a different thing from a
@@ -1154,7 +1152,7 @@ where
                         app.ui.set("workspace", &team_id);
                         app.save_ui();
                         match side.ipc() {
-                            Some(_c) => {
+                            Some(c) => {
                                 let _ = c
                                     .send("connect", serde_json::json!({ "team_id": app.team_id }));
                                 let _ = c
@@ -1198,14 +1196,14 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Settings => match side.ipc() {
-                        Some(c) => {
+                                        Action::Settings => match side.ipc() {
+                        Some(_c) => {
                             // dnd and prefs are gone: this sidecar dispatches neither, so the
                             // notification switches had nothing to read and nothing to write.
                             // `notify` is the command it answers for that screen.
-                            if !app.self_id.is_empty() {
-                                // presence is gone: client.go dispatches six names and this is not one
-                                // of them. set_presence is the write it answers; there is no read.
+                            // presence is gone too: client.go answers six names before its command
+                            // map and this is not one of them. set_presence is the write it
+                            // answers; there is no read.
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -1242,8 +1240,7 @@ where
                                 Some(channel_id) => {
                                     let _ = c.send(
                                         "directory",
-                                            "kind": "members",
-                                        serde_json::json!({
+                                        serde_json::json!({ "kind": "members",
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
                                             "limit": 200,
@@ -1268,8 +1265,7 @@ where
                                     app.members_paging = true;
                                     let _ = c.send(
                                         "directory",
-                                            "kind": "members",
-                                        serde_json::json!({
+                                        serde_json::json!({ "kind": "members",
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
                                             "cursor": cursor,
@@ -1686,8 +1682,7 @@ fn invite_commands(
         ),
         (
             "directory",
-                "kind": "members",
-            serde_json::json!({
+            serde_json::json!({ "kind": "members",
                 "team_id": app.team_id,
                 "channel_id": channel_id,
                 "limit": 200,
@@ -1717,8 +1712,7 @@ fn kick_commands(
         ),
         (
             "directory",
-                "kind": "members",
-            serde_json::json!({
+            serde_json::json!({ "kind": "members",
                 "team_id": app.team_id,
                 "channel_id": channel_id,
                 "limit": 200,
