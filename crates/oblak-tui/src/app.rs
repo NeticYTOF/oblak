@@ -3135,6 +3135,7 @@ impl App {
         self.store.channel_mut(&id).rows_mut()
     }
 
+
     /// The row under the cursor, mutably, for a test's setup. Production reads it through
     /// `messages()` and changes it through `ChannelWindow::edit` (review-log 352).
     pub fn row_under_cursor(&mut self) -> Option<&mut Message> {
