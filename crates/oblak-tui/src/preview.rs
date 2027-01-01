@@ -92,8 +92,11 @@ pub fn too_large(path: &Path) -> bool {
         return false;
     };
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(file));
+    if decoder.read_info().is_err() {
+        return false;
+    }
     decoder
-        .read_info()
+        .info()
         .map(|i| over(i.width.into(), i.height.into()))
         .unwrap_or(false)
 }
@@ -151,9 +154,11 @@ fn decode_jpeg(reader: impl std::io::BufRead) -> Option<Rgb> {
     let mut decoder = jpeg_decoder::Decoder::new(reader);
     // The dimensions come from the header, before the decoder allocates anything: six megabytes of
     // jpeg is not a six-megabyte picture.
-    if let Ok(info) = decoder.read_info() {
-        if over(info.width.into(), info.height.into()) {
-            return None;
+    if decoder.read_info().is_ok() {
+        if let Some(info) = decoder.info() {
+            if over(info.width.into(), info.height.into()) {
+                return None;
+            }
         }
     }
     let pixels = decoder.decode().ok()?;

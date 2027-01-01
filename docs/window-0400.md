@@ -9,7 +9,10 @@ window that loses an hour to deciding.
 `main.go:47` builds `newClient(c)` and `main.go:58` runs `serve(os.Stdin, c, k)`. `newManager(c)` is
 called in exactly one place in the tree, `emitstall_test.go:58`. So the binary carries the
 `client`/`workspace` runtime, and the `manager`/`live` runtime in `sessions.go`, `runtime.go`,
-`live.go`, `notify.go` and `quiet.go` is compiled, unit-tested and dead.
+`notify.go` is compiled, unit-tested and dead. Not `live.go` or `quiet.go`: those two compile
+against the client package, and the client calls what they declare (`emit`, `hush`, `overhear`,
+`say`, `frame`, `keep`, `watch`, `listen`, `idOf`, `mentionsMe`). Tagging them broke the client
+build on 2 Jan, which is how this page was found to be wrong.
 
 A green build is green with half the sidecar dead. That is expected tonight. It is not a fault to fix
 in the window; it is the workstream after the gate (see `docs/audits.md`, "two runtimes in one
@@ -89,3 +92,41 @@ It also does not prove the Go side is tested, because it is not: the Go test pac
 since the merge, and `go build` never looks at a `_test.go` file. Everything in `sidecar` is unproven by
 tests until `docs/manager-deletion.md` step 1 lands. The Rust side is a different matter and step 7
 still runs it.
+## what the first run of this page changed
+
+Written after the 04:00 window on 2 Jan 2027, from what actually happened.
+
+**The gate's Go criterion is `go build ./...` plus `gofmt -l sidecar`, and nothing else.** It went
+green for the first time since the merge that morning. `go vet` is **expected red** and is not a
+regression: it type-checks `_test.go` files, and the test package cannot compile for three separate
+reasons - the manager's own tests reference the tagged names, four client test files need
+`toWireMessage`/`permalinkBase`/`permalinkTS`/`slackReaction` which still sit inside `runtime.go`,
+and `server`, `newServer`, `serveWith`, `newCache`, `errBadArgs`, `errNoSuchWorkspace`,
+`errUnknownUpload`, `maxSearchPage` and `retryAfterSeconds` are declared in no file at all. 329
+error lines in 60 files. Green vet needs either fifty tagged test files or the deletion, and
+neither belongs in a window.
+
+**Three files carry `//go:build manager`, not five.** `runtime.go`, `sessions.go` and `notify.go`.
+They are the sessions lineage's runtime, written against a different `api` type: 108 of the 115
+build errors were in them, and `runtime.go` calls `l.api.history` with six arguments where this
+package's takes four. The tag names the reason above it, because someone will otherwise remove it
+as tidiness.
+
+**The merge took app.rs's imports, and every symptom looked like a missing type.** app.rs kept
+five `use` lines where main has eighteen. `Draft`, `Look`, `Card`, `Theme`, `Motion` and `Complete`
+were all declared and all in `lib.rs` the whole time; restoring main's six crate-internal imports
+took app.rs from 22 errors to 2. Before treating a type as missing, check the file's `use` block
+against the branch it came from.
+
+**What the tag hid, and where it went.** `wireCard` to `wire.go`, `markAllReadCap` to `caps.go`.
+The client's diagnostics no longer prints the manager's numbers: no `page_cache_seconds` (the
+client has no page cache), `upload_bytes` is `maxUpload` (1 GiB, which `files.go` enforces) rather
+than the manager's 40 MiB, and no `download_bytes` (the client has no download cap). A number that
+describes nothing is worse than an absent key.
+
+**The Rust is still red** - 99 `cargo check -p oblak-tui` errors after the syntax faults and the
+imports - and they are one question, not ninety-nine: the UI files are written against a different
+shape of `Row`, `Person`, `Reaction`, `FileRef` and `App`. The rule that sorts them: data the wire
+carries grows the backend type, with the payload key and the builder named in a comment; vocabulary
+and shape the UI invented conforms to the backend. The remaining fields, by where the datum comes
+from, are the next piece of work.
