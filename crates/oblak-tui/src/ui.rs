@@ -963,9 +963,6 @@ fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The settings list: one list, grouped, the row under the cursor lit. A changeable row
-/// ends in the two arrows that change it; a row that only reads has no arrows, so the
-/// list never looks like it is hiding a control.
 /// What a settings row's tail promises, and nothing more: nothing for a row that only reads, the
 /// key that opens it for a row that opens a prompt or a picker, the arrows for a value that changes
 /// where it sits. 10.16 asks that a row that only reads has no arrows, so the list never looks like
@@ -1005,6 +1002,9 @@ fn settings_label_width(longest: usize, width: usize) -> usize {
     longest.clamp(20, 32).min(width.saturating_sub(8)).max(6)
 }
 
+/// The settings list: one list, grouped, the row under the cursor lit. A changeable row
+/// ends in the two arrows that change it; a row that only reads has no arrows, so the
+/// list never looks like it is hiding a control.
 fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 347).
     let pane = area;
@@ -1130,10 +1130,6 @@ fn draw_settings(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The keymap, one page at a time. A line with no key is a group heading, so the list
-/// reads as four short lists rather than thirty rows.
-/// The settings hint line, which says how much of the list is out of sight: a screen that
-/// silently hides half its rows looks like a screen that only has half the rows.
 /// The line under the file picker and the react picker while either has the keys. Both were one raw
 /// string, and at 40 columns the box cut them to `\u2026 backspace` and `\u2026 arrows move`, so neither named
 /// a way out (review-log 605). The middle key gives way before the way out does.
@@ -1288,6 +1284,8 @@ fn settings_keys(width: usize) -> String {
     fit_hint(least, width)
 }
 
+/// The settings hint line, which says how much of the list is out of sight: a screen that
+/// silently hides half its rows looks like a screen that only has half the rows.
 fn settings_hint(start: usize, room: usize, total: usize, width: usize) -> String {
     // The keys that change a value are `h`/`l`, which 10.16 names, and the footer named neither:
     // `enter changes` described the value rows and hid the two keys a person would reach for. `enter`
@@ -1633,6 +1631,8 @@ fn workspaces_keys(width: usize) -> String {
     fit_hint(least, width)
 }
 
+/// The keymap, one page at a time. A line with no key is a group heading, so the list
+/// reads as four short lists rather than thirty rows.
 fn draw_help(f: &mut Frame, area: Rect, app: &App) {
     // At 20x6 the pane is two rows tall and 80% of two rows is a box with no interior: a frame that
     // says nothing at all. One line says what the pane is and what to do about it (review-log 538).
