@@ -858,6 +858,12 @@ pub struct App {
     pub emoji_query: String,
     /// Where the last file was saved, waiting for the loop to hand it to the opener.
     pub last_saved: Option<String>,
+    /// When the last typing notification went out, so a keystroke every 200ms does not ask
+    /// Slack every time. Client state, not anything Slack sends: complete.rs:389 sets it.
+    pub typed: Option<Instant>,
+    /// This person's own presence, which only the UI holds: cards.rs:1017 asks whether it is
+    /// Away to sort the menu. Not from Slack, so it is App state rather than a store field.
+    pub presence: Presence,
     pub upload_name: Option<String>,
     pub upload_percent: u32,
     /// A file being saved: its name, and how far the bytes have got. `None` for the percent means
@@ -1947,6 +1953,8 @@ pub fn pick_entries(dir: &str) -> Vec<String> {
 impl App {
     pub fn new(team: &str) -> Self {
         Self {
+            presence: Presence::Unknown,
+            typed: None,
             // the ten fields the merge lost
             commands: Vec::new(),
             complete: None,
