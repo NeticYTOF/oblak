@@ -444,9 +444,9 @@ names where it is enforced and how a test catches it.
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
 | Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
 | Decoded image bytes | 48 pictures, flushed when full | `app.rs` | `pictures_are_bounded_by_a_count_and_a_flush` |
-| Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
-| Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
-| History page | 50 default, 200 max | sidecar | `test_page_cap` |
+| Sidecar cached channels | 4 x 200 messages | sidecar | `TestCacheCap` (sidecar, `client_test.go`) |
+| Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `TestQueueingNeverWaitsOnAStuckWriter`; **no test drives the queue to overflow** (2 jan) |
+| History page | 50 default, 200 max | sidecar | `TestPageCap` (sidecar, `api_test.go`); `test_page_cap` was the old name |
 
 **State on this branch, 1 jan:** almost every `perf_*` and `test_*` in the last column above
 is a name to write, not a name that exists. The three that do exist are `test_frame_limit`,
