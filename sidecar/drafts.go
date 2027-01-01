@@ -31,10 +31,10 @@ import (
 )
 
 type draft struct {
-	ID       string `json:"id"`
-	Channel  string `json:"channel_id"`
-	ThreadTS string `json:"thread_ts"`
-	Text     string `json:"text"`
+	ID       string       `json:"id"`
+	Channel  string       `json:"channel_id"`
+	ThreadTS string       `json:"thread_ts"`
+	Text     string       `json:"text"`
 	Created  draftSeconds `json:"date_created"`
 	// the web client stores a draft as destinations and blocks, and a client that reads
 	// only channel_id and text sees a draft with no channel and no words in it

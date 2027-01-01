@@ -304,24 +304,24 @@ type workspace struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu       sync.Mutex
-	hellos   int                  // frames of hello: the first is the connection, the rest are reconnects
-	missed   map[string]time.Time // people who could not be fetched, and when
-	close    int                  // the last websocket close code Slack gave, and its words
+	mu        sync.Mutex
+	hellos    int                  // frames of hello: the first is the connection, the rest are reconnects
+	missed    map[string]time.Time // people who could not be fetched, and when
+	close     int                  // the last websocket close code Slack gave, and its words
 	closeText string
-	users    map[string]wireUser
-	seen     map[string]uint64 // when each was last met or read, for eviction
-	screen   map[string]bool   // who the last answer drew, which eviction never takes
-	tick     uint64
-	asking   map[string]chan struct{}
-	watched  []string // whose presence is wanted
-	sock     *socket
-	live     bool // a socket that has answered hello, so Slack is delivering
-	stop     chan struct{}
-	stopOnce sync.Once
-	q        *queue // events on their way to the client, written by one goroutine
-	lookups  chan struct{}
-	tally    tally // of one that is not open
+	users     map[string]wireUser
+	seen      map[string]uint64 // when each was last met or read, for eviction
+	screen    map[string]bool   // who the last answer drew, which eviction never takes
+	tick      uint64
+	asking    map[string]chan struct{}
+	watched   []string // whose presence is wanted
+	sock      *socket
+	live      bool // a socket that has answered hello, so Slack is delivering
+	stop      chan struct{}
+	stopOnce  sync.Once
+	q         *queue // events on their way to the client, written by one goroutine
+	lookups   chan struct{}
+	tally     tally // of one that is not open
 	// what a screen was answered and when, so a second open in the same minute is free
 	savedFor    time.Time
 	savedOut    interface{}

@@ -600,7 +600,6 @@ func (d *demoSlack) person(id string) obj {
 	return nil
 }
 
-
 // page cuts a list into the page a request asked for, the way Slack's cursor does: the cursor
 // is opaque to the caller and is an offset here, and it is empty when the list is finished.
 // Slack's docs for conversations.list, users.list and conversations.members all say the
