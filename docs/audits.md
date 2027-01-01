@@ -2488,7 +2488,7 @@ takes it. this section is finished and every row is provable.
 | `message`, ordinary | `message_new` | `heard("message_new")` → `arrive` |
 | `message` subtype `message_deleted` | `message_deleted` | `heard("message_deleted")` |
 | `message` subtype `message_changed`, `message_replied` | `message_changed`, with the new message out of `e.Message` | `heard("message_changed")` |
-| `message` subtypes `channel_topic`, `channel_purpose`, `channel_name` and the group twins | `refresh` → `channel_upsert` | `heard("channel_upsert")` → `upsert` |
+| `message` subtypes `channel_topic`, `channel_purpose`, `channel_name` and their group twins `group_topic`, `group_purpose`, `group_name` | `refresh` → `channel_upsert` | `heard("channel_upsert")` → `upsert` |
 | `reaction_added`, `reaction_removed` | `reaction` | `heard("reaction")` |
 | `user_typing` | `typing_start` | `heard("typing_start")` |
 | `presence_change`, `manual_presence_change` | `presence` | `heard("presence")` |
