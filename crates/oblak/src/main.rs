@@ -668,11 +668,17 @@ where
                         app.opening = Some(id.clone());
                         match side.ipc() {
                             Some(c) => {
+                                // `history`, not `open_dm`: a channel in the sidebar is already a
+                                // conversation, and opening it is asking for its page. `open_dm`
+                                // takes a list of user ids and calls `conversations.open`
+                                // (`commands.go:1583`), so a channel id in its `channel_id` field
+                                // was a request Slack refuses - and the channel never opened.
                                 let _ = c.send(
-                                    "open_dm",
+                                    "history",
                                     serde_json::json!({
                                         "team_id": app.team_id,
                                         "channel_id": id,
+                                        "limit": app.history_page(),
                                     }),
                                 );
                             }
