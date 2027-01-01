@@ -2248,6 +2248,7 @@ fn next_search_kind(kind: &str) -> &'static str {
     }
 }
 
+/// The search prompt: letters edit the query, enter asks, tab cycles the kind, esc clears and closes.
 fn search_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
@@ -2398,6 +2399,7 @@ fn thread_older(app: &mut App) -> Action {
     Action::ThreadOlder(channel, root, cursor)
 }
 
+/// The thread pane's keys: j/k move, up past the first reply asks for the page before it, esc goes back.
 fn thread_keys(app: &mut App, key: KeyEvent) -> Action {
     // `g g` is read from the same pending flag the main list uses. The two panes never have the
     // keys at once, so one flag is enough and a second one would be a second thing to reset.
@@ -2598,6 +2600,7 @@ fn open_activity(app: &mut App) -> Action {
     Action::Activity
 }
 
+/// The sidebar: j/k move, h/l open and close sections, n/N jump to the next unread row, A opens activity.
 fn sidebar_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Up | KeyCode::Char('k') => {

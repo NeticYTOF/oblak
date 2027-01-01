@@ -2004,8 +2004,6 @@ fn file_row(app: &App, file: &crate::app::ChannelFile, width: usize) -> String {
     format!(" {}  {}", fit(&name, name_w), tail_text)
 }
 
-/// 10.21: the open channel's files, newest first, in a box the way every other pane is drawn. The
-/// rows come first and the box is drawn to them (review-log 342).
 /// 10.24's row: the handle a person types, then the group's name. The handle is the half that gets
 /// typed, so it is the last thing cut: the name gives way first, and at a width too narrow for both
 /// the row is the handle alone (review-log 651).
@@ -2076,6 +2074,8 @@ fn draw_groups(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// 10.21: the open channel's files, newest first, in a box the way every other pane is drawn. The
+/// rows come first and the box is drawn to them (review-log 342).
 fn draw_files(f: &mut Frame, area: Rect, app: &App) {
     let pane = area;
     let area = box_inner(box_rect(pane, None));
