@@ -815,3 +815,237 @@ real token, and each is small enough that the first sign-in settles it.
 
 None of the four blocks a build or a merge. Each is a question the first real sign-in answers in a minute, and
 each is written down here so the answer lands in one place instead of in a memory of what was tried.
+
+## 19. `connect` takes the session away before it knows the new one works, planned 1 jan
+
+Found reading `client.go` end to end. `connect` changes what is on screen before it asks Slack
+anything, so a switch to a team Slack refuses costs the person the session that was working.
+
+Three separate bites, one order:
+
+1. `client.go:212` swaps to nil before `authTest`. A refused team therefore leaves nothing open:
+   the working workspace is cancelled, the refused one is not installed, and every command
+   answers `no_session` until the person connects again. The person did nothing wrong and the
+   thing they were using is gone.
+2. A connect that gets no verdict at all (500, connection refused, the 20s timeout) still
+   installs the candidate and cancels the old one, so a network blip during a switch costs the
+   session that was working.
+3. `defer k.overhear(who.TeamID)` runs with the refused team as "open". After a refused connect
+   the team that is still open gets a quiet workspace started on top of it, so `quiet[T1]` holds
+   a second workspace for T1 while T1's real one is open, and every count it hears is drawn
+   twice.
+
+The order to change to: build the candidate, ask Slack, then change what is on screen.
+
+### the body
+
+Everything from `k.switching.Lock()` to the last return becomes this. The lookup above it
+(`who`, `errNoSession`) is untouched.
+
+```go
+	k.switching.Lock()
+	defer k.switching.Unlock()
+
+	// build the candidate and ask Slack about it before anything on screen changes: a
+	// session Slack refuses must not take away the one that was working
+	w := newWorkspace(who, k.out)
+	ctx, cancel := context.WithTimeout(w.ctx, 20*time.Second)
+	_, err := w.api.authTest(ctx)
+	cancel()
+	if err != nil {
+		w.cancel()
+		if ended(err) {
+			_ = k.out.emit("session", who.public("expired"))
+			return nil, err
+		}
+		// no verdict from Slack is not a dead session. With one already open, that one
+		// stays and the switch is refused here; on a cold start the socket keeps trying,
+		// which is what a person opening the app with the network down needs.
+		if open := k.current(); open != nil {
+			return nil, err
+		}
+	}
+	k.hush(who.TeamID)
+	k.swap(w)
+	_ = k.out.emit("session", who.public("connecting"))
+	k.overhear(who.TeamID)
+	go w.listen()
+	return who.public("connecting"), nil
+```
+
+What moved and why:
+
+- `k.swap(nil)` is gone. Nothing is cancelled until Slack has answered.
+- `k.hush(who.TeamID)` moved after the answer: it cancels a quiet workspace for the team being
+  opened, and there is no reason to stop listening to it when the open is refused.
+- `defer k.overhear(who.TeamID)` is gone, replaced by one call on the path that opens. The
+  refused path changes nothing that is open, so there is nothing to restore; and the call now
+  always names the team that is actually open, which is the third bite.
+- the cold start keeps today's behaviour on purpose: no verdict and nothing open still installs
+  the workspace, emits `connecting` and listens, so the socket's retry loop is still reachable.
+  Only a connect with something already open is refused.
+- the `session` events are the same shape as today. The one difference is that `sessions()`
+  still reports the old team as open, which is the truth.
+
+### the tests
+
+New fake in `forms_test.go`, next to `aSlackThatAnswers`: same shape, but it answers by the
+token it is sent, because the whole of these tests is one good session and one bad one.
+
+```go
+// aSlackThatAnswersPerToken answers by the token it is sent, so one saved session can be good
+// and the next refused, which is the whole of what connect is tested for here.
+func aSlackThatAnswersPerToken(t *testing.T, answer func(token string) (int, string)) (*httptest.Server, func() []posted) {
+	t.Helper()
+	var mu sync.Mutex
+	var all []posted
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		method := strings.TrimPrefix(r.URL.Path, "/api/")
+		mu.Lock()
+		all = append(all, posted{method: method, form: r.PostForm})
+		mu.Unlock()
+		status, body := answer(r.PostForm.Get("token"))
+		rw.Header().Set("Content-Type", "application/json")
+		rw.WriteHeader(status)
+		_, _ = rw.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []posted {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]posted(nil), all...)
+	}
+}
+```
+
+The test the fix is for: the old session is still open and still answers after a refused connect.
+
+```go
+func TestAConnectSlackRefusesLeavesTheOpenSessionWorking(t *testing.T) {
+	var srv *httptest.Server
+	srv, _ = aSlackThatAnswersPerToken(t, func(token string) (int, string) {
+		if token == "xoxc-one" {
+			return 200, `{"ok":true,"team_id":"T1","user_id":"U1","user":"aarav","url":"` + srv.URL + `/"}`
+		}
+		return 200, `{"ok":false,"error":"invalid_auth"}`
+	})
+	var buf bytes.Buffer
+	k := newClient(newConn(&buf))
+	defer k.stop()
+	k.load = func() []session {
+		return []session{
+			{TeamID: "T1", TeamName: "acme", Token: "xoxc-one", Cookie: "d=one", APIBase: srv.URL + "/"},
+			{TeamID: "T2", TeamName: "other", Token: "xoxc-two", Cookie: "d=two", APIBase: srv.URL + "/"},
+		}
+	}
+	if _, err := k.connect("T1"); err != nil {
+		t.Fatalf("the first connect: %v", err)
+	}
+	was := k.current()
+	if was == nil {
+		t.Fatal("T1 did not open, so there is nothing to keep")
+	}
+
+	if _, err := k.connect("T2"); err == nil {
+		t.Fatal("a team Slack refuses was connected")
+	} else if !said(err, "invalid_auth") {
+		t.Errorf("the refusal came back as %v, wanted invalid_auth and not no_session", err)
+	}
+
+	if k.current() != was {
+		t.Fatal("the refused connect took away the session that was working")
+	}
+	if was.ctx.Err() != nil {
+		t.Error("the working session was shut")
+	}
+	if _, err := was.api.authTest(context.Background()); err != nil {
+		t.Errorf("the working session no longer answers Slack: %v", err)
+	}
+	k.mu.Lock()
+	_, eavesdropping := k.quiet["T1"]
+	k.mu.Unlock()
+	if eavesdropping {
+		t.Error("the refused connect started a second workspace on the team that was open")
+	}
+}
+```
+
+A blip is not a refusal, and costs nothing either:
+
+```go
+func TestAConnectWithNoVerdictLeavesTheOpenSessionWorking(t *testing.T) {
+	var srv *httptest.Server
+	srv, _ = aSlackThatAnswersPerToken(t, func(token string) (int, string) {
+		if token == "xoxc-one" {
+			return 200, `{"ok":true,"team_id":"T1","user_id":"U1","user":"aarav","url":"` + srv.URL + `/"}`
+		}
+		return 500, `{"ok":false,"error":"internal_error"}`
+	})
+	var buf bytes.Buffer
+	k := newClient(newConn(&buf))
+	defer k.stop()
+	k.load = func() []session {
+		return []session{
+			{TeamID: "T1", TeamName: "acme", Token: "xoxc-one", Cookie: "d=one", APIBase: srv.URL + "/"},
+			{TeamID: "T2", TeamName: "other", Token: "xoxc-two", Cookie: "d=two", APIBase: srv.URL + "/"},
+		}
+	}
+	if _, err := k.connect("T1"); err != nil {
+		t.Fatalf("the first connect: %v", err)
+	}
+	was := k.current()
+
+	if _, err := k.connect("T2"); err == nil {
+		t.Fatal("a connect that got no answer from Slack was installed anyway")
+	}
+	if k.current() != was {
+		t.Fatal("a 500 from Slack cost the session that was working")
+	}
+}
+```
+
+And the guard against the fix over-reaching, that a cold start with no answer still opens:
+
+```go
+func TestAConnectWithNoVerdictOnAColdStartStillOpens(t *testing.T) {
+	srv, _ := aSlackThatAnswersPerToken(t, func(token string) (int, string) {
+		return 500, `{"ok":false,"error":"internal_error"}`
+	})
+	var buf bytes.Buffer
+	k := newClient(newConn(&buf))
+	defer k.stop()
+	k.load = func() []session {
+		return []session{{TeamID: "T9", TeamName: "acme", Token: "xoxc-nine", Cookie: "d=nine", APIBase: srv.URL + "/"}}
+	}
+	got, err := k.connect("T9")
+	if err != nil {
+		t.Fatalf("a cold start with no answer from Slack: %v", err)
+	}
+	if k.current() == nil {
+		t.Fatal("nothing is open after a cold start that got no answer")
+	}
+	if m, ok := got.(obj); !ok || m["state"] != "connecting" {
+		t.Errorf("the cold start answered %v, wanted the session as connecting", got)
+	}
+}
+```
+
+Seen failing, before the fix, so the fix is the thing being tested:
+
+- the first test fails today at `k.current() != was`: `connect` swaps to nil, so `current()` is nil.
+- the second fails today too: a 500 falls through to `k.swap(w)`, so `current()` is T2.
+- the third passes today by design: it is the guard, not the fix.
+
+### what to check by eye, not by test
+
+- `demo.go` has its own `auth.test` answer and its own connect path. Grep it for the same
+  `swap(nil)`-before-the-answer order and report what it does; the fake above cannot reach it.
+- the UI side is not mine. If the screen clears the open conversation on any `session` event
+  whose team is not the open one, this fix will still look like a reset to the person even
+  though the session survived. Note it for Opus rather than touching it.
+- `listen()` against the fake answers `invalid_auth` to whatever it dials, so T1's socket is
+  refused twice, says `session expired` for T1 and stops dialling (`live.go:26-72`). It does
+  not cancel the workspace, which is why `was.ctx.Err()` stays nil and why `was.api.authTest`
+  still answers afterwards. Do not add an assertion on the socket events here: this test is
+  about the order of the swap.
