@@ -126,6 +126,41 @@ impl Message {
         }
     }
 
+    /// A reply that shows in its thread and nowhere else.
+    pub fn is_reply(&self) -> bool {
+        self.thread_ts.as_ref().is_some_and(|root| *root != self.ts)
+    }
+
+    /// Somebody's reaction, put on or taken off. Twice is the same as once.
+    ///
+    /// main keeps the list of who reacted. This branch keeps a count and whether one of them is
+    /// the reader, because those are the two things a row draws and a list of every reactor would
+    /// grow with the workspace. So the only reactor this can model is the reader, which is what
+    /// the one caller in the interface passes: our own reaction, added or taken off. A reaction
+    /// that arrives from Slack goes through apply.rs's own function instead, because the event
+    /// says who made it and this shape cannot carry that.
+    pub fn react(&mut self, name: &str, user: &str, on: bool) {
+        let ours = !user.is_empty();
+        match self.reactions.iter_mut().find(|had| had.name == name) {
+            Some(had) => {
+                if on {
+                    had.count += 1;
+                    had.mine = ours;
+                } else if had.count > 1 {
+                    had.count -= 1;
+                    had.mine = false;
+                } else {
+                    self.reactions.retain(|had| had.name != name);
+                }
+            }
+            None => {
+                if on {
+                    self.reactions.push(Reaction { name: name.to_string(), count: 1, mine: ours });
+                }
+            }
+        }
+    }
+
     /// Sort key. Slack ts is "seconds.micros", which sorts as a decimal string
     /// only because the integer part is fixed width for any date we care about.
     pub fn order_key(&self) -> f64 {
