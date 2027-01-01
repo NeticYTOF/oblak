@@ -716,6 +716,33 @@ Written before the window runs, so the morning has an order instead of a decisio
    are enforced somewhere; whether a file over the limit is refused with a sentence a person can act on, or fails
    halfway, has not been read.
 
+## 17. `sidecar/client.go` end to end, done 1 jan
+
+The command loop, the workspace switch and the people cache. Six things, one of them a bug.
+
+1. **A switch to a team whose session is dead logs you out of the team you were using.** `connect` calls
+   `k.swap(nil)` (`client.go:213`) *before* `authTest`, and only puts the new workspace in place if the test passes.
+   So picking a team whose session Slack has refused closes the session that was working, and the client is left with
+   nothing open at all. The fix is the other order: build the workspace, test it, and swap only when it answers - the
+   old one stays on screen until then, which is also what a person would expect.
+2. **`user_upsert` is the one event the queue cannot merge.** Every person met emits one (`meet`, `client.go:346`), and
+   a page of two hundred messages names dozens of people. None of those merge today, so a burst of them can push
+   message events out of a full queue. `mergeKey` should carry `user_upsert` keyed by user id: only the newest record
+   of a person is worth drawing.
+3. **A person who cannot be looked up is asked for again on every page that names them.** `look` gives up after one
+   non-rate-limit error (`client.go:409`) and nothing records the failure, so `know` starts a fresh lookup next time.
+   Not a bug - the cost is one API call - but it is the shape that becomes a bug if a workspace has many of them.
+4. **`meet` evicts a random person at two thousand** (`client.go:341`). Someone on screen can be evicted and then
+   re-asked for by the next page. Documented as "this side does not grow with the workspace", and it is; worth
+   knowing that the eviction is random rather than oldest.
+5. **The flush after a command drains whatever workspace is current *after* the command, not the one it ran on.** For
+   `connect` and `logout` that is a different workspace, or none. Harmless today: a swapped-out workspace's queue is
+   drained by its own shutdown, and the events a swap emits go through `k.out.emit` directly rather than the queue.
+   Worth knowing before anything else is moved onto the queue.
+6. **`switching` is held for the whole `authTest`,** up to twenty seconds, and commands do not take it: they read
+   `k.current()`, which is nil mid-switch, so they answer `no_session` rather than blocking. That is the right trade,
+   and it is worth stating because it is the difference between a UI that waits and one that says why.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
