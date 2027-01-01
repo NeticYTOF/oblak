@@ -85,6 +85,7 @@ typing{channel_id, thread_ts?}
 react{channel_id, ts, emoji, others[]}  unreact{…}
 emoji{}                                 → names[], aliases{}
 pin{channel_id, ts}  unpin{…}           pins{channel_id}   → found[]
+reactions{channel_id, ts}                → reactions[]  who reacted, all of them
 save{channel_id, ts, at?}  unsave{…}    saved{}            → found[], due
 remind{text, at}  reminders{}  finish_reminder{id}
 

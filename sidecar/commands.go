@@ -42,7 +42,8 @@ var commands = map[string]handler{
 
 	"react": (*workspace).react, "unreact": (*workspace).unreact, "emoji": (*workspace).emojiList,
 	"pin": (*workspace).pin, "unpin": (*workspace).unpin, "pins": (*workspace).pins,
-	"save": (*workspace).save, "unsave": (*workspace).unsave, "saved": (*workspace).saved,
+	"reactions": (*workspace).reactions,
+	"save":      (*workspace).save, "unsave": (*workspace).unsave, "saved": (*workspace).saved,
 
 	"mark_read": (*workspace).markRead, "mark_unread": (*workspace).markUnread, "mark_thread": (*workspace).markThread,
 	"subscribe_thread": (*workspace).subscribe, "threads": (*workspace).threads, "activity": (*workspace).activity,
@@ -971,6 +972,31 @@ func (w *workspace) pins(ctx context.Context, in args) (interface{}, error) {
 		}
 	}
 	return obj{"found": w.wires(in.ChannelID, from)}, nil
+}
+
+// reactions is who reacted with what, all of them. A message carries a truncated
+// list once it has more than a few reactors - protocol.md says so of the Reaction
+// type - and this is the only way to open the number the UI is drawing.
+func (w *workspace) reactions(ctx context.Context, in args) (interface{}, error) {
+	var got struct {
+		Message struct {
+			Reactions []wireReaction `json:"reactions"`
+		} `json:"message"`
+	}
+	err := w.call(ctx, "reactions.get", form("channel", in.ChannelID, "timestamp", in.TS, "full", "true"), &got)
+	if err != nil {
+		return nil, err
+	}
+	list := got.Message.Reactions
+	if list == nil {
+		list = []wireReaction{}
+	}
+	var who []string
+	for _, r := range list {
+		who = append(who, r.Users...)
+	}
+	w.know(who...)
+	return obj{"channel_id": in.ChannelID, "ts": in.TS, "reactions": list}, nil
 }
 
 func (w *workspace) save(ctx context.Context, in args) (interface{}, error) {

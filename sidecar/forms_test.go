@@ -1670,3 +1670,38 @@ func TestEachLeavesOutWhatItCannotRead(t *testing.T) {
 		t.Fatalf("kept %+v", got)
 	}
 }
+
+// A message carries a truncated reactor list once it has a few, so the count on
+// screen can be opened only by asking for the whole thing.
+func TestReactionsAsksForTheWholeListAndNamesThePeopleInIt(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"reactions.get": `{"ok":true,"message":{"reactions":[
+			{"name":"tada","count":42,"users":["U1","U2","U3"]},
+			{"name":"eyes","count":1,"users":["U4"]}]}}`,
+		"users.info": `{"ok":true,"user":{"id":"U1","name":"one","profile":{}}}`,
+	})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.reactions(context.Background(), args{ChannelID: "C1", TS: "1700000000.000100"})
+	if err != nil {
+		t.Fatalf("reactions: %v", err)
+	}
+	m, ok := got.(obj)
+	if !ok {
+		t.Fatalf("reactions answered with %T", got)
+	}
+	list, ok := m["reactions"].([]wireReaction)
+	if !ok {
+		t.Fatalf("reactions came back as %T", m["reactions"])
+	}
+	if len(list) != 2 || list[0].Name != "tada" || list[0].Count != 42 || len(list[0].Users) != 3 {
+		t.Fatalf("the list came back as %+v", list)
+	}
+	all := seen()
+	if len(all) == 0 || all[0].method != "reactions.get" {
+		t.Fatalf("the first call was %+v, wanted reactions.get", all)
+	}
+	if all[0].form.Get("full") != "true" || all[0].form.Get("timestamp") != "1700000000.000100" || all[0].form.Get("channel") != "C1" {
+		t.Errorf("reactions.get was asked %+v, wanted full=true for C1 at that ts", all[0].form)
+	}
+}
