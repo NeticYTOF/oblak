@@ -115,15 +115,17 @@ $undeclaredOk = @(
 function Test-Declared($file, $root) {
     $name = $file.Name
     if ($name -in @('lib.rs', 'main.rs', 'mod.rs')) { return $true }
-    $stem = [System.IO.Path]::GetFileNameWithoutExtension($name)
+    if ($file.Directory.Name -eq 'tests' -or $file.Directory.Name -eq 'examples') { return $true }    $stem = [System.IO.Path]::GetFileNameWithoutExtension($name)
     $dir = $file.DirectoryName
     $parent = Split-Path $dir -Parent
     $leaf = Split-Path $dir -Leaf
+    # a file's parent module is the module file beside it: `mod.rs` in its own directory, or the
+    # directory's own name as a file one level up, or that crate root's lib.rs / main.rs.
     $candidates = @(
         (Join-Path $dir 'mod.rs'),
         (Join-Path $parent ($leaf + '.rs')),
-        (Join-Path $parent 'lib.rs'),
-        (Join-Path $parent 'main.rs')
+        (Join-Path $dir 'lib.rs'),
+        (Join-Path $dir 'main.rs')
     )
     foreach ($c in $candidates) {
         if (Test-Path $c) {
