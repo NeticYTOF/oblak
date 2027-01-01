@@ -26,6 +26,11 @@ var ordered = map[string]bool{
 	"subscribe_thread": true, "slash": true, "schedule": true, "unschedule": true, "forward": true,
 	"join": true, "leave": true, "mute": true, "notify": true, "set_keywords": true, "star": true, "set_topic": true, "set_purpose": true, "rename": true,
 	"set_status": true, "set_presence": true, "snooze": true, "set_profile": true, "typing": true,
+	// everything that changes something belongs here: protocol.md promises that what changes
+	// is done one at a time in the order it was asked for, and these thirteen were not
+	"create": true, "invite": true, "kick": true, "archive": true, "move": true,
+	"create_section": true, "delete_section": true, "open_dm": true, "close_dm": true,
+	"add_bookmark": true, "remove_bookmark": true, "remind": true, "finish_reminder": true,
 }
 
 // slow commands move a file, and take as long as it takes.
