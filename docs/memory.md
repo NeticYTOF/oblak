@@ -48,8 +48,8 @@ prove. The rules have not changed; the tree has not caught up with them.
   for with `thumb`. At a 120x60 thumb that is about 1 MB; at 400x200, about 11.5 MB.
 - This rule used to name `crates/oblak-tui/src/imgcache.rs` and a 32 MiB LRU budget. Neither is in
   this tree (`docs/audits.md` section 38); the count above is what exists.
-- Test: none yet. `test_image_budget` does not exist. The one to write fills the map past 48 and
-  asserts it holds only what came after the flush.
+- Test: `pictures_are_bounded_by_a_count_and_a_flush` in `crates/oblak-tui/src/apply.rs` fills the map past 48 and
+  asserts that only what came after the flush is held.
 
 ### 4. Startup loads four things
 
