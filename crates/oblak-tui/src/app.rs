@@ -3006,3 +3006,68 @@ impl App {
         }
     }
 }
+
+// ---- the seven types the merge lost ----
+// Resolved away when crates/ took one side's app.rs while two files from the other side came
+// with it. Taken from 9df865d's app.rs rather than written again, so the shape is the one that
+// was written and reviewed.
+
+pub enum View {
+    Threads,
+    Later,
+    Scheduled,
+    Activity,
+}
+
+pub struct Ask {
+    pub cmd: &'static str,
+    pub args: Value,
+    /// The card that waits for the answer, or nought.
+    pub card: u64,
+    /// What to say when it has been done.
+    pub said: String,
+    pub tries: u8,
+    /// When it went out, so that one which is never answered can be given up on.
+    pub sent: Option<Instant>,
+}
+
+pub struct At {
+    pub channel: String,
+    pub ts: String,
+}
+
+pub(crate) enum Due {
+    /// Say that what is on screen has been read.
+    Read,
+    Again(Ask),
+    /// Ask for what has been typed into this card.
+    Query(u64),
+    /// Ask who or what else goes by this name.
+    Names(&'static str, String),
+    /// Nothing but to look again: something ran out.
+    Look,
+}
+
+pub enum Effect {
+    Open(String),
+    Copy(String),
+    Bell,
+    /// Start the sidecar again.
+    Restart,
+}
+
+pub enum OverlayKind {
+    Themes,
+    Switcher,
+    Help,
+    /// A list of things to pick from, whatever they are.
+    List,
+    /// One line to write, and what is done with it.
+    Prompt,
+}
+
+pub struct SignIn {
+    /// A browser is open and somebody is signing in to it.
+    pub open: bool,
+    pub said: Vec<String>,
+}
