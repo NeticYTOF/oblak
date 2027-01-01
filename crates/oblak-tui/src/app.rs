@@ -398,6 +398,9 @@ pub struct App {
     /// The message that is being changed, while one is.
     pub editing: Option<At>,
     pub complete: Option<Complete>,
+    /// A line about something still going on - a rate limit with a retry behind it - which a
+    /// keystroke must not wipe.
+    pub hold_status: bool,
     pub status: String,
     /// The root of the thread that is open.
     pub thread: Option<String>,
@@ -455,6 +458,7 @@ impl App {
             team_id: String::new(),
             teams: Vec::new(),
             elsewhere: HashMap::new(),
+            hold_status: false,
             last_in: HashMap::new(),
             moving: false,
             sign_in: None,

@@ -240,6 +240,8 @@ fn shape(data: &Value) -> &'static str {
 }
 
 fn answered(app: &mut App, ask: &Ask, data: &Value) {
+    // something came back, so whatever was being waited on is no longer being waited on
+    app.hold_status = false;
     if !ask.said.is_empty() {
         app.status.clone_from(&ask.said);
     }
@@ -441,10 +443,13 @@ fn refused(app: &mut App, mut ask: Ask, error: &WireError) {
     {
         ask.tries += 1;
         app.status = format!("slack is rate limiting us, again in {wait}s");
+        // there is another try behind this one, so a key must not wipe the sentence
+        app.hold_status = true;
         app.later(Duration::from_secs(wait.clamp(1, 120)), Due::Again(ask));
         return;
     }
     let why = words(error);
+    app.hold_status = false;
     let at = At { channel: text(&ask.args, "channel_id").to_owned(), ts: text(&ask.args, "ts").to_owned() };
     match ask.cmd {
         "send" => {

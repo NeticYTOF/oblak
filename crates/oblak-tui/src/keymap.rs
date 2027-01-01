@@ -85,8 +85,11 @@ pub fn handle(app: &mut App, key: KeyEvent) {
     // AltGr is reported as both, and it types a character
     let typed = ctrl == alt;
     let ctrl = ctrl && !alt;
-    // a line that was said is there until the next key
-    app.status.clear();
+    // a line that was said is there until the next key, unless it is about something that is
+    // still going on: a retry behind a rate limit must not be wiped by a keystroke
+    if !app.hold_status {
+        app.status.clear();
+    }
 
     match key.code {
         KeyCode::Char('q') if ctrl => {
@@ -256,7 +259,17 @@ fn sidebar_keys(app: &mut App, key: KeyEvent) {
         }
         KeyCode::Char('m') => {
             if let Some(Stop::Row(row)) = app.current_stop() {
-                app.mark_row(row, &format!("{}.000000", chrono::Utc::now().timestamp()));
+                // Slack's own clock, not this one: a machine that is ahead would leave the read
+                // position in the future and the channel unreadable until the next message
+                let channel = app.rows[row].id.clone();
+                let newest = app
+                    .messages
+                    .iter()
+                    .rev()
+                    .find(|message| message.channel_id == channel && message.sending == Sending::Done)
+                    .map(|message| message.ts.clone());
+                let ts = newest.unwrap_or_else(|| format!("{}.000000", chrono::Utc::now().timestamp()));
+                app.mark_row(row, &ts);
             }
         }
         KeyCode::Char('.') => {
@@ -679,6 +692,25 @@ mod tests {
 
         assert!(app.overlay.is_none(), "no card for a channel you are in");
         assert_eq!(app.outbox.last().map(|ask| ask.cmd), Some("send"));
+    }
+
+    #[test]
+    fn a_line_about_a_rate_limit_survives_a_key() {
+        let mut app = fixture::app();
+        app.ask("history", json!({"channel_id": "C1"}));
+        let ask = app.outbox.pop().unwrap();
+        app.sent(9, ask);
+        let reply: oblak_protocol::Line = serde_json::from_value(json!({
+            "kind": "reply", "id": 9, "ok": false,
+            "error": {"code": "ratelimited", "message": "", "retry_after": 12}
+        }))
+        .unwrap();
+        crate::apply::apply_line(&mut app, &reply);
+        assert!(app.status.contains("rate limiting"), "the sentence is up: {}", app.status);
+
+        handle(&mut app, key(KeyCode::Char('x')));
+
+        assert!(app.status.contains("rate limiting"), "and a key does not wipe it: {}", app.status);
     }
 
     #[test]
