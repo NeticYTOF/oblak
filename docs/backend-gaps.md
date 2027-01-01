@@ -272,3 +272,10 @@ These are answered by the `commands` map in `commands.go` and were missing from 
 | `thumb` | answered | no Slack method: it fetches the picture the answer carried |
 | `unsave` | answered | `saved.delete` |
 | `unschedule` | answered | `chat.deleteScheduledMessage` |
+
+| Command | Verdict | Slack endpoint |
+|---|---|---|
+| `dnd` | answered | `dnd.info`, `dnd.setSnooze`, `dnd.endSnooze` |
+| `presence` | answered | `users.getPresence` |
+| `mark_all_read` | answered, capped | `client.counts`, `conversations.mark` |
+| `diagnostics` | answered from this process | none: it asks Slack nothing |

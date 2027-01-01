@@ -114,6 +114,10 @@ line out, newline-delimited JSON on stdin/stdout.
 | `set_topic` | a channel's topic | `conversations.setTopic` | - |
 | `subscribe_thread` | follow a thread, so its replies arrive as they are posted | - | - |
 | `login_cancel` | stop a login that is waiting on Slack | - | - |
+| `dnd` | the signed-in user's do-not-disturb and snooze; `minutes` above zero sets one, below zero ends it, absent reads | `dnd.info`, `dnd.setSnooze`, `dnd.endSnooze` | - |
+| `presence` | who is around for up to fifty people, one request each, `unknown` for anyone Slack will not answer for | `users.getPresence` | - |
+| `mark_all_read` | every unread channel marked at its newest message, capped, with what was skipped and what failed | `client.counts`, `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
+| `diagnostics` | this process's own state: version, session, cache occupancy, caps, rss when the OS answers. no request | - | - |
 
 Socket frames mapped to UI events. Unknown frame types are dropped quietly:
 Slack adds them all the time and none of them may stop the socket.

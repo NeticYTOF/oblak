@@ -57,6 +57,8 @@ var commands = map[string]handler{
 	"subscribe_thread": (*workspace).subscribe, "threads": (*workspace).threads, "activity": (*workspace).activity,
 	"search": (*workspace).search, "files": (*workspace).files,
 
+	"dnd": (*workspace).dnd, "presence": (*workspace).presence,
+	"mark_all_read": (*workspace).markAllRead, "diagnostics": (*workspace).diagnostics,
 	"join": (*workspace).join, "leave": (*workspace).leave, "create": (*workspace).create,
 	"rename": (*workspace).rename, "set_topic": (*workspace).setTopic, "set_purpose": (*workspace).setPurpose,
 	"invite": (*workspace).invite, "kick": (*workspace).kick, "archive": (*workspace).archive,
@@ -1816,4 +1818,137 @@ func foldActivity(kept []wireMessage, why, where map[string]string) ([]activityC
 		channels = append(channels, *rows[id])
 	}
 	return channels, threads, mentions
+}
+
+// dnd is the workspace's own do-not-disturb: the read the settings card draws, and the snooze
+// it sets. Slack's dnd.info takes a user, and the only user whose do-not-disturb this sidecar
+// has any business reading is the one who is signed in.
+func (w *workspace) dnd(ctx context.Context, in args) (interface{}, error) {
+	if in.Minutes != 0 {
+		if in.Minutes < 0 {
+			return done(w.call(ctx, "dnd.endSnooze", nil, nil), "snooze_not_active")
+		}
+		return done(w.call(ctx, "dnd.setSnooze", form("num_minutes", strconv.Itoa(in.Minutes)), nil))
+	}
+	var got struct {
+		Enabled bool  `json:"dnd_enabled"`
+		Snooze  bool  `json:"snooze_enabled"`
+		Remain  int64 `json:"snooze_remaining"`
+		NextEnd int64 `json:"next_dnd_end_ts"`
+	}
+	if err := w.call(ctx, "dnd.info", form("user", w.who.UserID), &got); err != nil {
+		return nil, err
+	}
+	return obj{"enabled": got.Enabled, "snooze": got.Snooze, "snooze_remaining": got.Remain, "next_end": got.NextEnd}, nil
+}
+
+// presence reads who is around for up to fifty people, one users.getPresence each and in order.
+// Fifty is the cap because a card asking for more than a handful is asking the wrong question.
+// A person Slack will not answer for comes back unknown rather than missing, so the row can say
+// so. set_presence is the write; this is not it.
+func (w *workspace) presence(ctx context.Context, in args) (interface{}, error) {
+	users := in.Users
+	if len(users) == 0 && in.UserID != "" {
+		users = []string{in.UserID}
+	}
+	if len(users) > 50 {
+		users = users[:50]
+	}
+	out := make(map[string]string, len(users))
+	for _, id := range users {
+		if id == "" {
+			continue
+		}
+		var got struct {
+			Presence string `json:"presence"`
+		}
+		if err := w.call(ctx, "users.getPresence", form("user", id), &got); err != nil || got.Presence == "" {
+			out[id] = "unknown"
+			continue
+		}
+		out[id] = got.Presence
+		w.setPresence(id, got.Presence)
+	}
+	return obj{"presence": out}, nil
+}
+
+// markAllRead marks every unread channel at its newest message. Slack has no single call for it,
+// so it is one counts read and then one conversations.mark per channel, capped, with what was
+// skipped and what failed said out loud rather than swallowed.
+func (w *workspace) markAllRead(ctx context.Context, in args) (interface{}, error) {
+	var counts struct {
+		Channels []struct {
+			ID         string `json:"id"`
+			HasUnreads bool   `json:"has_unreads"`
+			Latest     string `json:"latest"`
+		} `json:"channels"`
+	}
+	if err := w.call(ctx, "client.counts", form("include_all_channels", "true"), &counts); err != nil {
+		return nil, err
+	}
+	marked := []string{}
+	skipped := []string{}
+	failed := []obj{}
+	candidates := 0
+	for _, c := range counts.Channels {
+		if !c.HasUnreads {
+			continue
+		}
+		candidates++
+		if candidates > markAllReadCap {
+			skipped = append(skipped, c.ID)
+			continue
+		}
+		ts := c.Latest
+		if ts == "" {
+			var page struct {
+				Messages []wireMessage `json:"messages"`
+			}
+			if err := w.call(ctx, "conversations.history", form("channel", c.ID, "limit", "1"), &page); err != nil {
+				failed = append(failed, obj{"channel_id": c.ID, "error": err.Error()})
+				continue
+			}
+			for _, m := range page.Messages {
+				if m.TS > ts {
+					ts = m.TS
+				}
+			}
+		}
+		if ts == "" {
+			failed = append(failed, obj{"channel_id": c.ID, "error": "no messages to mark"})
+			continue
+		}
+		if err := w.call(ctx, "conversations.mark", form("channel", c.ID, "ts", ts), nil); err != nil {
+			failed = append(failed, obj{"channel_id": c.ID, "error": err.Error()})
+			continue
+		}
+		marked = append(marked, c.ID)
+	}
+	// Every channel touched is read now, so a hint about one of them is wrong whatever its age.
+	w.emit("read_state_changed", obj{"all": true, "channels": marked, "skipped": skipped})
+	return obj{"marked": marked, "skipped": skipped, "failed": failed, "cap": markAllReadCap, "candidates": candidates}, nil
+}
+
+// diagnostics answers from this process's own state: the version, the session, how much of the
+// caches is in use and the caps that bound them. It asks Slack nothing, because a diagnostics
+// screen that needs the network cannot tell you why the network is the problem.
+func (w *workspace) diagnostics(ctx context.Context, in args) (interface{}, error) {
+	out := obj{
+		"sidecar": version, "protocol": protocolVersion,
+		"team_id": w.who.TeamID, "user_id": w.who.UserID, "user_name": w.who.UserName,
+		"socket": w.sock != nil, "connected": w.live,
+		"errors": []obj{}, "queue_depth": 0,
+		"caps": obj{
+			"users": maxCachedUsers, "page_cache_seconds": int(pageTTL.Seconds()),
+			"upload_bytes": maxUploadBytes, "download_bytes": maxDownloadBytes,
+			"thumb_bytes": maxThumbBytes, "mark_all_read": markAllReadCap,
+		},
+	}
+	if rss, ok := rssKB(); ok {
+		out["rss_sidecar"] = rss
+	}
+	w.mu.Lock()
+	out["users_cached"] = len(w.users)
+	w.mu.Unlock()
+	return out, nil
 }
