@@ -1653,7 +1653,11 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         keep => keep,
                     };
                     if was_open {
-                        app.set_messages(Vec::new());
+                        // The store is forgotten by id rather than through `set_messages`, which
+                        // reads the open channel: by here the index has already moved to the row
+                        // that took the gap, so asking it which channel is open would empty the
+                        // wrong one and leave this one's messages behind.
+                        app.store.forget(&id);
                         app.msg_cursor = 0;
                         app.thread_open = false;
                         app.thread_root = None;
@@ -4988,4 +4992,91 @@ mod tests {
             Some(("F3".to_string(), "too big for Slack".to_string(), false))
         );
     }
+
+    // The one of the nine that can break a screen. Rows are addressed by number, and two other
+    // lists hold those numbers: a section's rows and the cursor's flat order. Dropping a row has
+    // to renumber both, or the sidebar and the cursor point at whichever channel moved up into
+    // the gap. No screen involved: the lists are built by hand and read back.
+    #[test]
+    fn a_gone_channel_takes_its_index_out_of_every_list() {
+        let mut app = App::new("x");
+        for id in ["C1", "C2", "C3"] {
+            app.rows.push(row(id));
+        }
+        app.sections.push(Section {
+            name: "one".to_string(),
+            rows: vec![0],
+            collapsed: false,
+        });
+        app.sections.push(Section {
+            name: "two".to_string(),
+            rows: vec![1, 2],
+            collapsed: false,
+        });
+        app.rebuild_order();
+        app.cursor = 2;
+        app.open_channel = Some(2);
+        assert_eq!(app.order, vec![0, 1, 2], "the order starts as every row, in section order");
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"channel_gone","data":{"channel_id":"C2"}}"#),
+        );
+
+        assert_eq!(app.rows.len(), 2, "the row is gone");
+        assert_eq!(app.rows[1].id, "C3", "and the row after it moved up one");
+        assert_eq!(app.sections[0].rows, vec![0], "a section below the gap is untouched");
+        assert_eq!(app.sections[1].rows, vec![1], "the section above it is renumbered");
+        assert_eq!(app.order, vec![0, 1], "the cursor order is rebuilt from the sections");
+        assert!(app.cursor < app.order.len(), "the cursor cannot sit past the end");
+        assert_eq!(app.open_channel, Some(1), "an open channel below the gap moves up with it");
+    }
+
+    #[test]
+    fn a_gone_channel_that_was_on_screen_closes_the_pane() {
+        let mut app = App::new("x");
+        for id in ["C1", "C2"] {
+            app.rows.push(row(id));
+        }
+        app.sections.push(Section {
+            name: "one".to_string(),
+            rows: vec![0, 1],
+            collapsed: false,
+        });
+        app.rebuild_order();
+        app.open_channel = Some(1);
+        app.msg_cursor = 4;
+        app.thread_open = true;
+        app.thread_root = Some("1.0".to_string());
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"channel_gone","data":{"channel_id":"C2"}}"#),
+        );
+
+        assert_eq!(app.open_channel, None, "nothing is on screen that no longer exists");
+        assert_eq!(app.msg_cursor, 0, "and the cursor does not point into messages that went");
+        assert!(!app.thread_open, "a thread of a channel that is gone is not open");
+        assert_eq!(app.thread_root, None);
+        assert!(app.messages().is_empty(), "the messages go with it");
+        assert!(app.status.contains("gone"), "and the line says why the screen emptied");
+    }
+
+    fn row(id: &str) -> Row {
+        Row {
+            id: id.to_string(),
+            name: id.to_string(),
+            user: String::new(),
+            kind: RowKind::Channel,
+            unread: 0,
+            mention: 0,
+            muted: false,
+            presence: Presence::Unknown,
+            last_read: String::new(),
+            latest: String::new(),
+            member: true,
+            archived: false,
+        }
+    }
+
 }
