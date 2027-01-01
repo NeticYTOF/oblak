@@ -19,7 +19,7 @@ The socket loop is `live.go`'s `keep`. It dials, runs the socket, and when the s
 
 The signal is emitted and **nothing in the TUI acts on it.** `apply.rs` handles `session` with `reconnecting` and `live`, and reads a `stale` *field* inside an activity answer, but there is no handler for a `stale` **event**. So on this tree the contract in the comment - "the UI asks again for what it has on screen" - is honoured by one side only: the sidecar says the numbers are old, and the client draws them anyway.
 
-Half of it is done: `apply.rs` has a `stale` arm that sets `sidebar_wanted` - the field was already declared for exactly this and nothing had ever set it - and puts "the sidebar may be out of date" on the status line, so the screen stops claiming its numbers are current. That is honest without re-asking.
+It is closed. `apply.rs` has a `stale` arm that sets `sidebar_wanted` and says on the status line which surface may be out of date, and the loop **already** sends `sidebar` when that flag is up (`main.rs:477`) - so the re-ask that this page said was owed was in the loop all along. The flag had no writer, not no reader; the arm is the writer.
 
 What is still owed is the re-ask: the request cycle in `main.rs` has to send `sidebar` again when `sidebar_wanted` is up, the same request it already makes at boot. It stays undone tonight because the request cycle is the one place in the TUI where a wrong change is a loop, and that is a change to make with the compiler awake.
 

@@ -20,7 +20,7 @@ The sidecar speaks in events, the TUI draws from them, and nothing has ever chec
 
 Nothing. All nine are closed, in the order they mattered:
 
-- `stale` - the sidebar is marked as wanted and the status line says which surface may be out of date.
+- `stale` - the sidebar is marked as wanted and the status line says which surface may be out of date; the loop sends the request when the flag is up.
 - `login` - the card that asks for a sign-in shows the sidecar's own lines instead of opening blank.
 - `error` - a failure with no reply to carry it says so on the status line.
 - `reaction`, `presence` - onto the arms that already existed, with the live payload read as well as the manager's. A reaction somebody else made no longer draws as mine.
