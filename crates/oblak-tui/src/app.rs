@@ -1,7 +1,7 @@
 //! The UI's state. One struct, owned by the event loop, borrowed by the painter.
 
 use serde_json::Value;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use oblak_protocol::SessionState;
 use oblak_store::Message;
 
@@ -835,6 +835,19 @@ pub struct App {
     pub reply_draft: Draft,
     pub theme: Theme,
     pub thread: Option<String>,
+    /// Waits that are running, and what is done when each is over: the loop asks for the
+    /// nearest so it can sleep exactly that long.
+    pub due: Vec<(Instant, Due)>,
+    /// Commands already asked for once and kept. A second ask for the same one is a second
+    /// request for something that has not changed.
+    pub wanted: std::collections::HashSet<&'static str>,
+    /// Asks that have gone out, under the id the sidecar will answer them by.
+    pub pending: std::collections::HashMap<u64, Ask>,
+    /// Whether a page of history is already in flight, so a key asks once rather than once a
+    /// frame.
+    pub paging: bool,
+    /// The last number given to an overlay, so a late answer to another does not land in it.
+    pub card_number: u64,
 }
 
 /// The reactions the picker offers: the name Slack takes on the wire, and the glyph
@@ -1411,6 +1424,31 @@ impl App {
         }
     }
 
+    /// Something to do when a wait is over.
+    pub(crate) fn later(&mut self, wait: Duration, due: Due) {
+        self.due.push((Instant::now() + wait, due));
+    }
+
+    /// Ask for something that is wanted once and kept.
+    pub fn want(&mut self, cmd: &'static str) {
+        if self.wanted.insert(cmd) {
+            self.ask(cmd, serde_json::json!({}));
+        }
+    }
+
+    /// It went out under this number.
+    pub fn sent(&mut self, id: u64, ask: Ask) {
+        self.pending.insert(id, ask);
+    }
+
+    /// Ask for the open channel again: the same page the first open asked for.
+    pub fn reload(&mut self) {
+        if let Some(channel) = self.open_id().map(str::to_owned) {
+            self.paging = true;
+            self.ask("history", serde_json::json!({"channel_id": channel, "limit": 50}));
+        }
+    }
+
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
     /// a member, so an older payload cannot put a join prompt over a channel it just opened.
     pub fn open_member(&self) -> bool {
@@ -1711,6 +1749,11 @@ impl App {
             live: false,
             motion: Motion::default(),
             outbox: Vec::new(),
+            due: Vec::new(),
+            wanted: std::collections::HashSet::new(),
+            pending: std::collections::HashMap::new(),
+            paging: false,
+            card_number: 0,
             overlay: None,
             people: HashMap::new(),
             reply_draft: Draft::default(),
