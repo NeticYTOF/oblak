@@ -22,11 +22,10 @@ sessions and is untouched.
 
 ## why it is not a 30-file merge
 
-`git merge-tree --write-tree origin/backend/sessions origin/backend/audits` reports 30 paths -
-the command is the number, and it read 30 when this page was written and reads 30 now, because
-`sidecar/presence_test.go` exists on both branches and is a conflict whichever way it is resolved: sessions
-tests keep their name, and this branch's are at `sidecar/presence_store_test.go`.
-the
+`git merge-tree --write-tree origin/backend/sessions origin/backend/audits` reports 30 paths.
+the command is the number. it read 31 for part of 1 jan, because `sidecar/presence_test.go` existed on
+both branches and was a conflict whichever way it was resolved. the file on this branch is now
+`sidecar/presence_store_test.go`, named for what it holds, and the list is back to 30. the
 count is right and the shape it suggests is wrong, because the two branches are not two attempts at
 the same files. they are two whole clients.
 
