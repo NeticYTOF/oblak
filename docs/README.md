@@ -31,6 +31,16 @@ Rules for changing these:
   and 199 deletions, and the file had to be reverted and redone. The check is `git diff
   --stat` before the commit: one line added says one insertion, and anything else is the
   edit telling you it went wrong.
+- **A value is lost in one of three places, and fixing one of them looks like fixing the
+  bug.** At the socket: the event arrives, is passed to the interface, and is never kept.
+  At the store: it is kept, and nothing reads it back out. At the answer: the command reads
+  the store, but a fresher path - a list, a search - builds the answer from Slack and
+  bypasses it. Presence on 1 jan was all three in a row: `presence_change` emitted and
+  stored nothing; then it was stored and `directory` built its list from `users.list`, which
+  carries no presence; then both were right and a `user_change` would still have wiped it,
+  because `meet` writes a whole record from an answer that has no presence in it. When a
+  field looks right in the code and empty on the screen, walk the three in that order.
+
 
 - The spec is the source of truth for the interface. Change it first, then the
   code, in the same commit.
