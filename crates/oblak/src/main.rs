@@ -1963,12 +1963,6 @@ fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     Some(serde_json::json!({ "team_id": app.team_id, "channel_id": id }))
 }
 
-/// Ask for the page above the list when the cursor has reached the first message.
-///
-/// Once per channel: `history_asked` is cleared when the page lands (or when a page for
-/// another channel is dropped), so a loop that runs every frame does not become a loop that
-/// asks Slack every frame. `before` is always sent - a `history` call without a bound is
-/// answered from the sidecar's page cache and would hand back the page already on screen.
 /// The payload for `save_file`: what the asker sent, with a destination added when it has none.
 ///
 /// `Action::SaveFile` builds this from the file's name; a card knows only the id, so the id is the
@@ -2006,6 +2000,12 @@ fn save_args(app: &oblak_tui::App, mut args: serde_json::Value) -> serde_json::V
     args
 }
 
+/// Ask for the page above the list when the cursor has reached the first message.
+///
+/// Once per channel: `history_asked` is cleared when the page lands (or when a page for
+/// another channel is dropped), so a loop that runs every frame does not become a loop that
+/// asks Slack every frame. `before` is always sent - a `history` call without a bound is
+/// answered from the sidecar's page cache and would hand back the page already on screen.
 fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     if app.reached_start || app.history_asked || app.msg_cursor > 0 {
         return;
