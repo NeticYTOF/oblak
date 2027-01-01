@@ -12,6 +12,10 @@ else in `crates/oblak` changes, and `main.rs` changes by the one call site each 
 around them touched. the sentence a failure puts on the screen goes through the existing status line: no new
 surface, no new glyph, no wording that reads like a menu.
 
+Applied on 1 Jan, commit `830a110`, on `backend/audits`: the read, the `.bad` copy, the never-write-over fallback,
+the sentence `save` returns and all three call sites. The four tests below are on `backend/store-tests` and are not in
+this branch, so nothing here has exercised the new code yet - the next window runs them.
+
 ## 1. a file that cannot be read is not an empty one
 
 today, `kept.rs:39-45`:

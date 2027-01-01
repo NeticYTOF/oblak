@@ -185,6 +185,13 @@ the client can ask it things and be told the session is dead; a new sign-in buil
 
 ## 4. the patch, in order
 
+Applied on 1 Jan on `backend/audits`: bug 2 in `5a2e17a` (the `dialError`, the refusals counter, the closed-channel
+stop) and bug 1 in `b6e6e84` (the queue, the push, the flush before a reply). Two things changed on the way and are
+recorded here rather than quietly: `emit` says things straight out when a workspace has no queue, which is how a
+workspace made by hand in a test still works; and the queue's sink takes a context, so the shutdown drain can write
+with one that is not the one that just ended. Because of the second, the test bodies on `backend/queue-tests` need
+their `newQueue` call adapted from `func(name, data)` to `func(ctx, name, data)` before they will compile.
+
 three rules for the whole patch: no renames, no rewrites, no new dependencies, and nothing under `crates/`. each
 piece below is a diff that can be applied and reviewed on its own, and each ends with the test that proves it.
 

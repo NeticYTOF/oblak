@@ -538,8 +538,10 @@ attempt counter resets after a connection has lived a minute. `run` sets a 60 se
 every message and on every ping and pong, answers Slack's pings with a pong, and sends its own ping every 24 seconds
 from a second goroutine. A send is a `WriteJSON` under the socket's own lock, with a 10 second write deadline.
 
-Three bugs, in the order they would bite. None is fixed tonight: the window is the first compile and it should prove
-the tree that already exists.
+Three bugs, in the order they would bite. The first two were fixed on 1 Jan, after this page was written - the event
+queue in `b6e6e84`, the refused handshake in `5a2e17a` - and the third is still open. What follows is the reading as
+it stood, because that is the record of what the bug was; the state machine and the patch that answered them are in
+`docs/design-queue-and-session.md`.
 
 1. **A client that stops reading stalls the socket, then causes a reconnect, and stalls every command with it.**
    `live.go:135` calls `onFrame` from the reader goroutine, `w.frame` ends in `w.emit`, and `emitWhile` (`ipc.go:106`)
@@ -589,7 +591,8 @@ written is no file" - is true of this file. It is not true of the other two: `th
 top level key and writes it back in place with `std::fs::write`, which truncates first. A crash in between leaves a
 truncated `theme.toml`.
 
-Five things worth knowing, none of them fixed tonight.
+Five things worth knowing. The first two were fixed on 1 Jan (`830a110`, planned in `docs/design-store.md`); the
+other three are still open.
 
 1. **A state file that cannot be read is treated as no state, and then overwritten.** `Kept::read` (`kept.rs:41`)
    does `read_to_string(...).ok()` and then `from_str(...).ok()`, and falls back to the defaults. Corrupt is handled
