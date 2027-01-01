@@ -224,7 +224,7 @@ func (w *workspace) completeWhatLanded(ctx context.Context, in args, ids []strin
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("%s: %w", failed, why)
 	}
-	_, err := w.call(ctx, "files.completeUploadExternal", form("files", "["+strings.Join(ids, ",")+"]",
+	err := w.call(ctx, "files.completeUploadExternal", form("files", "["+strings.Join(ids, ",")+"]",
 		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w; the %d already sent could not be posted either: %v", failed, why, len(ids), err)

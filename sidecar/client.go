@@ -398,11 +398,11 @@ func (w *workspace) meet(u wireUser) {
 	w.emit("user_upsert", obj{"user": u})
 }
 
-// setPresence keeps a presence change on the person it is about, so a directory read after a
+// keepPresence keeps a presence change on the person it is about, so a directory read after a
 // reconnect says who is around instead of nothing until each person is asked for one at a time.
 // somebody not met yet is not created here: presence arrives for the people on screen, and a record
 // made from a presence event alone would be a name nobody has.
-func (w *workspace) setPresence(userID, presence string) {
+func (w *workspace) keepPresence(userID, presence string) {
 	if userID == "" || presence == "" {
 		return
 	}

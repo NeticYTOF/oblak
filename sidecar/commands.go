@@ -1870,7 +1870,7 @@ func (w *workspace) presence(ctx context.Context, in args) (interface{}, error) 
 			continue
 		}
 		out[id] = got.Presence
-		w.setPresence(id, got.Presence)
+		w.keepPresence(id, got.Presence)
 	}
 	return obj{"presence": out}, nil
 }
@@ -1942,9 +1942,9 @@ func (w *workspace) diagnostics(ctx context.Context, in args) (interface{}, erro
 		"socket": w.sock != nil, "connected": w.live,
 		"errors": []obj{}, "queue_depth": 0,
 		"caps": obj{
-			"users": maxCachedUsers, "page_cache_seconds": int(pageTTL.Seconds()),
-			"upload_bytes": maxUploadBytes, "download_bytes": maxDownloadBytes,
-			"thumb_bytes": maxThumbBytes, "mark_all_read": markAllReadCap,
+			"users":        maxCachedUsers,
+			"upload_bytes": maxUpload,
+			"thumb_bytes":  maxThumbBytes, "mark_all_read": markAllReadCap,
 		},
 	}
 	if rss, ok := rssKB(); ok {

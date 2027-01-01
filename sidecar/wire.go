@@ -24,7 +24,7 @@ type wireSession struct {
 // public is the part of a session the UI may have. The token and the cookie
 // stay on this side of the pipe.
 func (s session) public(state string) wireSession {
-	return wireSession{s.TeamID, s.TeamName, s.UserID, s.UserName, state}
+	return wireSession{s.TeamID, s.TeamName, s.UserID, s.UserName, state, 0, ""}
 }
 
 type wireChannel struct {
@@ -115,6 +115,18 @@ type wireMessage struct {
 	Permalink   string         `json:"permalink,omitempty"`
 }
 
+// wireCard is a link preview or a bot card, already flattened. Anything Slack only means
+// for a GUI (fields, buttons, colours) is dropped rather than shipped to a UI that cannot
+// draw it. It lived in runtime.go until 2 Jan 2027, where the client build could not see
+// it once the manager runtime was tagged out.
+type wireCard struct {
+	Title   string `json:"title,omitempty"`
+	Link    string `json:"link,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Service string `json:"service,omitempty"`
+	Image   string `json:"image,omitempty"`
+}
+
 type slackFile struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -192,7 +204,7 @@ func (f slackFile) wire() wireFile {
 	if thumb == "" {
 		thumb = f.Thumb800
 	}
-	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, thumb, link}
+	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, thumb, link, f.Size}
 }
 
 // system reports whether a subtype is Slack talking and not a person.

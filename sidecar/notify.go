@@ -1,3 +1,11 @@
+// The other lineage's runtime: nothing constructs it, and the client's api is a
+// different type, so it cannot compile beside that one. main.go builds newClient(c) and
+// runs serve(os.Stdin, c, k); newManager(c) is called from one test and nowhere else.
+// Tagged out of the default build at the 04:00 gate on 2 Jan 2027, not deleted: the
+// deletion is its own workstream (docs/manager-deletion.md). Do not remove this tag
+// as tidiness - the code under it does not compile against this package's api.
+//go:build manager
+
 package main
 
 // Notification hints, built from the socket alone.

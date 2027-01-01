@@ -1,3 +1,11 @@
+// The other lineage's runtime: nothing constructs it, and the client's api is a
+// different type, so it cannot compile beside that one. main.go builds newClient(c) and
+// runs serve(os.Stdin, c, k); newManager(c) is called from one test and nowhere else.
+// Tagged out of the default build at the 04:00 gate on 2 Jan 2027, not deleted: the
+// deletion is its own workstream (docs/manager-deletion.md). Do not remove this tag
+// as tidiness - the code under it does not compile against this package's api.
+//go:build manager
+
 package main
 
 // The commands the UI can ask for, implemented against one live session, plus
@@ -119,16 +127,8 @@ type sidebarPayload struct {
 // wireMessage is what the UI gets for one message. Everything a message row
 // draws is in here: the message list must not need a second request per row to
 // know that something was edited, reacted to, or had a file attached.
-// wireCard is a link preview or a bot card, already flattened. Anything Slack
-// only means for a GUI (fields, buttons, colours) is dropped rather than shipped
-// to a UI that cannot draw it.
-type wireCard struct {
-	Title   string `json:"title,omitempty"`
-	Link    string `json:"link,omitempty"`
-	Text    string `json:"text,omitempty"`
-	Service string `json:"service,omitempty"`
-	Image   string `json:"image,omitempty"`
-}
+// wireCard moved to wire.go on 2 Jan 2027: the client's wire types live there, and the
+// client build could not see this declaration once this file was tagged out.
 
 // wireReaction keeps the names resolved, because a row of raw user ids is not
 // what the screen shows.
@@ -1478,10 +1478,7 @@ func (m *manager) activity(teamID string) (map[string]interface{}, error) {
 // There is no single Slack endpoint for it, and marking at the old read cursor
 // would do nothing. Anything past the cap is reported as skipped, never
 // silently dropped.
-// markAllReadCap is how many channels one mark_all_read walks. It is a named
-// constant because diagnostics reports it: the two were the same number written
-// twice, and the screen would have gone on saying 25 after someone changed one.
-const markAllReadCap = 25
+// markAllReadCap moved to caps.go on 2 Jan 2027, for the same reason as wireCard.
 
 func (m *manager) markAllRead(teamID string) (map[string]interface{}, error) {
 	const cap = markAllReadCap
