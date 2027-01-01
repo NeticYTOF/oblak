@@ -1375,6 +1375,15 @@ impl App {
         self.rows.iter().position(|row| row.id == channel)
     }
 
+    /// The key a draft is kept under: the channel, and the thread's root when it is a reply's.
+    pub(crate) fn draft_key(&self, thread: Option<&str>) -> Option<String> {
+        let channel = self.open_id()?;
+        Some(match thread {
+            Some(root) => format!("{channel}:{root}"),
+            None => channel.to_owned(),
+        })
+    }
+
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
     /// a member, so an older payload cannot put a join prompt over a channel it just opened.
     pub fn open_member(&self) -> bool {
