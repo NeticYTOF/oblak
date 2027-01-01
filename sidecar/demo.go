@@ -869,6 +869,34 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 			{"channel_section_id": "S2", "type": "channels", "next_channel_section_id": "S3"},
 			{"channel_section_id": "S4", "type": "recent_apps"},
 		}}, ""
+	case "search.modules":
+		// private: the channel browser and the people picker ask slack's own search box first.
+		// without it the demo always fell back to conversations.list, so the browser's search
+		// path was never the one the demo exercised.
+		var items []obj
+		switch f.Get("module") {
+		case "channels":
+			for _, c := range d.channels {
+				if c.user != "" || c.group || !strings.Contains(strings.ToLower(c.name), query) {
+					continue
+				}
+				items = append(items, obj{"id": c.id, "name": c.name, "is_member": c.member,
+					"member_count": len(c.members), "topic": obj{"value": c.topic}, "purpose": obj{"value": c.purpose}})
+			}
+		case "people":
+			for _, u := range d.users {
+				if !strings.Contains(strings.ToLower(u["name"].(string)), query) {
+					continue
+				}
+				items = append(items, u)
+			}
+		default:
+			return nil, "unknown_method"
+		}
+		if items == nil {
+			items = []obj{}
+		}
+		return obj{"items": items}, ""
 	case "conversations.history":
 		var page []*demoMsg
 		older := false
