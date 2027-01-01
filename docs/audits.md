@@ -2047,3 +2047,101 @@ this page can tell the window where to look first. it cannot tell anyone that an
 twenty-four commits today and not one of them compiled, which is the same criticism rulack earned
 and the reason `docs/rulack.md` exists. the difference is that these are written to be broken by
 the compiler on purpose, one small thing at a time, rather than a thousand lines at once.
+
+## 33. apply.rs, where a line becomes a screen
+
+this is the only place a wire payload becomes something the interface draws, so a field read
+wrongly here is a wrong screen with no error anywhere - which is worse than a crash, because
+nothing tells anybody. read end to end at last, 1,502 lines, with the sidecar's side checked
+wherever a claim depended on it.
+
+### the policy it follows, and follows consistently
+
+every payload struct is `#[serde(default)]`, every field Slack might leave out is an `Option`, and
+every conversion filters rather than panics: `meet` drops a user with no id, `upsert` returns
+`None` for a channel with no id, `history` and `thread` do nothing at all when the payload does
+not parse. `apply_line` ignores an event it has never heard of on purpose, and a reply with no
+`data` is answered against `Value::Null` rather than skipped. that is rule 1 of the six, applied
+without exception.
+
+the one piece of invention is deliberate and small: a reply that arrives when nothing is waiting
+(`or(guess)`) is matched to a command by the shape of its data - `sections`, `messages`,
+`replies` - and only when the app is not live, which is the `--fake` path. a file of lines has no
+questions in it.
+
+### what it gets right, worth naming
+
+- `insert()` is the only place a message joins a list, and it dedupes by ts or by `client_id`, so
+  an echo, a reply and a socket event for the same message cannot make two rows.
+- `history()`'s `meets` rule: a page that overlaps what is held replaces only the range it covers,
+  so a message deleted meanwhile goes and the rest of the list is not thrown away. a page that
+  does not overlap replaces everything, which is the only honest thing to do.
+- `arrive()` counts unread behind an `order_key` guard, so a duplicate cannot be counted twice,
+  and an own message sets the row's `last_read` forward instead of adding to the count.
+- `first_unread()` falls back to `len - unread` when there is no `last_read`, which is the only
+  way to place the unread line in a channel that has never been read here.
+- the `moving` filter in `apply_line` drops every event except `session`, `login`, `error` and
+  `elsewhere` while a workspace switch is in flight, so a half-switched screen cannot be painted.
+
+### finding 1: a reply that nothing handles is a reply nobody sees
+
+`answered()` ends in `_ => app.fill_card(ask, data)`. when the ask has no card, `fill_card` does
+nothing, so any command without its own arm is answered into silence. the list today: `archive`,
+`leave`, `kick`, `invite`, `set_topic`, `set_purpose`, `close_dm`, `snooze`, `set_status`,
+`set_presence`, `set_profile`, `remind`, `save`, `unsave`, `pin`, `unpin`, `subscribe_thread`,
+`threads`, `activity`, `search`, `files`, `upload`.
+
+for most of them the silence is right, because the socket carries the visible effect, and that is
+checkable in `live.go`: `channel_joined`, `channel_rename`, `channel_unarchive` and the
+`channel_topic` / `channel_purpose` / `channel_name` subtypes all call `refresh`, which emits
+`channel_upsert`; `channel_left`, `channel_archive`, `channel_deleted` and the `im_close` family
+emit `channel_gone`; `star_added`, `pref_change` and the `channel_section` family emit
+`stale{sidebar}`, which the client answers by asking again. so archive, leave, topic, purpose and
+rename all reach the screen through the socket and not through the reply.
+
+two are left with no route at all: `invite` and `kick`. neither has an arm, neither produces a
+socket event that calls `refresh`, and neither is in the list that asks for the sidebar again. a
+member count on screen stays as it was until something else refreshes the channel. that is a
+small wrong screen rather than a lost action, and the fix is one arm: `"invite" | "kick" =>
+app.ask("channel_info", json!({"channel_id": ...}))`.
+
+### finding 2: two places write `last_read` from the wire without checking it is there
+
+`mark_unread`'s arm sets `row.last_read = text(data, "last_read")`, and the `read` event does the
+same. an absent field is `""`, which wipes the read position - and an empty `last_read` parses as
+`0.0`, so every message becomes newer than it and the row is re-marked read at the next
+opportunity.
+
+it is safe today, and only because the other process always sends it: `commands.go:1161` answers
+`obj{"last_read": in.TS}` and `live.go:242` emits `last_read: e.TS`. so the safety of this field
+lives in the sidecar, one process away from the code that depends on it, and nothing in either
+process says so. the fix is to keep the old value when the new one is empty, which is what
+`upsert()` already does for the same field.
+
+### finding 3: a mention is matched by prefix
+
+`meant_for_us` asks `message.text.contains(&format!("<@{}", app.me))`. a text that mentions
+`<@U123ABCD` contains `<@U123ABC`, so an id that is a prefix of another counts as a mention of
+us. inside one workspace every id is the same generation and the same length, so this cannot bite
+in practice - it would bite on a hand-written payload, which is exactly what the fake is. a
+boundary check is one line and belongs with the same tidy-up as finding 2.
+
+### finding 4: the fake path can lose a thread
+
+`thread()` returns early unless the open channel is the payload's channel. in a `--fake` file the
+thread can come before the sidebar that opens its channel, and then it is dropped. the real path
+is unaffected, because a thread is only ever asked for from an open channel. it matters because
+`--fake` is how the interface is tested end to end without Slack, so a fixture that puts the
+thread first silently draws nothing.
+
+### what a run would prove, and what only a workspace would
+
+findings 1 and 2 are wrong screens that a fake can prove in one test each: a `channel_info`
+answered after an `invite` with no member count on screen, and a `read` event with no `last_read`
+leaving the row's position alone. findings 3 and 4 are one-line hardenings with no visible
+symptom today.
+
+nothing here found a field read wrongly that is wrong on a real screen right now. that is a
+smaller result than the section started out to find, and it is the true one: the decode layer is
+the most careful code in this repository, and its weakness is not in what it reads but in the two
+places where it silently does nothing.
