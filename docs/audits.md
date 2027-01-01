@@ -3507,3 +3507,16 @@ whether a refused preview says anything to the person or is silently a shape, as
 
 The one-line version, if the gate leaves time: a `const MAX_PIXELS: u32 = 16_000_000;` and a check after
 `read_info()`, which is before any pixel buffer is allocated.
+
+## 17. The draft a close keeps is the open channel's, not the channel it was written for
+
+`kept::close` refuses the sends that were still going and then keeps the composer as a draft. On
+this branch `refuse` puts the text back through `send_failed`, which fills the composer and says
+"offline" - there is no per-channel outbox, by decision. So a message that was going to another
+channel comes back in the composer of the channel that is open, and is saved under that channel's
+key. The text is kept, which is the thing the test is named for; the channel it was written for
+is not.
+
+Found on 2 January while fixing `a_message_still_on_its_way_when_the_window_closes_comes_back_as_a_draft`.
+Not fixed: it needs either the outbox, or a `refuse` that puts each going text away under its own
+channel id instead of going through the composer.

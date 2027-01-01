@@ -1,7 +1,7 @@
 //! Sample data so the frame can be worked on before the sidecar exists.
 //! Compiled into the binary only behind `--fixture`; never on a live session.
 
-use crate::app::{App, Presence, Row, RowKind, Section};
+use crate::app::{App, Person, Presence, Row, RowKind, Section};
 use oblak_protocol::SessionState;
 use oblak_store::Message;
 
@@ -78,6 +78,29 @@ pub fn app() -> App {
             ..Default::default()
         },
     ];
+    // The people a mention is written to. Without them `<@U3>` is drawn as the id it came in
+    // as and `@alice` goes out unconverted, which is what six tests in this crate were failing
+    // on: the fixture had rows and messages and no people at all.
+    app.people = [
+        ("U1", "alice"),
+        ("U2", "bob"),
+        ("U3", "carol"),
+        ("U5", "dana"),
+        ("U9", "aarav"),
+    ]
+    .into_iter()
+    .map(|(id, name)| {
+        (
+            id.to_string(),
+            Person {
+                id: id.into(),
+                display_name: name.into(),
+                handle: name.into(),
+                ..Default::default()
+            },
+        )
+    })
+    .collect();
     app.rows = rows;
     app.rebuild_order();
     // The fixture stands for a session in the message list, so the tests that press
