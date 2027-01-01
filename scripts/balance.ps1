@@ -137,6 +137,11 @@ function Test-Declared($file, $root) {
 $files = Get-ChildItem (Join-Path $Root 'crates') -Recurse -Filter '*.rs'
 $faults = 0
 foreach ($f in $files) {
+    $rel = $f.FullName.Substring($Root.Length).TrimStart('\')
+    if (-not (Test-Declared $f $Root) -and ($undeclaredOk -notcontains $rel)) {
+        $count++
+        Write-Host ("FAIL  " + $rel + "  nothing declares it, so rust never compiles it") -ForegroundColor Red
+    }
     $rel = $f.FullName.Replace($Root, '')
     $r = Measure-Braces $f.FullName
     if ($r[0] -ne 0 -or $r[1] -ne '') {
