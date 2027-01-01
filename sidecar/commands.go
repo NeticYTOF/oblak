@@ -1023,6 +1023,7 @@ func (w *workspace) unsave(ctx context.Context, in args) (interface{}, error) {
 // each reads many messages at once, and leaves out the ones that are gone.
 func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 	out := make([]wireMessage, len(at))
+	errs := make([]error, len(at))
 	var all sync.WaitGroup
 	few := make(chan struct{}, 6)
 	for i, where := range at {
@@ -1031,7 +1032,7 @@ func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 		go func() {
 			defer all.Done()
 			defer func() { <-few }()
-			out[i], _ = w.one(ctx, where[0], where[1])
+			out[i], errs[i] = w.one(ctx, where[0], where[1])
 		}()
 	}
 	all.Wait()
@@ -1041,8 +1042,36 @@ func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
 			kept = append(kept, m)
 		}
 	}
+	w.sayWhatCouldNotBeRead(errs)
 	w.know(people(kept)...)
 	return kept
+}
+
+// sayWhatCouldNotBeRead says so when a screen could not be built in full. A message that is
+// gone is not a fault - the list is allowed to be shorter than the ids it was asked for - but
+// a rate limit is, and without this a rate limit and a deleted message look exactly the same:
+// a screen with holes in it and no word about why.
+func (w *workspace) sayWhatCouldNotBeRead(errs []error) {
+	limited, other := 0, 0
+	for _, err := range errs {
+		var rl *rateLimit
+		switch {
+		case err == nil:
+		case said(err, "message_not_found"):
+		case errors.As(err, &rl):
+			limited++
+		default:
+			other++
+		}
+	}
+	if limited+other == 0 {
+		return
+	}
+	what := fmt.Sprintf("%d of the %d messages here could not be read", limited+other, len(errs))
+	if limited > 0 {
+		what += ": slack is rate limiting us"
+	}
+	w.emit("error", obj{"code": "partial", "message": what})
 }
 
 func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
