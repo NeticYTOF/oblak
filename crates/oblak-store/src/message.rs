@@ -46,7 +46,8 @@ pub struct Card {
     pub service: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Message {
     pub channel_id: String,
     /// Slack's ts. The identity of a message inside its channel.
@@ -77,6 +78,28 @@ pub struct Message {
     /// field on the wire and draws nothing extra (ui-spec 10.22).
     #[serde(default)]
     pub cards: Vec<Card>,
+    /// Whether Slack reports the message pinned.
+    pub pinned: bool,
+    /// A reply that was sent to the channel as well.
+    pub is_broadcast: bool,
+    /// The name a message of ours went out under, before it had a ts.
+    pub client_id: Option<String>,
+    /// The name a bot said it under, when it was not a person.
+    pub bot_name: Option<String>,
+    /// How far a message of ours has got. Never on the wire: it is what this client knows
+    /// about its own message, so it is skipped in both directions.
+    #[serde(skip)]
+    pub sending: Sending,
+}
+
+/// How far a message of ours has got.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Sending {
+    #[default]
+    Done,
+    Going,
+    /// It did not get there, and why.
+    Failed(String),
 }
 
 impl Message {
@@ -95,6 +118,11 @@ impl Message {
             files: Vec::new(),
             blocks: 0,
             cards: Vec::new(),
+            pinned: false,
+            is_broadcast: false,
+            client_id: None,
+            bot_name: None,
+            sending: Sending::Done,
         }
     }
 
