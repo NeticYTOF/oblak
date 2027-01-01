@@ -92,6 +92,10 @@ func plain(code string) string {
 		return "that message is gone"
 	case "not_in_channel":
 		return "you are not in that channel"
+	case "draft_copy_left":
+		return "the old draft is still there, so drafts holds two"
+	case "picture_too_large", "too_large":
+		return "that file is too big to send"
 	}
 	return code
 }
