@@ -2062,6 +2062,19 @@ impl App {
         self.toggle_section(&name);
     }
 
+    /// Close every section, or open every one, through the same list `toggle_section` writes.
+    /// There is one way to close a section on this branch, and this is that way applied to every
+    /// name at once. main has a `fold_all` that walks a per-section flag; there is no such flag to
+    /// walk here, so the `/collapse` and `/expand` call site points at this instead of at a
+    /// second mechanism.
+    pub fn collapse_all(&mut self, shut: bool) {
+        let names: Vec<String> = self.sections.iter().map(|section| section.name.clone()).collect();
+        let list = if shut { names } else { Vec::new() };
+        self.ws_set("collapsed sections", &list.join(", "));
+        self.save_ui();
+        self.rebuild_order();
+    }
+
     /// Collapse or expand a section by name, and remember which ones are closed.
     pub fn toggle_section(&mut self, name: &str) {
         let name = name.to_string();

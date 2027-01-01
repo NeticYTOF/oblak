@@ -537,7 +537,7 @@ impl App {
                 let does = Do::Ask("leave", json!({"channel_id": place()?.id}), "you have left".into());
                 self.run(Do::Sure("Leave the channel?".into(), does.into()));
             }
-            "collapse" | "expand" => self.fold_all(name == "collapse"),
+            "collapse" | "expand" => self.collapse_all(name == "collapse"),
             "create" => {
                 if rest.is_empty() {
                     return Err("it needs a name: /create garden-club".into());
