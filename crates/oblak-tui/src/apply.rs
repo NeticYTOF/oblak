@@ -561,11 +561,17 @@ fn apply_files(app: &mut App, data: &serde_json::Value) {
                 .collect()
         })
         .unwrap_or_default();
-    app.files_next = data
-        .get("next_cursor")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string();
+    // The files answer pages with a number, not a cursor (`commands.go:1442-1455`): it carries
+    // `page` and `pages`, and its own comment says a cursor here would show the first fifty files
+    // forever. `files_next` holds the next page number as text, which is what the more key already
+    // carries; empty means there is no next page.
+    let page = data.get("page").and_then(|v| v.as_u64()).unwrap_or(1);
+    let pages = data.get("pages").and_then(|v| v.as_u64()).unwrap_or(0);
+    app.files_next = if pages > page {
+        (page + 1).to_string()
+    } else {
+        String::new()
+    };
     if app.files_more {
         app.files.extend(rows);
     } else {
