@@ -128,3 +128,25 @@ func TestAPIBaseFrom(t *testing.T) {
 		}
 	}
 }
+
+// test_page_cap (docs/memory.md rule 2): one page of history is fifty by default and two
+// hundred at the most, and the sidecar clamps what it is asked for rather than trusting it.
+// a caller that asks for nothing gets fifty; a caller that asks for ten thousand gets two
+// hundred, not ten thousand.
+func TestPageCap(t *testing.T) {
+	for _, c := range []struct{ asked, want int }{
+		{0, 50},
+		{-5, 50},
+		{1, 1},
+		{49, 49},
+		{50, 50},
+		{199, 199},
+		{200, 200},
+		{201, 200},
+		{9999, 200},
+	} {
+		if got := clampPage(c.asked); got != c.want {
+			t.Errorf("a limit of %d was clamped to %d, wanted %d", c.asked, got, c.want)
+		}
+	}
+}

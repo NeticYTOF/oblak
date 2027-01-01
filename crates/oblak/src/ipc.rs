@@ -221,4 +221,24 @@ mod tests {
         assert_eq!(next_line(&mut from, &mut buf).unwrap(), MAX_LINE_BYTES + 1);
         assert!(matches!(parse_line(std::str::from_utf8(&buf).unwrap()), Err(IpcError::FrameTooLarge(_))));
     }
+
+    // test_queue_overflow (docs/memory.md rule 6): the queue is a fixed-size channel. 4096
+    // frames fit, and the 4097th waits for room instead of growing the queue, which is what
+    // keeps a sidecar that is ahead of the interface from costing memory.
+    #[test]
+    fn test_queue_overflow() {
+        assert_eq!(QUEUE_DEPTH, 4096, "the number rule 6 names");
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Input>(QUEUE_DEPTH);
+        for i in 0..4096u64 {
+            assert!(tx.try_send(Input::Gone(i, String::new())).is_ok(), "frame {i} did not fit");
+        }
+        match tx.try_send(Input::Gone(4096, String::new())) {
+            Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+            Err(_) => panic!("the queue was closed"),
+            Ok(()) => panic!("the 4097th frame was taken, so the queue is not bounded at 4096"),
+        }
+        // and one taken out makes room for exactly one more
+        assert!(rx.recv().is_ok(), "the first frame is still there");
+        assert!(tx.try_send(Input::Gone(4097, String::new())).is_ok(), "one out, one in");
+    }
 }

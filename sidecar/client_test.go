@@ -428,3 +428,22 @@ func TestAThreadStopsAtFivePagesOfReplies(t *testing.T) {
 		t.Fatalf("the thousandth reply is %q", got.Replies[999].Text)
 	}
 }
+
+// test_cache_cap (docs/memory.md rule 8): the sidecar's memory does not grow with the
+// workspace. two thousand people are kept and the two thousand and first takes somebody's
+// place rather than being added beside them.
+func TestCacheCap(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	for i := range 2001 {
+		w.meet(wireUser{ID: "U" + strconv.Itoa(i)})
+	}
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held after 2001 were met, wanted the cap of 2000", held)
+	}
+}

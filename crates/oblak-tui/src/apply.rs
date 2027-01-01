@@ -1690,4 +1690,36 @@ mod tests {
         assert_eq!(app.messages.len(), count);
         assert_eq!(app.messages[0].text, "older");
     }
+
+    #[test]
+    fn test_no_prefetch() {
+        // docs/memory.md rule 2: one page per request, asked for when the top is reached, and
+        // never asked for twice while the first is still out. a prefetch is a page nobody
+        // scrolled to, and it is how a client that is meant to be lazy stops being one.
+        let mut app = crate::fixture::app();
+        app.state = SessionState::Live;
+        app.loaded = true;
+        app.more = true;
+        let oldest = app
+            .messages
+            .iter()
+            .find(|m| m.sending == Sending::Done)
+            .map(|m| m.ts.clone())
+            .expect("the fixture holds messages");
+
+        app.page();
+
+        let asked: Vec<String> = app.outbox.iter().map(|a| a.cmd.to_string()).collect();
+        assert_eq!(asked, ["history"], "one page, and only because it is needed");
+        assert_eq!(app.outbox[0].args["before"], oldest.as_str(), "from the oldest we hold");
+        assert_eq!(app.outbox[0].args["limit"], 50, "fifty, the default page");
+        assert!(app.paging, "and it waits for the answer");
+
+        app.page();
+        assert_eq!(app.outbox.len(), 1, "a second ask while the first is out is a prefetch: {asked:?}");
+
+        app.paging = false;
+        app.page();
+        assert_eq!(app.outbox.len(), 2, "the page after that is asked for once the first has landed");
+    }
 }
