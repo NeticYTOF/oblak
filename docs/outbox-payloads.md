@@ -79,3 +79,21 @@ the reason it survived every field sweep is that both call sites spell every fie
 The check that finds this class is not "is the name right" but "does the payload have everything the
 handler reads, at the moment it is pushed", and it has to be run on the queue rather than on the calls.
 
+## the sweep in the other direction, and why it comes back almost empty
+
+Every `in.<Field>` read by a handler in the sidecar's non-test files was collected - 36 of them - and
+each was looked up as a `"snake_case"` key in every Rust source in the tree. One is never set:
+`in.Under`, which `thumb` uses as the colour behind a transparent image (`files.go:332`). A thumbnail
+drawn over the theme's background instead of the caller's is cosmetic.
+
+So the payload surface is complete in the direction "the handler needs it, does the client send it".
+Every fault found tonight is in the other direction or per path:
+
+- **sent and ignored:** `open_dm`'s `say`, `history`'s `after`, and `save_file`'s missing `to_path`
+  before it was fixed - the handler never read what the client wrote, or the client never wrote what
+  the handler read.
+- **per path:** `send_file` from a card versus from the key, the thread send versus the channel send,
+  `open_dm` versus `history` for a channel, the composer versus the post path for `client_id`.
+
+That is the useful shape of this result: a sweep for missing fields finds nothing, because the fields
+are all there. What is missing is that two call sites for one action agree.
