@@ -14,9 +14,16 @@ struct State {
     channels: BTreeMap<String, String>,
     drafts: BTreeMap<String, String>,
     folded: BTreeSet<String>,
+    #[serde(default = "yes")]
     pictures: bool,
     /// The emoji last reacted with.
     recent: Vec<String>,
+}
+
+// A field missing from an older state.json was written before the field existed, and the
+// default is on: `bool::default()` would turn pictures off for everyone who upgraded.
+fn yes() -> bool {
+    true
 }
 
 pub struct Kept {
@@ -262,6 +269,20 @@ mod tests {
             kept.save(&app).is_none(),
             "a second save with nothing changed says nothing, so the warning cannot fire on the early return"
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_older_state_file_keeps_the_pictures_on() {
+        let dir = a_folder("older");
+        let path = dir.join("state.json");
+        // written before `pictures` existed, which is every file from before this change
+        std::fs::write(&path, r#"{"team": "T1", "drafts": {"C1": "half a thought"}}"#).unwrap();
+
+        let kept = Kept::read(Some(path));
+
+        assert!(kept.state.pictures, "a file from before the field existed must not turn pictures off");
+        assert_eq!(kept.state.drafts["C1"], "half a thought", "and the rest of it still loads");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
