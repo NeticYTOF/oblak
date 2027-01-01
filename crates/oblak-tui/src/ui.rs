@@ -2658,9 +2658,9 @@ fn draw_person(f: &mut Frame, area: Rect, app: &App) {
         fact("kind", "deactivated");
     }
     // The card's own keys, the way every other pane states its own. `Enter` and `@` work on this
-    // card and a footer naming only `esc` hid both of them (review-log 406). The comment was here
-    // twice; the line was one raw string that the box clipped to `esc` at 40 columns, so the way
-    // out was named and then cut (review-log 602).
+    // card and a footer naming only `esc` hid both of them (review-log 406); the line was one raw
+    // string that the box clipped to `esc` at 40 columns, so the way out was named and then cut
+    // (review-log 602).
     lines.push(Line::from(Span::styled(
         person_keys(person.id.is_empty(), area.width as usize),
         Style::default().fg(palette::faint()),
@@ -4932,9 +4932,6 @@ fn reaction_glyph(name: &str) -> String {
         .unwrap_or_else(|| format!(":{}:", name))
 }
 
-/// The reaction line under a message: each reaction as `glyph count`, the reader's own in
-/// `accent` and everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403). It is a line
-/// of its own because one string cannot carry two styles, and the spec puts it under the body.
 /// 10.22: a card is a link preview or a bot's own attachment, and the sidecar hands it over already
 /// flattened. The row draws its title and where it came from on one line, its text on the next, and
 /// nothing else: `image` is a URL to a picture a terminal cannot fetch without a download nobody
@@ -4990,8 +4987,9 @@ fn host_of(link: &str) -> String {
         .to_string()
 }
 
-/// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
-/// nothing, so the common case is unchanged.
+/// The reaction line under a message: each reaction as `glyph count`, the reader's own in
+/// `accent` and everyone else's in `dim`, then a `+` (ui-spec 10.3, review-log 403). It is a line
+/// of its own because one string cannot carry two styles, and the spec puts it under the body.
 fn reaction_line(list: &[oblak_store::Reaction], bg: ratatui::style::Color) -> Vec<Span<'static>> {
     let mut spans: Vec<Span> = Vec::new();
     if list.is_empty() {
