@@ -79,7 +79,7 @@ cargo test --workspace
 ```
 
 **green: `test result: ok` for each of the four crates, and no `FAILED`.**
-**expected: 173 `#[test]` functions** across 36 files in `oblak`, `oblak-protocol`, `oblak-store`
+**expected: 173 `#[test]` functions** across 37 files in `oblak`, `oblak-protocol`, `oblak-store`
 and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 173 or more.
 the tests that matter tonight, and the ones most likely to be wrong because no compiler has seen
 them:
