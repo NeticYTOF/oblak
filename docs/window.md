@@ -47,8 +47,8 @@ go test -p 1 -count=1 ./...
 ```
 
 **green: one line, `ok  github.com/NeticYTOF/oblak/sidecar`, and no `FAIL`.**
-**expected: 230 test functions** in 25 test files over 16 source files, and 10 `t.Run` sites that
-add subtests on top. with `-v` that is 230 `--- PASS` lines or more, never fewer: the count only
+**expected: 232 test functions** in 25 test files over 16 source files, and 10 `t.Run` sites that
+add subtests on top. with `-v` that is 232 `--- PASS` lines or more, never fewer: the count only
 grows, and a run that reports fewer has skipped a file, not passed it.
 runtime is not known yet, because nothing here has ever been compiled. record it; it becomes the
 baseline for every window after this one.
@@ -79,8 +79,8 @@ cargo test --workspace
 ```
 
 **green: `test result: ok` for each of the four crates, and no `FAILED`.**
-**expected: 160 `#[test]` functions** across 36 files in `oblak`, `oblak-protocol`, `oblak-store`
-and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 160 or more.
+**expected: 163 `#[test]` functions** across 36 files in `oblak`, `oblak-protocol`, `oblak-store`
+and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 163 or more.
 the tests that matter tonight, and the ones most likely to be wrong because no compiler has seen
 them:
 
@@ -88,6 +88,10 @@ them:
   both in `keymap.rs`, both asserting that a draft survives ctrl c.
 - `TestAThreadLongerThanOnePageIsFollowedToTheEnd` and `TestAThreadStopsAtFivePagesOfReplies` in the
   go half, against the demo, 300 replies across two pages and 1,200 stopping at 1,000.
+- the five memory tests written on 1 jan night: `TestPageCap` and `TestCacheCap` in the go half,
+  `test_no_prefetch` and `test_queue_overflow` and `perf_frame_time` in the rust half. the last one
+  is a timing test: it fails on a busy machine as well as on a regression, so if it is the only red,
+  rerun it alone before believing it.
 
 ## 7. the report, before anything is merged
 
