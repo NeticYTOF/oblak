@@ -18,7 +18,10 @@ $ErrorActionPreference = 'Stop'
 if ($Root -eq '') { $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 
 function Measure-Braces($path) {
-    $lines = [System.IO.File]::ReadAllLines($path)
+    # A raw string can span lines (lib.rs's protocol fixtures do), and a line-at-a-time scanner
+    # reads its braces as code. They go first, whole, with the same dotall rule the compiler uses.
+    $raw = [regex]::Replace([System.IO.File]::ReadAllText($path), '(?s)r#*".*?"#*', '""')
+    $lines = $raw -split "`r?`n"
     $depth = 0
     $inBlock = $false
     $bad = @()
