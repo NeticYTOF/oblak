@@ -1,3 +1,4 @@
+
 # the store patch, designed before the window
 
 two of the five things in `audits.md` section 13 are worth fixing and small enough to decide now: a state file that
@@ -152,3 +153,28 @@ is not compiled: they name `said`, `warned` and `save`'s new return, which this 
   after a pause in typing. that is section 13's third item and it is a different shape of change.
 - it does not fix the `pictures` default. a `state.json` written before the field existed still parses it as false.
 - it does not touch the theme writer, which is in `crates/oblak-tui`.
+
+## 7. the theme file, planned and waiting on a ruling
+
+`theme::keep` (`crates/oblak-tui/src/theme.rs:452`) reads the file, patches one top level key and writes it back with
+`std::fs::write`, which truncates first. A crash between the two leaves a truncated `theme.toml`; the next start says
+so (`theme.rs:286-291` reports the parse error and uses the default) but the person's theme is gone and there is no
+copy to recover it from.
+
+The fix is the same shape as `kept.rs`, four lines:
+
+```rust
+    let half = path.with_extension("toml.new");
+    std::fs::write(&half, patched(&text, key, value))?;
+    std::fs::rename(&half, path)
+```
+
+with the same rule on failure: the `.new` is removed, so a folder with one in it means something went wrong and not
+that something is in progress.
+
+One test, beside the existing ones in `theme.rs`: after `keep`, the file holds the new value and there is no
+`theme.toml.new` left next to it.
+
+Why it is not applied: this one is in `crates/oblak-tui`, and the ruling that made `kept.rs` ours was about a file
+that persists drafts and the last channel. A theme file is a setting, but the file lives in the UI crate, so it needs
+the same explicit word before anyone touches it. Written down here so the answer is one sentence when it comes.
