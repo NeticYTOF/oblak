@@ -948,22 +948,23 @@ saying no, and what the client does with it:
 | `stale` | shown: which surface may be out of date |
 | frames the reader skipped | shown: a count |
 
-Two paths were not honest, and one is now fixed:
+Two paths were not honest. Both are fixed:
 
 1. **`send_result` carrying `error` was ignored** (`runtime.go:800`). A send that failed before
    Slack took it emits the same event with `error` and no `ts`, and the client only cleared the
    upload state. So the composer cleared, the message never went, and nothing said so: a fake
    success, which is worse than a silent failure because the person believes it landed. Fixed: the
    arm reads `error` and the status line says `not sent: ...`.
-2. **A `session` event's `error` text is dropped.** The state goes to Expired and the sign-in card
-   appears, which is the right next step, but Slack's own sentence for why is not shown anywhere.
-   Small, and not fixed: it wants a place on the sign-in card that the UI owns.
+2. **A `session` event's `error` text was dropped.** The state went to Expired and the sign-in card
+   appeared, which is the right next step, but Slack's own sentence for why was shown nowhere.
+   Fixed on the status line (`signed out: ...`), so the card stays the UI's to draw.
 
-One gap that is not a path but the absence of one: **the client has no timeout on a request**. If
-the sidecar stops answering without dying, `send_wait` waits forever and the screen says nothing.
-The sidecar has its own 20 to 30 second context on every call, so this needs the sidecar to hang
-rather than Slack to, but a client that can wait forever with no line about it is the last silent
-failure in the list. Not fixed: it wants a decision about what the sentence should say.
+One gap that was not a path but the absence of one: **the client had no timeout on a request**. If
+the sidecar stopped answering without dying, `send_wait` waited forever and the screen said
+nothing. Fixed: `Ipc` keeps the requests it has sent, forgets each one when a reply for its id
+arrives, and `overdue` hands back the oldest one past 45 seconds - the sidecar puts 30 on its own
+calls - and the loop says `the sidecar has not answered <cmd> in 45 seconds`. A calm screen that
+waits forever is the same fault as a fake success, only slower.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
