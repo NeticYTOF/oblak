@@ -12,7 +12,12 @@ import (
 
 // emit tells the UI something about this workspace, for as long as it is open.
 func (w *workspace) emit(name string, data interface{}) {
-	_ = w.out.emitWhile(w.ctx, name, data)
+	if w.q == nil {
+		// a workspace made by hand has no queue, and says things straight out
+		_ = w.out.emitWhile(w.ctx, name, data)
+		return
+	}
+	w.q.push(name, data)
 }
 
 // listen keeps a socket open until the workspace is closed. A gap is not

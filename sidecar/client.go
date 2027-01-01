@@ -118,6 +118,11 @@ func (k *client) handle(cmd command) {
 		}
 	}
 	data, err := k.run(cmd.Cmd, in)
+	// what the command caused is written before the answer to it, and the client that
+	// asked is by definition reading, so this flush cannot hang the socket
+	if w := k.current(); w != nil && w.q != nil {
+		w.q.flush()
+	}
 	if err != nil {
 		_ = k.out.failWith(cmd.ID, err)
 		return
@@ -277,26 +282,32 @@ type workspace struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	users   map[string]wireUser
-	asking  map[string]chan struct{}
-	watched []string // whose presence is wanted
-	sock    *socket
-	live    bool // a socket that has answered hello, so Slack is delivering
-	stop    chan struct{}
+	mu       sync.Mutex
+	users    map[string]wireUser
+	asking   map[string]chan struct{}
+	watched  []string // whose presence is wanted
+	sock     *socket
+	live     bool // a socket that has answered hello, so Slack is delivering
+	stop     chan struct{}
 	stopOnce sync.Once
-	lookups chan struct{}
-	tally   tally // of one that is not open
+	q        *queue // events on their way to the client, written by one goroutine
+	lookups  chan struct{}
+	tally    tally // of one that is not open
 }
 
 func newWorkspace(who session, out *conn) *workspace {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &workspace{
+	w := &workspace{
 		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
 		stop: make(chan struct{}),
 	}
+	w.q = newQueue(func(ctx context.Context, name string, data interface{}) error {
+		return w.out.emitWhile(ctx, name, data)
+	})
+	go w.q.run(ctx)
+	return w
 }
 
 func (w *workspace) call(ctx context.Context, method string, form url.Values, out interface{}) error {
