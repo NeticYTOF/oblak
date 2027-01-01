@@ -1479,6 +1479,19 @@ impl App {
         }
     }
 
+    /// Put what is in the composer away under its channel, and the reply draft under its
+    /// thread. A message being changed is not a draft of anything, so editing stops first.
+    pub fn keep_drafts(&mut self) {
+        self.stop_editing();
+        let (words, reply) = (self.draft.text().to_owned(), self.reply_draft.text().to_owned());
+        let key = self.draft_key(None);
+        self.put_away(key, words);
+        if let Some(root) = self.thread.clone() {
+            let key = self.draft_key(Some(&root));
+            self.put_away(key, reply);
+        }
+    }
+
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
     /// a member, so an older payload cannot put a join prompt over a channel it just opened.
     pub fn open_member(&self) -> bool {
