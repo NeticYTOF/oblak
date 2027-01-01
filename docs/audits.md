@@ -1417,3 +1417,53 @@ If either of those turns out to be more scaffolding than the claim is worth, the
 direct test of the loop's dispatch rule: `ordered["archive"]` is true, which is one line and no
 behaviour, and the honest thing to write in the doc is that the overtaking is proved by reading the
 code and not by a test.
+
+## 25. `docs/ui-spec.md` against the sidecar, done 1 jan
+
+Claims only. Nothing here touches the drawing: layout, colour, glyphs, spacing and the screens
+belong to whoever writes the UI, and this read did not form an opinion about any of them. What was
+checked is every place the spec says the sidecar will give the UI something.
+
+Two things the spec promises that the sidecar does not do:
+
+1. **The event queue is 1024 deep, and the spec's budget is 4096** (`queue.go:18` against ui-spec
+   §9.1, "Event queue | 4096 frames, then coalesce/drop"). Everything the spec says about the
+   behaviour at the edge - coalesce what can be coalesced, drop what cannot, tell the person - is
+   true, but it starts happening at a quarter of the depth the UI was written against, and the
+   spec's own test name `test_queue_overflow` is written for 4096. One of the two numbers is wrong.
+   I would raise `queueDepth` to 4096: 1024 events of a message list is a couple of screens, and
+   the memory cost of 4096 is a few hundred kilobytes of pointers. Not done, because a queue this
+   deep has never been compiled and the number is worth changing in the same commit that measures
+   it.
+2. **`reactions.get` is named and never called** (ui-spec §12.1, "reactions | message payload,
+   `reactions.get` on demand"). Nothing in the sidecar calls it and no command exists to ask for
+   it, while `docs/protocol.md` says of a Reaction "Slack can leave people out of a long list". So
+   when a message has more reactors than Slack sends, the UI has a count it cannot open: the people
+   behind the number cannot be fetched. The fix is one command (`reactions{channel_id, ts}`) and
+   one test; it is a real hole rather than a doc slip, because the doc admits the truncation and
+   then offers no way round it.
+
+One that is doc drift rather than a hole:
+
+- **`users.prefs.get` is named and never called** (§12.1, "prefs"). The prefs the UI draws do
+  arrive - `keywords`, `groups` and `notify` come back in `sidebar`, which reads them from
+  `client.userBoot` (`commands.go:161-200`). The table names the wrong source; the data is there.
+
+Checked and fine, each because a grep that answers zero would have been wrong:
+
+- **"a 60 s unread refresh after a reconnect"** (§9.2, the allowed timers). Nothing in the sidecar
+  does this, and nothing needs to: it is a timer the UI is allowed to run, and `sidebar` is what
+  answers it. The sidecar's own ping is real and better than the spec asks: a ping every 24 seconds
+  and a 60 second read deadline reset by every frame (`socket.go:119-155`).
+- **"History page 50 default, 200 max"** (§9.1) matches `api.go:224-226`, and nothing else pages.
+- **`client.userBoot`, `conversations.list`, `users.conversations`, `users.channelSections.list`,
+  `client.counts`, `files.info`, `pins.list`, `bookmarks.list`, `search.messages`, `search.files`,
+  `users.info`, `users.list`, `users.getPresence`** are all called, in the places the table says.
+- **`drafts.list`** is not called, and §12.2 already says why: it is one of the four unknowns that
+  only his account can settle.
+- **`imgcache`, the sidecar's channel cache, the notifier's dedupe** (§9.1, §9.2) do not exist
+  here, and §9.1 already says so in its own note. The sidecar keeps no message cache at all: the
+  only fixed-size map is `users` at `maxCachedUsers` (`client.go:18`).
+
+What this read cannot say: whether the spec's screens are right. That is not a question about the
+sidecar, and it is not mine.
