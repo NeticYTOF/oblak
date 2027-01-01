@@ -1095,3 +1095,141 @@ What is still open, and why it is not done:
    true and still harmless: a swapped-out workspace's queue is drained by its own shutdown, and a
    swap's events go through `k.out.emit` directly. It matters the moment anything else moves onto
    the queue, which is why it is written down.
+
+## 21. a person who cannot be fetched is asked for again on every page, planned 1 jan
+
+§17 item 3, written up because the cost of getting it wrong is a name that goes missing rather
+than an error someone sees.
+
+`know` (`client.go:373`) starts a `look` for every id it has not met and is not already asking
+about. `look` (`client.go:401`) retries a rate limit three times and, for any other error, returns
+without recording anything. So an id that `users.info` will never answer for - a deactivated
+account, a guest from another workspace, a wrong id in a message - is asked for again by the next
+page that names them. A page of two hundred messages names dozens of people, the sidecar draws a
+page every few seconds while someone scrolls, and each of those is one API call.
+
+The fix is to remember the miss for a few minutes, not forever: a person who is temporarily
+unreachable is asked for again later, and a person who will never answer stops costing anything.
+
+### the code
+
+A field on the workspace, next to `users`:
+
+```go
+	missed map[string]time.Time // ids that could not be fetched, and when
+```
+
+A constant next to `maxCachedUsers`:
+
+```go
+	// lookAgain is how long a person who could not be fetched is left alone. Long enough that
+	// scrolling a channel does not ask again on every page, short enough that a person who was
+	// briefly unreachable comes back without restarting anything.
+	lookAgain = 5 * time.Minute
+```
+
+`know`, after the check for someone already met:
+
+```go
+		if when, missed := w.missed[id]; missed && time.Since(when) < lookAgain {
+			continue
+		}
+```
+
+`look`, where it gives up on a non-rate-limit error:
+
+```go
+		if err == nil {
+			w.meet(u)
+			return
+		}
+		// a person who cannot be fetched is remembered for a while: a page that names them
+		// must not ask again on the next one
+		if w.ctx.Err() == nil {
+			w.forget(id)
+		}
+		return
+```
+
+and the two small methods:
+
+```go
+// forget records that a person could not be fetched, for a while.
+func (w *workspace) forget(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.missed == nil {
+		w.missed = map[string]time.Time{}
+	}
+	if len(w.missed) >= maxCachedUsers {
+		// full is forgotten whole rather than by a rule nobody can predict: they are asked
+		// for again, which is what would have happened anyway
+		w.missed = map[string]time.Time{}
+	}
+	w.missed[id] = time.Now()
+}
+```
+
+`meet` drops the id from the list, inside the lock it already takes, so a person who arrives by
+another route (a `user_upsert` from a page, say) is not held back by an old miss:
+
+```go
+	delete(w.missed, u.ID)
+```
+
+`newWorkspace` gets `missed: map[string]time.Time{}` in its literal, and `forget` still copes with
+a workspace built by hand.
+
+### the test
+
+```go
+func TestAPersonWhoCannotBeFetchedIsNotAskedForAgainOnEveryPage(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"users.info": `{"ok":false,"error":"user_not_found"}`,
+	})
+	var buf bytes.Buffer
+	w := newWorkspace(session{APIBase: srv.URL + "/", Token: "xoxc-a-token", Cookie: "d=a"}, newConn(&buf))
+	defer w.cancel()
+
+	w.know("U404")
+	w.know("U404") // the next page names the same person
+	if got := howMany(seen(), "users.info"); got != 1 {
+		t.Fatalf("users.info was asked %d times for one person who cannot be found, wanted once", got)
+	}
+
+	// and it is not forever: once the wait is over the person is asked for again
+	was := lookAgain
+	lookAgain = 0
+	defer func() { lookAgain = was }()
+	w.know("U404")
+	if got := howMany(seen(), "users.info"); got != 2 {
+		t.Fatalf("users.info was asked %d times after the wait was over, wanted twice", got)
+	}
+}
+```
+
+`howMany` is three lines over the `posted` list the fake already returns:
+
+```go
+func howMany(all []posted, method string) int {
+	n := 0
+	for _, call := range all {
+		if call.method == method {
+			n++
+		}
+	}
+	return n
+}
+```
+
+### what to check before calling it right
+
+- `lookAgain` is a package-level `var`, not a `const`, only so the test can set it to zero. Nothing
+  else in the tree should write it; if that changes, the test stops proving anything.
+- the test must be seen failing before the fix: two `know` calls against the current code ask
+  `users.info` twice.
+- the first `know` waits for the lookup to finish (`nameWait`), so the second one runs after the
+  miss is recorded. If that ever stops being true the test becomes a race, and the fix is to wait
+  on the same channel `know` waits on rather than sleeping.
+- a rate limit is not a miss: `look` already waits and retries three times, and recording it would
+  turn a busy minute into five minutes of missing names.
