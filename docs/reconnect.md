@@ -21,7 +21,7 @@ The signal is emitted and **nothing in the TUI acts on it.** `apply.rs` handles 
 
 It is closed. `apply.rs` has a `stale` arm that sets `sidebar_wanted` and says on the status line which surface may be out of date, and the loop **already** sends `sidebar` when that flag is up (`main.rs:477`) - so the re-ask that this page said was owed was in the loop all along. The flag had no writer, not no reader; the arm is the writer.
 
-What is still owed is the re-ask: the request cycle in `main.rs` has to send `sidebar` again when `sidebar_wanted` is up, the same request it already makes at boot. It stays undone tonight because the request cycle is the one place in the TUI where a wrong change is a loop, and that is a change to make with the compiler awake.
+
 
 ## the other edge
 
