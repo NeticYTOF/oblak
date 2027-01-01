@@ -1080,7 +1080,9 @@ Consequences, each of which corrects something written above:
    in progress, a member count, or a followed thread.
 2. The `send_result` error path fixed tonight (`285192a`) reads an event nothing emits in the binary.
    The fix is right and the source is absent. Same for the client's thread-follow state and the
-   header's member count.
+   header's member count. All three are left in, marked **correct but waiting**: they are written
+   against the names the client reads, and the work after the window is to make the workspace
+   runtime emit those names. Nobody should read them as live.
 3. The diagnostics finding is the other way round from how it was written above: the rich answer
    belongs to a manager that is never built, so the fix is not "route the command to the manager" -
    it is to grow the workspace's answer, or to construct the manager.
@@ -1088,8 +1090,14 @@ Consequences, each of which corrects something written above:
    reaches it.
 
 A green build is green with half the sidecar dead, which is worth knowing before anything is merged to
-main. The decision - construct the manager and make the client a thin front for it, or delete the
-manager and grow the workspace runtime the seven missing events - is his, and neither is tonight's.
+main.
+
+**Decided, 2 jan: the workspace runtime wins.** It is what `main.go` builds, it is what this
+branch's Rust side was written against, and it is the lineage option 1 chose. So the manager is the
+losing sidecar's runtime and it gets deleted, not constructed - and the events it emits get added to
+the workspace runtime instead: `send_result`, `upload_progress`, `upload_failed`, `save_progress`,
+`members_changed`, `thread_upsert`, and the manager's `error`. That is its own workstream after the
+gate, about a day, and it is named here so it is not discovered by someone else in a week.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
