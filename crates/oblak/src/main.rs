@@ -340,6 +340,11 @@ where
             for (cmd, args) in connect_requests(app, &mut done) {
                 let _ = c.send(cmd, args);
             }
+            // Everything a pane asked for through `App::ask`, handed over in the order it was
+            // asked for. The outbox is the one path from the app to the pipe.
+            for ask in std::mem::take(&mut app.outbox) {
+                let _ = c.send(ask.cmd, ask.args);
+            }
         }
         // 477: the channel that was open last time comes back on the first connect. It is done
         // here rather than in the boot list because the rows have to exist before a row can be

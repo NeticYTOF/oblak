@@ -1085,6 +1085,26 @@ impl App {
         Some(format!("{} {} typing\u{2026}", who, verb))
     }
 
+    /// Ask for something, and let the loop hand it to the sidecar: the outbox is the one path
+    /// from a pane to the pipe.
+    pub fn ask(&mut self, cmd: &'static str, args: Value) {
+        self.outbox.push(Ask {
+            cmd,
+            args,
+            ..Ask::default()
+        });
+    }
+
+    /// Ask, and say this when it has been done.
+    pub fn ask_and(&mut self, cmd: &'static str, args: Value, said: impl Into<String>) {
+        self.outbox.push(Ask {
+            cmd,
+            args,
+            said: said.into(),
+            ..Ask::default()
+        });
+    }
+
     /// The first image on a message, as id and name: what a preview would draw.
     pub fn image_file(&self, m: &Message) -> Option<(String, String)> {
         m.files
