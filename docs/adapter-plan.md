@@ -143,19 +143,24 @@ That is the contract. The layout, the keys and the empty state's wording are Opu
 
 
 
+
 ## measured on the merged tree, 1 January
 
-a name can be answered in one of three places in this sidecar: the `commands` map in `commands.go`, a `case` label in the socket or client code, or nowhere. read against the merged tree, and counted per place rather than by substring.
+this sidecar dispatches a command in three places: the `commands` map in `commands.go`, a switch on the request name in `client.go`, and another in `queue.go`. a `case` label anywhere else is not dispatch - `commands.go:606` has `case "members"` inside `directory`'s kind switch, and reading that as a handler is how two earlier drafts of this section got it wrong.
 
-`commands` registers 73 names. `everyCommand`, the hand-written list in `sidecar/commandreply_test.go`, carries 73. They overlap on 39 and disagree on 34 in each direction.
+Dispatch answers 82 names: 73 in the map and 10 in the two name switches.
 
-Registered and missing from the list (34): add_bookmark, archive, close_dm, commands, create, create_section, delete_section, draft, edit_draft, finish_reminder, forward, mark_thread, mark_unread, move, mute, notify, remind, reminders, remove_bookmark, rename, save, saved, schedule, scheduled, set_keywords, set_profile, set_purpose, slash, star, statuses, threads, thumb, unsave, unschedule.
+`everyCommand`, the hand-written list in `sidecar/commandreply_test.go`, carries 73. 39 of the map's names are in the list, so 34 names the sidecar answers are missing from it:
 
-Listed and not registered in the map (34): archive_channel, channels, channels_page, connect, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, hello, login, logout, mark_all_read, members, notify_settings_get, notify_settings_set, own_profile, people, prefs, prefs_get, prefs_set, presence, rename_channel, save_thumb, search_files, session, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces. Of those, 9 are answered by a case label elsewhere (channels, connect, hello, login, logout, members, people, presence, session) and 25 are answered nowhere: archive_channel, channels_page, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, mark_all_read, notify_settings_get, notify_settings_set, own_profile, prefs, prefs_get, prefs_set, rename_channel, save_thumb, search_files, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces.
+add_bookmark, archive, close_dm, commands, create, create_section, delete_section, draft, edit_draft, finish_reminder, forward, mark_thread, mark_unread, move, mute, notify, remind, reminders, remove_bookmark, rename, save, saved, schedule, scheduled, set_keywords, set_profile, set_purpose, slash, star, statuses, threads, thumb, unsave, unschedule.
 
-That last group is the thirteen renames and the eight removals in one list, and it is why both were real work rather than tidying. `conversation_open`, `people`, `members`, `follow_thread`, `unsnooze`, `create_channel`, `rename_channel`, `archive_channel`, `save_thumb` and the four `upload_*` names go out into nothing on this sidecar: the socket gets them, finds no handler, and answers an error the TUI shows as a status line. A rename fixes that; a removal fixes it for the ones nobody wants.
+And 28 names in the list are dispatched nowhere:
 
-Two tests lean on `everyCommand`: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. Neither describes this sidecar, because 34 of the names it registers are not in the list, and 34 names in the list are not commands. Both tests pass while covering the wrong surface, which is the failure mode the list's own comment names: adding a command without adding it to the list is the one-line miss the test cannot see. It has happened 34 times in one direction and 34 in the other.
+archive_channel, channels, channels_page, conversation_open, create_channel, diagnostics, disconnect, dnd, follow_thread, mark_all_read, members, notify_settings_get, notify_settings_set, own_profile, people, prefs, prefs_get, prefs_set, rename_channel, save_thumb, search_files, set_pref, unsnooze, upload_begin, upload_cancel, upload_commit, upload_finish, workspaces.
+
+That second group is the thirteen renames and the eight removals in one list, and it is why both were work rather than tidying. `conversation_open`, `people`, `members`, `follow_thread`, `unsnooze`, `create_channel`, `rename_channel`, `archive_channel`, `save_thumb` and the four `upload_*` names go out into nothing on this sidecar: the socket takes them, finds no handler, and answers an error the TUI shows as a status line. A rename fixes that, and a removal fixes it for the ones nobody wants. The renames are in on `merge/sessions-option1`; the removals are not, because a command the TUI no longer offers is a card that has to say so, and cards are not mine to draw.
+
+Two tests lean on `everyCommand`: every command answers exactly one reply, and every command has a verdict in `backend-gaps.md`. Neither describes this sidecar, because 34 names it answers are not in the list and 28 names in the list are not commands. Both tests pass while covering the wrong surface, which is the failure the list's own comment names: adding a command without adding it to the list is the one-line miss the test cannot see. It has happened 34 times one way and 28 the other.
 
 Fixing the list is a test change, so it waits for 4am. It is the first thing in the window after the build.
 
