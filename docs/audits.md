@@ -638,7 +638,7 @@ around 1.3 GB throughout, nothing failed on memory.
 | this branch at `043691e` | `cargo test --workspace`, `CARGO_BUILD_JOBS=1` | 142 passed, 0 failed, exit 0 |
 
 Per binary: `main` - oblak 4, oblak-protocol 2, oblak-store 7, oblak-tui 115. This branch - oblak 4,
-tests/commands.rs 2, oblak-protocol 9, oblak-store 12, oblak-tui 115. The sidecar holds 190 test functions in 13
+tests/commands.rs 2, oblak-protocol 9, oblak-store 12, oblak-tui 115. The sidecar held 190 test functions in 13
 files, 166 of them new here; with the twelve new Rust tests that is 178. Every one of the twelve passed on its first
 run. There is no `scripts/` folder on this branch or on `main`, so the gate is `cargo test --workspace`.
 
