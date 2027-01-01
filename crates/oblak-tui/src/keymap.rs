@@ -429,11 +429,15 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
         KeyCode::Char('u') if !typed => app.write(|draft| draft.back_line()),
         KeyCode::Char('a') if !typed => app.write(|draft| draft.home()),
         KeyCode::Char('e') if !typed => app.write(|draft| draft.end()),
-        KeyCode::Char('c') if !typed && app.writing().is_empty() => app.status = "ctrl q quits".into(),
+        // a draft is not thrown away by a key: section 8.6 wants a confirm or an undo behind
+        // anything destructive, and there is no undo here, so ctrl c cancels an edit and stops
+        KeyCode::Char('c') if !typed && app.editing.is_some() => {
+            app.complete = None;
+            app.stop_editing();
+        }
         KeyCode::Char('c') if !typed => {
             app.complete = None;
-            // letting go of a change is not letting go of what was there before it
-            if app.editing.is_some() { app.stop_editing() } else { drop(app.draft_mut().take()) }
+            app.status = "ctrl q quits".into();
         }
         KeyCode::Char(c) if typed => app.write(|draft| draft.push(c)),
         _ => app.write(|draft| {

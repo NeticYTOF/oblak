@@ -89,3 +89,8 @@ if the sign-in shows that a real workspace refuses something the sidecar depends
 the socket's `start_args`, or `conversations.history` on a free plan - then the order above is
 wrong and the fix comes first. this list assumes the plumbing is right and the questions are at the
 edges, which is what reading the code says and not what running it will.
+
+- `Ctrl+C` in the composer no longer throws the draft away (1 jan, uncompiled). it now cancels
+  an edit and otherwise only says how to quit. prove it with a test that types, presses ctrl c,
+  and finds the text still there, and one that starts an edit, presses ctrl c, and finds the
+  message unchanged and the composer's own draft still in it.

@@ -76,7 +76,7 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Enforced by review and by `rg "sleep\("`; every hit must be one of those five
   and carry a comment naming it. Since 1 jan that is enforced by `crates/oblak/tests/timers.rs`
   (`the_client_does_not_poll`), which walks both crates' source, skips everything after a file's
-  `#[cfg(test)]`, and fails on any wait that is not one of the five.
+  `#[cfg(test)]`, and fails on any wait that is not one of the five. Five are allowed; two are compiled.
 - Test: `test_no_timers` fails on an unlisted `sleep`/`interval` call site.
 
 ### 6. Bounded queues, bounded frames
