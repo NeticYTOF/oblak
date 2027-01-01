@@ -138,7 +138,7 @@ impl App {
         for name in ["here", "channel", "everyone"].into_iter().filter(|name| fits(name)) {
             offer(name, format!("<!{name}>"));
         }
-        for (id, handle) in self.groups.iter().filter(|(_, handle)| fits(handle)) {
+        for (id, handle, _) in self.groups.iter().filter(|(_, handle, _)| fits(handle)) {
             offer(handle, format!("<!subteam^{id}>"));
         }
         for name in self.people.values().flat_map(|person| [person.shown(), &person.handle]).filter(|name| fits(name)) {
@@ -192,7 +192,7 @@ impl App {
             let inside = &raw[1..raw.len() - 1];
             let (target, label) = inside.split_once('|').map_or((inside, None), |(target, label)| (target, Some(label)));
             let group = target.strip_prefix("!subteam^");
-            let known = |id: &str| self.groups.iter().find(|(had, _)| had == id).map(|(_, handle)| format!("@{handle}"));
+            let known = |id: &str| self.groups.iter().find(|(had, _, _)| had == id).map(|(_, handle, _)| format!("@{handle}"));
             let channel = |id: &str| self.rows.iter().find(|row| row.id == id && row.is_channel()).map(|row| format!("#{}", row.name));
             let plain = if let Some(id) = target.strip_prefix('@') {
                 Some(self.call(id))
@@ -299,7 +299,7 @@ impl App {
                 found.push((rank, true, Choice { glyph: "\u{25c8}".into(), name: name.into(), note: note.into(), with: format!("@{name} ") }));
             }
         }
-        for (_, handle) in &self.groups {
+        for (_, handle, _) in &self.groups {
             if let Some(rank) = rank(&[handle]) {
                 found.push((rank, true, Choice { glyph: "\u{229e}".into(), name: handle.clone(), note: "group".into(), with: format!("@{handle} ") }));
             }
@@ -707,7 +707,7 @@ mod tests {
     #[test]
     fn names_go_out_as_slack_has_them_and_come_back_as_they_were_written() {
         let mut app = fixture::app();
-        app.groups = vec![("S1".into(), "on-call".into())];
+        app.groups = vec![("S1".into(), "on-call".into(), "On-call".into())];
         app.people.get_mut("U3").unwrap().display_name = "Carol Ann".into();
         for (written, sent) in [
             ("hi @alice, see #pxl & <b>", "hi <@U1>, see <#C1> &amp; &lt;b&gt;"),
