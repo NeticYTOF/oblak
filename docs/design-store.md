@@ -14,8 +14,14 @@ around them touched. the sentence a failure puts on the screen goes through the 
 surface, no new glyph, no wording that reads like a menu.
 
 Applied on 1 Jan, commit `830a110`, on `backend/audits`: the read, the `.bad` copy, the never-write-over fallback,
-the sentence `save` returns and all three call sites. The four tests below are on `backend/store-tests` and are not in
-this branch, so nothing here has exercised the new code yet - the next window runs them.
+the sentence `save` returns and all three call sites.
+
+**State on the night of 1 Jan, corrected:** the four tests below are no longer elsewhere. They are in the
+`#[cfg(test)]` module at the bottom of `crates/oblak/src/kept.rs` on this branch, alongside the three that were
+already there, and `crates/oblak/src/kept_planned.rs` - which this page used to say held them, undeclared and
+uncompiled - does not exist. Nothing in this file has been compiled yet either; the 04:00 window is the first run.
+One call site has moved since this page was written: the exit path is no longer `main.rs:92` with a bare `save`, it
+is `Kept::close`, which refuses what was still in flight, leaves, and then saves (audits 31.2).
 
 ## 1. a file that cannot be read is not an empty one
 
@@ -121,8 +127,9 @@ once per run, because a channel change saves again and a status line that repeat
 
 ## 3. the three call sites
 
-`main.rs:92`, at exit: the terminal is about to be restored, so the status line is no use there.
-`if let Some(said) = kept.save(&app) { eprintln!("{said}"); }`
+at exit, which is `Kept::close` now rather than a bare save: the terminal is about to be restored, so the status
+line is no use there and the sentence goes to stderr.
+`if let Some(said) = kept.close(&mut app) { eprintln!("{said}"); }`
 
 `main.rs:275`, on focus loss, and `main.rs:288`, on a channel change: `if let Some(said) = kept.save(app) { app.status = said; }`
 - both are after the borrow ends, so this compiles as written.
@@ -144,8 +151,10 @@ four, in the `#[cfg(test)] mod tests` at the bottom of `kept.rs`, named after wh
 4. `nothing_is_said_when_nothing_changed` - save twice with no change; the second returns nothing and the file's
    modified time does not move, so the warning cannot fire on the early return.
 
-the bodies are on `backend/store-tests`, in `crates/oblak/src/kept_planned.rs`, which is not declared as a module and
-is not compiled: they name `said`, `warned` and `save`'s new return, which this patch adds.
+all four are in `crates/oblak/src/kept.rs` on `backend/audits` now, with three more added since: what was half
+written is there the next time, an older state file keeps the pictures on, and a draft that is not on disk is a
+difference. none of them has been compiled on this branch; `backend/store-tests` still exists and its bodies are the
+same four.
 
 ## 5. what this patch does not do
 
