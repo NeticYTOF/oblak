@@ -243,21 +243,54 @@ func (w *workspace) thumb(ctx context.Context, in args) (interface{}, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	limited := io.LimitReader(resp.Body, maxThumbBytes)
+	// a picture over the limit is too large, not broken: without this the read is cut
+	// short, the decode fails, and the person is told their picture is not one
+	if size, err := strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64); err == nil && size > maxThumbBytes {
+		return nil, tooBig(size)
+	}
+	limited := &counting{r: io.LimitReader(resp.Body, maxThumbBytes+1)}
 	var head strings.Builder
 	about, _, err := image.DecodeConfig(io.TeeReader(limited, &head))
 	if err != nil {
+		if limited.n > maxThumbBytes {
+			return nil, tooBig(limited.n)
+		}
 		return nil, &apiError{Code: "not_a_picture"}
 	}
 	if about.Width > maxThumbSide || about.Height > maxThumbSide {
-		return nil, &apiError{Code: "picture_too_large"}
+		return nil, &apiError{Code: "picture_too_large", Message: fmt.Sprintf(
+			"the picture is %d by %d and %d by %d is the most this draws",
+			about.Width, about.Height, maxThumbSide, maxThumbSide)}
 	}
 	src, _, err := image.Decode(io.MultiReader(strings.NewReader(head.String()), limited))
 	if err != nil {
+		if limited.n > maxThumbBytes {
+			return nil, tooBig(limited.n)
+		}
 		return nil, &apiError{Code: "not_a_picture"}
 	}
 	wide, tall, rgb := shrink(src, min(max(in.Width, 1), 200), min(max(in.Height, 1), 200), shade(in.Under))
 	return obj{"id": in.ID, "width": wide, "height": tall, "rgb": base64.StdEncoding.EncodeToString(rgb)}, nil
+}
+
+// tooBig says the picture is over the limit and by how much, because "not a picture"
+// sends someone to look for a broken file that is not broken.
+func tooBig(size int64) error {
+	return &apiError{Code: "picture_too_large", Message: fmt.Sprintf(
+		"the picture is %.1f MB and %.1f MB is the most this draws", float64(size)/(1<<20), float64(maxThumbBytes)/(1<<20))}
+}
+
+// counting counts what was read through it, so a decode that fails can say whether it
+// failed because the picture is not one or because it was cut off at the limit.
+type counting struct {
+	r io.Reader
+	n int64
+}
+
+func (c *counting) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // shade reads rrggbb. What it cannot read is white, which is what a picture with

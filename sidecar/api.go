@@ -53,10 +53,16 @@ func newAPI(base, token, cookie string) *api {
 }
 
 type apiError struct {
-	Code string
+	Code    string
+	Message string // what to say when the code alone is not enough
 }
 
-func (e *apiError) Error() string { return e.Code }
+func (e *apiError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Code
+}
 
 type rateLimit struct{ seconds uint64 }
 

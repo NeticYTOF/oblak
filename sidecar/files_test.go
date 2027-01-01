@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -395,4 +396,46 @@ func TestAThousandFilesOfTheSameNameIsWhereItStops(t *testing.T) {
 		t.Fatalf("a different name was refused too: %v", err)
 	}
 	other.Close()
+}
+
+// A picture over the size limit must say it is too large and by how much: telling
+// someone their PNG is not an image sends them looking for a broken file that is not broken.
+func TestAPictureOverTheSizeLimitSaysHowBigItIs(t *testing.T) {
+	big := append(aPicture(t, 40, 20), bytes.Repeat([]byte{0}, int(maxThumbBytes)+(2<<20))...)
+	for _, how := range []struct {
+		name   string
+		length bool
+	}{
+		{"when the server says how big it is", true},
+		{"when it does not", false},
+	} {
+		t.Run(how.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				rw.Header().Set("Content-Type", "image/png")
+				if how.length {
+					rw.Header().Set("Content-Length", strconv.Itoa(len(big)))
+				} else {
+					rw.WriteHeader(http.StatusOK)
+					rw.(http.Flusher).Flush() // no length known, so the body arrives in pieces
+				}
+				_, _ = rw.Write(big)
+			}))
+			t.Cleanup(srv.Close)
+			w := aWorkspace(srv.URL + "/api")
+
+			_, err := w.thumb(context.Background(), args{URL: srv.URL + "/big.png", ID: "F05", Width: 10, Height: 10})
+			if err == nil {
+				t.Fatal("a picture over the size limit was drawn")
+			}
+			if !said(err, "picture_too_large") {
+				t.Fatalf("the refusal came back as %v", err)
+			}
+			if !strings.Contains(err.Error(), "MB") {
+				t.Fatalf("the refusal does not say how big it is: %v", err)
+			}
+			if how.length && !strings.Contains(err.Error(), "8.0 MB") {
+				t.Fatalf("the refusal does not say the size it was: %v", err)
+			}
+		})
+	}
 }
