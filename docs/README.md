@@ -25,6 +25,13 @@ Rules for changing these:
   `oblak-store`'s own doc described a store nothing called, and design-store.md
   named a file that does not exist. A document that outlives its intention is worse
   than no document, because the next reader trusts it and the work looks undone.
+- **Never round-trip a file through line arrays.** Read the whole text, insert into the
+  string, write the whole text back. `ReadAllLines` and `WriteAllLines` rewrote every line
+  ending in protocol.md twice in one night: a one-line addition came out as 200 insertions
+  and 199 deletions, and the file had to be reverted and redone. The check is `git diff
+  --stat` before the commit: one line added says one insertion, and anything else is the
+  edit telling you it went wrong.
+
 - The spec is the source of truth for the interface. Change it first, then the
   code, in the same commit.
 - The protocol is a contract. Adding a field is fine; changing the meaning of one
