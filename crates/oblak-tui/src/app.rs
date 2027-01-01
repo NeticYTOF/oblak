@@ -610,6 +610,9 @@ pub struct App {
     pub names_wanted: bool,
     /// Half-written messages per channel, so switching away and back does not throw
     /// away what was typed. In memory only: nothing writes these to disk yet.
+    /// Emoji used most recently, newest first. Nothing here reads it yet: this branch has no
+    /// picker that orders by it, so it records and stops.
+    pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
@@ -1962,6 +1965,7 @@ impl App {
             mention_notice: None,
             names: Vec::new(),
             names_wanted: false,
+            recent: Vec::new(),
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
             drafts_wanted: false,
@@ -2743,6 +2747,36 @@ impl App {
         if self.thread_root.as_deref() == Some(at.ts.as_str()) && self.open_id() == Some(at.channel.as_str()) {
             self.close_thread();
         }
+    }
+
+    /// An emoji that was just used is offered first the next time. main also caps the list at
+    /// RECENT, which this branch has no constant for; the list is a handful of short strings per
+    /// session, so it is left uncapped rather than given a number nobody chose.
+    pub(crate) fn used(&mut self, name: &str) {
+        self.recent.retain(|had| had != name);
+        self.recent.insert(0, name.to_owned());
+    }
+
+    /// Leave the workspace: everything that was known about it goes, everything that belongs to
+    /// the person stays.
+    ///
+    /// main carries ten more fields through here than this branch has: last_open, last_in,
+    /// elsewhere, recent, teams, folded, world, focused and show_pictures. This branch keeps no
+    /// such state - there is no team switcher list on App, no folded-section set, no picture
+    /// switch - so there is nothing to carry across, and they are not invented here to make the
+    /// body look like main's. `recent` is the one exception: it exists for `used`, and it is
+    /// deliberately not carried, because it is a list of emoji and not of workspaces.
+    pub fn forget(&mut self) {
+        self.leave_workspace();
+        let team = std::mem::take(&mut self.team);
+        let was = std::mem::replace(self, Self::new(&team));
+        self.team_id = was.team_id;
+        self.drafts = was.drafts;
+        self.theme = was.theme;
+        self.theme_path = was.theme_path;
+        self.motion = was.motion;
+        self.card_number = was.card_number;
+        self.live = was.live;
     }
 
     pub fn messages(&self) -> &[Message] {
