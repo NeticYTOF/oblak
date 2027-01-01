@@ -540,6 +540,11 @@ func (w *workspace) thread(ctx context.Context, in args) (interface{}, error) {
 }
 
 // one reads a single message, a reply or not.
+//
+// conversations.replies takes a thread's root ts. Given a reply's own ts, Slack answers with
+// the root, which is why the ts is checked rather than trusted. When it comes back without the
+// message that was asked for, the message is still in the channel's history, and asking for
+// exactly that second is one call - much better than dropping a saved reply and calling it gone.
 func (w *workspace) one(ctx context.Context, channel, ts string) (wireMessage, error) {
 	var page historyPage
 	err := w.call(ctx, "conversations.replies", form("channel", channel, "ts", ts, "limit", "1", "inclusive", "true"), &page)
@@ -547,6 +552,17 @@ func (w *workspace) one(ctx context.Context, channel, ts string) (wireMessage, e
 		return wireMessage{}, err
 	}
 	for _, m := range page.Messages {
+		if m.TS == ts {
+			return m.wire(channel), nil
+		}
+	}
+	var here historyPage
+	err = w.call(ctx, "conversations.history", form("channel", channel, "oldest", ts, "latest", ts,
+		"inclusive", "true", "limit", "1"), &here)
+	if err != nil {
+		return wireMessage{}, err
+	}
+	for _, m := range here.Messages {
 		if m.TS == ts {
 			return m.wire(channel), nil
 		}
