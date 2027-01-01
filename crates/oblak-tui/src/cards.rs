@@ -932,7 +932,12 @@ impl App {
                 self.show_card(Show::Search);
                 self.edit_query(|query| query.push_str(&place));
             }
-            Show::Drafts => self.drafts_card(),
+            Show::Drafts => {
+                // the account's own drafts are asked for when the card opens: the card draws the
+                // local ones, and whoever draws the cloud ones beside them has the list by then
+                self.ask_cloud_drafts();
+                self.drafts_card();
+            }
             Show::Notify(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
                 let now = if row.notify.is_empty() { "default" } else { row.notify.as_str() };
