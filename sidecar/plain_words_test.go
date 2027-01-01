@@ -9,7 +9,7 @@ import "testing"
 func TestTheCodesAPersonMeetsComeBackAsSentences(t *testing.T) {
 	want := map[string]string{
 		"no_text":           "that message is empty",
-		"invalid_name":      "that is not a name a channel can have",
+		"invalid_name":      "that name cannot be used here",
 		"time_in_past":      "that time has already passed",
 		"user_not_found":    "that person is not in this workspace",
 		"thread_not_found":  "that thread is gone",
