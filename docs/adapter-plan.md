@@ -111,6 +111,14 @@ whether option 1 is the right option at all. `docs/merge-plan.md` says what choo
 1,626 commits on `backend/sessions` stop being the trunk, and the sidecar they were written against
 stops being the one that ships. this page only says how, if that is the choice.
 
+## three commands nothing in the interface asks for
+
+Checked by taking every command name in the map and looking for it in the Rust half: 70 of the 73
+appear there and three do not. `draft` (one draft by id - the interface asks for the list and reads
+it), `reactions` (the message carries its own `reactions` field, so nothing asks for them again), and
+`statuses` (specified below and not drawn yet). The first two are backend answers with no caller and
+that is fine; the third is the one with work left.
+
 ## a card for statuses, for whoever draws it
 
 The command exists and nothing in the interface asks for it. What the card needs to know, and no
