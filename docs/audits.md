@@ -1815,7 +1815,21 @@ The fake needs to answer by `ts`, which `aSlackThatAnswers` cannot: the test wan
 `posted`-shaped handler `aSlackThatAnswersPerToken` uses, keyed on `r.PostForm.Get("ts")`. That
 helper already exists from §19's work and is the reason this test is cheap now.
 
-Not applied: it is another unrun change, and the window's chain is long enough for one night.
+### applied
+
+`79809ce`, the same day, with two differences from the sketch above and both of them smaller: the
+sentence is built inline in `sayWhatCouldNotBeRead` rather than through a `sentence` helper, and
+the count is `limited+other` against `len(errs)`, so the wording is "3 of the 40 messages here
+could not be read: slack is rate limiting us" exactly as designed.
+
+`partial_test.go` holds both cases: a `saved` whose replies are one 429 with a `Retry-After` and
+one message, where the reply still carries the message that came back and one `error` event
+mentions rate limiting; and one where the failing answer is `message_not_found`, where nothing is
+said at all, because a gone message is not a fault.
+
+this section said "not applied" for six hours after it was applied. that is its own small lesson
+and the reason section 32 exists: a document that describes a plan has to be updated when the plan
+lands, or the next reader trusts it and the work looks undone.
 
 ## 31. the client's half of the same seam
 
