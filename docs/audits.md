@@ -830,20 +830,20 @@ row now reads it.
 Every `emit` in the sidecar, with the receiver or without it, literals only: 29 distinct kinds.
 Matched against the arms of the event match at `apply.rs:1473`.
 
-Two the sidecar sends and the client drops on the floor:
+Two the sidecar sent and the client dropped on the floor. Both have arms now (`4f36ae3`):
 
-- `elsewhere` (`quiet.go:67`, `quiet.go:112`). No arm for it, so a channel with activity elsewhere
-  never says so. The `Elsewhere` fields exist in `App` and nothing fills them.
-- `notify` (`notify.go:377`). Dropped the same way. A terminal can ring a bell or draw a line; doing
-  neither is a decision, and it is not written down anywhere.
+- `elsewhere` (`quiet.go:67`, `quiet.go:112`). Fixed: the arm fills the `Elsewhere` entry for that
+  workspace - unread, mention count, or expired. Whether a row draws a dot is the UI's; the state
+  is true now, which is what it needed to draw from.
+- `notify` (`notify.go:377`). Fixed: the arm sets the mention notice the loop already rings the
+  bell for (`main.rs:461`), so a notification is one bell and a status line naming the channel.
+  Deliberately nothing more.
 
-Three arms the sidecar never sends:
+One arm the sidecar never sends:
 
-- `sidebar` (`apply.rs:1731`) and `emoji` (`apply.rs:1735`). The sidecar says `stale` with
-  `what: "sidebar"` or `what: "emoji"` (`live.go:203`, `266`), and the `stale` arm handles that, so
-  these two are dead code that looks alive.
 - `typing_stop` (`apply.rs:2054`). The sidecar only emits `typing_start` (`live.go:223`,
-  `runtime.go:1081`); nothing sends a stop, so a typing line can only be cleared by the clock.
+  `runtime.go:1081`); nothing sends a stop, so a typing line can only be cleared by the clock. A
+  Go-side gap: written down, not patched on this side.
 
 Everything else matches one for one, including `presence` and `reaction`, which the sidecar does
 send (`live.go:232`, `236`, `215`) and which are aliases here rather than dead code.
@@ -851,6 +851,12 @@ send (`live.go:232`, `236`, `215`) and which are aliases here rather than dead c
 The limit: literals only. A kind built by concatenation would not appear in this list, and none was
 found; the two emit sites that take a variable (`live.go:319`, `sessions.go:556`) carry only names
 that also appear as literals.
+
+One more of my own faults, recorded because it is the same family twice over: I first read
+`"sidebar"` and `"emoji"` at `apply.rs:1731` and `1735` as event arms with no sender. They are
+arms of the inner match on `what` inside the live `stale` arm, so they were never dead and needed
+nothing. A line-number list of `"x" =>` patterns does not tell you which match a line belongs to;
+read the shape of the match, not the line.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
