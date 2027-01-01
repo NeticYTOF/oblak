@@ -119,6 +119,17 @@ thumb{id, url, width, height, under?}         → width, height, rgb (base64, th
 `others` in `react` are the other names the same emoji goes by. Slack keeps a
 reaction under the name it was first given.
 
+`mark_read` and `mark_unread` are the only commands the client sends about what has
+been seen, and it sends them on its own terms. `mark_read` goes out only when the
+window is focused, the channel is scrolled to the bottom, nothing newer is waiting,
+the page is loaded, the person is a member, and the message it names is newer than
+what Slack already has. So reading by scrolling up never marks a channel read on
+Slack, and neither does a channel that arrives while the terminal is in the
+background: the badge stays on the phone until the bottom of that channel has been
+seen in a focused window. `mark_unread` is only ever sent when a person asks for it
+from a message's menu. That is the client's behaviour and not a promise of the
+sidecar; the two commands do exactly what they say.
+
 The structs that say this exactly are `args` in `sidecar/client.go` and the types
 at the top of `sidecar/wire.go`.
 

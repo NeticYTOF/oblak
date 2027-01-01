@@ -1963,9 +1963,10 @@ from the other device.
 it only decides where the cursor starts next time. it is not slack's read mark and is not
 compared with it.
 
-the fix here is documentation, in `docs/protocol.md` beside `mark_read`: one paragraph saying
-when the client asks and when it deliberately does not. it belongs with the command because it
-is the command's only caller.
+the fix, applied: one paragraph in `docs/protocol.md` after the command table, saying when the
+client asks and when it deliberately does not. it sits with the commands because the client is
+their only caller, and because this is the kind of thing that looks like a bug from the other
+device.
 
 ### 31.5 what it already gets right
 
@@ -1988,11 +1989,10 @@ worth writing down, because four of the five above are faults and the balance ma
 message. 31.3 is a still window where there should be a sentence. 31.4 is a paragraph. 31.5
 needs nothing.
 
-31.2 is applied - `Kept::close` in `kept.rs`, one call in `main.rs`, one test that fails
-without it - and unproven, because there is no build window until four. the rest is not
-applied, and the order i would take them is 31.1's client half (a deadline per ask, and a test
-pinning the frame limit on both sides so a mismatch cannot turn into a stuck ask), then 31.3,
-then the paragraph for 31.4.
+all four are applied and none of them is proven. 31.1's deadline is in `apply.rs`, 31.2's
+`Kept::close` in `kept.rs`, 31.3's `last_words` in `ipc.rs`, and 31.4 is a paragraph in
+`protocol.md`. every code change carries a test written without a compiler, so the 04:00 window
+is the first time any of it is checked. 31.5 needed nothing.
 
 with this the seam is read from all three ends - the store (29), the sidecar (30), the binary
 (31) - and the five findings here are the only places where one end assumes something the other
