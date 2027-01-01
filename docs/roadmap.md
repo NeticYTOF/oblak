@@ -4,8 +4,9 @@ Four tiers. Each one is usable when it is finished; none of them is a demo.
 
 Where it stands (24 December 2026): the surfaces of all four are built and run
 against `--demo`. No tier is done by its own test yet, because nothing has been run
-against real Slack. Still open: cloud drafts, a
-diagnostics screen, custom emoji as pictures, and the memory numbers.
+against real Slack. Cloud drafts and a statuses projection were built on 1 jan - the sidecar
+half of each; the interface half is opus's - so what is still open is a diagnostics screen,
+custom emoji as pictures, and the memory numbers.
 
 ## Tier 0 - it runs and he can use it
 
