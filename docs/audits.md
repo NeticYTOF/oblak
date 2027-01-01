@@ -1734,3 +1734,85 @@ microsecond against Slack's microsecond fractions: two messages a microsecond ap
 correctly, and two messages a hundred nanoseconds apart cannot exist because Slack's fractions are
 microseconds. It works, and it works by about a factor of four. If the window ever needs a tie
 breaker, compare the ts as two integers rather than as a float; there is no bug today.
+
+## 30. `each` throws every error away, planned 1 jan
+
+§22's finding, written up because it needs a run to prove and because the fix has a limit that should
+be said out loud.
+
+`each` reads many messages at once - six at a time - and keeps only the ones that came back:
+`out[i], _ = w.one(...)`. A rate limit in the middle of a saved list or an activity feed therefore
+looks exactly like a message that is gone, and the person gets a screen with holes and no word about
+why. Two screens pay for it: `saved` (up to forty calls) and `activity` (another forty), and
+Slack's limit for `conversations.replies` is per minute per workspace.
+
+### what not to do
+
+Returning the error from `each` would lose the whole screen to explain one missing row, which is
+worse than the hole. The list stays; the missing ones are said.
+
+### the design
+
+Count what failed and why, after the goroutines finish, and say it once:
+
+```go
+func (w *workspace) each(ctx context.Context, at [][2]string) []wireMessage {
+	out := make([]wireMessage, len(at))
+	errs := make([]error, len(at))
+	... // the same six-wide loop, with errs[i] = err instead of discarding it
+	all.Wait()
+
+	gone, limited, other := 0, 0, 0
+	for _, err := range errs {
+		var rl *rateLimit
+		switch {
+		case err == nil:
+		case said(err, "message_not_found"):
+			gone++
+		case errors.As(err, &rl):
+			limited++
+		default:
+			other++
+		}
+	}
+	// a message that is gone is not a problem: the list is allowed to be shorter than the
+	// ids it was asked for. A rate limit is the app's problem and has to be said.
+	if limited+other > 0 {
+		w.emit("error", obj{"code": "partial", "message": sentence(limited, other, len(at))})
+	}
+	...
+}
+```
+
+`sentence` says the dominant reason, in the words the person needs:
+
+- all rate limits: `"3 of the 40 messages here could not be read: slack is rate limiting us"`
+- anything else: `"3 of the 40 messages here could not be read"`
+- both: the rate-limit sentence, because that is the one with a cause worth knowing.
+
+The UI already puts an `error` event on the status line (`apply.rs`, the `"error"` arm), so this
+needs no UI change and no new key.
+
+### the limit, said plainly
+
+An `error` event is one line on the status bar, not a marker beside the row that is missing. So the
+person is told the list is short and why, and not which row. A row-level marker needs the UI to draw
+one, which is not mine. That is the honest reach of a sidecar-only fix, and it is much better than
+silence: today the screen looks complete.
+
+### the test
+
+A `saved` reply with two items where the fake answers `conversations.replies` with a 429 and a
+`Retry-After` for one ts and a message for the other. Then:
+
+- the reply is `ok` and carries exactly the one message that came back, because losing the screen is
+  the thing the design avoids;
+- one `error` event was emitted and its message contains `rate limiting`;
+- a second `saved` where the failing answer is `message_not_found` emits no `error` at all, because
+  a gone message is not a fault.
+
+The fake needs to answer by `ts`, which `aSlackThatAnswers` cannot: the test wants the same
+`posted`-shaped handler `aSlackThatAnswersPerToken` uses, keyed on `r.PostForm.Get("ts")`. That
+helper already exists from §19's work and is the reason this test is cheap now.
+
+Not applied: it is another unrun change, and the window's chain is long enough for one night.
