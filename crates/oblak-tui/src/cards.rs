@@ -1208,9 +1208,9 @@ impl App {
                 items.push(fact(name, what));
             }
         }
-        if !person.tz.is_empty() {
+        if !person.timezone.is_empty() {
             let there = chrono::Utc::now() + chrono::Duration::seconds(i64::from(person.tz_offset));
-            items.push(fact("their time", &format!("{}, {}", there.format("%H:%M"), person.tz)));
+            items.push(fact("their time", &format!("{}, {}", there.format("%H:%M"), person.timezone)));
         }
         if user == self.me {
             items.extend([

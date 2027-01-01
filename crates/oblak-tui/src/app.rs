@@ -230,6 +230,13 @@ pub struct Person {
     /// and in the person command, which asks `users.getPresence` and lets `dnd.info`
     /// override it. Unknown is what a workspace that has not asked yet should say.
     pub presence: Presence,
+    /// What the person chose to be called by, and how to reach them: `profile.pronouns` and
+    /// `profile.phone` in the users list (wire.go:415-416), flat on wireUser.
+    pub pronouns: String,
+    pub phone: String,
+    /// Seconds east of UTC, Slack's `tz_offset` (wire.go:409). Zero is a real offset, so this
+    /// is only meaningful beside `timezone`.
+    pub tz_offset: i32,
 }
 
 impl Person {

@@ -901,12 +901,15 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         real_name: field("real_name"),
         title: field("title"),
         email: field("email"),
-        timezone: field("timezone"),
+        timezone: field("tz"),
         status: field("status_text"),
         is_bot: flag("is_bot"),
-        deleted: flag("deleted"),
+        deleted: flag("is_deleted"),
         gone: flag("deleted"),
         emoji: Some(field("status_emoji")).filter(|emoji| !emoji.is_empty()),
+        pronouns: field("pronouns"),
+        phone: field("phone"),
+        tz_offset: data.get("tz_offset").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
         presence: crate::app::Presence::of(&field("presence")),
     });
     app.person_open = true;
@@ -1453,8 +1456,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<PeoplePayload>(data.clone()).ok())
             {
                 apply_people(app, payload);
-            } else if data.get("display_name").is_some() && data.get("id").is_some() {
-                apply_person(app, data);
+            } else if data.get("user").is_some_and(|u| u.get("id").is_some()) {
+                // The client's person command answers {"user": wireUser} (commands.go, `person`), so
+                // the card decodes that object. It used to read a flat map the manager built.
+                apply_person(app, &data["user"]);
             } else if let Some(payload) = data
                 .get("bookmarks")
                 .and_then(|_| serde_json::from_value::<BookmarksPayload>(data.clone()).ok())
