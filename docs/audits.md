@@ -899,9 +899,8 @@ The other three stay unwired on purpose: `dnd` is `snooze`, `presence` is `set_p
 presence events, and `threads` is `activity` filtered to followed threads, which the client does
 send.
 
-Not done, and it is the other half of this pass: the payload shape of each of the 69. Reading the
-name proves the button is wired; it says nothing about whether the arguments are the ones the
-handler reads, which is the same class of fault as the wire names.
+The payload shapes are read in the next section, handler by handler. Reading a name only proves the
+button is wired; it says nothing about whether the arguments are the ones the handler reads.
 
 ### the command payloads, read handler by handler, 2 jan
 
