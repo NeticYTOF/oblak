@@ -231,3 +231,44 @@ Three gaps worth a decision:
 - **blocks passthrough** — attachments (link previews, bot cards) now arrive as
   `cards`; Slack blocks do not, because drawing them is a second renderer.
 - **mute a channel** — no documented endpoint; not guessed at.
+
+## commands the switch answers that had no row above
+
+These are answered by the `commands` map in `commands.go` and were missing from this page, which is the same failure as a command with no handler: the page is what a UI is written against, and a command it does not mention is a command nobody can find. The endpoint column is read out of each handler rather than remembered, so it names the method the handler actually calls, including the ones that reach Slack through a helper: `create` and `rename` through `changed`, `mute` and `notify` through `told`, `set_profile` through `profile`, `forward` through `send`, and `star` choosing between add and remove.
+
+| Command | Verdict | Slack endpoint |
+|---|---|---|
+| `add_bookmark` | answered | `bookmarks.add` |
+| `archive` | answered | `conversations.archive` |
+| `close_dm` | answered | `conversations.close` |
+| `commands` | answered | `commands.list` |
+| `create` | answered | `conversations.create` |
+| `create_section` | answered | `users.channelSections.create` |
+| `delete_section` | answered | `users.channelSections.delete` |
+| `draft` | answered | `drafts.list` |
+| `edit_draft` | answered | `drafts.create`, `drafts.delete` |
+| `finish_reminder` | answered | `reminders.complete` |
+| `forward` | answered | `chat.postMessage` |
+| `login_cancel` | answered | no Slack method: it stops a login that is waiting |
+| `mark_thread` | answered | `subscriptions.thread.mark` |
+| `mark_unread` | answered | `conversations.mark` |
+| `move` | answered | `users.channelSections.channels.bulkUpdate` |
+| `mute` | answered | `users.prefs.setNotifications` |
+| `notify` | answered | `users.prefs.setNotifications` |
+| `remind` | answered | `reminders.add` |
+| `reminders` | answered | `reminders.list` |
+| `remove_bookmark` | answered | `bookmarks.remove` |
+| `rename` | answered | `conversations.rename` |
+| `save` | answered | `saved.add` |
+| `saved` | answered | `saved.list` |
+| `schedule` | answered | `chat.scheduleMessage` |
+| `scheduled` | answered | `chat.scheduledMessages.list` |
+| `set_keywords` | answered | `users.prefs.set` |
+| `set_profile` | answered | `users.profile.set` |
+| `set_purpose` | answered | `conversations.setPurpose` |
+| `slash` | answered | `chat.command` |
+| `star` | answered | `stars.add`, `stars.remove` |
+| `statuses` | answered | no Slack method: it reads the store |
+| `thumb` | answered | no Slack method: it fetches the picture the answer carried |
+| `unsave` | answered | `saved.delete` |
+| `unschedule` | answered | `chat.deleteScheduledMessage` |
