@@ -160,7 +160,10 @@ func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) 
 	if err != nil {
 		return nil, err
 	}
-	_, err = io.Copy(out, resp.Body)
+	_, err = copyAtMost(out, resp.Body, maxUpload)
+	if errors.Is(err, errOverLimit) {
+		err = errors.New("over a gigabyte, which Slack does not serve")
+	}
 	if shut := out.Close(); err == nil {
 		err = shut
 	}
@@ -169,6 +172,24 @@ func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) 
 		return nil, err
 	}
 	return obj{"path": out.Name()}, nil
+}
+
+// errOverLimit says a stream was longer than the caller would take. The caller turns it into
+// a sentence about the thing it was reading, because this one knows only the number.
+var errOverLimit = errors.New("over the limit")
+
+// copyAtMost copies a stream and stops when it turns out to be over limit. Without it a
+// download writes whatever arrives onto the person's disk until it fills: Slack serves no
+// file over a gigabyte, so a download bigger than that is not the file that was asked for.
+func copyAtMost(dst io.Writer, src io.Reader, limit int64) (int64, error) {
+	written, err := io.Copy(dst, io.LimitReader(src, limit+1))
+	if err != nil {
+		return written, err
+	}
+	if written > limit {
+		return written, errOverLimit
+	}
+	return written, nil
 }
 
 // upload sends files into a channel or a thread, all under one message.

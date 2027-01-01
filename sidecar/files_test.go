@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -590,5 +591,28 @@ func BenchmarkShrinkOfABigPictureThroughTheInterface(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		shrink(hidden, 200, 200, under)
+	}
+}
+
+// A download has no other limit, so the one thing that stops it filling the disk is this.
+func TestADownloadOverTheLimitIsStoppedAndSaysSo(t *testing.T) {
+	var buf bytes.Buffer
+	written, err := copyAtMost(&buf, strings.NewReader("12345"), 4)
+	if !errors.Is(err, errOverLimit) {
+		t.Fatalf("five bytes into a limit of four came back as %v", err)
+	}
+	if written != 5 {
+		t.Errorf("it read %d bytes, wanted the limit plus one and no more", written)
+	}
+	if buf.Len() != 5 {
+		t.Errorf("it wrote %d bytes, wanted what it read", buf.Len())
+	}
+
+	buf.Reset()
+	if _, err := copyAtMost(&buf, strings.NewReader("1234"), 4); err != nil {
+		t.Fatalf("four bytes into a limit of four came back as %v", err)
+	}
+	if buf.String() != "1234" {
+		t.Errorf("it wrote %q", buf.String())
 	}
 }
