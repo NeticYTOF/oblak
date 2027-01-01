@@ -80,8 +80,8 @@ cargo test --workspace
 ```
 
 **green: `test result: ok` for each of the four crates, and no `FAILED`.**
-**expected: 173 `#[test]` functions** across 37 files in `oblak`, `oblak-protocol`, `oblak-store`
-and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 173 or more.
+**expected: 174 `#[test]` functions** across 37 files in `oblak`, `oblak-protocol`, `oblak-store`
+and `oblak-tui`. the harness prints a total per crate and a total per run; the sum is 174 or more.
 the tests that matter tonight, and the ones most likely to be wrong because no compiler has seen
 them:
 
@@ -121,7 +121,11 @@ a red in any of those is the window working, not the window failing.
 
 `eacf050` is the last thing that went in on purpose: `sync_cloud_draft`, which writes a draft to the
 account after it is put away, and the three tests around it. it touches `cloud.rs` and `app.rs` and
-nothing else. **if it is the only red, revert in this order.** `git revert --no-edit 1c01256` first: it is the
+nothing else. **if it is the only red, revert in this order.** `git revert --no-edit 524d0e9` first, then
+`git revert --no-edit 1c01256`, then, only if the write path is still red, `git revert --no-edit
+eacf050`. the first two are later changes to the same function - the reply draft, and the stamp
+the delete is guarded with - and reverting the oldest one under them would leave the newest
+changes with nothing to apply to. 1c01256 was the
 later change to the same function, the stamp the delete is guarded with, and reverting `eacf050`
 under it would leave that stamp with nothing to guard. if the write path is still red after that,
 `git revert --no-edit eacf050`. then run the same tests again. nothing else moves, and the drafts read path, the sidecar's
