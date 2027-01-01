@@ -184,3 +184,11 @@ What landed, in the order it is worth unpicking:
 The numbers the gate should see: 267 Go tests, 174 Rust, 79 commands in the coverage table. The manifest sweep in `docs/merge-plan.md` runs before either suite, because a key defined twice merges silently by definition.
 
 Branch tip when this was written: `1c6cbfe`.
+## the order the gate runs in, 1 January night
+
+1. **`gofmt -l sidecar`**, first. A file that needs formatting is a fact about the tree, and a format check that runs after a red build is a fact nobody reads: the compile error is louder and the formatting gets dismissed as noise. Tonight's `commands.go` change is unformatted on purpose-to-be-fixed, so this is expected to list it once and then be empty.
+2. **The manifest sweep** from `docs/merge-plan.md`. A key defined twice merges silently by definition, so it is checked before anything that would blame the compiler for it.
+3. **`go test -p 1 -count=1 ./...`**, expecting 269 tests. The two new ones are `TestTheActivityFoldPutsEachMessageOnItsChannel` and `TestTheActivityFoldKeepsTheNewestMessagePerChannel`.
+4. **`cargo test --workspace`** with `CARGO_BUILD_JOBS=1`, expecting 174.
+
+Nothing merges before all four, and the numbers are reported before anything merges at all.
