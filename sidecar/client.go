@@ -16,6 +16,10 @@ import (
 const (
 	// docs/memory.md rule 8: this side does not grow with the workspace
 	maxCachedUsers = 2000
+	// slack puts no ceiling on custom emoji and a workspace with thousands is ordinary, so
+	// the list is capped where it is handed over. the answer carries the total, so a picker
+	// can say what it is not showing instead of quietly not finding it
+	maxEmojiNames = 4000
 	// how long a page waits for the names in it before it goes without them
 	nameWait = 1500 * time.Millisecond
 	patience = 60 * time.Second

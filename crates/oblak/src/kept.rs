@@ -20,6 +20,13 @@ struct State {
     recent: Vec<String>,
 }
 
+// docs/memory.md rule 8: what is kept between runs has a bound too, and it is the only one
+// here that grows across runs rather than with the workspace. a draft is a person's words, so
+// the bound never takes the one being typed into: the open channel's drafts stay whatever the
+// count, and past it the others go in key order, which is the same order on every run.
+const KEPT_DRAFTS: usize = 200;
+const KEPT_DRAFT_BYTES: usize = 64 * 1024;
+
 // A field missing from an older state.json was written before the field existed, and the
 // default is on: `bool::default()` would turn pictures off for everyone who upgraded.
 fn yes() -> bool {
@@ -95,6 +102,8 @@ impl Kept {
         app.team_id.clone_from(&self.state.team);
         app.last_in = self.state.channels.clone().into_iter().collect();
         app.recent.clone_from(&self.state.recent);
+        // a file is not a promise about length: the client keeps twelve, so it keeps twelve
+        app.recent.truncate(oblak_tui::app::RECENT);
         app.last_open = self.state.channels.get(&self.state.team).cloned();
         app.drafts = self.state.drafts.clone().into_iter().collect();
         app.folded = self.state.folded.iter().cloned().collect();
@@ -131,6 +140,27 @@ impl Kept {
             }
         }
         now.drafts = app.drafts.clone().into_iter().collect();
+        // the bound, and the one thing it may not take
+        let open = app.open_id().map(str::to_owned);
+        for text in now.drafts.values_mut() {
+            if text.len() > KEPT_DRAFT_BYTES {
+                let cut = (0..=KEPT_DRAFT_BYTES).rev().find(|at| text.is_char_boundary(*at)).unwrap_or(0);
+                text.truncate(cut);
+            }
+        }
+        while now.drafts.len() > KEPT_DRAFTS {
+            let victim = now
+                .drafts
+                .keys()
+                .find(|key| !open.as_deref().is_some_and(|open| *key == open || key.starts_with(&format!("{open}:"))))
+                .cloned();
+            match victim {
+                Some(key) => {
+                    now.drafts.remove(&key);
+                }
+                None => break,
+            }
+        }
         now.folded = app.folded.iter().cloned().collect();
         now.recent.clone_from(&app.recent);
         now.pictures = app.show_pictures;
@@ -343,6 +373,57 @@ mod tests {
 
         assert!(kept.state.pictures, "a file from before the field existed must not turn pictures off");
         assert_eq!(kept.state.drafts["C1"], "half a thought", "and the rest of it still loads");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_draft_being_typed_is_kept_and_the_rest_are_bounded() {
+        let dir = a_folder("drafts");
+        let mut kept = Kept::read(Some(dir.join("state.json")));
+        let mut app = oblak_tui::fixture::app();
+        app.team_id = "T1".into();
+        app.drafts.clear();
+        let open = app.open_id().expect("the fixture has a channel open").to_owned();
+        app.drafts.insert(open.clone(), "the one being typed".into());
+        for i in 0..250 {
+            app.drafts.insert(format!("C{i:04}"), "something half said".into());
+        }
+
+        let _ = kept.save(&app);
+
+        assert_eq!(kept.state.drafts.len(), 200, "the file has a bound");
+        assert_eq!(kept.state.drafts[&open], "the one being typed", "and the one on screen is in it");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_over_the_size_bound_is_cut_rather_than_written_whole() {
+        let dir = a_folder("long");
+        let mut kept = Kept::read(Some(dir.join("state.json")));
+        let mut app = oblak_tui::fixture::app();
+        app.team_id = "T1".into();
+        app.drafts.clear();
+        let open = app.open_id().unwrap().to_owned();
+        app.drafts.insert(open.clone(), "x".repeat(KEPT_DRAFT_BYTES + 4096));
+
+        let _ = kept.save(&app);
+
+        assert_eq!(kept.state.drafts[&open].len(), KEPT_DRAFT_BYTES, "a draft is kept up to the bound");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_recent_list_that_came_from_a_file_is_cut_to_what_the_client_keeps() {
+        let dir = a_folder("recent");
+        let path = dir.join("state.json");
+        let many: Vec<String> = (0..50).map(|i| format!("e{i}")).collect();
+        std::fs::write(&path, serde_json::to_string(&serde_json::json!({"recent": many})).unwrap()).unwrap();
+
+        let mut app = App::new("x");
+        let mut kept = Kept::read(Some(path));
+        kept.give(&mut app);
+
+        assert_eq!(app.recent.len(), oblak_tui::app::RECENT, "a file cannot make the list longer than the client keeps");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

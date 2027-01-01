@@ -976,7 +976,11 @@ func (w *workspace) emojiList(ctx context.Context, _ args) (interface{}, error) 
 		}
 	}
 	sort.Strings(names)
-	return obj{"names": names, "aliases": aliases}, nil
+	total := len(names)
+	if total > maxEmojiNames {
+		names = names[:maxEmojiNames]
+	}
+	return obj{"names": names, "aliases": aliases, "total": total}, nil
 }
 
 func (w *workspace) pin(ctx context.Context, in args) (interface{}, error) {

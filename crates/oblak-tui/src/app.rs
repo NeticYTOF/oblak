@@ -332,7 +332,7 @@ pub struct Elsewhere {
 const HELD: usize = 8;
 const PICTURES: usize = 48;
 /// How many emoji are remembered to have been used.
-const RECENT: usize = 12;
+pub const RECENT: usize = 12;
 
 pub struct App {
     pub team: String,

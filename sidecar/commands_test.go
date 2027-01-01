@@ -395,3 +395,38 @@ func TestOurOwnProfileChangeIsSaidWithoutWaitingForSlack(t *testing.T) {
 		t.Fatalf("the profile sent is %q, wanted %q", got, wanted)
 	}
 }
+
+// test for rule 8's emoji bound: slack has no ceiling on custom emoji, so the list is capped
+// where it is handed over, and the answer says how many there were so a picker can admit what
+// it is not showing.
+func TestEmojiNamesAreCappedAndSayHowManyThereWere(t *testing.T) {
+	body := []byte(`{"ok":true,"emoji":{`)
+	for i := range 5000 {
+		if i > 0 {
+			body = append(body, ',')
+		}
+		body = append(body, []byte(fmt.Sprintf(`"e%04d":"https://e/x.png"`, i))...)
+	}
+	body = append(body, '}', '}')
+	srv, _ := aSlackThatAnswers(t, map[string]string{"emoji.list": string(body)})
+	w := aWorkspaceFor(srv.URL)
+
+	got, err := w.emojiList(context.Background(), args{})
+	if err != nil {
+		t.Fatalf("emojiList: %v", err)
+	}
+	answered := got.(obj)
+	names, ok := answered["names"].([]string)
+	if !ok {
+		t.Fatalf("names = %v", answered["names"])
+	}
+	if len(names) != 4000 {
+		t.Fatalf("%d names came back, wanted the cap of 4000", len(names))
+	}
+	if answered["total"] != 5000 {
+		t.Fatalf("total = %v, wanted 5000 so the picker can say what it is not showing", answered["total"])
+	}
+	if names[0] != "e0000" || names[3999] != "e3999" {
+		t.Fatalf("the names kept run %q to %q", names[0], names[3999])
+	}
+}

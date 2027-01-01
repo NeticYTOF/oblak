@@ -118,6 +118,23 @@ prove. The rules have not changed; the tree has not caught up with them.
   gone; `TestWhenEverythingHeldIsOnScreenNobodyIsDropped` fills to the cap, draws all of it, and
   checks the newcomer is refused rather than a row being taken. All three in
   `sidecar/client_test.go`, written 1 jan, not compiled.
+- Three more in this class were named in the coverage table on 1 jan, and each is now decided:
+  - **`App.rows`, the sidebar, is not a leak.** `apply.rs:546` replaces it with every sidebar answer
+    and a channel event appends one row, so it mirrors the workspace and its bound is the
+    workspace's channel count. a cap would hide channels, which is the failure `is_member` was
+    already changed to avoid, so it stays unbounded on purpose and the decision to bound it belongs
+    to whoever owns the interface.
+  - **the custom emoji names had no bound, and slack has none either** (its own help page states no
+    limit; workspaces carry thousands). `emojiList` now keeps the first 4,000 by name and returns
+    `total`, so a picker can say what it is not showing rather than quietly failing to find it.
+    `TestEmojiNamesAreCappedAndSayHowManyThereWere` sends 5,000 and checks 4,000 kept, the total,
+    and that the ones kept are the first by name.
+  - **`state.json` is the only one here that grows across runs** rather than with the workspace.
+    `kept.rs` keeps at most 200 drafts, cuts each at 64 KiB, and never drops a draft of the channel
+    that is open; and a `recent` list read from a file is cut to the 12 the client keeps.
+    `the_draft_being_typed_is_kept_and_the_rest_are_bounded`,
+    `a_draft_over_the_size_bound_is_cut_rather_than_written_whole` and
+    `a_recent_list_that_came_from_a_file_is_cut_to_what_the_client_keeps` prove all three.
 
 ## The numbers
 
