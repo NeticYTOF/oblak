@@ -1214,7 +1214,7 @@ One row per command the sidecar answers, with the files in the TUI that ask for 
 | `diagnostics` | app.rs, keymap.rs, ui.rs |
 | `directory` | cards.rs, complete.rs, main.rs |
 | `dnd` | app.rs, apply.rs, complete.rs |
-| `draft` | nothing in the TUI asks for it |
+| `draft` | waiting on a screen: the drafts card opening one draft by id, which nothing draws yet |
 | `drafts` | apply.rs, cloud.rs, complete.rs, kept.rs, keymap.rs, main.rs, ui.rs |
 | `edit` | app.rs, complete.rs, main.rs |
 | `edit_draft` | cloud.rs |
@@ -1229,11 +1229,11 @@ One row per command the sidecar answers, with the files in the TUI that ask for 
 | `kick` | cards.rs, complete.rs, main.rs |
 | `leave` | cards.rs, complete.rs, main.rs |
 | `login` | cards.rs, ui.rs |
-| `login_cancel` | nothing in the TUI asks for it |
+| `login_cancel` | waiting on a screen: a sign-in card that can be cancelled while Slack is waiting |
 | `logout` | cards.rs, main.rs |
-| `mark_all_read` | nothing in the TUI asks for it |
+| `mark_all_read` | waiting on a screen: a settings or activity control that marks every unread channel |
 | `mark_read` | main.rs |
-| `mark_thread` | nothing in the TUI asks for it |
+| `mark_thread` | waiting on a screen: a follow control in the thread pane |
 | `mark_unread` | cards.rs |
 | `move` | app.rs, cards.rs |
 | `mute` | cards.rs, complete.rs |
@@ -1269,7 +1269,7 @@ One row per command the sidecar answers, with the files in the TUI that ask for 
 | `slash` | complete.rs, look.rs |
 | `snooze` | apply.rs, cards.rs, complete.rs, main.rs |
 | `star` | cards.rs, complete.rs |
-| `statuses` | nothing in the TUI asks for it |
+| `statuses` | waiting on a screen: the people card, which lists who is around with the status this session already holds |
 | `subscribe_thread` | cards.rs, main.rs |
 | `thread` | app.rs, look.rs, main.rs |
 | `threads` | app.rs, apply.rs, cards.rs, keymap.rs |
@@ -1281,4 +1281,4 @@ One row per command the sidecar answers, with the files in the TUI that ask for 
 | `unschedule` | cards.rs |
 | `upload` | cards.rs, complete.rs, main.rs |
 | `usergroups` | apply.rs, complete.rs, main.rs |
-Five of the eighty-three are asked by nothing at all: `draft`, `login_cancel`, `mark_all_read`, `mark_thread` and `statuses`. That is not automatically a gap - `login_cancel` is the escape hatch for a login that is waiting and no card draws it yet, and `mark_all_read` was asked by the settings card until that send was removed for having no handler. But a command nothing asks for is either a surface that has not been drawn or a command that need not exist, and both of those are decisions rather than accidents. They are written down here so the decision is made rather than inherited.
+Five of the eighty-three are asked by nothing yet, and all five are kept: they are surfaces that have not been drawn rather than commands that should not exist. ``draft`` wants a drafts card that opens one; ``login_cancel`` wants a sign-in card that can be cancelled; ``mark_all_read`` wants a control that marks every unread channel; ``mark_thread`` wants a follow control in the thread pane; ``statuses`` wants the people card to say who is around. Each row in the table above says which screen it is waiting for, so the work is visible as work rather than sitting in a list of things nothing uses.
