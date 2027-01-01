@@ -1191,3 +1191,93 @@ interface so a break is one file.
 Nothing is called working because it builds. A screen is done when a frame at
 80x24, 120x40 and 200x60 matches this document, and the memory and timing numbers
 are measured.
+
+## commands and the surface that asks for them
+
+One row per command the sidecar answers, with the files in the TUI that ask for it, read out of the sources rather than remembered. The test beside this page fails when a command has no row, because a spec that falls behind the surface is a page nobody can trust.
+
+| Command | Asked by |
+|---|---|| `activity` | cards.rs, main.rs, ui.rs |
+| `add_bookmark` | cards.rs |
+| `archive` | cards.rs, complete.rs, main.rs |
+| `bookmarks` | app.rs, apply.rs, cards.rs, keymap.rs, main.rs |
+| `channel_info` | main.rs |
+| `close_dm` | cards.rs |
+| `commands` | complete.rs |
+| `connect` | cards.rs, main.rs |
+| `create` | cards.rs, complete.rs, imgcache.rs, main.rs, preview.rs |
+| `create_section` | cards.rs |
+| `delete` | app.rs, cards.rs, main.rs |
+| `delete_draft` | cloud.rs, main.rs |
+| `delete_section` | cards.rs |
+| `diagnostics` | app.rs, keymap.rs, ui.rs |
+| `directory` | cards.rs, complete.rs, main.rs |
+| `dnd` | app.rs, apply.rs, complete.rs |
+| `draft` | nothing in the TUI asks for it |
+| `drafts` | apply.rs, cloud.rs, complete.rs, kept.rs, keymap.rs, main.rs, ui.rs |
+| `edit` | app.rs, complete.rs, main.rs |
+| `edit_draft` | cloud.rs |
+| `emoji` | apply.rs, cards.rs, complete.rs, look.rs, main.rs, ui.rs |
+| `files` | app.rs, apply.rs, cards.rs, keymap.rs, main.rs, ui.rs |
+| `finish_reminder` | cards.rs |
+| `forward` | cards.rs |
+| `hello` | apply.rs, boot.rs, ipc.rs, keymap.rs, main.rs, sidecar.rs, text.rs, ui.rs |
+| `history` | commands.rs, ipc.rs, lib.rs, main.rs |
+| `invite` | cards.rs, complete.rs, main.rs |
+| `join` | cards.rs, complete.rs, main.rs |
+| `kick` | cards.rs, complete.rs, main.rs |
+| `leave` | cards.rs, complete.rs, main.rs |
+| `login` | cards.rs, ui.rs |
+| `login_cancel` | nothing in the TUI asks for it |
+| `logout` | cards.rs, main.rs |
+| `mark_all_read` | nothing in the TUI asks for it |
+| `mark_read` | main.rs |
+| `mark_thread` | nothing in the TUI asks for it |
+| `mark_unread` | cards.rs |
+| `move` | app.rs, cards.rs |
+| `mute` | cards.rs, complete.rs |
+| `notify` | app.rs, apply.rs, cards.rs, complete.rs, keymap.rs |
+| `open_dm` | cards.rs, complete.rs, main.rs |
+| `permalink` | apply.rs, cards.rs, keymap.rs, main.rs |
+| `person` | cards.rs, main.rs, ui.rs |
+| `pin` | app.rs, cards.rs, main.rs |
+| `pins` | apply.rs, cards.rs, keymap.rs, main.rs, ui.rs |
+| `presence` | app.rs, apply.rs, ui.rs |
+| `react` | app.rs, cards.rs, complete.rs, keymap.rs, main.rs, ui.rs |
+| `reactions` | apply.rs, keymap.rs, main.rs, ui.rs |
+| `remind` | cards.rs, complete.rs |
+| `reminders` | cards.rs |
+| `remove_bookmark` | cards.rs |
+| `rename` | cards.rs, complete.rs, main.rs |
+| `save` | cards.rs, ui_state.rs |
+| `save_draft` | cloud.rs, main.rs |
+| `save_file` | cards.rs, main.rs |
+| `saved` | cards.rs |
+| `schedule` | cards.rs, complete.rs |
+| `scheduled` | cards.rs |
+| `search` | app.rs, cards.rs, complete.rs, keymap.rs, main.rs, ui.rs |
+| `send` | app.rs, commands.rs, complete.rs, kept.rs, main.rs, tests.rs, ui.rs |
+| `session` | app.rs, apply.rs, boot.rs, lib.rs, main.rs |
+| `set_keywords` | cards.rs |
+| `set_presence` | cards.rs, complete.rs, main.rs |
+| `set_profile` | cards.rs |
+| `set_purpose` | cards.rs |
+| `set_status` | cards.rs, main.rs |
+| `set_topic` | cards.rs, complete.rs, main.rs |
+| `sidebar` | app.rs, ipc.rs, lib.rs, main.rs |
+| `slash` | complete.rs, look.rs |
+| `snooze` | apply.rs, cards.rs, complete.rs, main.rs |
+| `star` | cards.rs, complete.rs |
+| `statuses` | nothing in the TUI asks for it |
+| `subscribe_thread` | cards.rs, main.rs |
+| `thread` | app.rs, look.rs, main.rs |
+| `threads` | app.rs, apply.rs, cards.rs, keymap.rs |
+| `thumb` | main.rs, tests.rs |
+| `typing` | complete.rs, main.rs |
+| `unpin` | cards.rs, main.rs |
+| `unreact` | cards.rs, main.rs, ui.rs |
+| `unsave` | cards.rs |
+| `unschedule` | cards.rs |
+| `upload` | cards.rs, complete.rs, main.rs |
+| `usergroups` | apply.rs, complete.rs, main.rs |
+Five of the eighty-three are asked by nothing at all: `draft`, `login_cancel`, `mark_all_read`, `mark_thread` and `statuses`. That is not automatically a gap - `login_cancel` is the escape hatch for a login that is waiting and no card draws it yet, and `mark_all_read` was asked by the settings card until that send was removed for having no handler. But a command nothing asks for is either a surface that has not been drawn or a command that need not exist, and both of those are decisions rather than accidents. They are written down here so the decision is made rather than inherited.
