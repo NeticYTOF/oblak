@@ -20,9 +20,13 @@ resolution and no judgement: the commits land and the tree is audits'. that is t
 **`#3` is the only real merge in the set**, and it is the one this page is about. `#1` targets
 sessions and is untouched.
 
-## why it is not a thirty-file merge
+## why it is not a 30-file merge
 
-`git merge-tree --write-tree origin/backend/sessions origin/backend/audits` reports 30 paths. the
+`git merge-tree --write-tree origin/backend/sessions origin/backend/audits` reports 30 paths -
+the command is the number, and it read 30 when this page was written and reads 30 now, because
+`sidecar/presence_test.go` exists on both branches and is a conflict whichever way it is resolved: sessions
+tests keep their name, and this branch's are at `sidecar/presence_store_test.go`.
+the
 count is right and the shape it suggests is wrong, because the two branches are not two attempts at
 the same files. they are two whole clients.
 
