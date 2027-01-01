@@ -2230,3 +2230,90 @@ not, not because it needs changing.
 
 not applied: the first option is a deletion and the second is a state move. both need a compiler,
 and the second needs his agreement.
+
+## 35. keymap.rs, the keys and what they do without asking
+
+894 lines of input handling, and the first thing to say is that it is the best-behaved file in the
+repository about its own claims: the help overlay is not a document, it is `HELP` at the top of
+this file, and it is the only thing the overlay reads. so the help cannot describe a key the code
+does not have. that is rule 4 applied by construction, and it is worth copying everywhere else.
+
+the findings are about three keys that do something a person would not expect, and one that
+removes a sentence too soon.
+
+### 35.1 enter joins a channel you are not in, and everybody sees it
+
+`composer_keys` looks at the open channel before it looks at the key:
+
+```rust
+let outside = app.open_row().filter(|row| !row.member).map(|row| row.id.clone());
+...
+KeyCode::Enter => match outside {
+    Some(channel) => app.ask_and("join", json!({"channel_id": channel}), "you are in"),
+    None => app.send(alt),
+},
+```
+
+so in a channel the person is not a member of, Enter does not send and does not refuse: it joins.
+no card, no question, one keystroke. and joining is not private - everybody in that channel sees
+somebody arrive, and it changes what Slack sends them from then on.
+
+how a non-member channel comes to be open is worth stating, because it is not exotic. `gone()`
+keeps a channel that has left the sidebar - one that was left, or archived, or where the person
+was removed - and it can still be opened and looked at. that is the right design: a link to a
+channel should show you the channel. but then a Tab to the composer and an Enter puts you back in
+a channel you deliberately left, and the only trace is the row moving back into the sidebar.
+
+what a run would prove: leave a channel, open it again from a link, press Tab then Enter, and ask
+whether `join` went out. it will. the fix is a card with the channel's name and one key to
+confirm, which the card machinery already has - `Do::Ask` is used for exactly this shape
+elsewhere.
+
+### 35.2 the status line is cleared by any key, including a refusal that has not been read
+
+`handle` starts with `app.status.clear()`, and the comment says why: "a line that was said is
+there until the next key". that is right for a confirmation - "copied the text" should not
+outlive the moment. it is wrong for the one message that has a wait attached to it. a rate limit
+sets `slack is rate limiting us, again in 12s` and then the next key wipes it; the retry fires
+twelve seconds later, fails again, and sets it again, so what the person sees is a sentence that
+appears and disappears as they type.
+
+the distinction the code does not make is between a line about something that has finished and a
+line about something still going on. a `Due::`-shaped retry already knows it is still going on,
+and the status it sets could be marked as staying until it resolves.
+
+### 35.3 marking read from the sidebar uses this computer's clock
+
+`KeyCode::Char('m')` in the sidebar marks the row read up to `chrono::Utc::now()`. that is the
+right idea - "mark it read" means now, not the newest message - but it sends a ts built from the
+local clock. a machine whose clock is ahead of Slack's sets a read position in the future, and
+until the next message arrives every message in that channel is older than it. Slack's own `read`
+event puts it back, so this heals, but the window between is a channel that cannot show unread.
+
+the cheap fix is to use the newest message's ts when there is one and now only when the channel is
+empty, which is what Slack's own clients do.
+
+### 35.4 the two things the help says that the code qualifies
+
+neither is a bug and both are the kind of thing the help cannot express:
+
+- `f2  ctrl t` is described as "next theme, try them on", but `f2` is ignored while an overlay is
+  open (`KeyCode::F(2) if app.overlay.is_none()`), so f2 in the theme list does nothing.
+- `ctrl w  ctrl u` is described as deleting a word and a line, and the code binds them with
+  `!typed`, which is ctrl *or* alt. alt+w and alt+u do the same thing and are not in the list.
+
+### what it gets right
+
+- the help table as the single source, described above.
+- `typed` is computed as `ctrl == alt`, which is the one-line way to make AltGr type a character
+  instead of firing a chord. that is the kind of detail that is usually wrong in a terminal app.
+- `next_unread` skips muted rows, starts one past the current one, and wraps both ways.
+- a paste is cleaned of control characters and never becomes a send, and is refused entirely
+  while the sign-in card is up.
+- `KeyCode::Down` at the last message moves to the composer instead of doing nothing, which is
+  the small thing that makes a list feel finished.
+- the wheel over the sidebar scrolls the sidebar, over a message scrolls messages, over a
+  completion list moves the choice, and anywhere else scrolls what is being read.
+
+35.1 is the one worth fixing. it is the only place in the file where a keystroke tells other
+people something without asking first.
