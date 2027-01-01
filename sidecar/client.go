@@ -19,6 +19,9 @@ const (
 	// how long a page waits for the names in it before it goes without them
 	nameWait = 1500 * time.Millisecond
 	patience = 60 * time.Second
+	// how long a screen keeps what it was answered, so opening it twice in a minute costs
+	// one read. Later and Activity are N+1 calls each; see commands.go.
+	screenCache = 60 * time.Second
 )
 
 // args is every argument any command takes. One that a command has no use for
@@ -311,6 +314,11 @@ type workspace struct {
 	q        *queue // events on their way to the client, written by one goroutine
 	lookups  chan struct{}
 	tally    tally // of one that is not open
+	// what a screen was answered and when, so a second open in the same minute is free
+	savedFor    time.Time
+	savedOut    interface{}
+	activityFor time.Time
+	activityOut interface{}
 }
 
 func newWorkspace(who session, out *conn) *workspace {

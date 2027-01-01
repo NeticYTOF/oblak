@@ -114,6 +114,8 @@ type slackFile struct {
 	W        int    `json:"original_w"`
 	H        int    `json:"original_h"`
 	Thumb    string `json:"thumb_360"`
+	Thumb480 string `json:"thumb_480"`
+	Thumb800 string `json:"thumb_800"`
 	URL      string `json:"url_private_download"`
 	URLPlain string `json:"url_private"`
 	User     string `json:"user"`
@@ -171,13 +173,22 @@ func (f slackFile) wire() wireFile {
 	if link == "" {
 		link = f.URLPlain
 	}
-	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, f.Thumb, link}
+	// whichever of these a workspace fills in: a file with a picture should not draw a
+	// grey block because it happened to carry 480 and not 360
+	thumb := f.Thumb480
+	if thumb == "" {
+		thumb = f.Thumb
+	}
+	if thumb == "" {
+		thumb = f.Thumb800
+	}
+	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, thumb, link}
 }
 
 // system reports whether a subtype is Slack talking and not a person.
 func system(subtype string) bool {
 	switch subtype {
-	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "huddle_thread", "tombstone":
+	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "tombstone":
 		return false
 	}
 	return true
@@ -392,6 +403,9 @@ func (u slackUser) wire() wireUser {
 	if shown == "" {
 		shown = p.RealName
 	}
+	if shown == "" {
+		shown = u.Name
+	}
 	return wireUser{
 		ID: u.ID, Name: u.Name, DisplayName: shown, RealName: p.RealName, Title: p.Title, Email: p.Email,
 		Phone: p.Phone, Pronouns: p.Pronouns, TZ: u.TZ, TZOffset: u.TZOffset, StatusEmoji: p.StatusEmoji,
@@ -424,7 +438,9 @@ func (ch slackChannel) wire() wireChannel {
 	out := wireChannel{
 		ID: ch.ID, Name: ch.Name, Kind: "channel", Topic: ch.Topic.Value, Purpose: ch.Purpose.Value,
 		MemberCount: ch.NumMembers, IsArchived: ch.IsArchived, LastRead: ch.LastRead,
-		IsMember: ch.IsMember == nil || *ch.IsMember,
+		// a workspace that does not say is_member is not claiming it: absent means not a
+		// member, everywhere. claiming membership we cannot prove is the worse error.
+		IsMember: ch.IsMember != nil && *ch.IsMember,
 	}
 	switch {
 	case ch.IsIM || (ch.User != "" && strings.HasPrefix(ch.ID, "D")):

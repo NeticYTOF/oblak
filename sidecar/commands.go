@@ -470,7 +470,10 @@ func (w *workspace) wires(channel string, from []slackMessage) []wireMessage {
 	for _, m := range from {
 		out = append(out, m.wire(channel))
 	}
-	w.know(people(out)...)
+	// the words do not wait for the names of who said them: the page is what is being
+	// drawn, and the names arrive as user_upsert. waiting here cost up to nameWait on a
+	// cold channel, which is four times the cold-switch budget in ui-spec 9.1
+	go w.know(people(out)...)
 	return out
 }
 
@@ -683,7 +686,6 @@ func (w *workspace) findChannels(ctx context.Context, in args) (interface{}, err
 		if w.find(ctx, "channels", in.Query, &found) == nil && len(found) > 0 {
 			for _, f := range found {
 				ch := f.slackChannel.wire()
-				ch.IsMember = f.IsMember != nil && *f.IsMember
 				ch.MemberCount = max(ch.MemberCount, f.Members)
 				ch.Topic, ch.Purpose = words(f.Topic), words(f.Purpose)
 				list = append(list, ch)
@@ -1024,6 +1026,7 @@ func (w *workspace) reactions(ctx context.Context, in args) (interface{}, error)
 }
 
 func (w *workspace) save(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	f := form("item_type", "message", "item_id", in.ChannelID, "ts", in.TS)
 	if in.At > 0 {
 		f.Set("date_due", strconv.FormatInt(in.At, 10))
@@ -1036,6 +1039,7 @@ func (w *workspace) save(ctx context.Context, in args) (interface{}, error) {
 }
 
 func (w *workspace) unsave(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	return done(w.call(ctx, "saved.delete", form("item_type", "message", "item_id", in.ChannelID, "ts", in.TS), nil), "not_saved", "item_not_found") // private
 }
 
@@ -1094,6 +1098,12 @@ func (w *workspace) sayWhatCouldNotBeRead(errs []error) {
 }
 
 func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
+	w.mu.Lock()
+	held, fresh := w.savedOut, w.savedOut != nil && time.Since(w.savedFor) < screenCache
+	w.mu.Unlock()
+	if fresh {
+		return held, nil
+	}
 	var got struct {
 		Items []struct {
 			Type    string `json:"item_type"`
@@ -1115,12 +1125,24 @@ func (w *workspace) saved(ctx context.Context, _ args) (interface{}, error) {
 			}
 		}
 	}
-	return obj{"found": w.each(ctx, at), "due": due}, nil
+	out := obj{"found": w.each(ctx, at), "due": due}
+	w.mu.Lock()
+	w.savedOut, w.savedFor = out, time.Now()
+	w.mu.Unlock()
+	return out, nil
+}
+
+// forgetScreens drops what a screen was answered, because something just changed it.
+func (w *workspace) forgetScreens() {
+	w.mu.Lock()
+	w.savedOut, w.activityOut = nil, nil
+	w.mu.Unlock()
 }
 
 // ---- read and unread ----
 
 func (w *workspace) markRead(ctx context.Context, in args) (interface{}, error) {
+	w.forgetScreens()
 	return done(w.call(ctx, "conversations.mark", form("channel", in.ChannelID, "ts", in.TS), nil))
 }
 
@@ -1206,6 +1228,12 @@ func (w *workspace) threads(ctx context.Context, _ args) (interface{}, error) {
 }
 
 func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) {
+	w.mu.Lock()
+	held, fresh := w.activityOut, w.activityOut != nil && time.Since(w.activityFor) < screenCache
+	w.mu.Unlock()
+	if fresh {
+		return held, nil
+	}
 	var got struct {
 		Items []struct {
 			Item struct {
@@ -1250,7 +1278,11 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 		at = append(at, [2]string{m.Channel, m.TS})
 	}
 	w.know(who...)
-	return obj{"found": w.each(ctx, at), "why": why}, nil
+	out := obj{"found": w.each(ctx, at), "why": why}
+	w.mu.Lock()
+	w.activityOut, w.activityFor = out, time.Now()
+	w.mu.Unlock()
+	return out, nil
 }
 
 // ---- search ----

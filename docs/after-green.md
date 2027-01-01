@@ -99,3 +99,10 @@ edges, which is what reading the code says and not what running it will.
   cursor loop in `thread` (`commands.go:509-527`) was never exercised by a test. the fake now
   honours all four and returns `has_more` and `next_cursor`. prove the loop with a thread of 300
   replies across two pages, and prove the five-page cap stops at 1,000 rather than looping.
+- six decisions of 1 jan, written and uncompiled, each needing its proof: `history` and `around` no
+  longer wait on names, so a cold channel whose senders are new answers inside 400 ms and the names
+  arrive as `user_upsert` after the reply; absent `is_member` means not a member in `wire.go` alone,
+  so a channel browser row for a channel you are in still says you are in it when slack sends the
+  field; `huddle_thread` is a system subtype, so a huddle draws as a system line; thumbnails fall
+  back 480, 360, 800; Later and Activity answer from a 60-second cache that `save`, `unsave` and
+  `mark_read` drop; a display name falls back to the handle.
