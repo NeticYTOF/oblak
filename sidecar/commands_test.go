@@ -352,3 +352,46 @@ func TestAnEditDuringAReconnectIsSaid(t *testing.T) {
 		t.Errorf("the event carries %v", got)
 	}
 }
+
+// set_profile says the new name itself instead of waiting for Slack to say it back. Whether
+// Slack sends user_change for your own change is one of the six unknowns in docs/audits.md
+// 37.4, and the client must not depend on the answer: a name that stays the old one until the
+// next start reads as a change that was refused.
+func TestOurOwnProfileChangeIsSaidWithoutWaitingForSlack(t *testing.T) {
+	srv, seen := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+	w.who.UserID = "U01"
+
+	if _, err := w.setProfile(context.Background(), args{Name: "display_name", Text: "Aarav"}); err != nil {
+		t.Fatalf("setProfile: %v", err)
+	}
+
+	u, had := w.user("U01")
+	if !had {
+		t.Fatal("our own record was not kept, so the sidebar would draw the old name")
+	}
+	if u.ID != "U01" || u.DisplayName != "Aarav" {
+		t.Fatalf("our own record is %+v", u)
+	}
+
+	w.tellOurProfile("title", "engineer")
+	if u, _ := w.user("U01"); u.DisplayName != "Aarav" || u.Title != "engineer" {
+		t.Fatalf("the second field lost the first: %+v", u)
+	}
+
+	// a field the client does not know must not quietly rewrite the record
+	w.tellOurProfile("something_else", "x")
+	if u, _ := w.user("U01"); u.Title != "engineer" || u.DisplayName != "Aarav" {
+		t.Fatalf("an unknown field changed the record: %+v", u)
+	}
+
+	// one call to slack, the profile set, and nothing asked about the change afterwards
+	all := seen()
+	if len(all) != 1 || all[0].method != "users.profile.set" {
+		t.Fatalf("posted %+v, wanted only the profile set", all)
+	}
+	wanted := `{"display_name":"Aarav"}`
+	if got := all[0].form.Get("profile"); got != wanted {
+		t.Fatalf("the profile sent is %q, wanted %q", got, wanted)
+	}
+}

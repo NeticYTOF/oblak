@@ -871,10 +871,29 @@ mod tests {
         handle(&mut app, with(KeyCode::Up, KeyModifiers::CONTROL));
         assert!(app.editing.is_some());
         handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
-        assert!(app.editing.is_none());
-        assert_eq!(app.draft.text(), "half a thought");
+        assert!(app.editing.is_none(), "the change is let go");
+        assert_eq!(app.draft.text(), "half a thought", "and the draft is back");
+        assert!(app.outbox.is_empty(), "letting go asks slack for nothing");
+
+        // a second ctrl c, with nothing being changed, does not throw the draft away
+        // either: ui-spec 8.6 wants a confirm or an undo behind anything destructive, and
+        // there is no undo here
         handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
-        assert!(app.draft.is_empty());
+        assert_eq!(app.draft.text(), "half a thought", "the draft survives ctrl c: {}", app.draft.text());
+        assert!(app.status.contains("ctrl q quits"), "and it says how to quit: {}", app.status);
+    }
+
+
+    #[test]
+    fn ctrl_c_does_not_throw_a_draft_away() {
+        let mut app = fixture::app();
+        say(&mut app, "a thought worth keeping");
+
+        handle(&mut app, with(KeyCode::Char('c'), KeyModifiers::CONTROL));
+
+        assert_eq!(app.draft.text(), "a thought worth keeping", "the draft is still there");
+        assert!(app.status.contains("ctrl q quits"), "it says how to quit instead: {}", app.status);
+        assert!(app.outbox.is_empty(), "and nothing is asked of slack");
     }
 
     #[test]
