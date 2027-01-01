@@ -757,7 +757,7 @@ Rust field that defaults, which is most of them. Do not read it as "the wire is 
 Every Go struct in `sidecar/` that carries json tags, against the Rust struct each event is decoded
 into. No renames on the Rust side, so a serde field name is the wire name exactly. Biggest first.
 
-Status, 2 jan: 1, 2, 3, 4 and 5 are fixed (`567a7a0`). 6 and 7 are open and are the next
+Status, 2 jan: 1 to 6 are fixed (`567a7a0`, `2612c31`, `0e85286`). 7 is open and is the next
 work. 8 is by design.
 
 1. **`deleted` against `is_deleted`.** `wireMessage` sends `deleted,omitempty`; `WireMessage` reads
@@ -778,10 +778,9 @@ work. 8 is by design.
    side's: one fact has two spellings depending on which function built the payload, so a client
    cannot read one name everywhere. Making both paths read `is_member` broke the page; that revert
    is in the same commit as this line, and the page keeps `member`.
-6. **Four fields sent and never read, which now have homes in the store and nothing to fill them:**
-   `pinned`, `is_broadcast`, `client_id`, `bot_name`. A pinned message draws unpinned; a reply sent to
-   the channel as well draws as a plain reply; our own message's `client_id` never comes back, so the
-   echo of a message just sent cannot be matched to the one drawn; a bot's message has no name.
+6. **Four fields sent and never read:** `pinned`, `is_broadcast`, `client_id`, `bot_name`. Fixed: all
+   four are read now, on the live event and on all three page paths. What that changes on screen is
+   the UI's to say - the field is filled, whether the row draws it is not this file's question.
 7. **Sent and ignored, with no reader yet:** `subtype`, `latest_reply`, `permalink`, `reply_users`,
    and `user_name` on a message.
 8. **Deliberate:** `wireCard`'s `image` is dropped, because a terminal cannot fetch a picture nobody
