@@ -55,17 +55,17 @@ func TestTheCoverageTableListsEveryCommand(t *testing.T) {
 		t.Fatalf("read only %d command names out of the coverage table; the parser is wrong", len(named))
 	}
 	known := map[string]bool{}
-	for _, c := range everyCommand {
+	for _, c := range everyCommand() {
 		known[c] = true
 	}
 	// The two command-line verbs are documented under "Command line" rather than as
 	// commands, and `connect_all` is answered by the switch but left out of
-	// everyCommand for its own reason (see commandreply_test.go).
+	// everyCommand() for its own reason (see commandreply_test.go).
 	known["login"] = true
 	known["logout"] = true
 	known["connect_all"] = true
-	required := make([]string, 0, len(everyCommand))
-	for _, c := range everyCommand {
+	required := make([]string, 0, len(everyCommand()))
+	for _, c := range everyCommand() {
 		if c != "login" {
 			required = append(required, c)
 		}

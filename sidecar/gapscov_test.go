@@ -24,7 +24,7 @@ func TestEveryCommandHasAVerdictInTheGapsFile(t *testing.T) {
 		"logout":      true,
 	}
 	var missing []string
-	for _, c := range everyCommand {
+	for _, c := range everyCommand() {
 		if allowed[c] {
 			continue
 		}

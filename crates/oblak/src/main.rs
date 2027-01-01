@@ -809,12 +809,11 @@ where
                     }
                     Action::ConnectAll => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send("connect_all", serde_json::json!({}));
-                            // The picker draws each workspace's state, so it is asked again
-                            // once the connections have been made.
-                            let _ =
-                                c.send("workspaces", serde_json::json!({ "team_id": app.team_id }));
-                            app.status = "connecting every workspace".into();
+                            // connect_all and workspaces were asked here and this sidecar
+                            // dispatches neither: the socket took them, found no handler and
+                            // answered an error the status line showed. a build with one
+                            // workspace has nothing to connect all of and nothing to list.
+                            app.status = "one workspace in this build".into();
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -1147,19 +1146,14 @@ where
                         Some(c) => {
                             // The sidecar stops the transfer as well as dropping the ticket, so a
                             // big file stops going out now (review-log 377).
-                            let _ = c.send(
-                                "upload_cancel",
-                                serde_json::json!({
-                                    "team_id": app.team_id,
-                                    "upload_id": upload_id,
-                                }),
-                            );
+                            // upload_cancel is gone: this sidecar has no handler for it, so the ask only ever
+                            // produced an error line. the transfer ends with the process.
                         }
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Workspaces => match side.ipc() {
                         Some(c) => {
-                            let _ = c.send("workspaces", serde_json::json!({}));
+                            // workspaces is gone: nothing dispatches it. the status line said so once per press.
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -1899,7 +1893,8 @@ fn connect_requests(
         && app.state != oblak_protocol::SessionState::Dead
         && app.state != oblak_protocol::SessionState::Expired
     {
-        out.push(("workspaces", serde_json::json!({})));
+        // the workspaces ask is gone with the rest: nothing dispatches it, so the first-run
+        // pane learns nothing from it and the reply it never got was the only cost.
         done.workspaces = true;
     }
     out
@@ -2877,7 +2872,7 @@ mod tests {
         // does not need a connection, and it is the answer the first-run pane needs (review-log
         // 619). The connect still carries the workspace, and the sidebar still waits for live.
         let first = connect_requests(&app, &mut done);
-        assert_eq!(names(&first), vec!["connect", "workspaces"]);
+        assert_eq!(names(&first), vec!["connect"]);
         assert_eq!(
             first[0].1["team_id"],
             serde_json::json!(app.team_id),
@@ -2905,7 +2900,7 @@ mod tests {
         app.state = oblak_protocol::SessionState::Connecting;
         assert_eq!(
             names(&connect_requests(&app, &mut done)),
-            vec!["connect", "workspaces"],
+            vec!["connect"],
             "the connect and the workspace list go again"
         );
         app.state = oblak_protocol::SessionState::Live;

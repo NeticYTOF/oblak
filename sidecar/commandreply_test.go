@@ -9,88 +9,82 @@ import (
 	"testing"
 )
 
-// everyCommand is every name the switch answers, except `connect_all`: that one
-// reads the stored sessions and connects each of them, which on a machine where
-// somebody has signed in means a real request to Slack with their token. A test does
-// not get to do that. Everything else is here, and adding a command without adding it
-// to this list is the one-line miss the test below cannot see.
-//
-// It is written out rather than derived, because deriving it from the switch would
-// make the test agree with the switch by construction.
-var everyCommand = []string{
-	"hello",
-	"session",
+// everyCommand is every name the switch answers, derived from the switch itself rather
+// than written out. It used to be a hand list, and a hand list goes out of date without
+// saying so: it ended up missing 34 names the map dispatches and carrying 28 that nothing
+// dispatches, while two tests kept passing over the surface it described.
+func everyCommand() []string {
+	names := make([]string, 0, len(commands)+len(nameSwitchCommands))
+	for name := range commands {
+		names = append(names, name)
+	}
+	names = append(names, nameSwitchCommands...)
+	sort.Strings(names)
+	return names
+}
+
+// nameSwitchCommands is the part a map cannot give: the socket switches on the request
+// name itself in client.go and queue.go. The test below reads those two files, so a case
+// label added there without being added here fails, and a name left here after its case
+// label went away fails too.
+var nameSwitchCommands = []string{
 	"connect",
-	"sidebar",
-	"history",
-	"send",
-	"conversation_open",
-	"thread",
-	"react",
-	"unreact",
-	"edit",
-	"delete",
-	"mark_read",
-	"person",
-	"people",
-	"search",
-	"typing",
-	"upload",
-	"upload_begin",
-	"upload_commit",
-	"upload_finish",
-	"upload_cancel",
-	"save_thumb",
-	"save_file",
-	"workspaces",
-	"pins",
-	"pin",
-	"unpin",
-	"bookmarks",
-	"follow_thread",
-	"subscribe_thread",
-	"directory",
-	"members",
-	"join",
-	"leave",
-	"set_presence",
-	"set_status",
-	"snooze",
-	"drafts",
-	"save_draft",
-	"delete_draft",
-	"create_channel",
-	"rename_channel",
-	"set_topic",
-	"emoji",
-	"presence",
-	"dnd",
-	"channels",
-	"channels_page",
-	"open_dm",
-	"diagnostics",
-	"activity",
-	"mark_all_read",
-	"unsnooze",
-	"channel_info",
-	"usergroups",
-	"prefs",
-	"prefs_get",
-	"notify_settings_get",
-	"set_pref",
-	"prefs_set",
-	"notify_settings_set",
-	"own_profile",
-	"permalink",
-	"files",
-	"search_files",
-	"reactions",
-	"archive_channel",
-	"invite",
-	"kick",
-	"disconnect",
-	"logout",
+	"hello",
 	"login",
+	"login_cancel",
+	"logout",
+	"presence",
+	"session",
+	"stale",
+	"user_upsert",
+}
+
+func nameSwitchHas(name string) bool {
+	for _, n := range nameSwitchCommands {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTheNameSwitchCommandsAreTheOnesInTheSwitch(t *testing.T) {
+	label := regexp.MustCompile(`case "([a-z_]+)"`)
+	seen := map[string]bool{}
+	for _, file := range []string{"client.go", "queue.go"} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("reading %s: %v", file, err)
+		}
+		lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+		in := false
+		for _, line := range lines {
+			if strings.TrimSpace(line) == "switch name {" {
+				in = true
+				continue
+			}
+			if in && strings.HasPrefix(line, "}") {
+				in = false
+				continue
+			}
+			if !in {
+				continue
+			}
+			for _, c := range label.FindAllStringSubmatch(line, -1) {
+				seen[c[1]] = true
+			}
+		}
+	}
+	for name := range seen {
+		if !nameSwitchHas(name) {
+			t.Errorf("the socket switches on %q and nameSwitchCommands does not carry it", name)
+		}
+	}
+	for _, name := range nameSwitchCommands {
+		if !seen[name] {
+			t.Errorf("nameSwitchCommands carries %q and neither switch has a case for it", name)
+		}
+	}
 }
 
 // No command may leave the UI waiting. Each has to answer exactly one reply - ok or
@@ -109,7 +103,7 @@ func TestEveryCommandAnswersExactlyOneReply(t *testing.T) {
 	setWSBase("ws://127.0.0.1:1")
 	t.Cleanup(func() { setWSBase(oldBase) })
 
-	for _, name := range everyCommand {
+	for _, name := range everyCommand() {
 		buf := newSafeBuf()
 		c := newConn(buf)
 		s := newServer(c)

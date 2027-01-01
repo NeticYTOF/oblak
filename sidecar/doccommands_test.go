@@ -43,7 +43,7 @@ func TestTheProtocolOnlyNamesCommandsThatExist(t *testing.T) {
 	}
 
 	known := map[string]bool{}
-	for _, c := range everyCommand {
+	for _, c := range everyCommand() {
 		known[c] = true
 	}
 	// The two the page says are command-line verbs.

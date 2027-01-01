@@ -1323,7 +1323,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 .and_then(|_| serde_json::from_value::<DraftsPayload>(data.clone()).ok())
             {
                 apply_cloud_drafts(app, payload, data);
-            } else if data.get("next_cursor").is_some() && data.get("people").is_some() {
+            } else if data.get("next_cursor").is_some()
+                && (data.get("users").is_some() || data.get("people").is_some())
+            {
                 apply_directory(app, data);
             } else if data.get("connected").is_some_and(|v| v.is_array())
                 && data.get("failed").is_some()
