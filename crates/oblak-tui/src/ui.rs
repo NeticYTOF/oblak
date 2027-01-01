@@ -595,9 +595,6 @@ fn draw_workspaces(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The diagnostics pane: what the sidecar says about itself, one label and value per
-/// line. It is the screen a person is sent to when something is wrong, so it says
-/// "asking" rather than showing an empty box before the first answer arrives.
 /// 7.1's overlay box: centred, `raised` background, `line` border, one column of inner padding,
 /// never wider than 80% of the window and never taller than 80%. The area outside is painted in the
 /// ground colour rather than left as it was, so what is under the box reads as background. Answers
@@ -715,6 +712,9 @@ fn diagnostics_label_width(width: usize) -> usize {
     16.min(width.saturating_sub(8)).max(4)
 }
 
+/// The diagnostics pane: what the sidecar says about itself, one label and value per line. It is
+/// the screen a person is sent to when something is wrong, so it says "asking" rather than showing
+/// an empty box before the first answer arrives.
 fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 346).
     let pane = area;
@@ -792,15 +792,15 @@ fn draw_diagnostics(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The channel info pane: what the channel on screen is, one label and value per line.
-/// Read-only, so its footer says only how to leave. A purpose longer than the line is cut
-/// rather than wrapped, which is honest for a glance and wrong for reading it whole.
 /// How wide the channel info pane's label column is: twelve columns when the box can spare them,
 /// and never so wide that the value is left under six (review-log 636).
 fn info_label_width(width: usize) -> usize {
     12.min(width.saturating_sub(8)).max(4)
 }
 
+/// The channel info pane: what the channel on screen is, one label and value per line. Read-only,
+/// so its footer says only how to leave. A purpose longer than the line is cut rather than wrapped,
+/// which is honest for a glance and wrong for reading it whole.
 fn draw_channel_info(f: &mut Frame, area: Rect, app: &App) {
     // The rows come first and the box is drawn to them (review-log 346).
     let pane = area;
