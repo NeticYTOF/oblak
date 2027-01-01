@@ -401,6 +401,9 @@ pub struct App {
     /// A line about something still going on - a rate limit with a retry behind it - which a
     /// keystroke must not wipe.
     pub hold_status: bool,
+    /// Asks that were given up on and whose answer may still arrive. The answer is applied when
+    /// it does, because a page that comes late is still the page that was asked for.
+    pub gave_up: Vec<(u64, Ask)>,
     pub status: String,
     /// The root of the thread that is open.
     pub thread: Option<String>,
@@ -459,6 +462,7 @@ impl App {
             teams: Vec::new(),
             elsewhere: HashMap::new(),
             hold_status: false,
+            gave_up: Vec::new(),
             last_in: HashMap::new(),
             moving: false,
             sign_in: None,
@@ -978,6 +982,13 @@ impl App {
         if self.wanted.insert(cmd) {
             self.ask(cmd, serde_json::json!({}));
         }
+    }
+
+    /// The ask an id belonged to, if it was given up on, so that a late answer is still applied
+    /// to what asked for it rather than guessed at from the shape of its data.
+    pub fn take_given_up(&mut self, id: u64) -> Option<Ask> {
+        let at = self.gave_up.iter().position(|(had, _)| *had == id)?;
+        Some(self.gave_up.remove(at).1)
     }
 
     /// It went out under this number, and from this moment.

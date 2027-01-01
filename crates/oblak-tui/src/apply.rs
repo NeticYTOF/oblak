@@ -25,6 +25,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// A send is given longer. A slow send is Slack thinking, and a message given up on while it
 /// was in fact on its way would come back as a draft and then again as its own echo.
 const PATIENCE_SEND: Duration = Duration::from_secs(90);
+/// How many given-up asks are kept for an answer that may still come. An id that is never
+/// answered costs a few dozen bytes until it is pushed out by newer ones.
+const GAVE_UP_KEPT: usize = 32;
 
 fn patience(cmd: &str) -> Duration {
     match cmd {
@@ -197,8 +200,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
             let nothing = Value::Null;
             let data = data.as_ref().unwrap_or(&nothing);
             // what was asked before a workspace was left is about that one
+            // a reply for an ask that was given up on is still that ask's answer
+            let given_up = app.take_given_up(*id);
             let guess = (!app.live).then(|| Ask { cmd: shape(data), ..Ask::default() });
-            if let Some(ask) = app.pending.remove(id).or(guess) {
+            if let Some(ask) = app.pending.remove(id).or(given_up).or(guess) {
                 answered(app, &ask, data);
             }
         }
@@ -1132,8 +1137,14 @@ impl App {
         }
         for id in late {
             if let Some(ask) = self.pending.remove(&id) {
-                refused(self, ask, &no_answer());
+                refused(self, ask.clone(), &no_answer());
+                // the answer may still come, and it is still the answer to this ask
+                self.gave_up.push((id, ask));
             }
+        }
+        let over = self.gave_up.len().saturating_sub(GAVE_UP_KEPT);
+        if over > 0 {
+            self.gave_up.drain(..over);
         }
         self.status = "no answer came; that is not being waited on any more".to_owned();
     }
@@ -1324,6 +1335,31 @@ mod tests {
             &line(r#"{"kind":"event","seq":9,"event":"message_new","data":{"channel_id":"C1","ts":"1766000900.0","user_id":"U2","text":"elsewhere"}}"#),
         );
         assert_eq!(app.messages.len(), before);
+    }
+
+    #[test]
+    fn a_page_that_arrives_after_its_ask_was_given_up_on_still_lands() {
+        let mut app = App::new("x");
+        app.live = true;
+        app.paging = true;
+        app.sent(7, Ask { cmd: "history", args: json!({"channel_id": "C2"}), ..Ask::default() });
+        // as if it had gone out ten minutes ago and nothing had come back
+        app.pending.get_mut(&7).unwrap().sent = Some(Instant::now() - Duration::from_secs(600));
+        app.tick();
+        assert!(app.pending.is_empty() && !app.paging, "it was given up on");
+
+        let reply: Line = serde_json::from_value(json!({
+            "kind": "reply", "id": 7, "ok": true,
+            "data": {"channel_id": "C2", "messages": [
+                {"channel_id": "C2", "ts": "1700000000.000100", "user_id": "U1", "text": "the page that came late"}
+            ]}
+        }))
+        .unwrap();
+        apply_line(&mut app, &reply);
+
+        assert_eq!(app.messages.len(), 1, "the page is on screen after all");
+        assert_eq!(app.messages[0].text, "the page that came late");
+        assert!(app.gave_up.is_empty(), "and it is not kept for a second answer");
     }
 
     #[test]
