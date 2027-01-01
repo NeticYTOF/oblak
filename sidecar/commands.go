@@ -1362,10 +1362,23 @@ func (w *workspace) fileList(from []slackFile) []obj {
 
 func (w *workspace) files(ctx context.Context, in args) (interface{}, error) {
 	var got struct {
-		Files []slackFile `json:"files"`
+		Files  []slackFile `json:"files"`
+		Paging struct {
+			Page  int `json:"page"`
+			Pages int `json:"pages"`
+			Total int `json:"total"`
+		} `json:"paging"`
 	}
-	err := w.call(ctx, "files.list", form("channel", in.ChannelID, "user", in.UserID, "count", "50"), &got)
-	return obj{"files": w.fileList(got.Files)}, err
+	// files.list pages with `paging`, not with a cursor: Slack's own example answer carries
+	// count, total, page and pages, and nothing that looks like next_cursor. a client that
+	// reads a cursor here would show the first fifty files of a channel forever.
+	page := max(in.Page, 1)
+	err := w.call(ctx, "files.list", form("channel", in.ChannelID, "user", in.UserID,
+		"count", "50", "page", strconv.Itoa(page)), &got)
+	if err != nil {
+		return nil, err
+	}
+	return obj{"files": w.fileList(got.Files), "page": got.Paging.Page, "pages": got.Paging.Pages, "total": got.Paging.Total}, nil
 }
 
 // ---- channels ----

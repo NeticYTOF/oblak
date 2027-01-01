@@ -1282,13 +1282,13 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		return obj{"files": obj{"total": len(found), "matches": found}}, ""
 	case "files.list":
 		if ch == nil {
-			return obj{"files": d.files}, ""
+			return obj{"files": d.files, "paging": obj{"count": 100, "total": len(d.files), "page": 1, "pages": 1}}, ""
 		}
 		list := []obj{}
 		for _, m := range ch.msgs {
 			list = append(list, m.Files...)
 		}
-		return obj{"files": list}, ""
+		return obj{"files": list, "paging": obj{"count": 100, "total": len(list), "page": 1, "pages": 1}}, ""
 	case "files.info":
 		for _, file := range d.files {
 			if file["id"] == f.Get("file") {
