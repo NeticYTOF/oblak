@@ -1816,3 +1816,160 @@ The fake needs to answer by `ts`, which `aSlackThatAnswers` cannot: the test wan
 helper already exists from §19's work and is the reason this test is cheap now.
 
 Not applied: it is another unrun change, and the window's chain is long enough for one night.
+
+## 31. the client's half of the same seam
+
+29 read the store's half and 30 the sidecar's. this is the binary's: `main.rs`, `ipc.rs`,
+`kept.rs`. the question is the same one turned around - where does the client assume something
+of the sidecar that the sidecar never promised. read only, nothing run, and every finding says
+what a run would prove. five findings and a list of what it already gets right.
+
+### 31.1 an answer that never comes is never noticed
+
+`app.pending` is a `HashMap<u64, Ask>` that only ever loses a member in two ways: a reply with
+that id arrives (`apply.rs:181`, `:186`), or `refuse()` drains it (`apply.rs:1064`). there is no
+deadline on it anywhere. `tries` is not one - it counts rate-limit retries and stops at four.
+
+so an ask whose reply is lost stays pending for the life of the session, and what it was
+blocking stays blocked:
+
+- a `history` that never comes leaves `app.paging = true`, and `page()` returns early on
+  `paging` for ever. scrolling to the top of that channel asks for nothing more, and nothing
+  says why.
+- a card's `waiting` stays on, so the card spins.
+- a message stays at `Sending::Sending`, drawn as the ellipsis in `icons.rs`, instead of being
+  marked failed or coming back as unsent.
+
+two places produce a lost reply, and both are reachable:
+
+1. the sidecar's `put` refuses a frame over `maxLineBytes` and returns before writing anything
+   (`ipc.go:72`). if the reply to some id was the frame that was too big, that id is never
+   answered at all. the caller of `put` gets the error; whether the command loop turns that into
+   a small error reply for the same id is the thing to check in the window, and the answer
+   decides whether this is a bug or only a risk.
+2. the client drops a line it cannot parse without a word: `Err(IpcError::BadJson(_)) => {}`
+   in `ipc.rs`. a truncated or corrupt reply is silently discarded, and its id is lost with it.
+
+both sides use 8 MiB today - `MAX_LINE_BYTES` in `oblak-protocol/src/lib.rs:13`, `maxLineBytes`
+in `ipc.go:17` - so the numbers agree. nothing ties them together. the rust constant is pinned
+by a test; the go one is only used by a test, so a change on the go side alone would not be
+caught, and the symptom would be a stuck ask rather than a failed test.
+
+the fix has two halves and only one of them is mine:
+
+- sidecar: where a reply cannot be written, write a small error reply for that id instead of
+  nothing. that is testable with a fake that returns a body over the limit for one request, and
+  the assertion is the shape of the reply that comes back, not a screenshot.
+- client: a deadline per ask, and one sentence on the status line when it passes. the client
+  half is ui-adjacent but not drawing - it is a `Due::` entry and a status string, the same
+  mechanism `mark_read` and `typing` already use.
+
+what a run would prove: a fake sidecar that answers one `history` and swallows the next. today
+the page never loads again. after the fix the status line says the answer did not come.
+
+### 31.2 quitting does not do what a dead sidecar does
+
+the two paths are not the same, and the difference is a message the person typed.
+
+when the sidecar dies, `Input::Gone` reaches `run`, which clears `wire.ipc` and calls
+`app.cut_off(..)` (`main.rs:288`). `cut_off` calls `refuse()`, and `refused()` treats a `send`
+with care: it finds the message by `client_id` and marks it failed, or, if it is not on screen,
+puts the text back through `app.unsent` (`apply.rs:418`). nothing typed is lost.
+
+when oblak quits there is no `refuse()` anywhere. `run` returns, `kept.save` runs, `give_back`
+gives the terminal back, the process exits, and `Ipc::drop` closes stdin, waits up to 300 ms
+(twenty sleeps of 15 ms), then kills the child. anything still in `app.pending` at that moment
+is dropped without being looked at, and anything the sidecar had not yet answered is gone with
+it.
+
+that is a narrow window and a real one: type a message, press enter, press ctrl-c. the send is
+in the pipe; the sidecar may not have reached slack; the terminal is already being given back.
+the person believes they sent it.
+
+`Ipc::drop` also kills at 300 ms whether or not the writer thread has finished. the channel is
+drained first - `self.lines = closed` drops the sender and the thread still yields what was
+buffered - so the bytes do reach stdin in the ordinary case. it is not guaranteed, and nothing
+waits to find out.
+
+what a run would prove: a fake sidecar that reads a `send` and never answers. type, quit, and
+see whether anything is on disk about it. today nothing is.
+
+the fix is a choice, not a patch, so it stays a decision for him:
+
+- wait for pending `send`s up to about a second before exiting, and say so if one is still out;
+- or write what is still pending into the draft for its channel in `state.json` on the way out,
+  so the text is in the composer next run - `kept.save` already runs at exactly the right
+  moment, and `drafts` is already the field for it;
+- or call `refuse()` on the way out for symmetry, which marks the message failed on a screen
+  that is about to disappear, so it buys the least.
+
+the second is the one i would argue for: it is the same sentence the person would have typed,
+it survives, and it costs no new state.
+
+### 31.3 a sidecar that closes stdout and stays alive is never reported dead
+
+in `ipc.rs` the reader thread ends its loop when stdout closes, then does
+`complaints.join()` before sending `Input::Gone`. `complaints` is the stderr thread, and it
+ends only when stderr closes or the child exits.
+
+a child that closes stdout and keeps running - hung, or crashed with a grandchild holding the
+handle - therefore never produces `Gone`. the client stays `live`, the frame loop sits at
+`STILL`, and the screen waits for answers that cannot come. the person sees a still window, not
+a dead session.
+
+the fix is small and local: send `Gone` first, then report the last stderr line only if it
+arrives within a short wait. or keep the last line in an `Arc<Mutex<String>>` the reader thread
+reads at leisure, so `join` is not on the path to `Gone` at all.
+
+what a run would prove: a fake sidecar that prints nothing, closes stdout and sleeps ten
+seconds. today the window stays quiet; it should say the sidecar stopped.
+
+### 31.4 what the client tells slack you have read, and when it does not
+
+`mark_read` (`apply.rs:1138`) fires only when all of these hold: the window is focused, the
+channel is scrolled to the bottom, no newer messages are waiting, the page is loaded, the row is
+one the person is a member of, and the last finished message is newer than the row's `last_read`.
+
+so the ordinary reading of a busy channel - scroll up, read, leave - never marks it read on
+slack, and the badge stays on the phone. the same is true of a channel that arrives while the
+terminal is in the background. that is defensible: you have not read what you have not seen at
+the bottom. it is not written down anywhere, and it is the sort of thing that looks like a bug
+from the other device.
+
+`last_in` in `state.json` is a second, local notion - the last open channel per workspace - and
+it only decides where the cursor starts next time. it is not slack's read mark and is not
+compared with it.
+
+the fix here is documentation, in `docs/protocol.md` beside `mark_read`: one paragraph saying
+when the client asks and when it deliberately does not. it belongs with the command because it
+is the command's only caller.
+
+### 31.5 what it already gets right
+
+worth writing down, because four of the five above are faults and the balance matters:
+
+- the turn number. a line from a sidecar that has been replaced carries the old turn and is
+  ignored (`main.rs:287`), so a dying sidecar's last words cannot be taken for its successor's.
+- `kept.save` runs before `give_back`, so a draft is on disk before the terminal is given back,
+  which is the order that matters when the write is the slow part.
+- `aside()` keeps a state file that cannot be read, under `.bad`, and refuses to write over it
+  if it cannot even be moved. a corrupt file never costs the drafts in it.
+- the queue is bounded at 4096 and a thread does the writing, so a sidecar that is behind holds
+  a thread and never the interface. the same thread is why a full pipe cannot stall a frame.
+- `next_line` reads at most the limit plus one byte, so a sidecar that never sends a newline
+  cannot make the client eat memory.
+
+### what is left
+
+31.1 and 31.2 are the two that can lose something a person cares about: an answer, and a
+message. 31.3 is a still window where there should be a sentence. 31.4 is a paragraph. 31.5
+needs nothing.
+
+none of it is applied. it is read-only work in a no-build window, and every one of the four
+needs a test that has to be written where it can be run. the order i would take them: 31.2's
+draft-on-the-way-out (cheap, no new state, and it is the one that loses a message), then 31.1's
+sidecar half (a reply for an id that could not be answered), then 31.3, then the paragraph.
+
+with this the seam is read from all three ends - the store (29), the sidecar (30), the binary
+(31) - and the five findings here are the only places where one end assumes something the other
+never promised.
