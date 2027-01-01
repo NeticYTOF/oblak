@@ -3468,3 +3468,20 @@ then `say()` uses `Some(crate::client_id())` and `send_args` adds `"client_id": 
 Three files, none of them drawn, and it is not a change to make blind at three in the morning: the
 generator has to move before the second caller appears, or the format string ends up in two places and
 drifts the first time one of them is touched.
+
+## expanding an unread asks for `after`, and the sidecar reads only `before`
+
+`Action::ExpandUnread` is what the Activity view does when somebody opens a channel's unread messages:
+it takes the row's read cursor and sends `history {team_id, channel_id, limit, after}` (`main.rs:1395-1419`).
+`workspace.history` (`commands.go:488-500`) reads `in.Around`, `in.ChannelID`, `in.Before` and `in.Limit`,
+and calls `w.api.history(ctx, in.ChannelID, in.Before, in.Limit)`. `in.After` is not read anywhere.
+
+So the ask succeeds and answers the newest page of the channel. The person asked "what did I miss" and
+is shown the last fifty messages, most of which they have already read, with no error to say the
+question was not the one answered. A silent wrong answer is worse than the refusal `open_dm` gives,
+because a refusal at least stops.
+
+The fix is two files: `history` reads `in.After` and passes it, and `api.history` gains the parameter and
+sets `oldest` on the form when it is non-empty (`conversations.history` takes `oldest` for exactly this).
+It is written here rather than made because it changes an API signature in a file nobody has compiled
+since the merge, and the window has enough of those already.
