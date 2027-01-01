@@ -1152,7 +1152,7 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::Workspaces => match side.ipc() {
-                        Some(c) => {
+                        Some(_c) => {
                             // workspaces is gone: nothing dispatches it. the status line said so once per press.
                         }
                         None => app.status = "no sidecar".into(),
