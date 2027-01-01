@@ -817,7 +817,7 @@ impl App {
             Then::RemindAt(_) => ("Remind me about this", "in 2h, at 17:00, tomorrow 9am", None),
             Then::Status => ("Status", ":palm_tree: away for a while in 3h", None),
             Then::Date => ("Go back to a day", "yesterday, monday, 3 weeks ago, 2026-12-01", None),
-            Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords.join(", "))),
+            Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords().join(", "))),
             Then::Profile("title") => ("What you do", "your title", self.people.get(&self.me).map(|me| me.title.clone())),
             Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown().to_string())),
         };
@@ -927,7 +927,7 @@ impl App {
             }
             Show::SearchIn(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
-                let who = row.user_id.as_ref().and_then(|id| self.people.get(id)).map(|person| person.handle.clone());
+                let who = row.user.as_ref().and_then(|id| self.people.get(id)).map(|person| person.handle.clone());
                 let place = who.filter(|who| !who.is_empty()).map_or_else(|| format!("in:#{} ", row.name), |who| format!("in:@{who} "));
                 self.show_card(Show::Search);
                 self.edit_query(|query| query.push_str(&place));
@@ -1044,7 +1044,7 @@ impl App {
                 Do::Ask("set_presence", json!({"state": if away { "auto" } else { "away" }}), if away { "you are active" } else { "you are away" }.into()),
             ),
             item("\u{25a0}", "Pause notifications", Do::Show(Show::Snooze)),
-            item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords.join(", ")),
+            item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords().join(", ")),
             item("@", "Your profile", Do::Show(Show::Person(self.me.clone()))),
             item("\u{2713}", "Mark everything read", Do::ReadAll),
             item("\u{25a3}", "Workspaces", Do::Show(Show::Teams)).note("f6"),
@@ -1066,7 +1066,7 @@ impl App {
         if !row.member {
             items.push(item("+", "Join it", Do::Ask("join", here.clone(), format!("you are in {}", row.title()))));
         }
-        if let Some(user) = &row.user_id {
+        if let Some(user) = &row.user {
             items.push(item("@", "Their profile", Do::Show(Show::Person(user.clone()))));
         }
         if row.is_channel() {
@@ -1162,7 +1162,7 @@ impl App {
             .iter()
             .map(|file| {
                 let save = Do::Ask("save_file", json!({"file_id": file.id}), "saving\u{2026}".into());
-                item("\u{25a4}", file.name.clone(), save).note(format!("save, {}", text::size(file.bytes)))
+                item("\u{25a4}", file.name.clone(), save).note(format!("save, {}", text::size(file.size)))
             })
             .collect();
         for (url, label) in markup::links(&message.text) {

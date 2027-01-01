@@ -289,7 +289,7 @@ impl App {
             }
             let Some(rank) = rank(&[person.shown(), &person.handle, &person.real_name]) else { continue };
             let (sign, _) = crate::cards::presence_sign(person.presence);
-            let near = self.rows.iter().any(|row| row.user_id.as_ref() == Some(id));
+            let near = self.rows.iter().any(|row| row.user.as_ref() == Some(id));
             let note = if person.real_name == person.shown() { String::new() } else { person.real_name.clone() };
             found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown().to_string(), note, with: format!("{} ", self.call(id)) }));
         }
@@ -418,7 +418,7 @@ impl App {
             let last = if self.thread_root.is_some() {
                 self.thread_page().into_iter().rfind(sent)
             } else {
-                self.messages.iter().rfind(sent)
+                self.messages().iter().rfind(sent)
             };
             if let Some(at) = last.map(|message| At { channel: message.channel_id.clone(), ts: message.ts.clone() }) {
                 self.toggle_reaction(&at, name);
@@ -488,8 +488,8 @@ impl App {
                 if self.newer {
                     self.reload();
                 }
-                self.messages.push(message.clone());
-                self.msg_cursor = self.messages.len() - 1;
+                self.messages().push(message.clone());
+                self.msg_cursor = self.messages().len() - 1;
                 self.motion.fire("stir", 1600.0);
             }
         }
@@ -579,7 +579,7 @@ impl App {
             "msg" | "dm" => {
                 let (ids, words) = self.aimed(rest);
                 let to = ids.first().ok_or("say who, or where: /msg @somebody hello")?.clone();
-                let known = self.rows.iter().find(|row| row.id == to || row.user_id.as_ref() == Some(&to)).map(|row| row.id.clone());
+                let known = self.rows.iter().find(|row| row.id == to || row.user.as_ref() == Some(&to)).map(|row| row.id.clone());
                 match known {
                     Some(channel) => {
                         if !words.is_empty() {
