@@ -813,6 +813,17 @@ pub struct App {
     pub thumbs: Vec<(String, String)>,
     pub thumb_asks: Vec<(u64, String)>,
     pub quit: bool,
+	// ---- the ten fields the merge lost ----
+	pub commands: Vec<(String, String)>,
+	pub complete: Option<Complete>,
+	pub live: bool,
+	pub motion: Motion,
+	pub outbox: Vec<Ask>,
+	pub overlay: Option<Overlay>,
+	pub people: HashMap<String, Person>,
+	pub reply_draft: Draft,
+	pub theme: Theme,
+	pub thread: Option<String>,
 }
 
 /// The entries of one directory, folders first with a trailing separator, then files,
@@ -1616,6 +1627,17 @@ pub fn pick_entries(dir: &str) -> Vec<String> {
 
 impl App {
     pub fn new(team: &str) -> Self {
+			// the ten fields the merge lost
+			commands: Vec::new(),
+			complete: None,
+			live: false,
+			motion: Motion::default(),
+			outbox: Vec::new(),
+			overlay: None,
+			people: HashMap::new(),
+			reply_draft: Draft::default(),
+			thread: None,
+			theme: Theme::default(),
         Self {
             team: team.to_string(),
             team_id: String::new(),
@@ -3072,4 +3094,15 @@ pub struct SignIn {
     /// A browser is open and somebody is signing in to it.
     pub open: bool,
     pub said: Vec<String>,
+}
+
+pub struct Overlay {
+	pub kind: OverlayKind,
+	pub query: Draft,
+	pub selected: usize,
+	pub card: Card,
+	/// Which card this is, so a late answer to another does not land in it.
+	pub number: u64,
+	/// The look to go back to when a preview is not kept.
+	before: Look,
 }
