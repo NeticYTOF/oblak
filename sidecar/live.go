@@ -110,7 +110,14 @@ func (w *workspace) say(v obj) error {
 	if sock == nil {
 		return &apiError{Code: "offline"}
 	}
-	return sock.send(v)
+	if err := sock.send(v); err != nil {
+		// the connection is gone and nothing has noticed yet. Close it so the loop
+		// reconnects now, and answer offline: a websocket error is not something the
+		// person sending it can do anything with.
+		sock.close()
+		return &apiError{Code: "offline"}
+	}
+	return nil
 }
 
 // watch asks for the presence of these people from now on.
