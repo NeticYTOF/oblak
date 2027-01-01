@@ -39,7 +39,7 @@ foreach ($line in [System.IO.File]::ReadAllLines($Frame)) {
     if ($x -gt $maxX) { $maxX = $x }
     if ($y -gt $maxY) { $maxY = $y }
 }
-if ($cells.Count -eq 0) { throw "no cells in $Frame: is it a look frame and not something else" }
+if ($cells.Count -eq 0) { throw "no cells in ${Frame}: is it a look frame and not something else" }
 
 $w = ($maxX + 1) * $CellW
 $h = ($maxY + 1) * $CellH
