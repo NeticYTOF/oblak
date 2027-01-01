@@ -347,7 +347,17 @@ where
             // Everything a pane asked for through `App::ask`, handed over in the order it was
             // asked for. The outbox is the one path from the app to the pipe.
             for ask in std::mem::take(&mut app.outbox) {
-                let _ = c.send(ask.cmd, ask.args);
+                // A card asks to save with the file's id and nothing else, because it has no
+                // business knowing where a person keeps things. The destination is filled in here,
+                // exactly as `Action::SaveFile` fills it, so both ways of saving one file send the
+                // same payload. Without this the sidecar refuses the ask for want of `to_path`
+                // (`files.go:142`) and the card's "saving..." never becomes a path.
+                let args = if ask.cmd == "save_file" {
+                    save_args(app, ask.args)
+                } else {
+                    ask.args
+                };
+                let _ = c.send(ask.cmd, args);
             }
         }
         // 477: the channel that was open last time comes back on the first connect. It is done
@@ -1946,6 +1956,43 @@ fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
 /// another channel is dropped), so a loop that runs every frame does not become a loop that
 /// asks Slack every frame. `before` is always sent - a `history` call without a bound is
 /// answered from the sidecar's page cache and would hand back the page already on screen.
+/// The payload for `save_file`: what the asker sent, with a destination added when it has none.
+///
+/// `Action::SaveFile` builds this from the file's name; a card knows only the id, so the id is the
+/// fallback name. Both go through the same directory, which is the one the settings name.
+fn save_args(app: &oblak_tui::App, mut args: serde_json::Value) -> serde_json::Value {
+    let has_path = args
+        .get("to_path")
+        .and_then(|v| v.as_str())
+        .map(|p| !p.is_empty())
+        .unwrap_or(false);
+    if has_path {
+        return args;
+    }
+    let file_id = args
+        .get("file_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let name = open::safe_name(args.get("name").and_then(|v| v.as_str()).unwrap_or_default());
+    let mut dir = std::path::PathBuf::from(app.save_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    dir.push(if name.is_empty() { file_id } else { name });
+    if let Some(obj) = args.as_object_mut() {
+        if !obj.contains_key("team_id") {
+            obj.insert(
+                "team_id".to_string(),
+                serde_json::Value::String(app.team_id.clone()),
+            );
+        }
+        obj.insert(
+            "to_path".to_string(),
+            serde_json::Value::String(dir.to_string_lossy().into_owned()),
+        );
+    }
+    args
+}
+
 fn history_step(app: &mut oblak_tui::App, conn: Option<&mut ipc::Ipc>) {
     if app.reached_start || app.history_asked || app.msg_cursor > 0 {
         return;

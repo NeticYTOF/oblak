@@ -20,7 +20,7 @@ this can get from a terminal to a message on screen.
 | 9 | first channel open | a row opens; `app.rs:1555` asks `history {channel_id, limit}` and `main.rs:1391` sends the same with `before` for paging; `history_step` (`main.rs:1949`) asks again at the top | `history` | `{channel, messages[], reached_start}` | **reachable**, with one thing to watch: `app.rs:1555` sends no `team_id`, which the workspace runtime does not need (it holds the open workspace) and the manager did |
 | 10 | one message sent | `Action::Send` builds `send_args` (`main.rs:1802`) and sends `send`; the reply is matched at `main.rs:624` and the failure path at `:641` | `send` | `ok`, or an `ok:false` the composer shows | **reachable** |
 | 11 | one reaction | `cards.rs:640` picks `react` or `unreact` from whether the person already reacted, and asks it | `react` | `ok` | **reachable** |
-| 12 | one file downloaded | the file card asks `save_file {file_id}` (`cards.rs:312`, `:1164`). The sidecar's `saveFile` takes `to_path`. The loop is what turns a saved path into a toast and a desktop open (`main.rs:337`) | `save_file` | a path, then `last_saved` | **unknown, and this is the step to check first.** The card sends no `to_path`; whether `main.rs` adds one before the ask leaves, and whether `saveFile` refuses without it, is not settled by anything I read |
+| 12 | one file downloaded | two paths, and they disagreed. The file card asks `save_file {file_id}` (`cards.rs:312`, `:1164`), `Do::Ask` pushes it to `app.outbox` (`cards.rs:651-654`), and the loop sends an outbox ask **verbatim** (`main.rs:349`). The key returns `Action::SaveFile` (`keymap.rs:1173`) and `main.rs:687-708` builds `to_path` from `app.save_dir()` | `save_file` | a path, then `last_saved` (`main.rs:337`) | **stops here from the card, reachable from the key.** `saveFile` reads `in.ToPath` (`files.go:142`) and refuses an empty one, so the card's save is refused while the key's succeeds. Fixed at the outbox: a `save_file` ask with no `to_path` gets the same destination the key would have given it (`save_args`) |
 | 13 | restart with a stored session | `apply_sessions` fills `team_id` from the record, `connect` and `sidebar` follow, and `main.rs:356` reopens the channel stored in `ui_state` before asking for its history | `session`, `connect`, `sidebar`, `history` | as above | **reachable** |
 
 ## what this walk says
@@ -36,8 +36,24 @@ this can get from a terminal to a message on screen.
 - **Step 2 is not a step.** A dead token surfaces as a connect failure. That is acceptable if the
   wording of that failure names the token; it is not if it says the workspace does not exist, which
   is the same shape as the `connect` fault in `docs/manager-deletion.md` 5a.
-- **Step 12 is the one I would run first.** A file card that asks to save with only a file id is
-  either a path the loop fills in or a request the sidecar refuses, and both are one line apart.
+- **Step 12 was the one worth running, and it was broken.** Two ways to save one file and only one of
+  them sent a destination. The card went straight out of the outbox with a file id and the sidecar
+  refused it for want of `to_path`; the key went through the action arm and had a path built for it.
+  That is the shape a field sweep cannot see: every field is spelled right on both paths, and only one
+  path fills the one that decides.
+
+- **Step 4's wording is better than I first read it.** A zero-session boot lands in `apply_sessions`
+  (`apply.rs:2521-2524`), which says `no workspace stored: run oblak-sidecar.exe login` and leaves the
+  state at `Connecting`. The `no workspace sessions to connect` string is `apply_connect_all`'s
+  (`apply.rs:374`), a different reply that a fresh boot never asks for. So the sentence is an
+  instruction, not a client that looks stuck; what stays odd is the state, which draws a connecting
+  screen over a pane that needs a sign-in.
+
+- **The login question is settled, and the answer is the bad one.** `client.go:270` emits
+  `login {text: line}` - a line of prose, nothing else. `login.go:397` puts the team id inside that
+  prose (`saved %s (%s) as @%s`), so the client is told it in a sentence it cannot parse, and
+  `app.team_id` stays empty after a successful sign-in. The fix is a structured field on that event or
+  a `session` re-ask after it, and it waits for after the gate as decided.
 
 Nothing here has run. This is a reading of the code at `bf3ba63`, and the three `unknown`s are the
 places where reading stops being able to tell.
