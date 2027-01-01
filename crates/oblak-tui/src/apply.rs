@@ -834,8 +834,16 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
     app.cloud_drafts = payload
         .drafts
         .iter()
-        .map(|v| (field(v, "id"), field(v, "channel_id"), field(v, "text")))
-        .filter(|(id, channel, _)| !id.is_empty() && !channel.is_empty())
+        .map(|v| crate::cloud::CloudDraft {
+            id: field(v, "id"),
+            channel_id: field(v, "channel_id"),
+            // the tuple could not hold this, and the matcher compares it: a channel draft and a
+            // thread draft in the same channel were one edit away from the wrong one
+            thread_ts: field(v, "thread_ts"),
+            text: field(v, "text"),
+            ts: field(v, "date_updated"),
+        })
+        .filter(|draft| !draft.id.is_empty() && !draft.channel_id.is_empty())
         .collect();
     // `D` asked for the list, so the list is what it gets. Otherwise the reply is the
     // restore path and only fills an empty composer.

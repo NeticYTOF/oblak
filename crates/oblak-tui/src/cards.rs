@@ -1077,7 +1077,7 @@ impl App {
             items.push(item("\u{2263}", "Description\u{2026}", Do::Write(Then::Purpose(id()))).about(markup::plain(self, &row.purpose)));
         }
         if row.kind != RowKind::Dm {
-            let count = row.member_count.map_or_else(String::new, |count| count.to_string());
+            let count = if row.member_count == 0 { String::new() } else { row.member_count.to_string() };
             items.push(item("@", "Members", Do::Show(Show::Members(id()))).note(count));
         }
         if row.is_channel() {
@@ -1120,7 +1120,7 @@ impl App {
             return self.list("This was not sent", items);
         }
         let here = json!({"channel_id": at.channel, "ts": at.ts});
-        let ours = message.user_id.as_deref() == Some(&self.me);
+        let ours = message.user_id.as_deref() == Some(self.my_id());
         let mut items = vec![
             item("\u{263a}", "Add a reaction", Do::Show(Show::Emoji(this()))).note("r"),
             item("\u{21b3}", "Reply in the thread", Do::Reply(this())).note("t"),
@@ -1236,7 +1236,7 @@ impl App {
     /// Start changing a message of ours.
     pub fn edit(&mut self, at: &At) {
         let Some(message) = self.message(at).cloned() else { return };
-        if message.user_id.as_deref() != Some(&self.me) || message.sending != Sending::Done {
+        if message.user_id.as_deref() != Some(self.my_id()) || message.sending != Sending::Done {
             self.status = "only what you wrote yourself can be changed".into();
             return;
         }

@@ -6681,7 +6681,7 @@ mod tests {
     fn sending_marks_the_draft_for_deletion() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
-        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
+        app.cloud_drafts = vec![crate::cloud::CloudDraft { id: "D1".into(), channel_id: "C1".into(), text: "old".into(), ..Default::default() }];
         app.focus = Focus::Main;
         app.composer_focus = false;
         app.draft = "a message".into();
@@ -6713,7 +6713,7 @@ mod tests {
         );
         app.draft = "   ".into();
         assert!(app.draft_to_save().is_none(), "whitespace is not a draft");
-        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
+        app.cloud_drafts = vec![crate::cloud::CloudDraft { id: "D1".into(), channel_id: "C1".into(), text: "old".into(), ..Default::default() }];
         app.draft.clear();
         assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
         app.draft = "typing again".into();
@@ -7638,7 +7638,7 @@ mod tests {
     fn the_drafts_cursor_walks_both_halves() {
         let mut app = fixture::app();
         app.drafts_open = true;
-        app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "a".to_string())];
+        app.cloud_drafts = vec![crate::cloud::CloudDraft { id: "D1".into(), channel_id: "C1".into(), text: "a".into(), ..Default::default() }];
         app.drafts = vec![("C2".to_string(), "b".to_string())];
         handle(&mut app, key(KeyCode::Down));
         assert_eq!(app.draft_cursor, 1, "the local draft is a row too");

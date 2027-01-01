@@ -767,9 +767,9 @@ pub struct App {
     pub tab: Tab,
     pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
-    /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
+    /// Slack's own cloud drafts. A struct rather than the (id, channel id, text) tuple it was: the Restored into an empty
     /// composer when a channel opens, and left on Slack until something deletes them.
-    pub cloud_drafts: Vec<(String, String, String)>,
+    pub cloud_drafts: Vec<crate::cloud::CloudDraft>,
     /// Set when the open reply wants the cloud drafts asked for.
     pub drafts_wanted: bool,
     /// Set when the composer changed, so the loop knows there is something to write
@@ -2415,8 +2415,8 @@ impl App {
     pub fn cloud_draft(&self, channel_id: &str) -> Option<(String, String)> {
         self.cloud_drafts
             .iter()
-            .find(|(_, ch, text)| ch == channel_id && !text.is_empty())
-            .map(|(id, _, text)| (id.clone(), text.clone()))
+            .find(|draft| draft.channel_id == channel_id && !draft.text.is_empty())
+            .map(|draft| (draft.id.clone(), draft.text.clone()))
     }
 
     /// Who can be invited to the channel on screen: the workspace's people, minus the ones
@@ -2663,9 +2663,9 @@ impl App {
         let mut rows: Vec<DraftRow> = self
             .cloud_drafts
             .iter()
-            .map(|(_, channel, text)| DraftRow {
-                channel: channel.clone(),
-                text: text.clone(),
+            .map(|draft| DraftRow {
+                channel: draft.channel_id.clone(),
+                text: draft.text.clone(),
                 local: false,
             })
             .collect();
