@@ -108,18 +108,24 @@ step is wrong, not the plan.
    it in this same commit.
 3. **`sidecar: delete sessions.go`** - the `manager` and `live` types, `newManager`, `queueDepth`, the
    session registry. Nothing left references them after step 2.
-4. **`sidecar: delete notify.go`** - the notifier, with `notify_test.go` and `notify_names_test.go`.
-   `runtime.go` was its only consumer.
-5. **`sidecar: the workspace runtime recovers a panicked frame`** - the `error` event from section 2,
+4. **`sidecar: the follow table moves to the workspace side`** - `follow`, `followed`, `sawReply`,
+   `followedThreads`, `lastReply` and `maxThreadTimes` from `notify.go:248-340`, hung off `workspace`
+   and driven by `workspace.subscribe` and the message frames, with `thread_upsert` emitted from
+   `subscribe` on success. Decided 2 jan: moved, not deleted. It is state the Activity view wants, and
+   deleting the file should cost a file, not a capability.
+5. **`sidecar: delete notify.go`** - the notifier, with `notify_test.go` and `notify_names_test.go`.
+   `runtime.go` was its only consumer, and step 4 has taken what is worth keeping.
+6. **`sidecar: the workspace runtime recovers a panicked frame`** - the `error` event from section 2,
    added to `live.go`'s frame dispatch, with a test that panics inside a handler and asserts the
-   process is still up and the event went out.
-6. **`sidecar: members_changed and thread_upsert from the workspace runtime`** - the two cheap events,
-   each with a test that drives the command and reads the event off the fake socket.
-7. **`sidecar: the sweep`** - `grep -n "manager\|notifier\|newLive" sidecar/*.go` should return only
+   process is still up and the event went out. This is also the test that brings `panicguard_test.go`
+   back, since `guard` is what it exercised.
+7. **`sidecar: members_changed from the workspace runtime`** - the one cheap event left after step 4,
+   with a test that drives the command and reads the event off the fake socket.
+8. **`sidecar: the sweep`** - `grep -n "manager\|notifier\|newLive" sidecar/*.go` should return only
    comments; update `docs/audits.md` and this page with the final counts.
 
-Steps 1 to 4 are the deletion. Steps 5 and 6 are the part that makes the client's waiting arms live.
-Step 7 is the proof.
+Steps 1 to 5 are the deletion. Steps 6 and 7 are the part that makes the client's waiting arms live.
+Step 8 is the proof.
 
 
 ## 5. what the deletion costs in behaviour
@@ -135,7 +141,8 @@ session file is corrupt is told the workspace does not exist, which sends them l
 problem - the exact confusion `TestConnectSaysWhenTheRecordWillNotOpen` (`session_local_test.go:31`)
 exists to prevent. `loadSessionsReport` already returns the count and `session.go` stays, so the fix
 sits inside `connect`: read through `loadSessionsReport`, and when the id is one of the unreadable ones
-return an error the client can word differently. Then port the test with it.
+return an error the client can word differently. Then port the test with it. **Decided 2 jan: this one
+gets fixed**, because a wrong message on the one screen that has already failed is worse than none.
 
 **b. the notifier is state, not an event.** `notify.go` holds the follow table and the last reply ts per
 thread (`follow`, `followed`, `sawReply`, `followedThreads`, `lastReply`, bounded at `maxThreadTimes`),
@@ -159,4 +166,5 @@ re-delivers frames after a reconnect, which is what it was for. The workspace's 
 and `message` (`live.go:289`) emit `message_new` for every frame with no seen-set; the only `seen` map
 on the workspace is people eviction (`client.go:313`). If the UI drops a repeated `ts` on insert this
 costs nothing; if it does not, a reconnect duplicates messages on screen. That is a one-line check in
-the UI's insert path and I cannot answer it from the sidecar.
+the UI's insert path and I cannot answer it from the sidecar. **It is a question for the UI pass, not a
+sidecar fix:** write it down and leave it, do not add a seen-set here to paper over it.

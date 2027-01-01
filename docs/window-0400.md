@@ -29,8 +29,14 @@ sidecar").
    - `FAULTS 1`, exit code 1
 
    Any other line is a real merge artifact and stops the window.
-5. **`go test -p 1 -count=1 ./...`** - 570 test functions in 157 test files, one package. Expect one
-   `ok` line and no `FAIL`. A run that reports zero tests is a failure, not a pass.
+5. **`go build ./...` then `go vet ./...` in `sidecar`** - both exit 0. **Do not run `go test ./...` in
+   this window.** The Go test package cannot build and that is known before the window starts:
+   `server`, `newServer` and `serveWith` are declared nowhere in the repo and nine test files use them,
+   and manager-era names are 287 references across 71 files. The 570 "test functions" are declarations
+   in a package that does not compile, so a red test step here is a predicted red and running it costs
+   the window half an hour it does not have. The repair is step 1 of `docs/manager-deletion.md`, after
+   the gate. `go vet` is in the gate because it catches what the build tolerates: an unused import, a
+   shadowed name, a printf with the wrong verb.
 6. **The six-line benchmark.**
 7. **`cargo test --workspace`** with `CARGO_BUILD_JOBS=1`. Expect **655** test functions:
    `oblak-tui` 556, `oblak` 71, `oblak-store` 18, `oblak-protocol` 10. Twenty-six more exist in files
@@ -71,3 +77,8 @@ If the error names nothing on this page, it is in the merge itself and the last 
 It does not prove the client works: the seven events the dead manager emits still never fire, three of
 tonight's fixes are correct and waiting on them, and the two screens the doc names (`diagnostics`,
 files paging beyond page one) have never run. Green means the tree is a tree again.
+
+It also does not prove the Go side is tested, because it is not: the Go test package has not compiled
+since the merge, and `go build` never looks at a `_test.go` file. Everything in `sidecar` is unproven by
+tests until `docs/manager-deletion.md` step 1 lands. The Rust side is a different matter and step 7
+still runs it.
