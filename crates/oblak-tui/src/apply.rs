@@ -1407,8 +1407,21 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 } else {
                     app.pending_copy = Some(link.to_string());
                 }
-            } else if data.get("files").is_some() {
+            } else if data.get("files").is_some()
+                && (data.get("page").is_some() || data.get("pages").is_some())
+            {
+                // The files list answers `{files, page, pages, total}` and the files *search*
+                // answers `{files, total}` (`commands.go:1387`). Same two keys at the front, and the
+                // search does not echo `query` on the way back, so `query` cannot tell them apart -
+                // which is what the branch above assumed. Page and pages are what only the list
+                // carries. Without this a search answer was drawn as the channel files and the
+                // search pane stayed empty.
                 apply_files(app, data);
+            } else if data.get("files").is_some() {
+                // A files search: `{files, total}`, with no page and no query to say so.
+                if let Ok(payload) = serde_json::from_value::<FilesSearchPayload>(data.clone()) {
+                    apply_file_search(app, payload);
+                }
             } else if data.get("next_cursor").is_some() && data.get("channels").is_some() {
                 apply_browse(app, data);
             } else if data.get("marked").is_some() {
