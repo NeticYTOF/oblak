@@ -163,4 +163,105 @@ mod tests {
         assert!(next.folded.contains("Starred"));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
+
+    fn a_folder(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("oblak-kept-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_kept_rather_than_replaced() {
+        let dir = a_folder("bad");
+        let path = dir.join("state.json");
+        // a write that was cut off: this is what a full disk or a kill looks like
+        let broken = r#"{"team": "T1", "drafts": {"C1": "half a thou"#;
+        std::fs::write(&path, broken).unwrap();
+
+        let kept = Kept::read(Some(path.clone()));
+
+        let bad = path.with_extension("json.bad");
+        assert_eq!(
+            std::fs::read_to_string(&bad).unwrap(),
+            broken,
+            "the file that could not be read is kept, not replaced"
+        );
+        assert_eq!(
+            kept.state,
+            State { pictures: true, ..State::default() },
+            "the run starts from the defaults, with pictures on"
+        );
+        let said = kept.said.clone().unwrap_or_default();
+        assert!(
+            said.contains("state.json.bad"),
+            "the person is told where the old file went, and the sentence was {said:?}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_moved_aside_is_never_written_over() {
+        let dir = a_folder("stuck");
+        let path = dir.join("state.json");
+        let broken = "{not json";
+        std::fs::write(&path, broken).unwrap();
+        // the .bad path is a folder, so the rename cannot succeed on any platform
+        std::fs::create_dir_all(path.with_extension("json.bad")).unwrap();
+
+        let mut kept = Kept::read(Some(path.clone()));
+        let mut app = oblak_tui::fixture::app();
+        app.team_id = "T1".into();
+        let said = kept.save(&app);
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            broken,
+            "a file that could not be read is not written over"
+        );
+        assert!(kept.path.is_none(), "nothing is saved this run");
+        assert!(said.is_some(), "and the person is told so");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_that_fails_says_so_once() {
+        let dir = a_folder("full");
+        let blocker = dir.join("file");
+        std::fs::write(&blocker, "not a folder").unwrap();
+        // create_dir_all under a file fails, which is what a full or locked disk does
+        let path = blocker.join("state.json");
+
+        let mut kept = Kept {
+            path: Some(path),
+            state: State { pictures: true, ..State::default() },
+            said: None,
+            warned: false,
+        };
+        let mut app = oblak_tui::fixture::app();
+        app.team_id = "T1".into();
+
+        let first = kept.save(&app);
+        let second = kept.save(&app);
+
+        assert!(first.is_some(), "a save that failed says so");
+        assert!(second.is_none(), "and does not say it again on the next one");
+        assert_eq!(kept.state.team, "", "the in-memory copy does not move when the write did not happen");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_said_when_nothing_changed() {
+        let dir = a_folder("quiet");
+        let path = dir.join("state.json");
+
+        let mut kept = Kept::read(Some(path));
+        let app = oblak_tui::fixture::app();
+        let _ = kept.save(&app);
+        assert!(
+            kept.save(&app).is_none(),
+            "a second save with nothing changed says nothing, so the warning cannot fire on the early return"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
