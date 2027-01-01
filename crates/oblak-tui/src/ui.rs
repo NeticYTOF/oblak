@@ -15,6 +15,7 @@ const RAIL_W: u16 = 3;
 const SIDEBAR_W: u16 = App::SIDEBAR_DEFAULT_W;
 const SIDEBAR_MIN_W: u16 = App::SIDEBAR_MIN_W;
 
+/// The frame: a window too small to draw says so, and the expired, dead and first-run states take the main pane.
 pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
     if area.width < 20 || area.height < 6 {
@@ -162,6 +163,7 @@ keeps the session, and this window never sees a password.",
     );
 }
 
+/// The sidebar's width: the stored column count when there is one, capped to the room the window leaves, else by window width.
 fn sidebar_width(total: u16, app: &App) -> u16 {
     // 5.4's `Ctrl+Shift+←`/`→` store a column count, and the window still decides whether there
     // is room for a sidebar at all: a narrow window collapses it whatever was stored.
@@ -178,6 +180,7 @@ fn sidebar_width(total: u16, app: &App) -> u16 {
     }
 }
 
+/// The far-left rail: the help key, then the team's initial on its raised row.
 fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(Span::styled(
@@ -192,6 +195,7 @@ fn draw_rail(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(p, area);
 }
 
+/// The first character of a name, uppercased, or `?` when there is nothing to take.
 fn initial(s: &str) -> String {
     s.chars()
         .next()
@@ -212,6 +216,7 @@ fn edge_colour(focused: bool) -> ratatui::style::Color {
     }
 }
 
+/// One column of edge, in the colour 5.3 gives the pane that has the keys.
 fn draw_edge(f: &mut Frame, area: Rect, focused: bool) {
     let style = Style::default()
         .fg(edge_colour(focused))
@@ -222,6 +227,7 @@ fn draw_edge(f: &mut Frame, area: Rect, focused: bool) {
     f.render_widget(Paragraph::new(lines).style(style), area);
 }
 
+/// The sidebar: the team and account heading, then each section and its rows with the cursor, the badge and the draft mark.
 fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     // The team and the account both, when the sidebar is wide enough for the pair. When it
@@ -241,7 +247,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     lines.push(Line::from(vec![
         Span::styled("  ", Style::default()),
         Span::styled(
-            fit(&heading, area.width as usize - 3),
+            fit(&heading, (area.width as usize).saturating_sub(3)),
             Style::default().fg(palette::text()),
         ),
     ]));
@@ -348,6 +354,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(p, area);
 }
 
+/// The main pane: header, message list and composer, the composer's height set by the window's width.
 fn draw_main(f: &mut Frame, area: Rect, app: &App, narrow: bool, window: u16) {
     // Below 40 columns of window the composer is one line with a `↵` marker and no key help
     // (ui-spec 5.2 rule 5): the help is the first thing that can go, and a composer that
@@ -3467,6 +3474,7 @@ fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// The header: the search line while a search is open, else the channel, its topic and the counts on the right.
 fn draw_header(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if app.search_open {
         let right = search_head_right(
@@ -3721,6 +3729,7 @@ fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// The message area: the unread divider, then the search pane when one is open and the conversation otherwise.
 fn draw_messages(f: &mut Frame, area: Rect, app: &App) {
     // A page key moves by what is on the screen, and the list reports that itself now: only the draw
     // knows how many lines each message took, so only the draw can say how many messages a screen
@@ -5180,6 +5189,7 @@ fn composer_line(
     )
 }
 
+/// The composer row: the filter line, the picker and path prompts and the search line, else the label, the draft and the hint.
 fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     // 452: the filter line is not the composer. It narrows the messages already loaded and
     // sends nothing, so it says `/`, the query and the two ways out, and never "send".
@@ -5549,7 +5559,7 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     if help.height > 0 {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                format!(" {}", fit(&hint, area.width as usize - 1)),
+                format!(" {}", fit(&hint, (area.width as usize).saturating_sub(1))),
                 Style::default().fg(palette::faint()),
             )))
             .style(Style::default().bg(palette::ground())),
@@ -5592,6 +5602,7 @@ fn dead_sentence(width: usize) -> String {
     fit(rows[2], width)
 }
 
+/// The dead session: the sentence that says so, the last error in dim, and the key that quits.
 fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
@@ -5695,6 +5706,7 @@ fn dnd_status(on: bool) -> String {
     }
 }
 
+/// The status line: the session's mark and word, the team, the last status and the unread total, with a toast over the right end.
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let (mark, colour, word) = match app.state {
         SessionState::Live => (glyph::ACTIVE, palette::ok(), "live".to_string()),
