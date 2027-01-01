@@ -1316,3 +1316,104 @@ the list is a map of names, so the change cannot break a caller.
 Also worth knowing while reading this file: `slow` (`upload`, `save_file`) only means "no sixty
 second patience", not "ordered". Two uploads can run at once, which is right, and a `send` can
 overtake an upload, which the doc says is also right.
+
+## 24. the thirteen mutating commands that can overtake each other, planned 1 jan
+
+§23's gap, and the ruling on it: the doc's promise is the better behaviour, so the thirteen go into
+`ordered` rather than the doc being weakened. One commit, after the window is green.
+
+### the change
+
+`ordered` (`commands.go:23`) gains thirteen names, one line, no other edit:
+
+```go
+	"create": true, "invite": true, "kick": true, "archive": true, "move": true,
+	"create_section": true, "delete_section": true, "open_dm": true, "close_dm": true,
+	"add_bookmark": true, "remove_bookmark": true, "remind": true, "finish_reminder": true,
+```
+
+What that costs: those thirteen now wait behind each other and behind a slow ordered command. None
+of them is slow (all are one call), so the queue a person can build by clicking is a queue of
+single calls, and the writes channel holds 256 before it blocks the reader.
+
+What it buys: the order someone clicked in is the order Slack sees, for every command that changes
+something, which is what the protocol doc has promised the UI all along.
+
+### the test
+
+The claim to prove is "an archive cannot overtake a rename of the same channel". Arrival order at
+the fake is not enough to prove it - two concurrent requests can still arrive rename first. The
+proof is that the archive does not arrive *at all* while the rename is unanswered.
+
+```go
+func TestAnArchiveCannotOvertakeARenameOfTheSameChannel(t *testing.T) {
+	arrived := make(chan string, 4)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		method := strings.TrimPrefix(r.URL.Path, "/api/")
+		arrived <- method
+		if method == "conversations.rename" {
+			<-release // the rename is in Slack's hands and has not answered
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(`{"ok":true,"channel":{"id":"C1","name":"renamed"}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	out := newConn(&buf)
+	k := newClient(out)
+	w := newWorkspace(session{TeamID: "T1", UserID: "U1", APIBase: srv.URL + "/", Token: "xoxc-a", Cookie: "d=a"}, out)
+	k.open = w
+
+	in, err := io.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	go func() { _ = serve(in, out, k) }()
+
+	rename, _ := json.Marshal(map[string]string{"channel_id": "C1", "name": "renamed"})
+	archive, _ := json.Marshal(map[string]string{"channel_id": "C1"})
+	fmt.Fprintf(in, `{"kind":"cmd","id":1,"cmd":"rename","args":%s}`+"\n", rename)
+	if got := <-arrived; got != "conversations.rename" {
+		t.Fatalf("the first call was %q", got)
+	}
+	fmt.Fprintf(in, `{"kind":"cmd","id":2,"cmd":"archive","args":%s}`+"\n", archive)
+
+	select {
+	case got := <-arrived:
+		t.Fatalf("%q arrived while the rename was still unanswered: the two are not ordered", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(release)
+	select {
+	case got := <-arrived:
+		if got != "conversations.archive" {
+			t.Errorf("after the rename answered, the next call was %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the archive never arrived after the rename answered")
+	}
+}
+```
+
+Seen failing before the change, which is the point: with `archive` outside `ordered`, the archive is
+dispatched into the eight-wide pool and reaches the fake inside the 100 ms, so the first `select`
+takes its `Fatalf` branch.
+
+Two details that matter for the test being worth anything:
+
+- the fake must answer `conversations.info` too, because `rename` goes through `changed`, which reads
+  the channel back afterwards. The handler above answers every method the same way, which is enough
+  for `changed` (it wants `channel.id`), and the arrival channel records the extra call, so the
+  test should read `arrived` until it has seen `conversations.rename` rather than assuming it is
+  first.
+- `serve` blocks on stdin, so the pipe is never closed and the goroutine outlives the test. Close
+  the writer with `t.Cleanup` and let `serve` return; `k.stop()` runs on the way out.
+
+If either of those turns out to be more scaffolding than the claim is worth, the fallback is a
+direct test of the loop's dispatch rule: `ordered["archive"]` is true, which is one line and no
+behaviour, and the honest thing to write in the doc is that the overtaking is proved by reading the
+code and not by a test.
