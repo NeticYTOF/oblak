@@ -3076,19 +3076,24 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 }
             }
         }
-        // `f` follows the thread on screen, or stops following it. Only inside a thread: on
-        // the message list `f` would be a key that does something to a pane nobody is looking
-        // at, which is how a key becomes a mystery.
         // ctrl+o lists the files in the directory the sidecar was started from, so a
         // file can be picked without typing a path at all.
         KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             open_picker(app);
             Action::None
         }
-        KeyCode::Char('f') if app.thread_open => match app.thread_root.clone() {
-            Some(root) => Action::FollowThread(root, !app.thread_following),
-            None => Action::None,
-        },
+        // `f` follows the thread on screen, or stops following it. Only inside a thread: on
+        // the message list `f` would be a key that does something to a pane nobody is looking
+        // at, which is how a key becomes a mystery. The guard on ctrl is load-bearing: ctrl+f is
+        // search from the list, this arm matches `Char('f')` whatever its modifiers, and it comes
+        // before the search arm - so without the guard a thread being open swallowed the search
+        // key and toggled follow instead (found by reading main_keys).
+        KeyCode::Char('f') if app.thread_open && !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            match app.thread_root.clone() {
+                Some(root) => Action::FollowThread(root, !app.thread_following),
+                None => Action::None,
+            }
+        }
         // `b` lists the channel's bookmarks; enter opens one in the browser, since a
         // terminal cannot draw what a link points at.
         KeyCode::Char('b') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -8162,4 +8167,38 @@ mod tests {
         assert_eq!(handle(&mut app, key(KeyCode::Esc)), Action::None);
         assert!(app.status.is_empty(), "no cancel was announced");
     }
+
+    // ctrl+f is search from the message list, and a thread being open must not take it away. The
+    // thread-follow arm matches `Char('f')` whatever its modifiers and sat above the search arm,
+    // so with a thread open ctrl+f toggled follow and the search line never opened. Found by
+    // reading main_keys end to end, which is the only way it was ever going to be found: no test
+    // pressed ctrl+f with a thread open.
+    #[test]
+    fn ctrl_f_is_search_even_with_a_thread_open() {
+        let mut app = crate::fixture::app();
+        app.composer_focus = false;
+        app.thread_open = true;
+        app.thread_root = Some("1.0".into());
+        app.thread_following = false;
+        let action = handle(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
+        );
+        assert!(app.searching, "ctrl+f opens the search line");
+        assert!(
+            matches!(action, Action::None),
+            "and does not follow the thread: {:?}",
+            action
+        );
+        assert!(!app.thread_following, "the thread is not followed either");
+
+        app.searching = false;
+        let action = handle(&mut app, key(KeyCode::Char('f')));
+        assert!(
+            matches!(action, Action::FollowThread(_, _)),
+            "a plain f still follows the thread: {:?}",
+            action
+        );
+    }
+
 }
