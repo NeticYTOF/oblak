@@ -165,3 +165,18 @@ Two tests lean on `everyCommand`: every command answers exactly one reply, and e
 Fixing the list is a test change, so it waits for 4am. It is the first thing in the window after the build.
 
 What is still owed on the reply side: `directory` answers `{"users": [...], "next_cursor": "..."}` and this TUI reads `data["people"]`. The ask now says `directory`, so the ask lands; the decode still looks for the old key and draws an empty card rather than a wrong one. That is the next piece of work, in `apply.rs`.
+## every apply read against its handler, 1 January night
+
+Thirty `apply_*` functions live in `apply.rs`, sixteen of them take the reply value. Each one's `.get("x")` keys were compared against two sets: the keys its handler returns in its `obj{...}` literals, and the 219 `json:"..."` tags the sidecar's wire structs carry, so that a row-level key is not reported as missing merely because it lives on a struct rather than in the literal. The dispatch used is the `commands` map plus `client.go`'s six.
+
+Five functions were flagged and one of them is real.
+
+**`activity` is wrong.** It reads `unread_channels`, `mentions`, `threads`, `channels`, `stale`, `channel_name`, `last_ts`, `muted`, `root_ts`, `channel_id` and `last_read`. The handler answers `{"found": [...], "why": {"<ts>": "replied" | "mentioned you" | "<@U> reacted :name:">}}`. `found` is the messages the feed named and `why` is the reason per message. None of the keys the decoder wants exists, so the Activity card draws empty on this sidecar rather than wrong - the same quiet failure as `directory` before its fallback, one screen further along.
+
+**`directory` was wrong and is fixed**: `users` first, `people` as the fallback.
+
+**`connect_all` and `diagnostics` are dead decoders, not wrong ones.** Neither name is dispatched anywhere in the sidecar, so their `apply_*` functions can never run. They are left in place with this note rather than deleted, because removing a decoder is a UI decision and either command may come back.
+
+The other twenty-five agree with their handlers.
+
+The limit of the check, said plainly: it compares key names. It cannot see a key that exists on the wrong struct, and it cannot see a value of the wrong type under a right name. `activity` is the case it can prove; the rest are unproven but not contradicted.
