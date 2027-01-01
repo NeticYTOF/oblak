@@ -39,6 +39,7 @@ var slow = map[string]bool{"upload": true, "save_file": true}
 var commands = map[string]handler{
 	"sidebar": (*workspace).sidebar, "history": (*workspace).history, "thread": (*workspace).thread,
 	"channel_info": (*workspace).channelInfo, "directory": (*workspace).directory, "person": (*workspace).person,
+	"statuses": (*workspace).statuses,
 
 	"send": (*workspace).send, "edit": (*workspace).edit, "delete": (*workspace).remove,
 	"schedule": (*workspace).schedule, "scheduled": (*workspace).scheduled, "unschedule": (*workspace).unschedule,
@@ -1658,4 +1659,37 @@ func (w *workspace) reminders(ctx context.Context, _ args) (interface{}, error) 
 
 func (w *workspace) finishReminder(ctx context.Context, in args) (interface{}, error) {
 	return done(w.call(ctx, "reminders.complete", form("reminder", in.ID), nil))
+}
+
+// ---- statuses ----
+
+// statuses lists the people who have one set, from the users this session has already met. the
+// bridge gives us the emoji and the words and nothing about when a status ends, so this answers
+// those two and says nothing about time: an expiry invented here would be a screen that lies about
+// when somebody goes back to being available.
+func (w *workspace) statuses(_ context.Context, _ args) (interface{}, error) {
+	w.mu.Lock()
+	met := make([]wireUser, 0, len(w.users))
+	for _, u := range w.users {
+		met = append(met, u)
+	}
+	w.mu.Unlock()
+
+	out := make([]obj, 0, len(met))
+	for _, u := range met {
+		if u.IsDeleted || (u.StatusEmoji == "" && u.StatusText == "") {
+			continue
+		}
+		out = append(out, obj{
+			"user_id":      u.ID,
+			"name":         u.Name,
+			"display_name": u.DisplayName,
+			"status_emoji": u.StatusEmoji,
+			"status_text":  u.StatusText,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i]["name"].(string) < out[j]["name"].(string)
+	})
+	return obj{"statuses": out, "count": len(out)}, nil
 }
