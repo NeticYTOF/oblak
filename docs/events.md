@@ -18,16 +18,18 @@ The sidecar speaks in events, the TUI draws from them, and nothing has ever chec
 
 ## what it finds now
 
-Four events the binary emits and the screen drops, each with its cost in the test:
+Nothing. All nine are closed, in the order they mattered:
 
-- `read` - a read on another device never clears the unread mark here. Only our own `mark_all_read` moves it, through `read_state_changed`, so the screen and Slack disagree about what has been seen.
-- `channel_gone` - a channel someone removes us from stays in the sidebar until the next full sidebar request, and a message sent into it fails with no explanation of why.
-- `pinned` - a pin added or removed elsewhere does not change the pane.
-- `snooze` - a dnd snooze set elsewhere does not move the clock on screen.
+- `stale` - the sidebar is marked as wanted and the status line says which surface may be out of date.
+- `login` - the card that asks for a sign-in shows the sidecar's own lines instead of opening blank.
+- `error` - a failure with no reply to carry it says so on the status line.
+- `reaction`, `presence` - onto the arms that already existed, with the live payload read as well as the manager's. A reaction somebody else made no longer draws as mine.
+- `read` - the row's own read marker and counts are corrected to what Slack sent.
+- `channel_gone` - the row is dropped and every index that points into rows is renumbered with it, so the cursor cannot land on whichever row moved up into the gap.
+- `pinned` - the open channel's pin list is marked unloaded.
+- `snooze` - the status line says until when, or that it is off.
 
-Four more were closed in the same night the check was written, because each needed only an arm: `login` (the card that asks for a sign-in now shows the sidecar's own lines instead of opening blank), `error` (a failure with no reply to carry it now says so on the status line), `reaction` and `presence` (both onto arms that already existed, with the live payload read as well as the manager's).
-
-`stale` was the ninth and closed first: `apply.rs` marks the sidebar as wanted and says on the status line that the counts may be out of date. Re-asking for it is still owed and named in `docs/reconnect.md`.
+The check stays because the list is empty rather than gone: a new event emitted without an arm fails it, which is the only way the next nine do not happen.
 
 ## the rule
 

@@ -1601,14 +1601,114 @@ pub fn apply_line(app: &mut App, line: &Line) {
                     }
                 }
             }
+            // A read marker that moved, here or on another device. Slack sends the marker and
+            // the counts with it, so the row is corrected to what Slack says rather than to
+            // anything counted here: the row already holds the cursor, this only moves it.
+            "read" => {
+                let id = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if !id.is_empty() {
+                    if let Some(row) = app.rows.iter_mut().find(|r| r.id == id) {
+                        if let Some(ts) = data.get("last_read").and_then(|v| v.as_str()) {
+                            if !ts.is_empty() {
+                                row.last_read = ts.to_string();
+                            }
+                        }
+                        if let Some(n) = data.get("unread").and_then(|v| v.as_u64()) {
+                            row.unread = n.min(u32::MAX as u64) as u32;
+                        }
+                        if let Some(n) = data.get("mention").and_then(|v| v.as_u64()) {
+                            row.mention = n.min(u32::MAX as u64) as u32;
+                        }
+                    }
+                }
+            }
+            // The channel is gone - left, archived, deleted. The row is dropped rather than
+            // marked, and every index that points into rows goes with it: a section holds row
+            // indices and the cursor order is rebuilt, so the cursor cannot be left pointing at
+            // whichever row moved up into the gap. If it was the channel on screen, the screen is
+            // forgotten the way leaving a workspace forgets it.
+            "channel_gone" => {
+                let id = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                if let Some(at) = app.rows.iter().position(|r| r.id == id) {
+                    let was_open = app.open_channel == Some(at);
+                    app.rows.remove(at);
+                    for section in app.sections.iter_mut() {
+                        section.rows.retain(|r| *r != at);
+                        for r in section.rows.iter_mut() {
+                            if *r > at {
+                                *r -= 1;
+                            }
+                        }
+                    }
+                    app.rebuild_order();
+                    app.open_channel = match app.open_channel {
+                        Some(o) if o == at => None,
+                        Some(o) if o > at => Some(o - 1),
+                        keep => keep,
+                    };
+                    if was_open {
+                        app.set_messages(Vec::new());
+                        app.msg_cursor = 0;
+                        app.thread_open = false;
+                        app.thread_root = None;
+                        app.thread_messages.clear();
+                        app.status = "that channel is gone".into();
+                    }
+                }
+            }
+            // A pin moved, here or somewhere else. The pane's list belongs to one channel, so a
+            // change to another channel is not ours to act on; for the channel on screen the
+            // list is marked unloaded, which is the state the pane already has for exactly this.
+            "pinned" => {
+                let id = data
+                    .get("channel_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let on = data.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+                if !id.is_empty() && app.open_channel_id() == id {
+                    app.pins_loaded = false;
+                    app.status = if on {
+                        "a pin was added in this channel".into()
+                    } else {
+                        "a pin was removed from this channel".into()
+                    };
+                }
+            }
+            // A do-not-disturb snooze, set here or in another client. `until` is epoch seconds
+            // and zero means it is off.
+            "snooze" => {
+                let until = data.get("until").and_then(|v| v.as_i64()).unwrap_or(0);
+                app.status = if until > 0 {
+                    format!("do not disturb until {}", crate::when::clock(until))
+                } else {
+                    "do not disturb is off".into()
+                };
+            }
             "stale" => {
-                // The socket came back and the counts on screen were counted before it went
-                // down. Nothing re-asks for the sidebar yet - that is the TODO in
-                // docs/reconnect.md - but a screen that claims its numbers are current when
-                // they are not is the worse of the two, so the flag goes up and the line says
-                // so out loud.
-                app.sidebar_wanted = true;
-                app.status = "the sidebar may be out of date".into();
+                // The socket came back and something on screen was counted before it went down.
+                // Nothing re-asks for it yet - that is the TODO in docs/reconnect.md - but a
+                // screen that claims its numbers are current when they are not is the worse of
+                // the two, so the flag goes up and the line says which surface it is about: the
+                // sidecar says what went stale, and saying "sidebar" when the emoji list is the
+                // stale one is the same fault one size smaller.
+                let what = data.get("what").and_then(|v| v.as_str()).unwrap_or_default();
+                match what {
+                    "sidebar" => {
+                        app.sidebar_wanted = true;
+                        app.status = "the sidebar may be out of date".into();
+                    }
+                    "emoji" => app.status = "the emoji list may be out of date".into(),
+                    other if !other.is_empty() => {
+                        app.status = format!("{} may be out of date", other)
+                    }
+                    _ => app.status = "something on screen may be out of date".into(),
+                }
             }
             "session" | "hello" => {
                 if let Some(team) = data.get("team_name").and_then(|v| v.as_str()) {

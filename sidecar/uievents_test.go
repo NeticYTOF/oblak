@@ -5,9 +5,9 @@ package main
 // This is the check that would have found `stale`. The sidecar emitted it after a
 // reconnect and nothing in apply.rs read it, so the screen kept claiming numbers
 // that were counted before the socket dropped. When this test was written the same
-// hole had eight more tenants. Four are closed - login, error, reaction and
-// presence have arms now - and the four left are named below with what the person
-// loses while they stay open.
+// hole had nine more tenants. All nine are closed now, in this same night, each onto
+// state that already existed - so what this test protects is the tenth.
+//
 //
 // The list is a ratchet. An event that starts being handled has to come off it, and
 // an event nothing emits any more has to come off it too, or the test fails: a list
@@ -101,11 +101,9 @@ func TestEveryLiveEventIsHandled(t *testing.T) {
 	emitted := liveEventNames(t)
 	handled := handledEventNames(t)
 
+	// Empty, and kept: the map is the ratchet, not the list. An event emitted without an arm
+	// lands here or fails the test.
 	unhandled := map[string]string{}
-	unhandled["read"] = "a read on another device never clears the unread mark here. only our own mark_all_read moves it, through read_state_changed, so the screen disagrees with Slack about what has been seen"
-	unhandled["channel_gone"] = "a channel someone removes us from stays in the sidebar until the next full sidebar request, and a message sent into it fails with no explanation of why"
-	unhandled["pinned"] = "a pin added or removed elsewhere does not change the pane, so the pinned list is whatever it was when it was last asked for"
-	unhandled["snooze"] = "a dnd snooze set elsewhere does not move the clock on screen"
 
 	for name, where := range emitted {
 		if handled[name] {
