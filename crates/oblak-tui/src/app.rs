@@ -2624,6 +2624,10 @@ impl App {
     /// Choose a look for good, and write it down.
     pub fn keep_look(&mut self, look: Look) {
         self.theme.wear(look);
+        // The settings row keeps the look by name, and start-up reads it back from there. The
+        // command that names a look has to keep it the same way, or the two ways of choosing one
+        // disagree about whether it survives the process.
+        self.ui.set("theme", look.name());
         let kept = self.write_down("look", &format!("\"{}\"", look.name()));
         self.status = format!("theme: {}{kept}", look.name());
     }
