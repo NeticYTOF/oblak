@@ -1,7 +1,8 @@
 # the 04:00 window, step by step, with what green looks like
 
 written the night before, so the window checks a result against an expectation instead of accepting
-whatever comes back. every number here was counted from the tree at `856a5d7`; the commands are the
+whatever comes back. every number here was counted from the tree at `dbfac45`, and the command that
+produces each one is written at the end of this page: the gate runs the command, not the number. the commands are the
 ones the wake prompt runs, in the same order.
 
 a green run is not "no red text". it is these numbers, in this order, each one either matching or
@@ -134,3 +135,33 @@ the same is true of the three tests it added: they are in `cloud.rs`'s tests mod
 4. the rust test count.
 
 they are what makes the next window able to say "this changed" instead of "this looks fine".
+
+## where each number comes from
+
+A number a person types is a number that drifts, and this page has drifted three times in one night.
+Each of these prints the thing the steps compare against. Run the command at the gate; if it and the
+page disagree, the command is right and the page is a commit behind.
+
+```
+# test functions
+(Select-String -Path sidecar\*_test.go -Pattern '^func Test' | Measure-Object -Line).Lines
+# test files
+(Select-String -Path sidecar\*_test.go -Pattern '^func Test' | Select-Object -ExpandProperty Path -Unique).Count
+# source files
+(Get-ChildItem sidecar -Filter *.go | Where-Object { $_.Name -notlike '*_test.go' }).Count
+# t.Run sites
+(Select-String -Path sidecar\*_test.go -Pattern 't\.Run\(' | Measure-Object -Line).Lines
+# rust #[test] functions
+(Select-String -Path crates\*\src\*.rs,crates\*\src\*\*.rs,crates\*\tests\*.rs -Pattern '^\s*#\[test\]').Count
+# rust files
+(Get-ChildItem crates -Recurse -Filter *.rs).Count
+# commits ahead of main, and whether main is an ancestor
+git -C 'C:\Github Code etc v2\oblak-instinct' rev-list --count origin/main..HEAD
+git -C 'C:\Github Code etc v2\oblak-instinct' merge-base --is-ancestor origin/main HEAD
+# free memory, in kilobytes
+(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+```
+
+The numbers written into the steps are what the tree held at `dbfac45`, on 1 Jan at 22:25. They are
+not the expectation; the command is. A step whose command prints something else is not a red - it is
+a page that needs its number changed in the same commit as the work that moved it.
