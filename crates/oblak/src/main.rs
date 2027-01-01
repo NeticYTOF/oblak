@@ -497,6 +497,7 @@ where
                 if let Some(c) = side.ipc() {
                     let _ = c.send(
                         "directory",
+                            "kind": "users",
                         serde_json::json!({
                             "team_id": app.team_id,
                             "user_ids": ids,
@@ -821,6 +822,7 @@ where
                         Some(c) => {
                             let _ = c.send(
                                 "directory",
+                                "kind": "users",
                                 serde_json::json!({ "team_id": app.team_id, "limit": 200 }),
                             );
                             // The groups come with the people, because both feed the one
@@ -1267,6 +1269,7 @@ where
                                 Some(channel_id) => {
                                     let _ = c.send(
                                         "directory",
+                                            "kind": "users",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1292,6 +1295,7 @@ where
                                     app.members_paging = true;
                                     let _ = c.send(
                                         "directory",
+                                            "kind": "users",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1709,6 +1713,7 @@ fn invite_commands(
         ),
         (
             "directory",
+                "kind": "users",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1739,6 +1744,7 @@ fn kick_commands(
         ),
         (
             "directory",
+                "kind": "users",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
