@@ -615,8 +615,10 @@ thread` and a `✕` hint.
 
 **Keys**: as 8.3.
 
-**Data**: `sidebar{}`, `channels_page{section_id, cursor}`, `Channel`, `Unread`,
-`User`, `directory{kind:"channels"|"users"}`, `conversation_open`.
+**Data**: `sidebar{}` (sections, channels, counts), `channel_upsert`, `message_new`,
+`directory{kind:"channels"|"users"}`. **Corrected 2 jan:** this line named `channels_page{section_id,
+cursor}` and `conversation_open`, which are manager-only - the workspace runtime answers the whole
+sidebar in one `sidebar` and keeps it current with `channel_upsert`.
 
 ### 10.3 The conversation
 
@@ -780,9 +782,11 @@ the store, and schedules a directory page when the filter has no match.
 **Keys**: as 8.5. `Ctrl+J` also inserts a newline for terminals that swallow
 `Shift+Enter`.
 
-**Data**: `send{channel_id, text, thread_ts?, files[], client_id}`, `SendResult`,
-`upload_begin`/`upload_finish`, `edit`, `Draft` (store), `directory{kind:"users"}`,
-`directory{kind:"channels"}`, emoji from the store's emoji table.
+**Data**: `send{channel_id, text, thread_ts?, client_id}`, `edit`, `Draft` (store),
+`directory{kind:"users"}`, `directory{kind:"channels"}`, `upload` for files (its own command, not a field
+on `send`), emoji from the store's emoji table. **Corrected 2 jan:** `SendResult` is manager-only - a
+send is a command here, and its failure is that command's own `ok:false` - and
+`upload_begin`/`upload_finish` exist nowhere.
 
 ### 10.6 The emoji picker
 
@@ -1078,8 +1082,10 @@ runtime does not answer - a client asking gets `unknown_cmd`.
 - `manage workspaces` opens the login flow again (10.1) for adding, not a fake
   list.
 
-**Data**: `prefs_get`/`prefs_set`, `set_status`, `set_presence`, `snooze`,
-`logout`, `diagnostics`, local `ui_state`.
+**Data**: `dnd`, `presence`, `set_status`, `set_presence`, `snooze`, `logout`, `diagnostics`
+(waiting), local `ui_state` for the rest. **Corrected 2 jan:** `prefs_get` is manager-only and
+`prefs_set` exists nowhere; the account rows come from the commands named here and the appearance and
+reading rows are local.
 
 ### 10.16 Diagnostics and help
 
