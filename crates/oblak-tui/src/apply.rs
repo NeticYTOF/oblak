@@ -1947,7 +1947,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             is_broadcast: m.is_broadcast,
                             client_id: m.client_id,
                             bot_name: m.bot_name,
-                            ..Default::default(),
+                            ..Default::default()
                         };
                         // 10.4: a reply to the thread that is open lands in the pane. Nothing did
                         // this before, so a reply arriving while the pane was open stayed in the
@@ -2377,7 +2377,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             is_broadcast: m.is_broadcast,
             client_id: m.client_id,
             bot_name: m.bot_name,
-            ..Default::default(),
+            ..Default::default()
         })
         .collect();
     // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
@@ -2598,7 +2598,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             is_broadcast: m.is_broadcast,
             client_id: m.client_id,
             bot_name: m.bot_name,
-            ..Default::default(),
+            ..Default::default()
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -2698,7 +2698,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             is_broadcast: m.is_broadcast,
             client_id: m.client_id,
             bot_name: m.bot_name,
-            ..Default::default(),
+            ..Default::default()
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
