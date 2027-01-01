@@ -106,9 +106,18 @@ prove. The rules have not changed; the tree has not caught up with them.
 
 - Fixed-size caches: 4 channels x 200 messages, 2000 users, 500 channels.
 - Enforced in the sidecar's `cache` package, one struct, no globals.
-- Test: `TestCacheCap` in `sidecar/client_test.go` meets 2001 people and holds 2000. the `cache`
-  package this rule used to name is still not in the tree; the cap that exists is `maxCachedUsers`
-  in `client.go`, enforced in `meet`, and that is what the test drives.
+- The cap is 2000 and it is enforced in `meet` (`client.go`). What goes when the map is full is the
+  person who has gone longest without being met or read, and **never one the last answer drew**:
+  `wires` calls `screenOn` with the people in the reply it is about to send, so the sidecar knows
+  what the interface is looking at without the interface having to tell it. If every person held is
+  on screen, the newcomer is not kept and the map stays at its cap. A person not kept costs one
+  lookup when they are asked about; a row losing its name under the painter costs the person
+  reading it.
+- Test: `TestCacheCap` meets 2001 people and holds 2000; `TestTheOnesOnScreenSurviveTheCap` draws
+  two, fills past the cap with 2500 more, and checks both are still there while the first met is
+  gone; `TestWhenEverythingHeldIsOnScreenNobodyIsDropped` fills to the cap, draws all of it, and
+  checks the newcomer is refused rather than a row being taken. All three in
+  `sidecar/client_test.go`, written 1 jan, not compiled.
 
 ## The numbers
 

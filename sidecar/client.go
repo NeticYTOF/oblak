@@ -305,6 +305,9 @@ type workspace struct {
 	close    int                  // the last websocket close code Slack gave, and its words
 	closeText string
 	users    map[string]wireUser
+	seen     map[string]uint64 // when each was last met or read, for eviction
+	screen   map[string]bool   // who the last answer drew, which eviction never takes
+	tick     uint64
 	asking   map[string]chan struct{}
 	watched  []string // whose presence is wanted
 	sock     *socket
@@ -327,6 +330,7 @@ func newWorkspace(who session, out *conn) *workspace {
 		api: newAPI(who.APIBase, who.Token, who.Cookie), who: who, out: out,
 		ctx: ctx, cancel: cancel,
 		users: map[string]wireUser{}, asking: map[string]chan struct{}{}, lookups: make(chan struct{}, 8),
+		seen: map[string]uint64{}, screen: map[string]bool{},
 		missed: map[string]time.Time{},
 		stop:   make(chan struct{}),
 	}
@@ -362,16 +366,65 @@ func (w *workspace) meet(u wireUser) {
 		return
 	}
 	w.mu.Lock()
+	if w.seen == nil {
+		w.seen = map[string]uint64{}
+	}
 	if _, had := w.users[u.ID]; !had && len(w.users) >= maxCachedUsers {
-		for id := range w.users {
-			delete(w.users, id)
-			break
+		if !w.makeRoomLocked() {
+			// everybody left is on the screen. somebody the interface is drawing is worth
+			// more than somebody it might ask for next, and a person not kept costs one
+			// lookup when they are asked about. the map does not grow either way.
+			w.mu.Unlock()
+			w.emit("user_upsert", obj{"user": u})
+			return
 		}
 	}
+	w.tick++
 	w.users[u.ID] = u
+	w.seen[u.ID] = w.tick
 	delete(w.missed, u.ID) // arrived by another route, so an old miss must not hold them back
 	w.mu.Unlock()
 	w.emit("user_upsert", obj{"user": u})
+}
+
+// makeRoomLocked drops the person who has gone longest without being used and is not on the
+// screen, and says whether it found one. false means everybody held is being drawn, which is
+// the one case where the newcomer is not kept rather than somebody on screen being taken.
+func (w *workspace) makeRoomLocked() bool {
+	oldest := ""
+	var when uint64
+	for id, at := range w.seen {
+		if w.screen[id] {
+			continue
+		}
+		if oldest == "" || at < when {
+			oldest, when = id, at
+		}
+	}
+	if oldest == "" {
+		return false
+	}
+	delete(w.users, oldest)
+	delete(w.seen, oldest)
+	return true
+}
+
+// screenOn records who the answer being built is drawing. The interface draws what the sidecar
+// last answered, so this is as close as the sidecar gets to knowing what is on screen without
+// the interface telling it, and eviction never takes one of these.
+func (w *workspace) screenOn(ids ...string) {
+	if len(ids) == 0 {
+		return
+	}
+	screen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			screen[id] = true
+		}
+	}
+	w.mu.Lock()
+	w.screen = screen
+	w.mu.Unlock()
 }
 
 // public is the session as the UI may see it, with the last close code riding along when
@@ -406,6 +459,14 @@ func (w *workspace) user(id string) (wireUser, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	u, ok := w.users[id]
+	if ok {
+		// a read is a use: whoever is asked about is being drawn or about to be
+		if w.seen == nil {
+			w.seen = map[string]uint64{}
+		}
+		w.tick++
+		w.seen[id] = w.tick
+	}
 	return u, ok
 }
 

@@ -473,6 +473,9 @@ func (w *workspace) wires(channel string, from []slackMessage) []wireMessage {
 	// the words do not wait for the names of who said them: the page is what is being
 	// drawn, and the names arrive as user_upsert. waiting here cost up to nameWait on a
 	// cold channel, which is four times the cold-switch budget in ui-spec 9.1
+	// what is being drawn is what eviction must not take, and this is the sidecar's only
+	// sight of it: the people in the answer it is about to send
+	w.screenOn(people(out)...)
 	go w.know(people(out)...)
 	return out
 }

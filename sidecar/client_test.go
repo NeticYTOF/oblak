@@ -447,3 +447,65 @@ func TestCacheCap(t *testing.T) {
 		t.Fatalf("%d people are held after 2001 were met, wanted the cap of 2000", held)
 	}
 }
+
+// The rule for the cap: the person who has gone longest without being used goes first, and
+// nobody the last answer drew is ever taken, even when that means the newcomer is not kept.
+func TestTheOnesOnScreenSurviveTheCap(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	// a page is drawn, so these two are what is on screen
+	w.meet(wireUser{ID: "U_drawn_a", DisplayName: "a"})
+	w.meet(wireUser{ID: "U_drawn_b", DisplayName: "b"})
+	w.screenOn("U_drawn_a", "U_drawn_b")
+
+	for i := range 2500 {
+		w.meet(wireUser{ID: "U" + strconv.Itoa(i)})
+	}
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held, wanted the cap of 2000", held)
+	}
+	for _, id := range []string{"U_drawn_a", "U_drawn_b"} {
+		if _, had := w.user(id); !had {
+			t.Fatalf("%s was on screen and was dropped", id)
+		}
+	}
+	// and the ones nobody is drawing did go: the first met is the first to leave
+	if _, had := w.user("U0"); had {
+		t.Fatal("the person met first was still held after 2500 more arrived")
+	}
+}
+
+// When every person held is on the screen, nobody is dropped: the newcomer is simply not kept,
+// and the map stays at its cap instead of growing or taking a row out from under the painter.
+func TestWhenEverythingHeldIsOnScreenNobodyIsDropped(t *testing.T) {
+	srv, _ := aSlackThatAnswers(t, nil)
+	w := aWorkspaceFor(srv.URL)
+
+	ids := make([]string, 0, 2000)
+	for i := range 2000 {
+		id := "U" + strconv.Itoa(i)
+		ids = append(ids, id)
+		w.meet(wireUser{ID: id})
+	}
+	w.screenOn(ids...)
+
+	w.meet(wireUser{ID: "U_extra"})
+
+	w.mu.Lock()
+	held := len(w.users)
+	w.mu.Unlock()
+	if held != 2000 {
+		t.Fatalf("%d people are held, wanted the cap of 2000", held)
+	}
+	if _, had := w.user("U0"); !had {
+		t.Fatal("somebody on screen was dropped to make room")
+	}
+	if _, had := w.user("U_extra"); had {
+		t.Fatal("the map grew past its cap")
+	}
+}
