@@ -211,12 +211,15 @@ func TestBlocksThatAreNotJSONSayNothing(t *testing.T) {
 
 func TestWhichSubtypesAreSlackTalking(t *testing.T) {
 	for _, s := range []string{"", "bot_message", "file_share", "me_message", "thread_broadcast",
-		"file_comment", "huddle_thread", "tombstone"} {
+		"file_comment", "tombstone"} {
 		if system(s) {
 			t.Errorf("%q was taken as Slack talking rather than a person", s)
 		}
 	}
-	for _, s := range []string{"channel_join", "channel_leave", "channel_topic", "pinned_item", "reminder_add"} {
+	// a huddle is Slack talking: ui-spec 3.2 says a huddle already running shows as a system line
+	// in the channel. until 1 jan it was drawn as a person's message with no words in it.
+	for _, s := range []string{"channel_join", "channel_leave", "channel_topic", "pinned_item", "reminder_add",
+		"huddle_thread"} {
 		if !system(s) {
 			t.Errorf("%q was taken as a person rather than Slack", s)
 		}
