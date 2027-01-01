@@ -55,6 +55,20 @@ this can get from a terminal to a message on screen.
   `app.team_id` stays empty after a successful sign-in. The fix is a structured field on that event or
   a `session` re-ask after it, and it waits for after the gate as decided.
 
+## the login fix, in the order it should land
+
+**First, the field.** `client.login()`'s say callback emits `login {text: line}` (`client.go:270`) and
+nothing else, so the team id only exists inside a sentence (`login.go:397`). After `runLogin` returns,
+`client.login()` should emit one more event carrying what was saved: `team_id`, `team_name`,
+`user_name`, read back from `k.load()` rather than threaded out of the browser flow. That is the real
+fix, because it makes the event say what the client needs in a form the client can use.
+
+**Second, the belt.** The client re-asks `session` once a login has finished - `connect_requests` gains
+a `done.relogin` flag, set by the `login` handler in `apply.rs` when it sees a saved workspace. This is
+worth having even after the field exists, for one reason: the client that can recover from a missing
+field is the client that survives the next field somebody forgets. The field fixes this bug; the re-ask
+fixes the class of it, at the cost of one command and one flag.
+
 Nothing here has run. This is a reading of the code at `bf3ba63`, and the three `unknown`s are the
 places where reading stops being able to tell.
 
