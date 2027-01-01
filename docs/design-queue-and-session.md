@@ -455,3 +455,23 @@ the item below is written here to be pasted in when the branches meet rather tha
 > missed events, ask again for what is on screen" instead of putting a line on the status bar. until then the
 > sidecar sends an `error` line naming the count, which is honest and uglier. no other change is needed on the
 > sidecar side: it sends `stale` with `what: "all"` only once this arm exists.
+
+## every wait in the sidecar, 1 jan
+
+The UI's waits are rationed by `docs/memory.md` rule 5 and enforced by
+`crates/oblak/tests/timers.rs`. These are the sidecar's, one line each, all allowed and all
+bounded. A new one is a change to this list, not a line in a file.
+
+- `client.go`, `know`: `time.NewTimer(nameWait)`, 1.5 s. A page waits this long for the names in
+  it before going without them. Since 1 jan `wires` does not wait at all, so what is left is the
+  sidebar's names, a person card and a channel's members.
+- `client.go`, `look`: `time.After(limited.seconds)`. Slack's own `Retry-After`, waited once,
+  inside a 20 s context.
+- `live.go`, `keep`: `time.After(backoff + jitter)`, 1 s doubling to 30 s. The reconnect.
+- `socket.go`, `run`: `time.NewTicker(deadline*2/5)`, 24 s. Our own ping against a 60 s read
+  deadline, so a quiet workspace is not a dead one.
+- `login.go`, `waitForDevTools`: `time.Sleep(250 ms)` for up to 30 s. Chromium writes
+  `DevToolsActivePort` when it is ready and there is nothing to subscribe to.
+- `login.go`, `runLogin`: `time.Sleep(2 s)` for up to the login timeout, ten minutes. Polling the
+  throwaway browser for a signed-in tab.
+- `demo.go`, `wait`: `time.After(t)`. The fake Slack's own pauses. Nothing ships it.

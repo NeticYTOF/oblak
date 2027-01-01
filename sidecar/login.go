@@ -225,6 +225,25 @@ type browserCookie struct {
 	Domain string `json:"domain"`
 }
 
+// cookies reads the browser's cookies. Storage.getCookies is the call CDP keeps and
+// Network.getAllCookies the one it deprecated; whichever answers is used, and a call that
+// has stopped existing says so in its own words rather than as "you did not sign in".
+func (c *cdp) cookies(ctx context.Context) ([]browserCookie, error) {
+	var now struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if err := c.call(ctx, "Storage.getCookies", nil, &now); err == nil {
+		return now.Cookies, nil
+	}
+	var old struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if err := c.call(ctx, "Network.getAllCookies", nil, &old); err != nil {
+		return nil, fmt.Errorf("could not read the browser's cookies at all: %w", err)
+	}
+	return old.Cookies, nil
+}
+
 // capture reads the d cookie and the workspace tokens from the signed-in tab.
 func (s *loginSession) capture(ctx context.Context) ([]session, error) {
 	target, err := s.slackTarget()
@@ -237,14 +256,12 @@ func (s *loginSession) capture(ctx context.Context) ([]session, error) {
 	}
 	defer c.conn.Close()
 
-	var cookies struct {
-		Cookies []browserCookie `json:"cookies"`
-	}
-	if err := c.call(ctx, "Network.getAllCookies", nil, &cookies); err != nil {
+	cookies, err := c.cookies(ctx)
+	if err != nil {
 		return nil, err
 	}
 	var dCookie string
-	for _, ck := range cookies.Cookies {
+	for _, ck := range cookies {
 		if ck.Name == "d" && strings.Contains(ck.Domain, "slack.com") {
 			dCookie = ck.Value
 			break
