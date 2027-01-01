@@ -1049,3 +1049,49 @@ Seen failing, before the fix, so the fix is the thing being tested:
   not cancel the workspace, which is why `was.ctx.Err()` stays nil and why `was.api.authTest`
   still answers afterwards. Do not add an assertion on the socket events here: this test is
   about the order of the swap.
+
+## 20. what was written on 1 jan after the 04:00 window, and what it expects
+
+Six commits, none of them compiled. The 2 jan window is their first compile, so this is the
+list to read against the compiler's answer.
+
+| commit | what it does | tests it brings |
+| --- | --- | --- |
+| `8f73a64` | pictures default in the saved state | a state.json with no pictures key still loads |
+| `f0c8f31` | a send into a dead socket answers offline and closes it | the close is faked, and the test says so |
+| `034007d` | drafts saved at most every three seconds | a throttle, not a debounce |
+| `87e3d8f` | the theme written in place, write path only | no `.toml.new` is left behind |
+| `b8b573c` | a picture over the limit says too large and by how much | 8 MB, once with a Content-Length and once chunked |
+| `34317a1` | `user_upsert` merges by user id | two records of one person, one of another |
+| `3cf6f10` | `connect` asks Slack before it changes the screen | refused, no verdict, and cold start |
+| `0b2a9f3` | an upload that fails partway posts what landed | a folder second in the list; a refusal at the bytes |
+| `40cd73e` | `shrink` reads pixels without an interface per pixel | same bytes both ways, plus two benchmarks |
+| `f61c1be` | a download over a gigabyte stops at the limit | the copier, not the gigabyte |
+
+What each of the new tests would fail on today, so a pass is not taken for a fact:
+
+- the two `connect` tests for a refusal and for no verdict fail against the old order (`current()`
+  is nil after a refused connect, and is the new team after a 500). The cold-start test passes
+  against both orders by design: it is the guard against the fix over-reaching.
+- the picture-too-large test fails against the old `LimitReader`-then-decode, which answered
+  `not_a_picture`.
+- the upload tests fail against the old loop: the folder case would have asked for an upload link
+  for the first file, and the partway case would never call `files.completeUploadExternal`.
+- the shrink test is not a fix test, it is a sameness test: it must pass before and after, and if
+  it fails, the shortcut is wrong, not the picture.
+- the `user_upsert` test fails against a `mergeKey` without that case: three events, not two.
+
+What is still open, and why it is not done:
+
+1. **One path for `emit`, §16 item 2.** The conn-level `emit` already just calls `emitWhile`
+   (`ipc.go:92`); the second path is the workspace fallback at `live.go:14`, which writes straight
+   out when a workspace has no queue. Tests that read the output synchronously depend on it, and
+   the queue has never compiled. It waits for a green window, as §16 says.
+2. **A person who cannot be looked up is asked for again on every page**, §17 item 3. Still true.
+   The fix is to remember the miss for a while, and the cost of getting it wrong is a name missing
+   for as long as the memory lasts, so it wants its own plan rather than a line in a batch.
+3. **`meet` evicts a random person at two thousand**, §17 item 4. Still true, documented, not a bug.
+4. **The flush after a command drains the workspace that is current after it**, §17 item 5. Still
+   true and still harmless: a swapped-out workspace's queue is drained by its own shutdown, and a
+   swap's events go through `k.out.emit` directly. It matters the moment anything else moves onto
+   the queue, which is why it is written down.
