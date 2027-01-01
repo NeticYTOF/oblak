@@ -7,20 +7,27 @@ import (
 	"testing"
 )
 
-// docs/ui-spec.md is the page a UI is written against, and a command with no row on it is
-// a command nobody can find - the same failure as a command with no handler, one step
-// earlier. This check exists because the surface grows: every name the switch answers has
-// to have a row, and the row is what says which screen asks for it.
+// docs/ui-spec.md is the page a UI is written against, and a command with no row on it is a
+// command nobody can find - the same failure as a command with no handler, one step earlier.
+// This check exists because the surface grows: every name the switch answers has to have a
+// row, and the row is what says which screen asks for it.
 func TestEveryCommandHasARowInTheSpec(t *testing.T) {
 	raw, err := os.ReadFile("../docs/ui-spec.md")
 	if err != nil {
 		t.Skip("the docs are not next to this package:", err)
 	}
 	doc := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	// Only the commands section: the spec has other tables whose first cells are palette
+	// tokens and colours, and their shape looks the same.
+	const heading = "## commands and the surface that asks for them"
+	start := strings.Index(doc, heading)
+	if start < 0 {
+		t.Fatalf("ui-spec.md has no %q section", heading)
+	}
 	cell := regexp.MustCompile("^\\| `([a-z_0-9]+)`")
 	named := map[string]bool{}
 	inTable := false
-	for _, line := range strings.Split(doc, "\n") {
+	for _, line := range strings.Split(doc[start:], "\n") {
 		if strings.HasPrefix(line, "| `") {
 			inTable = true
 			if m := cell.FindStringSubmatch(line); m != nil {
