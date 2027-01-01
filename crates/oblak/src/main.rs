@@ -1142,7 +1142,7 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::CancelUpload(upload_id) => match side.ipc() {
+                    Action::CancelUpload(_upload_id) => match side.ipc() {
                         Some(c) => {
                             // The sidecar stops the transfer as well as dropping the ticket, so a
                             // big file stops going out now (review-log 377).
@@ -1167,7 +1167,7 @@ where
                         app.ui.set("workspace", &team_id);
                         app.save_ui();
                         match side.ipc() {
-                            Some(c) => {
+                            Some(_c) => {
                                 let _ = c
                                     .send("connect", serde_json::json!({ "team_id": app.team_id }));
                                 let _ = c

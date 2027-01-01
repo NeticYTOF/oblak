@@ -384,11 +384,15 @@ fn apply_usergroups(app: &mut App, data: &serde_json::Value) {
         .unwrap_or_default();
 }
 
-/// The directory: {people[], next_cursor}, the workspace's people for a mention. Only
-/// the first page is kept: a mention list is narrowed by typing, not paged.
+/// The directory: {users[], next_cursor} from this sidecar, {people[], next_cursor} from the
+/// older one. Both are read because the ask changed name before the answer did, and a decode
+/// that reads one key draws an empty card rather than a wrong one, which is the quieter
+/// failure of the two. Only the first page is kept: a mention list is narrowed by typing,
+/// not paged.
 fn apply_directory(app: &mut App, data: &serde_json::Value) {
     app.directory = data
-        .get("people")
+        .get("users")
+        .or_else(|| data.get("people"))
         .and_then(|v| v.as_array())
         .map(|rows| {
             rows.iter()
