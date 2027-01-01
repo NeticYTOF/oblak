@@ -2603,7 +2603,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             user_id: m.user_id,
             text: m.text,
             reply_count: m.reply_count,
-            is_deleted: false,
+            is_deleted: m.is_deleted,
             is_system: m.is_system,
             edited_ts: m.edited_ts,
             reactions: reactions_of(m.reactions, &me),
