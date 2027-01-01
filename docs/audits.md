@@ -743,6 +743,31 @@ The command loop, the workspace switch and the people cache. Six things, one of 
    `k.current()`, which is nil mid-switch, so they answer `no_session` rather than blocking. That is the right trade,
    and it is worth stating because it is the difference between a UI that waits and one that says why.
 
+## 18. files, both ways, done 1 jan
+
+`files.go` end to end, and the upload path in `commands.go`. Five things, three of them worth a fix.
+
+1. **A picture over six megabytes is reported as "not a picture".** `thumb` reads through an `io.LimitReader` of
+   `maxThumbBytes` (`files.go:277`) and then decodes what it got, so the stream ends early, the decode fails, and the
+   person is told their PNG is not an image. It is. The fix is to look at `Content-Length` when the answer carries one,
+   and otherwise read `maxThumbBytes + 1` bytes and say `picture_too_large` when there is one more.
+2. **An upload that fails partway leaves the earlier files in Slack, invisible.** `upload` (`files.go:178`) uploads
+   each path in turn and returns on the first failure, so files already sent are never completed with
+   `files.completeUploadExternal` - they sit in the workspace counting against storage and cannot be seen or deleted
+   from the client. Either complete what succeeded before returning the error, or name the ones that did in the
+   message.
+3. **`shrink` costs one `At()` call per source pixel** (`files.go:293`), on the sidecar's goroutine, inside the
+   sixty-second patience. A 4096 by 4096 picture is sixteen million calls before the first row of the thumb exists.
+   Bounded, not unbounded, but it is the one place a single command can hold the sidecar for a noticeable time.
+4. **The upload path itself is the shape the memory rule asks for:** the size is checked against `maxUpload` before
+   Slack is asked for a URL (`files.go:203`), the bytes are streamed with a `Content-Length` rather than read into
+   memory, and an over-size file is refused with "over a gigabyte" rather than failing halfway. Worth stating because
+   the opposite is what a client of this size usually does.
+5. **The download side handles the three cases that usually go wrong:** a session Slack no longer knows comes back as a
+   sign-in page with a 200 and is treated as a dead session (`files.go:155`), `place` never writes over an existing
+   file, and a half-written file is removed (`files.go:168`). The one gap is a redirect to a host that is not Slack's:
+   the cookie is dropped (`files.go:70`) and the fetch carries on, which is right for a CDN and wrong for nothing.
+
 ## When the window answers, in this order
 
 The window is one attempt per tree, so the order of what to do with an answer matters more than the answer.
