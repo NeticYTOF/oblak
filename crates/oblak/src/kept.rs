@@ -107,6 +107,17 @@ impl Kept {
         now != self.state.drafts
     }
 
+    /// The last thing that happens to the app. Nothing will answer now, so what was still
+    /// on its way goes back to where it was written, and then all of it goes on disk. The
+    /// order is the whole function: refuse marks a message failed, leave() gathers a failed
+    /// message into its channel's draft, and save writes the drafts. Take the first line out
+    /// and a message entered at the last moment is gone.
+    pub fn close(&mut self, app: &mut App) -> Option<String> {
+        app.refuse();
+        app.leave();
+        self.save(app)
+    }
+
     /// Write it down, when there is anything in it that was not there before. A write
     /// that fails comes back as a sentence, once: being told is better than typing into
     /// something that is not keeping it.
@@ -292,6 +303,32 @@ mod tests {
 
         let _ = kept.save(&app);
         assert!(!kept.drafts_differ(&app), "and writing it makes it not one");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_message_still_on_its_way_when_the_window_closes_comes_back_as_a_draft() {
+        let dir = a_folder("unsent");
+        let mut kept = Kept::read(Some(dir.join("state.json")));
+        let mut app = oblak_tui::fixture::app();
+        app.team_id = "T1".into();
+        // what the binary holds when the loop ends: a send that went out and was never answered
+        app.sent(
+            1,
+            oblak_tui::app::Ask {
+                cmd: "send",
+                args: serde_json::json!({"channel_id": "C2", "client_id": "k1", "text": "half a thought"}),
+                ..Default::default()
+            },
+        );
+
+        let said = kept.close(&mut app);
+
+        assert!(said.is_none(), "closing a folder that can be written says nothing, and it said {said:?}");
+        assert_eq!(
+            kept.state.drafts["C2"], "half a thought",
+            "the message is kept as the draft of the channel it was written in"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

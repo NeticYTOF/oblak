@@ -1876,11 +1876,11 @@ when the sidecar dies, `Input::Gone` reaches `run`, which clears `wire.ipc` and 
 with care: it finds the message by `client_id` and marks it failed, or, if it is not on screen,
 puts the text back through `app.unsent` (`apply.rs:418`). nothing typed is lost.
 
-when oblak quits there is no `refuse()` anywhere. `run` returns, `kept.save` runs, `give_back`
-gives the terminal back, the process exits, and `Ipc::drop` closes stdin, waits up to 300 ms
-(twenty sleeps of 15 ms), then kills the child. anything still in `app.pending` at that moment
-is dropped without being looked at, and anything the sidecar had not yet answered is gone with
-it.
+when oblak quits there is no `refuse()` anywhere. `run` returns, `app.leave()` and `kept.save`
+run (`main.rs:89`), `give_back` gives the terminal back, the process exits, and `Ipc::drop`
+closes stdin, waits up to 300 ms (twenty sleeps of 15 ms), then kills the child. anything still
+in `app.pending` at that moment is dropped without being looked at, and anything the sidecar had
+not yet answered is gone with it.
 
 that is a narrow window and a real one: type a message, press enter, press ctrl-c. the send is
 in the pipe; the sidecar may not have reached slack; the terminal is already being given back.
@@ -1894,17 +1894,25 @@ waits to find out.
 what a run would prove: a fake sidecar that reads a `send` and never answers. type, quit, and
 see whether anything is on disk about it. today nothing is.
 
-the fix is a choice, not a patch, so it stays a decision for him:
+the fix is smaller than the choice above first looked, because `leave()` was already being
+called after the loop and it already does the right thing with a failed message: `gather()`
+pulls every `Failed` message out of the list and puts its text back through `unsent()`, which
+lands in that channel's draft, and `keep_drafts()` then puts it in `state.json`. the one thing
+missing was that nothing had marked the message failed, because `refuse()` was never called.
 
-- wait for pending `send`s up to about a second before exiting, and say so if one is still out;
-- or write what is still pending into the draft for its channel in `state.json` on the way out,
-  so the text is in the composer next run - `kept.save` already runs at exactly the right
-  moment, and `drafts` is already the field for it;
-- or call `refuse()` on the way out for symmetry, which marks the message failed on a screen
-  that is about to disappear, so it buys the least.
+so the fix is one call, inside a function that owns the order:
 
-the second is the one i would argue for: it is the same sentence the person would have typed,
-it survives, and it costs no new state.
+```rust
+pub fn close(&mut self, app: &mut App) -> Option<String> {
+    app.refuse();   // nothing will answer now
+    app.leave();    // so what was on its way goes back to where it was written
+    self.save(app)
+}
+```
+
+`main.rs` calls `kept.close(&mut app)` where it used to call `leave` then `save`. the test calls
+`close` itself, so deleting the `refuse()` line makes it fail - which is the point of testing
+the sequence and not the mechanism. applied, unproven, and in the 04:00 window's chain.
 
 ### 31.3 a sidecar that closes stdout and stays alive is never reported dead
 
@@ -1965,11 +1973,11 @@ worth writing down, because four of the five above are faults and the balance ma
 message. 31.3 is a still window where there should be a sentence. 31.4 is a paragraph. 31.5
 needs nothing.
 
-none of it is applied. it is read-only work in a no-build window, and every one of the four
-needs a test that has to be written where it can be run. the order i would take them: 31.2's
-draft-on-the-way-out (cheap, no new state, and it is the one that loses a message), then 31.1's
-client half (a deadline per ask, and a test pinning the frame limit on both sides so a mismatch
-cannot turn into a stuck ask), then 31.3, then the paragraph.
+31.2 is applied - `Kept::close` in `kept.rs`, one call in `main.rs`, one test that fails
+without it - and unproven, because there is no build window until four. the rest is not
+applied, and the order i would take them is 31.1's client half (a deadline per ask, and a test
+pinning the frame limit on both sides so a mismatch cannot turn into a stuck ask), then 31.3,
+then the paragraph for 31.4.
 
 with this the seam is read from all three ends - the store (29), the sidecar (30), the binary
 (31) - and the five findings here are the only places where one end assumes something the other

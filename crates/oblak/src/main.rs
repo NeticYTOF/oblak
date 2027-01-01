@@ -86,9 +86,8 @@ fn main() -> std::io::Result<()> {
         listen(wire.tx.clone());
         run(&mut terminal, &mut app, &mut wire, &rx, &mut kept)
     });
-    app.leave();
     // the terminal is about to be given back, so the status line is no use here
-    if let Some(said) = kept.save(&app) {
+    if let Some(said) = kept.close(&mut app) {
         eprintln!("{said}");
     }
     give_back();

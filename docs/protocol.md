@@ -158,6 +158,9 @@ workspace it asked for.
   session is over, and only signing in again helps.
 - **Rate limits are visible.** `ratelimited` carries `retry_after`. The UI waits
   that long, says so, and asks again.
+- **A reply that is too big is named.** `too_large` means the reply itself would have
+  been over the 8 MiB line, so the id is answered with a small error instead of with
+  nothing. Nothing is truncated on the way out: a half line is worse than a refusal.
 - **Only Slack's own addresses** are fetched with the session's cookie.
 
 ## 5. Versioning
