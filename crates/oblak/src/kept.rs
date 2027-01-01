@@ -404,11 +404,11 @@ mod tests {
         app.team_id = "T1".into();
         app.drafts.clear();
         let open = app.open_id().unwrap().to_owned();
-        app.drafts.insert(open.clone(), "x".repeat(KEPT_DRAFT_BYTES + 4096));
+        app.drafts.insert(open.clone(), "x".repeat(70_000));
 
         let _ = kept.save(&app);
 
-        assert_eq!(kept.state.drafts[&open].len(), KEPT_DRAFT_BYTES, "a draft is kept up to the bound");
+        assert_eq!(kept.state.drafts[&open].len(), 65_536, "a draft is kept up to the bound, and the bound is 64 KiB");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -423,7 +423,7 @@ mod tests {
         let mut kept = Kept::read(Some(path));
         kept.give(&mut app);
 
-        assert_eq!(app.recent.len(), oblak_tui::app::RECENT, "a file cannot make the list longer than the client keeps");
+        assert_eq!(app.recent.len(), 12, "a file cannot make the list longer than the twelve the client keeps");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -16,12 +16,12 @@ column.
 ## 1. same name, same meaning: nothing to do
 
 `hello`, `session`, `connect`, `sidebar`, `history`, `send`, `edit`, `delete`, `react`, `unreact`,
-`pin`, `unpin`, `pins`, `bookmarks`, `reactions`, `files`, `thread`, `join`, `leave`, `invite`,
-`kick`, `set_topic`, `set_status`, `set_presence`, `snooze`, `typing`, `person`, `directory`,
-`search`, `emoji`, `activity`, `channel_info`, `usergroups`, `permalink`, `open_dm`, `save_file`,
-`upload`.
+`mark_read`, `pin`, `unpin`, `pins`, `bookmarks`, `reactions`, `files`, `thread`, `join`, `leave`,
+`invite`, `kick`, `set_topic`, `set_status`, `set_presence`, `snooze`, `typing`, `person`,
+`directory`, `search`, `emoji`, `channels`, `activity`, `channel_info`, `usergroups`, `permalink`,
+`open_dm`, `save_file`, `upload`.
 
-**42 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
+**39 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
 because they were both written from the same `docs/protocol.md` before they diverged.
 
 one caveat worth checking first, because it is cheap: `history` takes `channel_id`, `before` or
@@ -32,7 +32,7 @@ one caveat worth checking first, because it is cheap: `history` takes `channel_i
 
 | opus's UI asks | tonight's backend calls it | note |
 | --- | --- | --- |
-| `conversation_open` | `open_dm` | check the args: sessions names the people, audits takes `users` |
+| `conversation_open` | `open_dm`, or `history` | sessions has both this and `open_dm`, so one of them is opening a channel rather than a DM. check which before renaming |
 | `people` | `directory` | audits' `directory` takes `kind`; `kind: "people"` is the same page |
 | `members` | `directory` | `kind: "members"` with a `channel_id` |
 | `channels_page` | `directory` | audits pages with `cursor`; the sidebar list itself is `sidebar` |
