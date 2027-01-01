@@ -1,0 +1,11 @@
+{"kind":"event","seq":2,"event":"session","data":{"team_id":"","team_name":"","state":"live","user_id":""}}
+{"kind":"reply","id":2,"ok":true,"data":{"sessions":[]}}
+{"kind":"reply","id":3,"ok":true,"data":{}}
+{"kind":"reply","id":4,"ok":true,"data":{}}
+{"kind":"reply","id":5,"ok":true,"data":{}}
+{"kind":"reply","id":6,"ok":true,"data":{}}
+{"kind":"reply","id":7,"ok":true,"data":{}}
+{"kind":"reply","id":8,"ok":true,"data":{}}
+{"kind":"reply","id":9,"ok":true,"data":{}}
+{"kind":"reply","id":10,"ok":true,"data":{}}
+{"kind":"reply","id":11,"ok":true,"data":{}}

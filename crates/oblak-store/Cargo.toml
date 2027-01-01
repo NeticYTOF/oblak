@@ -6,4 +6,4 @@ license.workspace = true
 
 [dependencies]
 serde.workspace = true
-oblak-protocol.workspace = true
+serde_json.workspace = true

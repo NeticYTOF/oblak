@@ -1,0 +1,1 @@
+{"action":"Groups","reply":{"kind":"reply","id":1,"ok":true,"data":{"usergroups":[{"id":"S1","handle":"design","name":"Design team","count":4},{"id":"S2","handle":"oncall","name":"On call"},{"id":"S3","handle":"","name":"No handle"}]}}}
