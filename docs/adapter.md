@@ -21,6 +21,7 @@ Measured against `cargo check -p oblak-tui` at 97 errors, after the syntax fault
 | `Person.tz` | cards.rs:1211, 1213 | `tz` (`wire.go:408`, next to `TZOffset`) | same |
 | `Person.tz_offset` | cards.rs:1212 | `tz_offset` (`wire.go:409`, `TZOffset int`) | same |
 | `Reaction.users` | cards.rs:631, 843, 846 | `users` (`client.go:51`, `[]string`) | `reactions_of` (`apply.rs:2344`) already reads `r.users` to work out `mine` and then throws the list away |
+| `Section.id` / `Section.kind` | cards.rs:894, 898, 900, 901, 1083; complete.rs:629 | `id` and `kind` on `wireSection` (`sidecar/wire.go`), filled at `commands.go:367` | `SidebarSection` decoded three of the four fields; `move_section` and `delete_section` are keyed by the id, so this was a port and not a rename. Corrected on 2 Jan after an earlier version of this table said the wire did not carry it |
 
 The last one is the cheapest: the list is already decoded and discarded.
 
@@ -39,7 +40,6 @@ The last one is the cheapest: the list is already decoded and discarded.
 | `App.keywords` as a field (cards.rs:820, 1047) | `App::keywords()` (`app.rs:3589`) | a method here, a field there; nothing new is learned by storing it twice |
 | `App.messages` as a field (complete.rs:421, 491, 492) | `App::messages()` (`app.rs:3080`) | same |
 | `OverlayKind::Composer` (cards.rs:732, 1249; complete.rs:222) | the existing `OverlayKind` variants | the variant does not exist and Slack says nothing about it; the UI picks the overlay it already has |
-| `Section.kind` / `Section.id` (cards.rs:894, 898, 900, 901, 1083; complete.rs:629) | `Section.name`, `rows`, `collapsed` | Slack's `users.channelSections.list` would give `id` and `type`, but this client never asks for it: `channelSections` was manager-only (`runtime.go:246`) and went with the tag. The command that would fill it is `channel_sections`, one `users.channelSections.list` call decoded like `conversations.list`; until it exists there is no source, and the UI reads `name` |
 | `String` where a `Draft` is (keymap.rs:828, 846, 3364) and a `Draft` where a `String` is (keymap.rs:738) | `Draft` is a struct with `From<&str>` and `From<String>` and `Deref<Target = str>` | the composer's text is a `Draft` here; the call sites convert |
 
 ## 4. no wire source at all
@@ -54,3 +54,21 @@ The last one is the cheapest: the list is already decoded and discarded.
 `Do::Forget` now marks a message deleted rather than removing it (`App::mark_deleted`), which is the
 store's own rule. Whether `Forget` should also send anything to Slack is a separate question and it
 has not been asked.
+
+## what changed after this table was written (2 Jan, after 04:25)
+
+- `Section.id`/`kind` moved from "the UI adapts" to "the wire carries it". `wireSection` sends both
+  and the Rust decode dropped them. The command `channel_sections` is still worth having - the
+  client never asks for a workspace's own sections, only the three Slack always has - but it is not
+  what blocks the field.
+- `OverlayKind::Composer` was never an `OverlayKind`: it was `Focus::Composer`, and tonight's
+  `App::composer_focus` already means exactly that in fifteen places, including `ui.rs:5674`. The
+  variant was not added; the three sites set `composer_focus` instead. One word, not two.
+- `Row.notify` is not drawn and the field is not added. `Show::Notify` marks nothing as current
+  rather than claiming "default" for a channel nobody asked about. `docs/manager-deletion.md` names
+  the command that would make it real.
+- `App::push_message` already existed and already does `store.channel_mut(&m.channel_id).insert(m)`,
+  and `ChannelWindow::insert` places in ts order, replaces a same-ts row and evicts the oldest at
+  the cap. The store needed no append; the call site was wrong.
+- Still to do: `App.typed: Option<Instant>` and `App.presence: Presence` as client state, and the
+  `Option<String>`/`&str`, tuple-arity, `Message::seconds` and `At`-versus-`String` families.
