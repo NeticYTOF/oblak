@@ -56,6 +56,14 @@ func mergeKey(name string, data interface{}) string {
 				return "presence:" + who
 			}
 		}
+	case "user_upsert":
+		// a page of messages names dozens of people; only the newest record of each is
+		// worth drawing, and without this they push message events out of a full queue
+		if m, ok := data.(obj); ok {
+			if u, ok := m["user"].(wireUser); ok {
+				return "user:" + u.ID
+			}
+		}
 	}
 	return ""
 }

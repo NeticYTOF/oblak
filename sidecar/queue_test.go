@@ -135,7 +135,7 @@ func TestAReplyNeverOvertakesTheEventItFollows(t *testing.T) {
 	w.who = session{UserID: "U01"}
 	// no writer goroutine: only the flush in handle can write, so the order is the
 	// order under test and not a race with a tick.
-	w.q = newQueue(func(name string, data interface{}) error {
+	w.q = newQueue(func(_ context.Context, name string, data interface{}) error {
 		return out.emitWhile(w.ctx, name, data)
 	})
 	k.open = w
@@ -197,5 +197,52 @@ func TestAPendingReconnectingIsNeverDrawnAfterLive(t *testing.T) {
 	defer mu.Unlock()
 	if len(states) != 1 || states[0] != "live" {
 		t.Fatalf("said %v, wanted live once: a reconnecting the client never saw is not worth drawing", states)
+	}
+}
+
+// A page of messages names dozens of people, and the same person arrives more than once.
+// Without merging by id they push message events out of a full queue, so the newest record
+// of each person is the only one kept.
+func TestTheNewestRecordOfAPersonIsTheOnlyOneKept(t *testing.T) {
+	var mu sync.Mutex
+	var spoken []string
+	q := newQueue(func(_ context.Context, name string, data interface{}) error {
+		m, _ := data.(obj)
+		u, _ := m["user"].(wireUser)
+		mu.Lock()
+		defer mu.Unlock()
+		spoken = append(spoken, name+" "+u.ID+" "+u.DisplayName)
+		return nil
+	})
+	q.push("user_upsert", obj{"user": wireUser{ID: "U1", DisplayName: "first"}})
+	q.push("user_upsert", obj{"user": wireUser{ID: "U1", DisplayName: "newest"}})
+	q.push("user_upsert", obj{"user": wireUser{ID: "U2", DisplayName: "other"}})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go q.run(ctx)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(spoken)
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // a third would have arrived by now
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(spoken) != 2 {
+		t.Fatalf("said %v, wanted two people", spoken)
+	}
+	if spoken[0] != "user_upsert U1 newest" {
+		t.Errorf("the first thing said was %q, wanted the newest record of U1", spoken[0])
+	}
+	if spoken[1] != "user_upsert U2 other" {
+		t.Errorf("the second thing said was %q, wanted U2", spoken[1])
 	}
 }
