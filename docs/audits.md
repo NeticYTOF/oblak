@@ -1881,8 +1881,14 @@ the fix, applied on the client side:
   so the channel pages again, a card clears `waiting`, a send keeps its text. one sentence on
   the status line says what happened, and it is said once because the ask is out of `pending`
   by then.
-- a reply that arrives after the deadline still lands, because `apply.rs` already keeps an
-  `or(guess)` for an id it does not know.
+- a reply that arrives after the deadline is the one thing this does not handle, and it was
+  written down wrongly the first time. `apply_line` answers an unknown id only when the app is
+  not live (`let guess = (!app.live).then(...)`), so in a live session a reply for an ask that was
+  given up on is dropped without a word. for a `send` that is harmless - the socket's own echo
+  carries the `client_id` and puts the message right - but for a `history` the page is lost and
+  the channel has to be scrolled again. the fix is to remember the ids that were given up on and
+  shape a reply for one of them the same way the `--fake` path does; until then this paragraph is
+  the honest limit of 31.1 rather than a property of it.
 
 the sidecar half needs nothing: `client.go:139` already answers an id whose reply could not be
 written with `too_large`.
