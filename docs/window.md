@@ -215,3 +215,22 @@ It reads the session he already has (run `oblak-sidecar login` once, and never f
 Two things it deliberately does not do. It does not sign in - a script that can sign in is a script that can sign in as somebody. And it does not delete what it made: deleting is a second write, so it names the ts and the file and leaves them for a person to decide about.
 
 If it fails at `a stored session exists`, nothing else is worth reading: run the login first.
+
+## 8. the koi frame he asked for, once the gate is green
+
+He asked on 2 jan at 00:47 for a screenshot of oblak in koi mode, in `C:\Users\aarav\Downloads`, after today's build. It is the last step of the window: after step 6 is green and before the report, because a frame of a broken tree is worse than no frame.
+
+The drawing is the real one. `examples/look.rs` builds the fixture app, wears the look, and calls the same `ui::draw` the binary calls, through ratatui's `TestBackend`, so what comes out is the renderer's own cells and not a mock. What it is not is live data: the messages are the fixture's, not Slack's, and the report says so.
+
+    $env:CARGO_BUILD_JOBS = 1
+    cargo run -p oblak-tui --example look -- koi 140x44 main > $env:TEMP\koi-main.txt
+    cargo run -p oblak-tui --example look -- koi 140x44 side > $env:TEMP\koi-side.txt
+
+`main` is the conversation with the cursor in it; `side` is the same window with the keys in the sidebar. Both are 140x44 cells. `koi` is the name `looks.rs` gives the look (`Self::Koi`, `name: "koi"`); any other word panics with `a look` before anything is drawn, which is the failure that costs nothing.
+
+    .\scripts\render-frame.ps1 -Frame $env:TEMP\koi-main.txt -Out "$env:USERPROFILE\Downloads\oblak-koi-conversation.png"
+    .\scripts\render-frame.ps1 -Frame $env:TEMP\koi-side.txt -Out "$env:USERPROFILE\Downloads\oblak-koi-sidebar.png"
+
+`render-frame.ps1` draws each `x y fg bg bold glyph` line as one cell: the background filled, the glyph in Consolas over it, eight pixels by sixteen. At 140x44 that is 1120x704, and the script prints the size it wrote, so the report carries the number rather than a guess.
+
+Report both paths and both pixel sizes, and say plainly that the cells come from the fixture. If the renderer fails, keep the text frames: they are the same render, one line per cell, and they can be read without an image.
