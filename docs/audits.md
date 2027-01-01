@@ -2577,6 +2577,13 @@ that is the honest state: twenty-two of the twenty-nine can be written tonight w
 proof, six need a sentence of care, and one - `set_profile` - is a guess until somebody changes
 their display name on a real workspace and watches for `user_change`.
 
+the one read that was stored and never shown: `user_change`, `user_profile_changed` and
+`user_status_changed` keep a status on the user record, and until 1 jan nothing listed them all -
+a person could see one by opening a profile and never the set. `statuses` lists them now
+(`commands.go`, `statuses_test.go`), and it is labelled by what the bridge gives: the emoji and the
+words, sorted by name, with no expiry, because our record carries none. **built**, and the expiry
+stays an unknown until the record reads one.
+
 ### 37.4 the account-side unknowns, in one place
 
 every question in this document that the tree cannot answer, collected so that one sign-in settles
