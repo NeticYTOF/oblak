@@ -1424,17 +1424,10 @@ Claims only. Nothing here touches the drawing: layout, colour, glyphs, spacing a
 belong to whoever writes the UI, and this read did not form an opinion about any of them. What was
 checked is every place the spec says the sidecar will give the UI something.
 
-Two things the spec promises that the sidecar does not do:
+Two entries: one thing the spec promises that the sidecar does not do, and one correction of something I wrote earlier in this section.
 
-1. **The event queue is 1024 deep, and the spec's budget is 4096** (`queueDepth` against ui-spec
-   §9.1, "Event queue | 4096 frames, then coalesce/drop"). Everything the spec says about the
-   behaviour at the edge - coalesce what can be coalesced, drop what cannot, tell the person - is
-   true, but it starts happening at a quarter of the depth the UI was written against, and the
-   spec's own test name `test_queue_overflow` is written for 4096. One of the two numbers is wrong.
-   I would raise `queueDepth` to 4096: 1024 events of a message list is a couple of screens, and
-   the memory cost of 4096 is a few hundred kilobytes of pointers. Not done, because a queue this
-   deep has never been compiled and the number is worth changing in the same commit that measures
-   it.
+1. **The queue depth is right, and I said it was wrong.** `QUEUE_DEPTH` in `crates/oblak/src/ipc.rs` is 4096 and `queueDepth` in `sidecar/queue.go` is 1024, and they are two different queues: the UI's bounded channel between the reader thread and the interface, and the sidecar's own queue between the socket reader and the writer. The spec's row is about `ipc::queue`, which is the first. Both numbers are right and nothing needs changing. This paragraph used to say one of the two was wrong and that the sidecar's should be raised; that was my misreading of which queue the row named, found by reading the Rust side, and the window chain has been corrected with it.
+
 2. **`reactions.get` is named and never called** (ui-spec §12.1, "reactions | message payload,
    `reactions.get` on demand"). Nothing in the sidecar calls it and no command exists to ask for
    it, while `docs/protocol.md` says of a Reaction "Slack can leave people out of a long list". So
