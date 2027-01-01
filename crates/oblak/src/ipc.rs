@@ -268,6 +268,7 @@ impl Ipc {
                 failed: 0,
                 dropped: Arc::new(AtomicU64::new(0)),
                 skipped: Arc::new(AtomicU64::new(0)),
+                inflight: Vec::new(),
             },
             tx,
             written,
@@ -301,6 +302,7 @@ impl Ipc {
             failed: 0,
             dropped: Arc::new(AtomicU64::new(0)),
             skipped: Arc::new(AtomicU64::new(0)),
+            inflight: Vec::new(),
         }
     }
 }
