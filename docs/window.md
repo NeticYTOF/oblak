@@ -233,4 +233,6 @@ The drawing is the real one. `examples/look.rs` builds the fixture app, wears th
 
 `render-frame.ps1` draws each `x y fg bg bold glyph` line as one cell: the background filled, the glyph in Consolas over it, eight pixels by sixteen. At 140x44 that is 1120x704, and the script prints the size it wrote, so the report carries the number rather than a guess.
 
-Report both paths and both pixel sizes, and say plainly that the cells come from the fixture. If the renderer fails, keep the text frames: they are the same render, one line per cell, and they can be read without an image.
+The example carries only the variants this branch can reach. `main` and `side` are the two he asked for, and they need nothing the branch lacks; the frames that called `open_thread`, `open_overlay` or `show(Tab)` are gone from `look.rs`, because those three methods are not on this branch and an example that does not build is a step that cannot run. They come back with the pass that puts those methods on `App`.
+
+Report both paths and both pixel sizes, and say plainly that the cells come from the fixture. **The report carries the images**: attach both PNGs, and look at them before they go - an image nobody opened is a claim, not evidence, and a screenshot is the one thing here that gets judged by eye. If the renderer throws, attach the two text frames instead and say the PNG step failed rather than handing back an image nobody has seen.
