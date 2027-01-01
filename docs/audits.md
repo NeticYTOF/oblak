@@ -2962,3 +2962,17 @@ code, but it means these two lines in the fake will never fail a test.
   answer has no change time) becomes `ts` on the wire draft, `CloudDraft.ts` keeps it, and the edit
   passes it to the delete. An answer with neither time sends no stamp and the delete goes without a
   guard, which is the honest failure rather than a made-up number.
+
+## two dispatch layers, and which one the binary uses
+
+Found on 1 January while asking, of each of the night's Go changes, which test would fail if the change were reverted. One answer was "none", and the reason is bigger than the change.
+
+`main()` builds a `client` and calls `serve`, which reaches `client.run`. That switches on six names - `hello`, `session`, `connect`, `login`, `login_cancel`, `logout` - and looks everything else up in the `commands` map. That is the live path.
+
+There is a second path: a `manager` with its own methods, reached through a `server` wrapper that the tests build. `newManager` has no non-test caller at all - four test call sites and its own definition in `sessions.go`. So `runtime.go`'s 64 manager methods, `sessions.go`'s 15 and `notify.go`'s 1 - 80 in all - are reachable only from tests.
+
+That is why the Activity mismatch survived: the layer that answers `{channels, threads, unread_channels, mentions, stale}` is the manager, and `TestActivityRoutesOverIPC` builds a manager. The binary asks the workspace, which answered `{found, why}` until tonight. A test asserting a shape on the manager layer is asserting a shape the binary does not produce.
+
+What this does not mean: the manager code is not necessarily wrong, and deleting 80 methods is not a night's work. It means every test that builds a manager should say which layer it is talking to, and the ones that describe a reply shape should be written against the live path - a client, a workspace, and a fake Slack, which is what `TestActivityRoutesOverIPC` looks like one line away from being.
+
+The check that produced this, so it can be repeated: `grep -n 'newManager(' sidecar/*.go` returns its definition and four test sites and nothing else, and `main()` names `newClient` and `serve`. If a caller outside the tests appears later, this paragraph is wrong and should be corrected with it.
