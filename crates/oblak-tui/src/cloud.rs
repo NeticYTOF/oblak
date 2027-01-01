@@ -59,6 +59,40 @@ impl App {
     }
 }
 
+
+impl App {
+    /// Put what is being written into the account, when it is not already there.
+    ///
+    /// The rule is the one that keeps this from writing the same draft on every focus loss:
+    /// ask only when the words differ from the last ones asked for. An existing cloud draft for
+    /// this channel is edited rather than written again, so the account holds one draft per
+    /// channel instead of a pile of them.
+    pub fn sync_cloud_draft(&mut self) {
+        if !self.live {
+            return;
+        }
+        let Some(key) = self.draft_key(None) else { return };
+        let text = self.draft.text().to_owned();
+        if text.trim().is_empty() {
+            return;
+        }
+        if self.sent_drafts.get(&key).is_some_and(|sent| *sent == text) {
+            return;
+        }
+        let Some(channel) = self.open_id().map(str::to_owned) else { return };
+        let existing = self
+            .cloud_drafts
+            .iter()
+            .find(|draft| draft.channel_id == channel && draft.thread_ts.is_empty())
+            .map(|draft| draft.id.clone());
+        match existing {
+            Some(id) => self.edit_cloud_draft(&id, &channel, &text, "", ""),
+            None => self.save_cloud_draft(&channel, &text, ""),
+        }
+        self.sent_drafts.insert(key, text);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::fixture;
@@ -99,5 +133,55 @@ mod tests {
         app.delete_cloud_draft("", "");
         assert_eq!(app.outbox.len(), 1, "one ask, and the empty id asked for nothing");
         assert_eq!(app.outbox[0].cmd, "delete_draft");
+    }
+
+    #[test]
+    fn the_same_words_are_asked_for_once() {
+        let mut app = fixture::app();
+        app.live = true;
+        app.draft.push_str("half a thought");
+
+        app.keep_drafts();
+        app.keep_drafts();
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert_eq!(asked, ["save_draft"], "a second keep with the same words asks for nothing: {asked:?}");
+
+        app.draft.push_str(" and more");
+        app.keep_drafts();
+        assert_eq!(app.outbox.len(), 2, "different words are a second ask");
+        assert_eq!(app.outbox[1].args["text"], "half a thought and more");
+    }
+
+    #[test]
+    fn an_existing_cloud_draft_is_edited_rather_than_written_again() {
+        let mut app = fixture::app();
+        app.live = true;
+        let channel = app.open_id().expect("a channel is open").to_owned();
+        app.cloud_drafts = vec![crate::cloud::CloudDraft {
+            id: "D7".into(),
+            channel_id: channel,
+            thread_ts: String::new(),
+            text: "older words".into(),
+        }];
+        app.draft.push_str("newer words");
+
+        app.keep_drafts();
+
+        let ask = app.outbox.pop().expect("an ask");
+        assert_eq!(ask.cmd, "edit_draft", "one draft per channel, so this one is changed");
+        assert_eq!(ask.args["draft_id"], "D7");
+        assert_eq!(ask.args["text"], "newer words");
+    }
+
+    #[test]
+    fn nothing_is_asked_for_before_the_session_is_live() {
+        let mut app = fixture::app();
+        app.live = false;
+        app.draft.push_str("half a thought");
+
+        app.keep_drafts();
+
+        assert!(app.outbox.is_empty(), "a draft is not written to an account that is not connected");
     }
 }

@@ -397,6 +397,8 @@ pub struct App {
     pub drafts: HashMap<String, String>,
     /// The account's own drafts, from `drafts`. the local ones above are what is being typed.
     pub cloud_drafts: Vec<crate::cloud::CloudDraft>,
+    /// The words last sent to the account for each draft key, so the same ones are not sent twice.
+    pub sent_drafts: HashMap<String, String>,
     /// The message that is being changed, while one is.
     pub editing: Option<At>,
     pub complete: Option<Complete>,
@@ -502,6 +504,7 @@ impl App {
             reply_draft: Draft::default(),
             drafts: HashMap::new(),
         cloud_drafts: Vec::new(),
+        sent_drafts: HashMap::new(),
             editing: None,
             complete: None,
             status: String::new(),
@@ -634,7 +637,7 @@ impl App {
     }
 
     /// What a draft is kept under: where it would go.
-    fn draft_key(&self, thread: Option<&str>) -> Option<String> {
+    pub(crate) fn draft_key(&self, thread: Option<&str>) -> Option<String> {
         let channel = self.open_id()?;
         Some(match thread {
             Some(root) => format!("{channel}:{root}"),
@@ -662,6 +665,7 @@ impl App {
             let key = self.draft_key(Some(&root));
             self.put_away(key, reply);
         }
+        self.sync_cloud_draft();
     }
 
     /// What did not get there is something to be sent again, and not to be lost.
