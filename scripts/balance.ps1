@@ -97,6 +97,43 @@ function Find-StrayKeys($path) {
     return $hits
 }
 
+
+# --- 4. a .rs file nothing declares -------------------------------------------------
+#
+# Rust compiles a file only if its parent module says `mod name;`. A file with no such line is
+# not part of the crate: it is text. Five of those turned up in src/ui/ in one night, 68 KB with
+# 15 tests in it, and nothing said so. They are named here as exceptions because they are work
+# waiting for the UI pass (docs/ui-uncompiled.md), not because they are fine.
+$undeclaredOk = @(
+    'crates\oblak-tui\src\ui\card.rs',
+    'crates\oblak-tui\src\ui\side.rs',
+    'crates\oblak-tui\src\ui\talk.rs',
+    'crates\oblak-tui\src\ui\write.rs',
+    'crates\oblak-tui\src\ui\tests.rs'
+)
+
+function Test-Declared($file, $root) {
+    $name = $file.Name
+    if ($name -in @('lib.rs', 'main.rs', 'mod.rs')) { return $true }
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($name)
+    $dir = $file.DirectoryName
+    $parent = Split-Path $dir -Parent
+    $leaf = Split-Path $dir -Leaf
+    $candidates = @(
+        (Join-Path $dir 'mod.rs'),
+        (Join-Path $parent ($leaf + '.rs')),
+        (Join-Path $parent 'lib.rs'),
+        (Join-Path $parent 'main.rs')
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path $c) {
+            $text = [regex]::Replace([System.IO.File]::ReadAllText($c), '(?s)(?<![A-Za-z0-9_])(?:b?r)(#*)".*?"\1', '""')
+            if ($text -match ('(?m)^\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+' + [regex]::Escape($stem) + '\s*;')) { return $true }
+        }
+    }
+    return $false
+}
+
 $files = Get-ChildItem (Join-Path $Root 'crates') -Recurse -Filter '*.rs'
 $faults = 0
 foreach ($f in $files) {
