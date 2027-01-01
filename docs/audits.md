@@ -794,6 +794,37 @@ under `omitempty` that Rust does not default. Rust defaults nearly everything on
 why those do not appear here. Items 1 to 4 were one-word fixes each and are made; the fault worth
 remembering is item 5, where the sidecar itself used two names for one fact.
 
+### the builder decides the name, not the struct, 2 jan
+
+The method fault, named plainly, because it bit me twice in twenty minutes: I compared Rust field
+names against Go struct tags without asking which builder produces the payload the Rust path
+decodes. The channel page and the person card are both maps built by their own functions, both were
+already read correctly, and both got "fixed" wrong before I found the builder. The Rust side reads
+the name of the payload it decodes, and the builder is decided by the command, not by the struct.
+Before changing a name, find the function that builds that answer and read the key it writes.
+
+The same fact, two spellings, split by builder. Go side, not fixed tonight:
+
+- `member`: `channelRowOf` (`runtime.go:655`, the channel page and the channel header) writes
+  `member`. `wireChannel` (`wire.go:39`, the sidebar), every `channel_upsert` event
+  (`runtime.go:2313`, `2330`, `2467`) and the fake Slack (`demo.go:589`, `984`) write `is_member`.
+- `archived`: `channelRowOf` writes `archived`, and so does the archive event (`runtime.go:2912`).
+  `wireChannel` (`wire.go:39`), the channel info struct (`wire.go:437`) and the fake Slack write
+  `is_archived`.
+- `deleted` on a person: the person card (`runtime.go:1587`) and the people search rows
+  (`runtime.go:2277`) write `deleted`. `wireUser` (`wire.go:70`, the users list) writes
+  `is_deleted`.
+- `timezone` on a person: the card writes `timezone`. `wireUser` and the fake Slack (`demo.go:159`)
+  write `tz`.
+- `is_bot`, `client_id`, `pinned`, `is_broadcast`: one spelling each, no disagreement.
+
+One fault of the same family was fixed in `bc781b1`: `apply_history` wrote `is_deleted: false` into
+every row it built, so a deleted message in a history page read as live however the wire spelled it.
+Checked against the builder first, the way it should have been done the other two times: the history
+page carries `[]wireMessage` (`runtime.go:561`), built by `toWireMessage` (`runtime.go:698`), which
+sets `Deleted = subtype == "tombstone"` and blanks the text. The name it sends is `deleted`, and the
+row now reads it.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
