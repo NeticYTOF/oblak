@@ -55,6 +55,10 @@ func newAPI(base, token, cookie string) *api {
 type apiError struct {
 	Code    string
 	Message string // what to say when the code alone is not enough
+	// Transient says the same call could work in a moment. Slack's error tables list
+	// these as the server failing rather than the request, and anything that decides
+	// whether to try again should read this instead of matching the code string.
+	Transient bool
 }
 
 func (e *apiError) Error() string {
@@ -127,8 +131,19 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 	}
 	if !env.OK {
 		switch env.Error {
-		case "invalid_auth", "not_authed", "token_revoked", "account_inactive":
+		case "invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive":
 			return fmt.Errorf("%w: %s", errSessionDead, env.Error)
+		case "ratelimited":
+			// documented for every method we use, and it arrives as ok:false in a 200 body
+			// as well as behind a 429. the wait is in the same header either way, and without
+			// reading it here the client shows an error where it should have waited.
+			seconds, err := strconv.ParseUint(resp.Header.Get("Retry-After"), 10, 32)
+			if err != nil {
+				seconds = 30
+			}
+			return &rateLimit{max(seconds, 1)}
+		case "fatal_error", "internal_error", "service_unavailable", "request_timeout":
+			return &apiError{Code: env.Error, Transient: true}
 		case "":
 			return errors.New("slack said not ok with no error code")
 		default:
