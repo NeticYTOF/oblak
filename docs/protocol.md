@@ -93,7 +93,7 @@ mark_read{channel_id, ts}  mark_unread{channel_id, ts}
 mark_thread{channel_id, root_ts, ts}  subscribe_thread{channel_id, root_ts, on}
 threads{}                               → found[], unread
 activity{}                              → found[], why
-drafts{}  draft{draft_id}  save_draft{channel_id, text, thread_ts?}  edit_draft{draft_id, channel_id, text, ts?}  delete_draft{draft_id, ts?}  -> drafts[], draft{}  (a workspace without cloud drafts says no_cloud_drafts)
+drafts{}  draft{draft_id}  save_draft{channel_id, text, thread_ts?}  edit_draft{draft_id, channel_id, text, ts?}  delete_draft{draft_id, ts?}  -> drafts[], draft{}  (a workspace without cloud drafts says no_cloud_drafts; the shapes are inferred, see audits 37.4)
 search{query, kind, page?}              → found[] or files[], total, page
 files{channel_id?}                      → files[{file, user_id, at}]
 

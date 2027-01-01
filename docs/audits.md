@@ -801,9 +801,13 @@ Every test in this tree runs against a fake Slack that answers what the test tol
 the sidecar handles a reply. It cannot prove what Slack actually replies. Four things need a real account and a
 real token, and each is small enough that the first sign-in settles it.
 
-- Whether `drafts.list` wants a form post (what the sidecar sends) or a JSON body. The failure is visible on the
-  first real sign-in as Slack's own error in the `error` field. If it wants JSON, the post helper in `client.go`
-  is the one place to change.
+- Whether the draft endpoints take what the sidecar now sends. **the five draft commands were written on
+  shapes inferred from another client** (c3-oss/slack-mcp-server, `pkg/provider/edge/drafts.go`, whose comments
+  say they were verified live) and from the other branch of this repository, not from an answer we have seen: a
+  form post for `drafts.list`, `blocks` plus `destinations` plus `is_from_composer` for `drafts.create`, and a
+  `client_last_updated_ts` padded to microseconds for `drafts.delete`. one sign-in confirms or kills all three at
+  once, and Slack's own `error` code says which. if `drafts.list` wants JSON, the post helper in `client.go` is the
+  one place to change.
 - Whether `search.messages` works with an `xoxc` token on a free plan. The command exists and reports Slack's
   code when it refuses, which is what makes the fallback message possible. `invalid_auth` there means the plan
   or the token, and the message should not claim to know which.
@@ -2579,8 +2583,12 @@ every question in this document that the tree cannot answer, collected so that o
 them together rather than one at a time. this is the list to read before touching a real workspace,
 and the reason a ten-minute session is worth more than another night of reading.
 
-1. **does `drafts.list` take a form or a JSON body on a free plan?** the sidecar sends a form and
-   the reply is unverified. (section 22)
+1. **do the draft endpoints take what the sidecar now sends?** the five draft commands (`drafts`, `draft`,
+   `save_draft`, `edit_draft`, `delete_draft`) are written on **inferred** shapes: a form post for `drafts.list`,
+   `blocks` + `destinations` + `is_from_composer` for `drafts.create`, and a `client_last_updated_ts` padded to
+   microseconds for `drafts.delete`. they come from another client that says it verified them live, not from an
+   answer we have seen here. one `drafts.list` on a real workspace settles the first, one `save_draft` settles the
+   second, and the third only matters when a draft was changed on another device. (section 22)
 2. **does `search.messages` work at all on a free plan?** the command exists; whether a free
    workspace answers it is Slack's to say. (section 22)
 3. **which keys does `start_args` take for typing and presence?** the socket is opened with a
