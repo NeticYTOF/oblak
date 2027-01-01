@@ -2976,3 +2976,18 @@ That is why the Activity mismatch survived: the layer that answers `{channels, t
 What this does not mean: the manager code is not necessarily wrong, and deleting 80 methods is not a night's work. It means every test that builds a manager should say which layer it is talking to, and the ones that describe a reply shape should be written against the live path - a client, a workspace, and a fake Slack, which is what `TestActivityRoutesOverIPC` looks like one line away from being.
 
 The check that produced this, so it can be repeated: `grep -n 'newManager(' sidecar/*.go` returns its definition and four test sites and nothing else, and `main()` names `newClient` and `serve`. If a caller outside the tests appears later, this paragraph is wrong and should be corrected with it.
+## the eighty manager methods, sorted
+
+Each of the eighty was matched against the `commands` map, and the ones that did not match by name were read. Four groups.
+
+**Thirty-one with a live twin of the same name** (the job exists in the map, the method exists because a test calls it): `activity`, `bookmarks`, `channelInfo` (`channel_info`), `deleteDraft`, `directory`, `drafts`, `emoji`, `files`, `history`, `invite`, `kick`, `markRead`, `openDM` (`open_dm`), `permalink`, `person`, `pin`, `pins`, `react`, `saveDraft`, `saveFile`, `search`, `send`, `setPresence`, `setStatus`, `setTopic`, `sidebar`, `snooze`, `thread`, `typing`, `upload`, `usergroups`.
+
+**Twenty-three that are the manager's own plumbing, not commands** (the client has its own of each, or does not need one): `closeAll`, `closeOne`, `connect`, `connectAll`, `dispatch`, `dispatchSafe`, `emit`, `errorsFor`, `frameLoop`, `get`, `guardLoop`, `lastErrorFor`, `markExpired`, `note`, `noteError`, `notifier`, `putUploadBytes`, `queueDepth`, `queueFrame`, `reactionsFor`, `recoverFrame`, `startSocket`, `takeUpload`.
+
+**Nineteen command-shaped with a live twin under a different name**: `archiveChannel` (`archive`), `channels` (`sidebar`), `conversationOpen` (`open_dm`), `createChannel` (`create`), `deleteMessage` (`delete`), `editMessage` (`edit`), `followThread` (`subscribe_thread`), `joinChannel` (`join`), `leaveChannel` (`leave`), `members` (`directory` with kind members), `people` (`directory` with kind users), `ownProfile` (`person`), `renameChannel` (`rename`), `saveThumb` (`thumb`), `searchFiles` (`search` with kind files), `unsnooze` (`snooze`), `uploadBegin`, `uploadCommit`, `uploadCancel` (all three are `upload` on the live path).
+
+**Seven with no live twin at all**: `diagnostics`, `dnd`, `markAllRead`, `prefs`, `presence`, `setPref`, `workspaces`.
+
+That last group is the paragraph that matters. Those seven are the manager's command set, and they are exactly the names this TUI was asking into a switch that had no handler for them - the same list that came out of the adapter audit as nine dead sends, with `connect_all` and `upload_cancel` alongside. The TUI was written against the manager layer, the layer the binary does not build. That is why nine of its asks went nowhere, why the renames were repair rather than tidying, and why the Activity card drew empty while a test said its shape was right.
+
+Two ways forward, and they are the same choice as the reply-shape one: either the live layer grows the seven commands the TUI wants, or the TUI stops asking for them. Tonight did the second for all seven, with a comment at each site. If the first is what he wants, the work is seven handlers in `commands.go`, and this page says which seven.
