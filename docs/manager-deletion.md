@@ -58,11 +58,23 @@ frame).
 - **Tests that only exercise the manager** and go with it: `runtime_test.go`, `emitstall_test.go`
   (the only `newManager` caller), `notify_test.go`, `notify_names_test.go`. That is most of the Go
   test mass in those areas - `runtime_test.go` alone is the largest file in the package.
-- **Tests that pass a `*manager` through a helper but test something else**: `activity_threads_test.go`
-  (`threadRow(t, m *manager, ...)`, `followed(...)`) and `slackerrors_test.go`. These need their
-  helpers rewritten to take the fake Slack directly, not deleted. That is the fiddly part and it is
-  its own commit.
-- **`session_local_test.go`** builds a manager too; check it the same way.
+- **The test package cannot build today, before any deletion.** `server`, `newServer` and `serveWith`
+  are declared nowhere in the repo (every `.go` file under it was checked), and nine test files use
+  them: `activity_test.go` (7 references), `commandreply_test.go`, `e2e_test.go`, `firstfive_test.go`,
+  `ipcwiring_test.go`, `last_error_test.go` (3), `panicguard_test.go`, `runtime_test.go` (2),
+  `slackerrors_test.go` (4). They are manager-era harness names: what answers commands now is `client`,
+  and the loop is `serve(r io.Reader, c *conn, k *client)` at `ipc.go:137`. So the first step is not a
+  rewrite of three helpers, it is putting the harness back over `client`.
+- **Manager-era names are 287 references across 71 test files** (`*manager`, `newManager`,
+  `managerWith`, `managerWithUser`, `dispatchMsg`, `.m.sessions`, `live{`, `m.get(`). The per-file
+  sweep is a workstream of its own, and it is the real cost of the deletion, not the three files.
+- **`activity_threads_test.go` has nothing to repoint at.** Its three manager tests drive the notifier's
+  thread table through frames and read it back through `m.activity`. The workspace's `activity` builds
+  thread rows from Slack's feed and keeps no table (section 5b), so those tests go with `notify.go`
+  rather than being rewritten. The fourth test in the file builds a `newNotifier` directly and goes with
+  `notify.go` too.
+- **`session_local_test.go`** has one manager test, and it has no workspace equivalent to repoint at,
+  because the workspace runtime lost the distinction it tests - see section 5a.
 - **The workspace side imports nothing from them** (section 1), so `go build ./...` should pass after
   each step. `go vet ./...` is the check that catches a leftover reference the build tolerates.
 - **The Go test count drops**: 570 test functions today; expect roughly 100 fewer, and the new number
@@ -73,10 +85,23 @@ frame).
 Each one ends with `go build ./...` (and `go vet ./...`) in the window. If a step does not build, the
 step is wrong, not the plan.
 
-1. **`sidecar: the manager tests stop taking a manager`** - rewrite the `*manager` helpers in
-   `activity_threads_test.go`, `slackerrors_test.go` and `session_local_test.go` to take what they
-   actually use (a fake Slack, a `*live`, a session record). No production file changes. Builds and
-   tests pass with the manager still present.
+1. **`sidecar: put the test harness back over client`** - add the three names the nine files use as
+   thin wrappers over the workspace runtime, in one test file: `type server struct { c *conn; k *client }`,
+   `func newServer(c *conn) *server { return &server{c, newClient(c)} }`, and
+   `func serveWith(r io.Reader, s *server) error { return serve(r, s.c, s.k) }`. Then repoint
+   `serverWith` (`slackerrors_test.go:29`) from `s.m.sessions["T1"] = &live{...}` to building a
+   workspace over the fake and `k.swap(w)`, which is how the workspace runtime opens one without a
+   handshake. No production file changes. This is the commit that lets `go test ./...` fail on
+   assertions instead of on missing names, which is the difference between a gate that can tell you
+   something and one that cannot.
+   Two more names those nine files use are `s.handle` and `s.guard`. `handle` is a one-line call to
+   `client.handle` and belongs in the shim. `guard(command, func())`
+   (`panicguard_test.go:16,42`, `commandreply_test.go:135`) is not a wrapper: it is the manager's
+   recover (`runtime.go:1103`), the same function section 2's `error` row is about, and the workspace
+   runtime has no equivalent. So step 1 stops at `handle` and leaves `panicguard_test.go` as the test
+   that step 5 brings back with the recover itself - a shimmed `guard` would either pass vacuously or
+   be the real code under a test name, and neither is worth having.
+   After it, the 71-file sweep, one file per commit.
 2. **`sidecar: delete runtime.go`** - the largest manager file, with `runtime_test.go` and
    `emitstall_test.go`. This is the step most likely to fail, because `runtime.go` declares the most
    names; if the build names something the workspace side uses, move that name into the file that uses
@@ -95,3 +120,35 @@ step is wrong, not the plan.
 
 Steps 1 to 4 are the deletion. Steps 5 and 6 are the part that makes the client's waiting arms live.
 Step 7 is the proof.
+
+
+## 5. what the deletion costs in behaviour
+
+Two things the manager does that the workspace runtime does not, both found while scoping the tests.
+Neither is an event, so section 2 does not cover them.
+
+**a. `connect` no longer tells "the record will not open" from "no such workspace".** The manager
+answers `errUnreadableSession` for a record it cannot open (`sessions.go:319`) and `errNoSuchWorkspace`
+for one that is not there (`:322`). The workspace loops `k.load()` (`client.go:212-222`), which is
+`loadAllSessions` and drops what it cannot open, then answers `errNoSession` for both. A person whose
+session file is corrupt is told the workspace does not exist, which sends them looking for the wrong
+problem - the exact confusion `TestConnectSaysWhenTheRecordWillNotOpen` (`session_local_test.go:31`)
+exists to prevent. `loadSessionsReport` already returns the count and `session.go` stays, so the fix
+sits inside `connect`: read through `loadSessionsReport`, and when the id is one of the unreadable ones
+return an error the client can word differently. Then port the test with it.
+
+**b. the notifier is state, not an event.** `notify.go` holds the follow table and the last reply ts per
+thread (`follow`, `followed`, `sawReply`, `followedThreads`, `lastReply`, bounded at `maxThreadTimes`),
+and it is what makes `thread_upsert` mean anything. The workspace's `activity` (`commands.go:1275`)
+builds its thread rows from Slack's activity feed (`foldActivity`, `commands.go:1787-1823`) and keeps
+nothing between calls, so deleting `notify.go` deletes the follow table rather than moving it. Whether
+that is a loss depends on what the UI does with `subscribe_thread` today: the command exists
+(`commands.go:57`) and its effect is exactly what `thread_upsert` would report. Decide that before
+step 4, not after.
+
+**c. no frame dedupe.** `notifierSeenMax` (512) is the manager's bounded set of frame keys, and Slack
+re-delivers frames after a reconnect, which is what it was for. The workspace's `frame` (`live.go:179`)
+and `message` (`live.go:289`) emit `message_new` for every frame with no seen-set; the only `seen` map
+on the workspace is people eviction (`client.go:313`). If the UI drops a repeated `ts` on insert this
+costs nothing; if it does not, a reconnect duplicates messages on screen. That is a one-line check in
+the UI's insert path and I cannot answer it from the sidecar.
