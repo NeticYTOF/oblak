@@ -73,6 +73,7 @@ channel_info{channel_id}                → channel
 directory{kind: users|channels|members, query?, channel_id?, cursor?}
                                         → users[] or channels[], next_cursor
 person{user_id}                         → user
+statuses{}                              statuses[{user_id, name, display_name, status_emoji, status_text}], count  (everyone who has one set, from the users this session has met; no expiry, because the record carries none)
 usergroups{}                            → usergroups[{id, handle, name}]
 
 send{channel_id, text, thread_ts?, broadcast?, client_id}   → message, client_id
