@@ -88,25 +88,24 @@ type wireFile struct {
 	// Size is what Slack sends. Bytes is the older name for the same number with its own
 	// tag, so a reader of Bytes sees zero rather than a guess.
 	Size int64 `json:"size,omitempty"`
-
 }
 
 type wireMessage struct {
-	ChannelID  string         `json:"channel_id"`
-	TS         string         `json:"ts"`
-	ThreadTS   string         `json:"thread_ts,omitempty"`
-	UserID     string         `json:"user_id,omitempty"`
-	BotName    string         `json:"bot_name,omitempty"`
-	Text       string         `json:"text"`
-	ReplyCount int            `json:"reply_count,omitempty"`
-	ReplyUsers []string       `json:"reply_users,omitempty"`
-	Reactions  []wireReaction `json:"reactions,omitempty"`
-	Files      []wireFile     `json:"files,omitempty"`
-	EditedTS   string         `json:"edited_ts,omitempty"`
-	IsSystem   bool           `json:"is_system,omitempty"`
-	Pinned     bool           `json:"pinned,omitempty"`
-	Broadcast  bool           `json:"is_broadcast,omitempty"`
-	ClientID   string         `json:"client_id,omitempty"`
+	ChannelID   string         `json:"channel_id"`
+	TS          string         `json:"ts"`
+	ThreadTS    string         `json:"thread_ts,omitempty"`
+	UserID      string         `json:"user_id,omitempty"`
+	BotName     string         `json:"bot_name,omitempty"`
+	Text        string         `json:"text"`
+	ReplyCount  int            `json:"reply_count,omitempty"`
+	ReplyUsers  []string       `json:"reply_users,omitempty"`
+	Reactions   []wireReaction `json:"reactions,omitempty"`
+	Files       []wireFile     `json:"files,omitempty"`
+	EditedTS    string         `json:"edited_ts,omitempty"`
+	IsSystem    bool           `json:"is_system,omitempty"`
+	Pinned      bool           `json:"pinned,omitempty"`
+	Broadcast   bool           `json:"is_broadcast,omitempty"`
+	ClientID    string         `json:"client_id,omitempty"`
 	UserName    string         `json:"user_name,omitempty"`
 	LatestReply string         `json:"latest_reply,omitempty"`
 	Subtype     string         `json:"subtype,omitempty"`
@@ -114,7 +113,6 @@ type wireMessage struct {
 	Cards       []wireCard     `json:"cards,omitempty"`
 	Deleted     bool           `json:"deleted,omitempty"`
 	Permalink   string         `json:"permalink,omitempty"`
-
 }
 
 type slackFile struct {
@@ -485,5 +483,4 @@ type wireDraft struct {
 	TS string `json:"ts,omitempty"`
 	// Updated is the stamp the older layer read, kept because drafts.go reads it.
 	Updated string `json:"updated,omitempty"`
-
 }

@@ -101,6 +101,7 @@ func TestUploadCancelFreesASlot(t *testing.T) {
 		}
 	}
 }
+
 // A transfer that is already moving stops when it is cancelled. The ticket is not the only thing
 // worth cancelling: a big file a person changed their mind about must not run to the end
 // (review-log 377).
