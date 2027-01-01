@@ -206,6 +206,8 @@ pub struct ActivityRow {
 pub struct Person {
     pub id: String,
     pub display_name: String,
+    /// The handle: Slack's `name` for a person, which is what a mention is typed by.
+    pub handle: String,
     pub real_name: String,
     pub title: String,
     pub email: String,

@@ -868,6 +868,7 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
     let flag = |key: &str| data.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
     app.person = Some(crate::app::Person {
         id: field("id"),
+        handle: field("name"),
         display_name: field("display_name"),
         real_name: field("real_name"),
         title: field("title"),
