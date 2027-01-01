@@ -2663,3 +2663,68 @@ the keys `handle` answers that no line of `HELP` mentions:
 that is not a defect in the help so much as a measure of how much of the keymap is reachable
 without being taught. whether the extra keys should be taught is a question for him, not for the
 table.
+
+### 37.6 the cards, one row per shape
+
+`Show` has thirty-one variants and `Then` fourteen, and between them they are the whole of what can
+be chosen from rather than typed. every row below is proved by the arm in `show_card` or `written`
+that answers it, by line, tonight's `cards.rs`.
+
+#### what a card can show
+
+| the card | what it is for | proof |
+| --- | --- | --- |
+| `Everything` | the hub: search messages and files, threads, mentions, Later, drafts, scheduled, reminders, remind me, browse channels, people, files, new channel, new private channel, upload, send later, go back to a day | `everything()`, 829 |
+| `Channel` | join, topic, description, members, add somebody, search in it, pins, bookmarks, files, star, mute, notify level, move to a section, copy link, open in Slack, rename, leave, archive, close the conversation | `channel_card()`, 830 |
+| `Message` | react, reply, forward, save, remind, mark unread, pin, copy text, copy link, who reacted, links and files, follow thread, about the author, edit, delete | `message_card()`, 831 |
+| `Emoji` | the emoji list, searched, with the recent ones first | 832 |
+| `Who` | who reacted, one line per person, and "and N more" when Slack truncated the list | 838 |
+| `Forward` | the channels and people the person is in, channels first | 853 |
+| `Remind` | five fixed times, and "another time" for a written one | 865 |
+| `Links` | the files and links of one message; opens the only one, asks which when there are more | 878 |
+| `Person` | presence, status, name, handle, title, pronouns, email, phone, then message them, their files, remove from the channel | 879 |
+| `Members` | a directory listing of one channel | `asked`, 887 |
+| `Invite` | a search that adds whoever is chosen | `searched`, 888 |
+| `Sections` | the standard sections to move a channel into, and out of | 892 |
+| `Pins`, `Bookmarks`, `Files`, `FilesOf` | the three listings, one per channel or person | `asked`, 911-915 |
+| `Threads`, `Activity`, `Later`, `Scheduled`, `Reminders` | the five saved-things screens | `asked`, 916-923 |
+| `Search`, `SearchIn`, `SearchFiles` | messages, one channel, files; the first two ask as you type after a 250 ms pause | 924-951 |
+| `Drafts` | what is half written, one line per channel or thread | `drafts_card()`, 935 |
+| `Notify` | nothing, mentions, everything | 936 |
+| `Channels`, `People` | a search over the directory, asked at once | `searched`, 952-953 |
+| `Teams` | the workspaces, with sign out behind a confirmation | 954 |
+| `Status` | five usual ones with their times, something else, and clear it | `status_card()`, 976 |
+| `Snooze` | pause notifications for a fixed set of spans, and turn them back on | 977 |
+
+#### what a prompt can be written for
+
+| the prompt | what it sends | proof |
+| --- | --- | --- |
+| Topic, Description | `set_topic`, `set_purpose`, with the current text in the field | `written()`, 477-489 |
+| Rename, New channel, New private channel | `rename`, `create`; the name is lowercased and dashed by `channel_name` | 485-495 |
+| New section, Bookmark | `create_section`; `add_bookmark` from "url and a name", refused unless it is a web address | 495-505 |
+| Upload | `upload`, with what is written going along with the file | 507 |
+| Send later, Remind me, Remind me about this | `schedule`, `remind`, `save`; every one of them parsed by `when` | 511-521 |
+| Status | `set_status`, with `:emoji: words in 3h` read as three parts | 523 |
+| Go back to a day | jumps to the first message of that day; sends nothing | 524 |
+| Words that count as a mention | `set_keywords` | 525 |
+| What you do, What you are called | `set_profile` with `name` and `text` | 526 |
+
+#### what the surface says about Slack
+
+three things are worth stating as coverage rather than as code.
+
+1. **every prompt refuses empty input in words the person can act on**, not with a code: "it needs a
+   name", "it needs a link, and then what to call it", "say when: in 2h, at 17:00, tomorrow 9am,
+   monday 10:30". the hint in the card is an example of the syntax, not a description of it.
+2. **huddles, canvases, calls, apps and workflows have no card at all.** the channel card's last
+   line is "Open it in Slack", noted "huddles, canvases", which is the surface admitting what it
+   does not do. that is honest and it is also the largest gap in this table: those are the parts of
+   Slack that a terminal cannot draw, and pretending otherwise would cost more than it buys.
+3. **`Drafts` is the only card that is entirely the client's own.** everything else either reads
+   from Slack or asks it to do something; the drafts card is built from `state.json` and works with
+   no connection at all, which is why 36.2's bug in it mattered.
+
+`Then` and `Show` are also the cleanest measure of how much of the interface is data: thirty-one
+plus fourteen shapes, and the painter knows none of them by name. a new feature is a variant and an
+arm, which is what section 36 said and what makes the table short enough to keep true.
