@@ -880,15 +880,8 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::Browse(cursor) => match side.ipc() {
-                        Some(c) => {
-                            let mut args = serde_json::json!({
-                                "team_id": app.team_id,
-                                "limit": 200,
-                            });
-                            if !cursor.is_empty() {
-                                args["cursor"] = serde_json::Value::String(cursor);
-                            }
+                    Action::Browse(_cursor) => match side.ipc() {
+                        Some(_c) => {
                             // channels is gone: nothing dispatches it, so the browser asked, got an error and
                             // drew an empty list. the sidebar is the channel list this build has.
                         }
@@ -1127,7 +1120,7 @@ where
                         }
                         None => app.status = "no sidecar".into(),
                     },
-                    Action::SetPref { name: _name, on: _on } => match side.ipc() {
+                    Action::SetPref { name, on } => match side.ipc() {
                         Some(_c) => {
                             // set_pref is gone: nothing dispatches it, so every switch in the settings card was
                             // writing to a socket that had no handler behind it.
