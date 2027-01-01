@@ -1017,6 +1017,31 @@ Two more, not fixed because neither changes what a person sees:
   own comment says `stale` is left empty rather than guessed, so a cached Activity screen cannot say
   it is showing what was true a minute ago. The code knows; the screen does not.
 
+### five stubs that said a command was gone, 2 jan
+
+`main.rs` had five action arms that did nothing, each with a comment saying why: the command is gone,
+nothing dispatches it. Checked against this sidecar's command table, two of the five claims were
+false, and a third was false in the same sentence.
+
+- **`mark_all_read`** was claimed gone. It is in the table (`commands.go:61`) and its answer has been
+  decoded on this side all along (`apply_mark_all_read`: marked, skipped and failed on one line, with
+  a test). So the `M` key, its two-press confirm and the decoder were all present and the middle was
+  a comment. Wired (`715f442`).
+- **`dnd`** was claimed gone, in the settings arm. It is in the table and answers
+  `{enabled, snooze, snooze_remaining, next_end}` (`commands.go:1845`), which is the snooze row the
+  settings screen draws. Asked for on the way in (`715f442`).
+- **`presence`** was claimed gone in the same sentence, and it is in the table too: it answers
+  `{presence: {<id>: state}}` (`commands.go:1852`), which is exactly what `apply_own_presence` reads.
+  Asked for the one id that matters (`e1c05b3`).
+
+True claims, left alone: `channels` (the browser uses `directory` with `kind: "channels"`),
+`set_pref` (the setters are `notify` and `set_keywords`), `upload_cancel`, and `workspaces` (the
+picker is `session`, which answers `sessions`).
+
+The pattern is the merge's shadow: a comment written while reading the other lineage's sidecar, left
+in place as if it described this one. It reads as diligence and it kills a feature. A stub is a claim
+about the sidecar, and a claim about the sidecar is checkable in one grep of the command table.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
