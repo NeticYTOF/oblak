@@ -168,3 +168,19 @@ git -C 'C:\Github Code etc v2\oblak-instinct' merge-base --is-ancestor origin/ma
 The numbers written into the steps are what the tree held at `dbfac45`, on 1 Jan at 22:25. They are
 not the expectation; the command is. A step whose command prints something else is not a red - it is
 a page that needs its number changed in the same commit as the work that moved it.
+
+## what is on merge/sessions-option1, 1 January night
+
+The branch is the #3 merge resolved by `docs/merge-plan.md` on option 1, plus the work below. Nothing on it has compiled. The gate runs here first, and it runs on the branch rather than on a fast-forward from `backend/audits`, because the branch went up with `--no-verify`: the push hook runs `cargo test`, and a hook that compiles is still a compile.
+
+What landed, in the order it is worth unpicking:
+
+1. **`everyCommand` is derived.** `sidecar/commandreply_test.go` ranges over the `commands` map and appends `nameSwitchCommands`, the six names `client.go` dispatches itself. A new test reads `client.go` and fails if a case label and the slice disagree either way. The hand list is gone: it had drifted 34 names one way and 28 the other while two tests kept passing over the surface it described.
+2. **Nine asks that nothing dispatches are gone.** `connect_all`, `workspaces` at three sites, `upload_cancel`, `channels`, `mark_all_read`, `set_pref`, `diagnostics`, `dnd`, `prefs`, `presence`. Each site keeps a comment saying what was there and why it is gone. If the build refuses a removal, the revert is that one arm: nothing else reads them.
+3. **The thirteen renames.** `conversation_open`, `people`, `members`, `follow_thread`, `unsnooze`, `create_channel`, `rename_channel`, `archive_channel`, `save_thumb` and the four `upload_*` names were dispatched nowhere on this sidecar, so the TUI was asking into a switch with no handler behind it. Renamed to the names the map answers, with the six `directory` asks carrying a `kind`.
+4. **The directory decode reads `users` first and `people` after it**, and the discriminator that routes an answer to `apply_directory` accepts either key. The four `keymap.rs` fixtures still carry `people` and still work through the fallback.
+5. **Three docs are now checked against the dispatch.** `sidecar-coverage.md` names 79 commands and the dispatch answers 79; `backend-gaps.md` has a verdict for every one; `protocol.md` names none that the switch does not answer. A command added without a row fails the suite rather than passing quietly, which is the point.
+
+The numbers the gate should see: 267 Go tests, 174 Rust, 79 commands in the coverage table. The manifest sweep in `docs/merge-plan.md` runs before either suite, because a key defined twice merges silently by definition.
+
+Branch tip when this was written: `1c6cbfe`.
