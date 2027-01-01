@@ -433,6 +433,14 @@ names where it is enforced and how a test catches it.
 | Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
 | History page | 50 default, 200 max | sidecar | `test_page_cap` |
 
+**State on this branch, 1 jan:** every `perf_*` and `test_*` in the last column above is a name to
+write, not a name that exists. The only two of them that do exist are `test_frame_limit` and
+`test_boot_commands`. Three of the module paths in the third column are not paths in this tree
+either: `store::window` was deleted (`docs/audits.md` 34), `imgcache` was never here and pictures
+are bounded by a count in `app.rs` (38), and `ipc::queue` is `crates/oblak/src/ipc.rs` (memory.md
+rule 6). The budgets themselves are still the budgets; what is missing is the instrument that would
+say whether they hold.
+
 **On this branch, 31 dec:** three rows above name things this tree does not have -
 `imgcache` (the decoded-image budget), the sidecar's caches, and the notifier's
 dedupe - and five of the test names in the table have no function here. The bounds
