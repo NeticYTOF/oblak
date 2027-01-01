@@ -7783,7 +7783,7 @@ mod tests {
         let open = app.open_channel.expect("a channel is open");
         let id = app.rows[open].id.clone();
         let name = app.rows[open].name.clone();
-        app.drafts.push((id.clone(), "half a thought".to_string()));
+        app.drafts.insert(id.clone(), "half a thought".to_string());
         let frame = frame_text(&app);
         // The sidebar draws `# general` with a space; the header draws `#general` without one, so
         // the space is what tells the row from the header of the channel it is a row for.
@@ -10132,12 +10132,8 @@ mod tests {
     fn the_drafts_list_names_the_ones_only_on_this_device() {
         let mut app = crate::fixture::app();
         app.drafts_open = true;
-        app.cloud_drafts = vec![(
-            "D1".to_string(),
-            "C1".to_string(),
-            "cloud words".to_string(),
-        )];
-        app.drafts = vec![("C2".to_string(), "half written".to_string())];
+        app.cloud_drafts = vec![crate::cloud::CloudDraft { id: "D1".into(), channel_id: "C1".into(), text: "cloud words".into(), ..Default::default() }];
+        app.drafts = std::collections::HashMap::from([("C2".to_string(), "half written".to_string())]);
         let frame = frame_text(&app);
         assert!(
             frame.contains("cloud words"),
@@ -10160,12 +10156,12 @@ mod tests {
             frame
         );
         // A channel with a cloud draft is listed once: the cloud copy is the one Slack keeps.
-        app.drafts = vec![("C1".to_string(), "also here".to_string())];
+        app.drafts = std::collections::HashMap::from([("C1".to_string(), "also here".to_string())]);
         assert_eq!(app.draft_rows().len(), 1);
         assert!(!app.draft_rows()[0].local, "the cloud copy wins");
         // An empty local draft is not a draft.
         app.cloud_drafts.clear();
-        app.drafts = vec![("C3".to_string(), "   ".to_string())];
+        app.drafts = std::collections::HashMap::from([("C3".to_string(), "   ".to_string())]);
         assert!(app.draft_rows().is_empty(), "{:?}", app.draft_rows());
     }
 

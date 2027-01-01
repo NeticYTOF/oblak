@@ -33,3 +33,4 @@ pub mod ui;
 pub use app::App;
 pub use apply::apply_line;
 pub use keymap::{handle, Action};
+pub use looks::Look;

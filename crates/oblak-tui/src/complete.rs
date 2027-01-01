@@ -762,12 +762,12 @@ mod tests {
     #[test]
     fn a_message_is_on_screen_before_it_is_sent_and_is_not_there_twice_after() {
         let mut app = fixture::app();
-        let before = app.messages.len();
+        let before = app.messages().len();
         typed(&mut app, "hello @alice");
         app.complete = None;
         app.send(false);
         assert!(app.draft.is_empty());
-        let made = app.messages.last().unwrap().clone();
+        let made = app.messages().last().unwrap().clone();
         assert_eq!((made.text.as_str(), &made.sending), ("hello <@U1>", &Sending::Going));
         let ask = app.outbox.pop().unwrap();
         assert_eq!((ask.cmd, ask.args["client_id"].as_str()), ("send", made.client_id.as_deref()));
@@ -780,8 +780,8 @@ mod tests {
         for line in [heard, reply] {
             crate::apply_line(&mut app, &serde_json::from_value(line).unwrap());
         }
-        assert_eq!(app.messages.len(), before + 1);
-        assert_eq!(app.messages.last().unwrap().sending, Sending::Done);
+        assert_eq!(app.messages().len(), before + 1);
+        assert_eq!(app.messages().last().unwrap().sending, Sending::Done);
     }
 
     #[test]

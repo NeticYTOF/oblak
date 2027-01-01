@@ -36,7 +36,7 @@ fn main() {
     }
     let mut app = fixture::app();
     app.theme.wear(Look::named(&args[0]).expect("a look"));
-    let last = app.messages.last().expect("a message");
+    let last = app.messages().last().expect("a message");
     let at = At { channel: last.channel_id.clone(), ts: last.ts.clone() };
     // Only the variants this branch can reach: `open_thread`, `open_overlay` and `show(Tab)`
     // are not on it, so the frames that needed them are gone rather than left to fail the
@@ -50,7 +50,7 @@ fn main() {
         Some("names") => app.write(|draft| draft.push_str("ask @")),
         Some("slash") => app.write(|draft| draft.push('/')),
         Some("signin") => app.sign_in = Some(SignIn::default()),
-        Some("empty") => app.messages.clear(),
+        Some("empty") => { app.take_messages(); },
         _ => app.draft = "looks *so* good, merging".into(),
     }
     let mut last = None;

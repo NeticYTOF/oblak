@@ -831,6 +831,14 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
             .unwrap_or_default()
             .to_string()
     };
+    // A draft's stamp is a number on the wire (sidecar/drafts.go: type draftSeconds int64)
+    // and a string in some answers, so both are read. Reading only the string left the
+    // delete-after-edit guard empty, which reads as a guard and protects nothing.
+    let stamp = |v: &serde_json::Value, key: &str| match v.get(key) {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    };
     app.cloud_drafts = payload
         .drafts
         .iter()
@@ -841,7 +849,7 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
             // thread draft in the same channel were one edit away from the wrong one
             thread_ts: field(v, "thread_ts"),
             text: field(v, "text"),
-            ts: field(v, "date_updated"),
+            ts: stamp(v, "date_updated"),
         })
         .filter(|draft| !draft.id.is_empty() && !draft.channel_id.is_empty())
         .collect();
@@ -4115,8 +4123,7 @@ mod tests {
     #[test]
     fn a_restored_draft_says_so() {
         let mut app = crate::fixture::app();
-        app.drafts
-            .push(("C1".to_string(), "half a thought".to_string()));
+        app.drafts.insert("C1".to_string(), "half a thought".to_string());
         apply_line(
             &mut app,
             &line(
@@ -4571,6 +4578,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         });
         apply_line(
             &mut app,
@@ -4633,6 +4641,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         });
         app.open_channel = Some(0);
         apply_line(
@@ -4680,6 +4689,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         });
         app.open_channel = Some(0);
         let rea = |name: &str, count: u32, mine: bool| oblak_store::Reaction {
@@ -4955,6 +4965,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         });
         app.open_channel = Some(0);
         apply_line(
@@ -5203,11 +5214,13 @@ mod tests {
             name: "one".to_string(),
             rows: vec![0],
             collapsed: false,
+            ..Default::default()
         });
         app.sections.push(Section {
             name: "two".to_string(),
             rows: vec![1, 2],
             collapsed: false,
+            ..Default::default()
         });
         app.rebuild_order();
         app.cursor = 2;
@@ -5238,6 +5251,7 @@ mod tests {
             name: "one".to_string(),
             rows: vec![0, 1],
             collapsed: false,
+            ..Default::default()
         });
         app.rebuild_order();
         app.open_channel = Some(1);
@@ -5272,6 +5286,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         }
     }
 

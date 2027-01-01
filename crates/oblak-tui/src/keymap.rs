@@ -6990,6 +6990,7 @@ mod tests {
             status: String::new(),
             is_bot: false,
             deleted: false,
+            ..Default::default()
         });
         app.person_open = true;
         match handle(&mut app, key(KeyCode::Enter)) {
@@ -7252,6 +7253,7 @@ mod tests {
             status: String::new(),
             is_bot: false,
             deleted: false,
+            ..Default::default()
         });
         app.person_open = true;
         app.draft.clear();
@@ -7639,7 +7641,7 @@ mod tests {
         let mut app = fixture::app();
         app.drafts_open = true;
         app.cloud_drafts = vec![crate::cloud::CloudDraft { id: "D1".into(), channel_id: "C1".into(), text: "a".into(), ..Default::default() }];
-        app.drafts = vec![("C2".to_string(), "b".to_string())];
+        app.drafts = std::collections::HashMap::from([("C2".to_string(), "b".to_string())]);
         handle(&mut app, key(KeyCode::Down));
         assert_eq!(app.draft_cursor, 1, "the local draft is a row too");
         match handle(&mut app, key(KeyCode::Enter)) {
@@ -7798,6 +7800,7 @@ mod tests {
             latest: String::new(),
             member: true,
             archived: false,
+            ..Default::default()
         });
         app.open_channel = Some(0);
         app.push_message(oblak_store::Message {
