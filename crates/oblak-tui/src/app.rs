@@ -423,8 +423,13 @@ pub struct DraftRow {
     pub local: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Section {
+    /// Slack's id for the section, and what kind of section it is: `id` and `kind` on
+    /// wireSection (`sidecar/wire.go`, filled at `commands.go:367`). The client dropped both,
+    /// and move_section/delete_section take the id.
+    pub id: String,
+    pub kind: String,
     pub name: String,
     pub rows: Vec<usize>,
     pub collapsed: bool,

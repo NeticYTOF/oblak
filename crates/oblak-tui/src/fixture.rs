@@ -63,16 +63,19 @@ pub fn app() -> App {
             name: "Priority".into(),
             rows: vec![0, 1, 4],
             collapsed: false,
+            ..Default::default()
         },
         Section {
             name: "Channels".into(),
             rows: vec![2, 3],
             collapsed: false,
+            ..Default::default()
         },
         Section {
             name: "Direct messages".into(),
             rows: vec![5, 6],
             collapsed: false,
+            ..Default::default()
         },
     ];
     app.rows = rows;

@@ -50,6 +50,12 @@ struct SidebarChannel {
 
 #[derive(Deserialize)]
 struct SidebarSection {
+    /// Slack's section id and kind, which wireSection sends (sidecar/wire.go, commands.go:367)
+    /// and this decode used to drop: move_section and delete_section are keyed by the id.
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    kind: String,
     name: String,
     #[serde(default)]
     channel_ids: Vec<String>,
@@ -2318,6 +2324,8 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
         .sections
         .iter()
         .map(|s| Section {
+            id: s.id.clone(),
+            kind: s.kind.clone(),
             name: s.name.clone(),
             rows: s
                 .channel_ids
