@@ -119,17 +119,14 @@ a red in any of those is the window working, not the window failing.
 
 ## if only the drafts write path is red
 
-`eacf050` is the last thing that went in on purpose: `sync_cloud_draft`, which writes a draft to the
-account after it is put away, and the three tests around it. it touches `cloud.rs` and `app.rs` and
-nothing else. **if it is the only red, revert in this order.** `git revert --no-edit 524d0e9` first, then
-`git revert --no-edit 1c01256`, then, only if the write path is still red, `git revert --no-edit
-eacf050`. the first two are later changes to the same function - the reply draft, and the stamp
-the delete is guarded with - and reverting the oldest one under them would leave the newest
-changes with nothing to apply to. 1c01256 was the
-later change to the same function, the stamp the delete is guarded with, and reverting `eacf050`
-under it would leave that stamp with nothing to guard. if the write path is still red after that,
-`git revert --no-edit eacf050`. then run the same tests again. nothing else moves, and the drafts read path, the sidecar's
-five commands and everything else of 1 jan stays.
+`eacf050` is where the drafts write path went in: `sync_cloud_draft`, which writes a draft to the
+account after it is put away, the field and the call in `app.rs`, and three tests. two later commits
+changed the same function - `1c01256` gave the delete its stamp, `524d0e9` made a reply a draft too.
+**if the write path is the only red, revert in this order**: `524d0e9`, then `1c01256`, then, only if
+it is still red, `eacf050`. newest first, because each of the later two edits the function the one
+before it wrote, and reverting the oldest under them leaves the newer changes with nothing to apply
+to. run the tests again after each. nothing else moves: the drafts read path, the sidecar's five
+commands and everything else of 1 jan stays.
 
 the same is true of the three tests it added: they are in `cloud.rs`'s tests module and go with it.
 
