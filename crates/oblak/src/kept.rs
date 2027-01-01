@@ -123,6 +123,9 @@ impl Kept {
     /// and a message entered at the last moment is gone.
     pub fn close(&mut self, app: &mut App) -> Option<String> {
         app.refuse();
+        // what was on its way is in the composer now, and a close that does not put it
+        // away loses the message the person was writing
+        app.keep_drafts();
         app.leave();
         self.save(app)
     }
@@ -204,6 +207,7 @@ mod tests {
         assert!(app.show_pictures);
         app.team_id = "T1".into();
         app.draft.push_str("half a thought");
+        let first = app.sections[0].name.clone();
         app.fold(0);
         app.recent = vec!["tada".into()];
         app.keep_drafts();
@@ -214,7 +218,7 @@ mod tests {
         assert_eq!((next.team_id.as_str(), next.last_open.as_deref()), ("T1", Some("C2")));
         assert_eq!((next.last_in["T1"].as_str(), next.recent[0].as_str()), ("C2", "tada"));
         assert_eq!(next.drafts["C2"], "half a thought");
-        assert!(next.folded.contains("Starred"));
+        assert!(next.folded.contains(&first), "the folded section, {first:?}, is folded the next time");
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
@@ -266,7 +270,7 @@ mod tests {
         let mut kept = Kept::read(Some(path.clone()));
         let mut app = oblak_tui::fixture::app();
         app.team_id = "T1".into();
-        let said = kept.save(&app);
+        let _ = kept.save(&app);
 
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
@@ -274,7 +278,7 @@ mod tests {
             "a file that could not be read is not written over"
         );
         assert!(kept.path.is_none(), "nothing is saved this run");
-        assert!(said.is_some(), "and the person is told so");
+        assert!(kept.said.is_some(), "and the person is told so, when the file is read");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -343,14 +347,10 @@ mod tests {
         let mut app = oblak_tui::fixture::app();
         app.team_id = "T1".into();
         // what the binary holds when the loop ends: a send that went out and was never answered
-        app.sent(
-            1,
-            oblak_tui::app::Ask {
-                cmd: "send",
-                args: serde_json::json!({"channel_id": "C2", "client_id": "k1", "text": "half a thought"}),
-                ..Default::default()
-            },
-        );
+        // `say` is the real path: it puts the message in the list as Going and asks for it. The
+        // ask alone is not the state `refuse` reads - that is the list, so the message has to be
+        // in it for this to be the thing the test is named for.
+        app.say("C2", None, "half a thought", false);
 
         let said = kept.close(&mut app);
 
