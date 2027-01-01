@@ -176,6 +176,11 @@ workspace it asked for.
   succeeded before the error was raised, so a retried write can write twice. The marking is
   there for the screen - say what happened and let the person ask again - and for a read that
   somebody chooses to repeat.
+- **One reply is one thing.** A reply carries an answer or an error, never both. A command
+  that did part of its work says so in the error's words and the screen shows the rest from the
+  next read: an edit that wrote the new draft and failed to delete the old one is an error whose
+  words say drafts holds two, not a reply carrying an error and a draft at once. Every consumer
+  would have to learn a shape that exists for one case.
 - **Rate limits are visible.** `ratelimited` carries `retry_after`. Slack sends that code
   two ways, behind a 429 and inside an `ok:false` body, and both become the same thing here:
   the wait is read from the same header, and 30 seconds is used when it is missing. The UI
