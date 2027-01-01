@@ -115,8 +115,29 @@ func (e *rateLimit) Unwrap() error { return errRateLimited }
 // error string, it is an HTTP status with Retry-After, and it is reported as
 // errRateLimited with the wait in seconds.
 func (a *api) call(ctx context.Context, method string, form url.Values, out interface{}) error {
+	err := a.once(ctx, method, form, out, false)
+	if err == nil || !errors.Is(err, errSessionDead) {
+		return err
+	}
+	// The header was refused. Slack documents the bearer header for the Web API, but an xoxc
+	// token from a browser session is the kind clients usually send as a body field, so the
+	// same call is tried once more with the token in the body. Loud rather than silent: a
+	// client that cannot sign in is worse than a token in a body, and a line in the log is
+	// what makes this a decision somebody can find instead of a habit nobody knows about.
+	logf("the bearer header was refused (%v); retrying once with the token in the body", err)
+	body := url.Values{}
+	for k, v := range form {
+		body[k] = v
+	}
+	return a.once(ctx, method, body, out, true)
+}
+
+func (a *api) once(ctx context.Context, method string, form url.Values, out interface{}, bodyToken bool) error {
 	if form == nil {
 		form = url.Values{}
+	}
+	if bodyToken {
+		form.Set("token", a.token)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+method, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -126,7 +147,9 @@ func (a *api) call(ctx context.Context, method string, form url.Values, out inte
 	// The token goes in a header, not the body. A proxy that logs request bodies is common,
 	// and a header is not in that log; a body field is. Slack's web API takes the bearer
 	// header, and the cookie beside it is what makes an xoxc session work.
-	req.Header.Set("Authorization", "Bearer "+a.token)
+	if !bodyToken {
+		req.Header.Set("Authorization", "Bearer "+a.token)
+	}
 	req.Header.Set("Cookie", a.cookie)
 	req.Header.Set("User-Agent", "Mozilla/5.0 oblak/0.1")
 
