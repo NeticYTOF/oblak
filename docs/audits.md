@@ -1056,6 +1056,41 @@ position, though the picker gets its list from `session` and does not need it. T
 alive from the Go side and cannot be reached from the client - which is why "the sidecar has no
 handler for it" was half true: it has one, and nothing dispatches it.
 
+### two runtimes in one sidecar, and only one of them is constructed, 2 jan
+
+The largest thing found tonight, and the one a compiler cannot see.
+
+- `main.go:47` builds `k := newClient(c)`; `main.go:58` runs `serve(os.Stdin, c, k)`. That is the whole
+  production wiring.
+- `newManager(c)` - the constructor for the other runtime, the one in `sessions.go`, `runtime.go`,
+  `live.go`, `notify.go` and `quiet.go` - is called in exactly one place in the tree:
+  `emitstall_test.go:58`. A test. Nothing in the binary calls it.
+
+So the manager half is compiled, unit-tested in isolation, and dead in the real process. What runs is
+the `client`/`workspace` half: `client.go`, `commands.go`, `drafts.go`, `files.go`, `login.go`,
+`socket.go`, `wire.go`, `demo.go`, `ipc.go`.
+
+Consequences, each of which corrects something written above:
+
+1. **Events only the manager emits never fire in production**: `send_result`, `upload_progress`,
+   `upload_failed`, `save_progress`, `members_changed`, `thread_upsert`, and the manager's `error`.
+   The workspace runtime has its own names for the rest - `reaction` for `reactions_changed`,
+   `presence` for `presence_changed`, `read` for `read_state_changed` - which is why the client
+   reading both vocabularies was the right call. There is no second name for a failed send, an upload
+   in progress, a member count, or a followed thread.
+2. The `send_result` error path fixed tonight (`285192a`) reads an event nothing emits in the binary.
+   The fix is right and the source is absent. Same for the client's thread-follow state and the
+   header's member count.
+3. The diagnostics finding is the other way round from how it was written above: the rich answer
+   belongs to a manager that is never built, so the fix is not "route the command to the manager" -
+   it is to grow the workspace's answer, or to construct the manager.
+4. `uploadCancel` (`runtime.go:1998`) is unreachable for this reason too, not only because no name
+   reaches it.
+
+A green build is green with half the sidecar dead, which is worth knowing before anything is merged to
+main. The decision - construct the manager and make the client a thin front for it, or delete the
+manager and grow the workspace runtime the seven missing events - is his, and neither is tonight's.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
