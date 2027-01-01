@@ -782,7 +782,8 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 		}
 		d.mu.Lock()
 		d.next++
-		one := obj{"id": fmt.Sprintf("DR%d", d.next), "channel_id": channel, "text": text, "date_created": time.Now().Unix()}
+		one := obj{"id": fmt.Sprintf("DR%d", d.next), "channel_id": channel, "text": text,
+			"date_created": time.Now().Unix(), "date_updated": time.Now().Unix()}
 		if thread != "" {
 			one["thread_ts"] = thread
 		}

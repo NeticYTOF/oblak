@@ -468,4 +468,7 @@ type wireDraft struct {
 	ThreadTS  string `json:"thread_ts,omitempty"`
 	Text      string `json:"text"`
 	Created   int64  `json:"created,omitempty"`
+	// TS is the stamp this draft was last seen at, and the delete that follows an edit is
+	// guarded with it. empty means the answer carried no time at all.
+	TS string `json:"ts,omitempty"`
 }

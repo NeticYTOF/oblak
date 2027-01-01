@@ -36,6 +36,7 @@ type draft struct {
 	ThreadTS string       `json:"thread_ts"`
 	Text     string       `json:"text"`
 	Created  draftSeconds `json:"date_created"`
+	Updated  draftSeconds `json:"date_updated"`
 	// the web client stores a draft as destinations and blocks, and a client that reads
 	// only channel_id and text sees a draft with no channel and no words in it
 	Destinations []draftDestination `json:"destinations"`
@@ -107,7 +108,18 @@ func (d draft) wire() wireDraft {
 	if text == "" {
 		text = draftText(d.Blocks)
 	}
-	return wireDraft{ID: d.ID, ChannelID: channel, ThreadTS: thread, Text: text, Created: int64(d.Created)}
+	// the stamp a delete is guarded with: when the draft last changed, or when it was made if
+	// the answer carries no separate change time. an answer with neither gives an empty stamp,
+	// and the delete then goes without a guard rather than with a made-up number.
+	stamp := d.Updated
+	if stamp == 0 {
+		stamp = d.Created
+	}
+	ts := ""
+	if stamp != 0 {
+		ts = strconv.FormatInt(int64(stamp), 10)
+	}
+	return wireDraft{ID: d.ID, ChannelID: channel, ThreadTS: thread, Text: text, Created: int64(d.Created), TS: ts}
 }
 
 func (a *api) draftsList(ctx context.Context) ([]draft, error) {

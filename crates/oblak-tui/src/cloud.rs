@@ -20,6 +20,11 @@ pub struct CloudDraft {
     pub thread_ts: String,
     #[serde(default)]
     pub text: String,
+    /// The stamp this draft was last seen at. The delete that follows an edit is guarded
+    /// with it, so a draft somebody changed on another device is not thrown away by this
+    /// one. Empty when the answer carried no time at all, and then there is no guard.
+    #[serde(default)]
+    pub ts: String,
 }
 
 impl App {
@@ -87,9 +92,9 @@ impl App {
             .cloud_drafts
             .iter()
             .find(|draft| draft.channel_id == channel && draft.thread_ts.is_empty())
-            .map(|draft| draft.id.clone());
+            .map(|draft| (draft.id.clone(), draft.ts.clone()));
         match existing {
-            Some(id) => self.edit_cloud_draft(&id, &channel, &text, "", ""),
+            Some((id, ts)) => self.edit_cloud_draft(&id, &channel, &text, "", &ts),
             None => self.save_cloud_draft(&channel, &text, ""),
         }
         self.sent_drafts.insert(key, text);
@@ -166,6 +171,7 @@ mod tests {
             channel_id: channel,
             thread_ts: String::new(),
             text: "older words".into(),
+            ts: "1700000000".into(),
         }];
         app.draft.push_str("newer words");
 
@@ -175,6 +181,10 @@ mod tests {
         assert_eq!(ask.cmd, "edit_draft", "one draft per channel, so this one is changed");
         assert_eq!(ask.args["draft_id"], "D7");
         assert_eq!(ask.args["text"], "newer words");
+        assert_eq!(
+            ask.args["ts"], "1700000000",
+            "the stamp the draft was last seen at goes with the delete"
+        );
     }
 
     #[test]

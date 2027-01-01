@@ -2947,11 +2947,10 @@ guarded by our own handlers before Slack sees them, so the fake's copy of them i
 is the right shape, because a refusal we can word ourselves is better than one that comes back as a
 code, but it means these two lines in the fake will never fail a test.
 
-- **The draft delete guard is not in force on the path that runs most.** `delete_draft` carries a
-  `ts` so a draft somebody changed on another device is not deleted out from under them, and
-  `delete_cloud_draft` passes it. `sync_cloud_draft` does not have one to pass: `CloudDraft` keeps
-  the id, the channel, the thread and the words, and not the timestamp it was last seen at. So every
-  edit made by the sync path deletes the old draft with an empty ts. The fix is a `ts` field on
-  `CloudDraft`, filled where the drafts answer is parsed, and passed through the edit call. It is
-  two files and a struct, so it is a job for a compiling window rather than for tonight, and it is
-  written here so it cannot be mistaken for done.
+- **The draft delete guard now applies on the path that runs most.** `delete_draft` sends
+  `client_last_updated_ts`, so a draft somebody changed on another device is not deleted out from
+  under them. `sync_cloud_draft` used to pass an empty one, because `CloudDraft` never kept the
+  stamp. A draft now carries its stamp the whole way: `date_updated` (or `date_created` when the
+  answer has no change time) becomes `ts` on the wire draft, `CloudDraft.ts` keeps it, and the edit
+  passes it to the delete. An answer with neither time sends no stamp and the delete goes without a
+  guard, which is the honest failure rather than a made-up number.
