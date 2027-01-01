@@ -20,6 +20,7 @@ pub enum Focus {
     /// there were only two, and that a thread longer than the pane needed no cursor of its own;
     /// that was overruled on 28 dec (review-log 485).
     Thread,
+}
 
 /// One pinned message: enough to list it and jump to it, and nothing that has to be
 /// fetched again to draw the list.
