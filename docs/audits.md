@@ -823,7 +823,7 @@ anything, so a switch to a team Slack refuses costs the person the session that 
 
 Three separate bites, one order:
 
-1. `client.go:212` swaps to nil before `authTest`. A refused team therefore leaves nothing open:
+1. `connect`'s swap to nil before the auth test swaps to nil before `authTest`. A refused team therefore leaves nothing open:
    the working workspace is cancelled, the refused one is not installed, and every command
    answers `no_session` until the person connects again. The person did nothing wrong and the
    thing they were using is gone.
@@ -1045,7 +1045,7 @@ Seen failing, before the fix, so the fix is the thing being tested:
   whose team is not the open one, this fix will still look like a reset to the person even
   though the session survived. Note it for Opus rather than touching it.
 - `listen()` against the fake answers `invalid_auth` to whatever it dials, so T1's socket is
-  refused twice, says `session expired` for T1 and stops dialling (`live.go:26-72`). It does
+  refused twice, says `session expired` for T1 and stops dialling (`live.go`). It does
   not cancel the workspace, which is why `was.ctx.Err()` stays nil and why `was.api.authTest`
   still answers afterwards. Do not add an assertion on the socket events here: this test is
   about the order of the swap.
@@ -1084,7 +1084,7 @@ What each of the new tests would fail on today, so a pass is not taken for a fac
 What is still open, and why it is not done:
 
 1. **One path for `emit`, §16 item 2.** The conn-level `emit` already just calls `emitWhile`
-   (`ipc.go:92`); the second path is the workspace fallback at `live.go:14`, which writes straight
+   (`ipc.go`); the second path is the workspace fallback at `live.go`, which writes straight
    out when a workspace has no queue. Tests that read the output synchronously depend on it, and
    the queue has never compiled. It waits for a green window, as §16 says.
 2. **A person who cannot be looked up is asked for again on every page**, §17 item 3. Still true.
@@ -1101,8 +1101,8 @@ What is still open, and why it is not done:
 §17 item 3, written up because the cost of getting it wrong is a name that goes missing rather
 than an error someone sees.
 
-`know` (`client.go:373`) starts a `look` for every id it has not met and is not already asking
-about. `look` (`client.go:401`) retries a rate limit three times and, for any other error, returns
+`know` (`client.go`) starts a `look` for every id it has not met and is not already asking
+about. `look` (`client.go`) retries a rate limit three times and, for any other error, returns
 without recording anything. So an id that `users.info` will never answer for - a deactivated
 account, a guest from another workspace, a wrong id in a message - is asked for again by the next
 page that names them. A page of two hundred messages names dozens of people, the sidecar draws a
@@ -1240,8 +1240,8 @@ The last file in the sidecar nobody had read line by line: 1467 lines, one funct
 can ask of Slack. Six findings, one of them worth a fix before the window.
 
 1. **A rate limit while reading saved items or the activity feed is drawn as "those messages are
-   gone".** `each` (`commands.go:993`) runs up to six `conversations.replies` at a time and throws
-   every error away: `out[i], _ = w.one(...)` (`:1003`). A `saved` screen is up to forty of those
+   gone".** `each` runs up to six `conversations.replies` at a time and throws
+   every error away: `out[i], _ = w.one(...)` in its goroutine. A `saved` screen is up to forty of those
    calls (`:1017`), an `activity` screen another forty (`:1112`), and Slack's rate limit for that
    method is per minute per workspace. When it bites, the messages are dropped from the list and
    the person is shown a saved list with holes in it, with no word about why. It is the same class
@@ -1249,20 +1249,20 @@ can ask of Slack. Six findings, one of them worth a fix before the window.
    `each` to return the error it saw (or a count of what it could not read) and for the two callers
    to pass it on; a partial list plus one sentence beats a silent hole.
 2. **`one` assumes `conversations.replies` with a reply's own ts answers with that reply**
-   (`:537`). It asks with `ts=<reply ts>&limit=1&inclusive=true` and keeps only a message whose ts
+   (in `one`). It asks with `ts=<reply ts>&limit=1&inclusive=true` and keeps only a message whose ts
    matches. If Slack answers with the thread's root instead - which is what that method is
    documented to take, a parent ts - then `one` finds nothing, answers `message_not_found`, and
    every reply fetched this way is dropped by `each` without a word. That covers saved replies and
    the activity feed. This cannot be settled here: it needs his account and one reply. It is the
    fifth thing to add to the list of what only a real session can answer.
-3. **`findUsers` shows people the paged list hides.** The search path (`:616`) appends every person
+3. **`findUsers` shows people the paged list hides.** The search path (in `findUsers`) appends every person
    Slack's search box returns; the paged path below it skips anyone with `Deleted` set. So a
    deactivated colleague appears when searched for by name and not when scrolled to. Either is
    defensible; having both is not.
-4. **`setKeywords` shadows the `form` function with a local called `form`** (`:1301`). It works, and
+4. **`setKeywords` shadows the `form` function with a local called `form`** (in `setKeywords`). It works, and
    it means that function cannot use the helper every other command uses. Worth renaming so the
    next reader is not caught by it.
-5. **`markUnread` is `markRead` one microsecond earlier** (`:1049`). `justBefore` returns its input
+5. **`markUnread` is `markRead` one microsecond earlier** (in `justBefore`). `justBefore` returns its input
    unchanged when the ts is not `seconds.micros`, so a malformed ts marks the message *read*, the
    opposite of what was asked, and says the wrong `last_read` back. A `bad_args` refusal would be
    the honest answer.
@@ -1286,14 +1286,14 @@ the sidecar does is a bug in one of them. Four checks, one gap.
 
 What agrees, checked rather than assumed:
 
-- **The 8 MiB line limit.** `maxLineBytes` is 8 MiB (`ipc.go:17`), the scanner's buffer is raised to
-  it (`ipc.go:136`), and a write over it is refused (`ipc.go:72`). Without the `Buffer` call the
+- **The 8 MiB line limit.** `maxLineBytes` is 8 MiB (`maxLineBytes`), the scanner's buffer is raised to
+  it (`serve`'s scanner buffer), and a write over it is refused (`ipc.go`). Without the `Buffer` call the
   scanner would stop at 64 KB, which is the usual way this doc and the code drift apart.
-- **`history` is 50 by default and at most 200** (`api.go:224-226`), and nothing else pages.
+- **`history` is 50 by default and at most 200** (`api.go`), and nothing else pages.
 - **Every event in §3 has an emitter.** `message_new` looked like it had none until the frame
-  handler was read: `live.go:270` names it in a variable and emits it from there. A grep for
+  handler was read: `frame`'s `message` arm names it in a variable and emits it from there. A grep for
   `emit("message_new"` answers zero and is wrong; the check has to be for the name anywhere.
-- **Reads run beside writes, eight at once** (`ipc.go:134-176`): ordered commands go through a
+- **Reads run beside writes, eight at once** (`serve`): ordered commands go through a
   256-buffered channel to one goroutine, everything else gets a slot out of eight.
 
 The gap:
@@ -1301,7 +1301,7 @@ The gap:
 **`ordered` covers 31 commands and the doc claims every command that changes something.** Thirteen
 that change something are missing from it: `create`, `invite`, `kick`, `archive`, `move`,
 `create_section`, `delete_section`, `open_dm`, `close_dm`, `add_bookmark`, `remove_bookmark`,
-`remind`, `finish_reminder` (`commands.go:23`). Each of those runs in the eight-wide pool, so two of
+`remind`, `finish_reminder` (`commands.go`). Each of those runs in the eight-wide pool, so two of
 them can be in flight at once and a later one can finish first: an `archive` can overtake a `rename`
 of the same channel, an `invite` can overtake a `kick` of the same person.
 
@@ -1324,7 +1324,7 @@ overtake an upload, which the doc says is also right.
 
 ### the change
 
-`ordered` (`commands.go:23`) gains thirteen names, one line, no other edit:
+`ordered` (`commands.go`) gains thirteen names, one line, no other edit:
 
 ```go
 	"create": true, "invite": true, "kick": true, "archive": true, "move": true,
@@ -1426,7 +1426,7 @@ checked is every place the spec says the sidecar will give the UI something.
 
 Two things the spec promises that the sidecar does not do:
 
-1. **The event queue is 1024 deep, and the spec's budget is 4096** (`queue.go:18` against ui-spec
+1. **The event queue is 1024 deep, and the spec's budget is 4096** (`queueDepth` against ui-spec
    §9.1, "Event queue | 4096 frames, then coalesce/drop"). Everything the spec says about the
    behaviour at the edge - coalesce what can be coalesced, drop what cannot, tell the person - is
    true, but it starts happening at a quarter of the depth the UI was written against, and the
@@ -1447,15 +1447,15 @@ One that is doc drift rather than a hole:
 
 - **`users.prefs.get` is named and never called** (§12.1, "prefs"). The prefs the UI draws do
   arrive - `keywords`, `groups` and `notify` come back in `sidebar`, which reads them from
-  `client.userBoot` (`commands.go:161-200`). The table names the wrong source; the data is there.
+  `client.userBoot` (`boot`). The table names the wrong source; the data is there.
 
 Checked and fine, each because a grep that answers zero would have been wrong:
 
 - **"a 60 s unread refresh after a reconnect"** (§9.2, the allowed timers). Nothing in the sidecar
   does this, and nothing needs to: it is a timer the UI is allowed to run, and `sidebar` is what
   answers it. The sidecar's own ping is real and better than the spec asks: a ping every 24 seconds
-  and a 60 second read deadline reset by every frame (`socket.go:119-155`).
-- **"History page 50 default, 200 max"** (§9.1) matches `api.go:224-226`, and nothing else pages.
+  and a 60 second read deadline reset by every frame (`socket.go`).
+- **"History page 50 default, 200 max"** (§9.1) matches `api.go`, and nothing else pages.
 - **`client.userBoot`, `conversations.list`, `users.conversations`, `users.channelSections.list`,
   `client.counts`, `files.info`, `pins.list`, `bookmarks.list`, `search.messages`, `search.files`,
   `users.info`, `users.list`, `users.getPresence`** are all called, in the places the table says.
@@ -1463,7 +1463,7 @@ Checked and fine, each because a grep that answers zero would have been wrong:
   only his account can settle.
 - **`imgcache`, the sidecar's channel cache, the notifier's dedupe** (§9.1, §9.2) do not exist
   here, and §9.1 already says so in its own note. The sidecar keeps no message cache at all: the
-  only fixed-size map is `users` at `maxCachedUsers` (`client.go:18`).
+  only fixed-size map is `users` at `maxCachedUsers` (`maxCachedUsers`).
 
 What this read cannot say: whether the spec's screens are right. That is not a question about the
 sidecar, and it is not mine.
@@ -1478,7 +1478,7 @@ the one the doc itself warns about.
 §4 ends with: "Reconnect: refetch unread counts and the open channel's last page. Do not pretend the
 gap did not happen."
 
-On a reconnect the sidecar emits `session{live}` and re-subscribes presence (`live.go:186-194`:
+On a reconnect the sidecar emits `session{live}` and re-subscribes presence (`frame`'s `hello` arm:
 `go w.watch(ids)`). It does not refetch `client.counts`, and it says nothing to the UI about the
 counts being stale. A socket that dropped while someone read three channels comes back with badges
 that are three channels out of date, and nothing in either process is told to fix them. The UI's
@@ -1514,20 +1514,20 @@ Not applied: it is another unrun change, and it belongs in the window with the r
 ### what the doc claims and the code keeps
 
 - **Two secrets, both required** (`backend.md` §2). Every call goes through `api.call`, which sets
-  the token in the form and the `d` cookie on the header (`api.go:77-120`). Nothing sends one
+  the token in the form and the `d` cookie on the header (`api.call`). Nothing sends one
   without the other.
-- **Grid base from `auth.test`'s `url`, never hardcoded** (§2). `apiBaseFrom` (`api.go:166`) turns
-  the url into the base and `login.go:346` stores it per workspace, so a Grid workspace gets its own
-  host. Tested at `forms_test.go:996`.
+- **Grid base from `auth.test`'s `url`, never hardcoded** (§2). `apiBaseFrom` (`apiBaseFrom`) turns
+  the url into the base and `login` where it stores the base stores it per workspace, so a Grid workspace gets its own
+  host. Tested at the auth-test base test.
 - **`auth.test` is the validity check and a dead session is said, not retried forever** (§2).
   `ended(err)` covers `invalid_auth`, `not_authed` and `token_revoked`; `connect` refuses rather
   than installing, and the socket stops dialling after two refusals.
-- **The login** (§5): the window opens `https://app.slack.com/client` (`login.go:27`, exactly), it
-  polls every two seconds (`login.go:330`), gives up at ten minutes (`main.go:18`), validates each
-  workspace it found and keeps all of them with no picker (`login.go:351`), and the throwaway
+- **The login** (§5): the window opens `https://app.slack.com/client` (`login.go`, exactly), it
+  polls every two seconds (`login`'s poll), gives up at ten minutes (the timeout in `main.go`), validates each
+  workspace it found and keeps all of them with no picker (`login.go`), and the throwaway
   profile is removed on every path.
 - **The socket** (§4): a 60 second read deadline reset by both a pong and a ping handler
-  (`socket.go:119-155`), which is the shape the doc asks for. The code also pings every 24 seconds;
+  (`socket.go`), which is the shape the doc asks for. The code also pings every 24 seconds;
   the doc says Slack pings about every 30 and does not mention our own ping, so the doc is behind
   the code here rather than ahead of it.
 - **`client.userBoot` is a starting picture, not a directory** (§3): `boot` falls back to
@@ -1539,7 +1539,67 @@ Not applied: it is another unrun change, and it belongs in the window with the r
   `drafts.create`, `drafts.list`, `reactions.list`, `reactions.get`. Four are deliberate - the
   client hydrates with `conversations.history` and `conversations.replies`, drafts are local, and
   prefs come from `client.userBoot`. `reactions.get` is the hole recorded in §25.
-- **The line citations rot.** §3 cites `commands.go:773` for `chat.scheduleMessage`; it is at
-  `commands.go:809` now. Every line number in these docs is a promise that the file has not moved,
+- **The line citations rot.** §3 cites `commands.go` for `chat.scheduleMessage`; it is at
+  `commands.go` now. Every line number in these docs is a promise that the file has not moved,
   and none of them are checked by anything. Either they go, or a test checks them, and until then
   they should not be trusted when reading the doc alone.
+
+## 27. `docs/design-queue-and-session.md` against what was built, done 1 jan
+
+The design the queue and the socket loop were written against. Symbols, not line numbers, from here
+on: a line number rots in a week and a symbol survives a refactor.
+
+### the one that matters
+
+**The close code is never recorded, and the design calls it the only evidence there will ever be.**
+The classification table says a close code in Slack's auth range is "refused once an API answer
+confirms it", and that the code should be kept because it costs nothing. What the code does:
+`refused` in `socket.go` matches only a `dialError` whose status is 401 or 403. A
+`websocket.CloseError` from `socket.run` is passed to `refused`, matches nothing, and is treated as
+network: the loop backs off and dials again, forever, and the code Slack sent is dropped on the
+floor.
+
+What that costs: a session Slack revokes while the app is idle can reconnect forever with no
+prompt, and the one piece of evidence that would settle which codes Slack uses for a revoked token
+is thrown away every single time it arrives. The design's own safe branch - unknown code means
+network - is right; forgetting the code is not.
+
+The fix does not need the answer and does not guess: keep the close code on the error the loop
+already has, record it, and leave the classification as it is. A field on the error, one place that
+sets it, and one test that a close code survives to where the loop decides. Then a real account can
+settle the table later, which is what the design asks for.
+
+### the queue, against its own description
+
+- **Depth.** The design says "a fixed ring of 1024 slots"; `queueDepth` is 1024, so the code follows
+  this doc. The UI spec's §9.1 says 4096. The two docs disagree and the code follows this one. The
+  window is going to raise it to 4096 by his ruling, and when it does, the "1024 slots" sentence here
+  has to change in the same commit or this doc becomes the one that lies.
+- **Ring.** It is not a ring: `queue.held` is a slice grown by `append` up to the depth and the
+  oldest is dropped at the cap. Same order of memory, one allocation per push until it settles, and
+  the design's "allocated once" is not what happens. Not worth changing; worth knowing.
+- **Coalescing** matches the table exactly, through `mergeKey`: `stale` by `what`, `session` with no
+  key, presence by user id, messages never. Plus `user_upsert` by user id, which the table does not
+  list and which was added on 1 jan for the reason §17 gives. The design should record it, because
+  a coalescing rule that exists only in code is the kind of thing that gets "cleaned up" later.
+- **Dropping** matches, including the sentence a person reads: `sayDrops` says how many were dropped
+  and that leaving the channel and coming back reloads it. Dropping happens at push time, so a
+  dropped event never takes a `seq` and the client never sees a gap - the property the design says
+  is worth keeping.
+- **Marshalling in the writer** matches: `push` stores the event and its data, `emitWhile` marshals.
+
+### the session state machine
+
+Matches the table. `connecting`, `live`, `reconnecting` and `expired` all exist, and each moves on
+what the table says it moves on: `frame`'s `hello` arm to `live`, the socket loop to `reconnecting`,
+and `handle`'s dead-session path to `expired`. The one state the table gives a time to - "after two
+minutes it also says for how long" - is not implemented: nothing in the sidecar counts how long it
+has been reconnecting. That is a UI line, and the UI has no number to draw unless the sidecar sends
+one. Either the design drops the sentence or `reconnecting` gains the seconds since the loop
+started; I would send them, because the design's reason ("reconnecting with no end is what makes
+people quit an app") is a good one and the sidecar is the only side that knows.
+
+### housekeeping
+
+The doc cites `apply.rs` by line number for the UI crate. Same ruling applies: name the arm, not the
+line. That file is not mine to edit; the note is for whoever does.
