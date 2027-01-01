@@ -2571,3 +2571,27 @@ divide in two and the division is not about oblak at all:
 that is the honest state: twenty-two of the twenty-nine can be written tonight with 37.1 as their
 proof, six need a sentence of care, and one - `set_profile` - is a guess until somebody changes
 their display name on a real workspace and watches for `user_change`.
+
+### 37.4 the account-side unknowns, in one place
+
+every question in this document that the tree cannot answer, collected so that one sign-in settles
+them together rather than one at a time. this is the list to read before touching a real workspace,
+and the reason a ten-minute session is worth more than another night of reading.
+
+1. **does `drafts.list` take a form or a JSON body on a free plan?** the sidecar sends a form and
+   the reply is unverified. (section 22)
+2. **does `search.messages` work at all on a free plan?** the command exists; whether a free
+   workspace answers it is Slack's to say. (section 22)
+3. **which keys does `start_args` take for typing and presence?** the socket is opened with a
+   guessed set, and a wrong one is silent. (section 22)
+4. **does `message_changed` fire for somebody else's edit?** 37.1 lists the event and the client
+   handles it; whether Slack sends it for another person's edit is not provable here, and it is the
+   one row of the gateway table that depends on it.
+5. **does changing your own display name fire `user_change`?** added tonight, from 37.3. one action
+   on a real workspace answers it. (`set_profile`)
+6. **does `conversations.replies` answer a reply's own ts with that reply, or with the thread root?**
+   `one()` no longer depends on the answer, but the row is still unknown. (section 22)
+
+four of the six are one action each on a real workspace; the other two need only a look at what
+comes back. none of them is a reason to write more code first, which is the conclusion
+`docs/rulack.md` reached from the other direction.
