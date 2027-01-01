@@ -641,6 +641,9 @@ func (w *workspace) findUsers(ctx context.Context, in args) (interface{}, error)
 		var found []slackUser
 		if w.find(ctx, "people", in.Query, &found) == nil && len(found) > 0 {
 			for _, u := range found {
+				if u.Deleted { // the paged path below hides them, so this one must too
+					continue
+				}
 				list = append(list, u.wire())
 			}
 			return obj{"users": list, "next_cursor": ""}, nil
@@ -1135,7 +1138,24 @@ func justBefore(ts string) string {
 	return fmt.Sprintf("%d.%06d", seconds, micros)
 }
 
+// readsTS reports whether a ts is the shape Slack uses, seconds.microseconds, so a command
+// that has to step under one can refuse rather than pass through something it cannot read.
+func readsTS(ts string) bool {
+	whole, part, ok := strings.Cut(ts, ".")
+	if !ok || len(part) != 6 {
+		return false
+	}
+	_, err := strconv.ParseInt(whole, 10, 64)
+	_, err2 := strconv.ParseInt(part, 10, 64)
+	return err == nil && err2 == nil
+}
+
 func (w *workspace) markUnread(ctx context.Context, in args) (interface{}, error) {
+	// a ts it cannot read used to be passed through unchanged, which marked the message read -
+	// the opposite of what was asked. Refusing is the honest answer.
+	if !readsTS(in.TS) {
+		return nil, &apiError{Code: "bad_args", Message: "that is not a message timestamp"}
+	}
 	in.TS = justBefore(in.TS)
 	_, err := w.markRead(ctx, in)
 	return obj{"last_read": in.TS}, err
@@ -1376,8 +1396,8 @@ func (w *workspace) told(ctx context.Context, channel, name, value string) (inte
 // setKeywords is the words that count as a mention. private
 func (w *workspace) setKeywords(ctx context.Context, in args) (interface{}, error) {
 	list := listed(in.Text)
-	form := url.Values{"name": {"highlight_words"}, "value": {strings.Join(list, ",")}}
-	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", form, nil)
+	fields := url.Values{"name": {"highlight_words"}, "value": {strings.Join(list, ",")}}
+	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", fields, nil)
 }
 
 func (w *workspace) star(ctx context.Context, in args) (interface{}, error) {
