@@ -2467,8 +2467,9 @@ socket`: a command the sidecar can send whose only visible effect comes back as 
 rather than as the reply. a good number of the sixty-seven are that, and calling them "built"
 without the distinction would overstate the client.
 
-the raw lists are captured in `/workspace/oblak-coverage-raw.md`: the command map, the gateway
-switch, and the `Do`/`Show`/`Then` variants. the keymap's `HELP` table is a const in the repo and
+the raw lists are in `docs/coverage-raw.md`: the command map, the gateway switch, the
+`Do`/`Show`/`Then` variants, and the two greps 37.3 is built on. they were captured on 1 jan and are
+only as good as the commit they came from. the keymap's `HELP` table is a const in the repo and
 does not need capturing.
 
 ### 37.1 the gateway, complete

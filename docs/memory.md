@@ -35,7 +35,7 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Enforced in the sidecar's `history` handler (`clampPage`, `api.go`) and in the UI at `apply.rs:1118`, which asks
   for one page with `before` when the top of the list is reached. There is no function called `load_older` in this
   tree; the page says so because this line used to name one.
-- Test: `test_page_cap` in the sidecar, `test_no_prefetch` in the UI (a fake
+- Test: neither exists on this branch (`docs/audits.md` 38). The two to write are `test_page_cap` in the sidecar and `test_no_prefetch` in the UI (a fake
   sidecar asserts exactly one `history` command per scroll to the top).
 
 ### 3. Nothing decodes off screen
@@ -82,21 +82,21 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Frame limit: 8 MiB both directions; over that is fatal.
 - Enforced in `crates/oblak/src/ipc.rs` (`QUEUE_DEPTH = 4096`, line 12) and the sidecar's `ipc.go`. This line used to
   name `crates/oblak/src/ipc/queue.rs`, which is not a path in this tree.
-- Test: `test_queue_overflow`, `test_frame_limit`.
+- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` does not exist on this branch.
 
 ### 7. Paint allocates per frame
 
 - The frame buffer is allocated once and reused. No `String` per message row
   inside the draw path; text is written into the buffer.
 - Enforced in `crates/oblak-tui/src/paint.rs`.
-- Test: `perf_frame_time` (p99 under 16 ms at 200x60) plus an allocation counter
+- Test: none. `perf_frame_time` (p99 under 16 ms at 200x60) does not exist on this branch, and neither does the allocation counter
   that fails if the frame allocates more than 64 KiB.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
 - Fixed-size caches: 4 channels x 200 messages, 2000 users, 500 channels.
 - Enforced in the sidecar's `cache` package, one struct, no globals.
-- Test: `test_cache_cap` drives 50 channels and asserts the numbers.
+- Test: none. `test_cache_cap` does not exist, and the `cache` package it would drive is not in this tree either.
 
 ## The numbers
 
