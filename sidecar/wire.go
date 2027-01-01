@@ -85,6 +85,10 @@ type wireFile struct {
 	Height   int    `json:"height,omitempty"`
 	Thumb    string `json:"thumb,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// Size is what Slack sends. Bytes is the older name for the same number with its own
+	// tag, so a reader of Bytes sees zero rather than a guess.
+	Size int64 `json:"size,omitempty"`
+
 }
 
 type wireMessage struct {
@@ -103,6 +107,14 @@ type wireMessage struct {
 	Pinned     bool           `json:"pinned,omitempty"`
 	Broadcast  bool           `json:"is_broadcast,omitempty"`
 	ClientID   string         `json:"client_id,omitempty"`
+	UserName    string         `json:"user_name,omitempty"`
+	LatestReply string         `json:"latest_reply,omitempty"`
+	Subtype     string         `json:"subtype,omitempty"`
+	Blocks      int            `json:"blocks,omitempty"`
+	Cards       []wireCard     `json:"cards,omitempty"`
+	Deleted     bool           `json:"deleted,omitempty"`
+	Permalink   string         `json:"permalink,omitempty"`
+
 }
 
 type slackFile struct {
@@ -471,4 +483,7 @@ type wireDraft struct {
 	// TS is the stamp this draft was last seen at, and the delete that follows an edit is
 	// guarded with it. empty means the answer carried no time at all.
 	TS string `json:"ts,omitempty"`
+	// Updated is the stamp the older layer read, kept because drafts.go reads it.
+	Updated string `json:"updated,omitempty"`
+
 }
