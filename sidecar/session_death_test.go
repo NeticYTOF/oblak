@@ -1,12 +1,11 @@
 package main
 
-// The tests for the dead-session fix, written before the fix and not run.
+// The tests for the dead-session fix.
 //
-// These are the test half of docs/design-queue-and-session.md 4.1. They do not
-// compile against this tree yet: they name `refused`, `dialError` and
-// `stopListening`, which the patch adds. That is on purpose - the test says what
-// the code must do before the code exists, so the patch cannot quietly decide
-// something else.
+// These are the test half of docs/design-queue-and-session.md 4.1. They were written before the
+// fix existed, on purpose: a test that says what the code must do before the code exists cannot
+// be quietly made to agree with something else. `refused` and `dialError` are in `socket.go` and
+// `stopListening` is in `live.go` now.
 //
 // Each one is named after the invariant it holds, because the person who breaks
 // it will read the name in a failure and nothing else.

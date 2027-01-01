@@ -1,15 +1,15 @@
 package main
 
-// The test that proves the queue, written before the queue and not run.
+// The test that proves the queue.
 //
 // It is the one that matters: it reproduces the actual failure - a client that
 // stops reading blocks the goroutine that answers Slack's pings, and the socket
 // dies of it - rather than a symptom of it.
 //
-// It does not compile against this tree yet: it needs `workspace.q`, built and
-// started by `newWorkspace`, which the patch adds.
+// It was written before the queue existed, and needs `workspace.q`, which `newWorkspace` builds and
+// starts. Both are in the tree now.
 //
-// Two details make it fail today for the right reason and not for a setup one.
+// Two details make it fail for the right reason rather than a setup one when the queue is gone.
 // The client's stdout is an `io.Pipe`, which has no buffer, so the very first
 // event written blocks the frame handler instead of a hundred events later. And
 // the pings start only after the first frame has been written, so a pong that

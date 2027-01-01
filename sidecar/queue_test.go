@@ -1,10 +1,10 @@
 package main
 
-// The tests for the event queue, written before the queue and not run.
+// The tests for the event queue.
 //
-// These are the test half of docs/design-queue-and-session.md 4.2. They do not
-// compile against this tree yet: they name `queue`, `newQueue`, `queueDepth` and
-// `workspace.q`, which the patch adds.
+// These are the test half of docs/design-queue-and-session.md 4.2. They were written before the
+// queue existed; `queue.go` is the queue now, and the names they use - `queue`, `newQueue`,
+// `queueDepth`, `workspace.q` - are its.
 //
 // Each one is named after the invariant it holds.
 
