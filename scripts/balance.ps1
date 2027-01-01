@@ -141,7 +141,7 @@ $faults = 0
 foreach ($f in $files) {
     $rel = $f.FullName.Substring($Root.Length).TrimStart('\')
     if (-not (Test-Declared $f $Root) -and ($undeclaredOk -notcontains $rel)) {
-        $count++
+        $faults++
         Write-Host ("FAIL  " + $rel + "  nothing declares it, so rust never compiles it") -ForegroundColor Red
     }
     $rel = $f.FullName.Replace($Root, '')
