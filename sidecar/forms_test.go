@@ -1218,8 +1218,8 @@ func TestTheMemberDirectoryAsksOnePageOfAHundredAtACursor(t *testing.T) {
 	}
 }
 
-// one page: a thread with more replies than the 200 it asks for is not
-// followed any further, which is a gap in the client and not in this fake
+// one page: `thread` follows up to five pages of 200 through `next_cursor`, and
+// this fake answers one page with has_more false, so the second pass is untested
 func TestAThreadIsItsRootAndItsReplies(t *testing.T) {
 	srv, seen := aSlackThatAnswers(t, map[string]string{
 		"conversations.replies": `{"ok":true,"has_more":false,"messages":[

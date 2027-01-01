@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strconv"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -376,5 +377,54 @@ func TestTheSessionGoesNowhereElse(t *testing.T) {
 	}
 	if got := justBefore("100.000000"); got != "99.999999" {
 		t.Error(got)
+	}
+}
+
+// A thread is read in pages of 200 through next_cursor: a thread longer than one
+// page has to come back whole, and the demo honours limit and cursor, so this is
+// the loop in `thread` being exercised rather than a fake that answers everything.
+func TestAThreadLongerThanOnePageIsFollowedToTheEnd(t *testing.T) {
+	r, fake := newRig(t)
+	ch := fake.channel("C1")
+	if ch == nil {
+		t.Fatal("the demo has no C1")
+	}
+	root := fake.post(ch, &demoMsg{User: "U1", Text: "the root"})
+	for i := range 300 {
+		fake.post(ch, &demoMsg{User: "U2", Text: "reply " + strconv.Itoa(i), ThreadTS: root.TS})
+	}
+	r.connect()
+
+	var got found
+	r.must("thread", obj{"channel_id": "C1", "root_ts": root.TS}, &got)
+	if len(got.Replies) != 300 {
+		t.Fatalf("%d replies came back, wanted 300 across two pages", len(got.Replies))
+	}
+	if got.Replies[0].Text != "reply 0" || got.Replies[299].Text != "reply 299" {
+		t.Fatalf("the replies run %q to %q", got.Replies[0].Text, got.Replies[299].Text)
+	}
+}
+
+// And it stops: five pages of 200 is a thousand replies, and the sixth page is not
+// asked for. Without the cap a thread somebody left open would be read forever.
+func TestAThreadStopsAtFivePagesOfReplies(t *testing.T) {
+	r, fake := newRig(t)
+	ch := fake.channel("C1")
+	if ch == nil {
+		t.Fatal("the demo has no C1")
+	}
+	root := fake.post(ch, &demoMsg{User: "U1", Text: "the root"})
+	for i := range 1200 {
+		fake.post(ch, &demoMsg{User: "U2", Text: "reply " + strconv.Itoa(i), ThreadTS: root.TS})
+	}
+	r.connect()
+
+	var got found
+	r.must("thread", obj{"channel_id": "C1", "root_ts": root.TS}, &got)
+	if len(got.Replies) != 1000 {
+		t.Fatalf("%d replies came back, wanted the five-page cap of 1000", len(got.Replies))
+	}
+	if got.Replies[999].Text != "reply 999" {
+		t.Fatalf("the thousandth reply is %q", got.Replies[999].Text)
 	}
 }
