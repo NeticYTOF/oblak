@@ -94,3 +94,8 @@ edges, which is what reading the code says and not what running it will.
   an edit and otherwise only says how to quit. prove it with a test that types, presses ctrl c,
   and finds the text still there, and one that starts an edit, presses ctrl c, and finds the
   message unchanged and the composer's own draft still in it.
+- the fake Slack paged nothing (1 jan, fixed in `demo.go`): `conversations.replies` ignored
+  `limit`, `oldest`, `latest` and `cursor` and answered with the whole thread, so the client's
+  cursor loop in `thread` (`commands.go:509-527`) was never exercised by a test. the fake now
+  honours all four and returns `has_more` and `next_cursor`. prove the loop with a thread of 300
+  replies across two pages, and prove the five-page cap stops at 1,000 rather than looping.
