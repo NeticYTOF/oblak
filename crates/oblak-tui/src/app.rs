@@ -226,6 +226,10 @@ pub struct Person {
     pub gone: bool,
     /// The emoji of the person's status, when they set one.
     pub emoji: Option<String>,
+    /// What Slack says the person is doing: `presence` in the users list (commands.go:764)
+    /// and in the person command, which asks `users.getPresence` and lets `dnd.info`
+    /// override it. Unknown is what a workspace that has not asked yet should say.
+    pub presence: Presence,
 }
 
 impl Person {
@@ -295,12 +299,26 @@ pub enum RowKind {
     GroupDm,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Presence {
     Active,
     Away,
     Dnd,
+    #[default]
     Unknown,
+}
+
+impl Presence {
+    /// Slack's word for a presence state as the enum. One place, because the sidebar row and
+    /// the person card each matched the same three strings (apply.rs had two copies).
+    pub fn of(state: &str) -> Presence {
+        match state {
+            "active" => Presence::Active,
+            "away" => Presence::Away,
+            "dnd" => Presence::Dnd,
+            _ => Presence::Unknown,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

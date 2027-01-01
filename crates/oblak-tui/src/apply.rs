@@ -907,6 +907,7 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         deleted: flag("deleted"),
         gone: flag("deleted"),
         emoji: Some(field("status_emoji")).filter(|emoji| !emoji.is_empty()),
+        presence: crate::app::Presence::of(&field("presence")),
     });
     app.person_open = true;
     app.person_asked = true;
