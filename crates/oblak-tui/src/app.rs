@@ -3329,7 +3329,7 @@ impl App {
     /// Replace the draft whole, with the caret at the end of it, so no site can leave a caret
     /// pointing into text that is gone.
     pub fn draft_set(&mut self, text: impl Into<String>) {
-        self.draft = Draft::from(text.into());
+        self.draft = Draft::from(text);
         self.caret = None;
         self.anchor = None;
     }
@@ -3558,7 +3558,7 @@ impl App {
     /// A draft already in the composer is left alone: it is newer than the words that failed.
     pub fn send_failed(&mut self, text: &str, why: &str) {
         if self.draft.trim().is_empty() && !text.trim().is_empty() {
-            self.draft = Draft::from(text.into());
+            self.draft = Draft::from(text);
             self.draft_dirty = false;
         }
         self.status = why.to_string();
