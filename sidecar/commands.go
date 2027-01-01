@@ -1275,6 +1275,17 @@ func (w *workspace) activity(ctx context.Context, in args) (interface{}, error) 
 	held, fresh := w.activityOut, w.activityOut != nil && time.Since(w.activityFor) < screenCache
 	w.mu.Unlock()
 	if fresh {
+		// The same screen inside the minute it was answered. The rows are real; that they were
+		// not asked for again is worth saying, so the copy carries stale while the stored
+		// answer keeps saying what it said when it was made.
+		if o, ok := held.(obj); ok {
+			copied := obj{}
+			for k, v := range o {
+				copied[k] = v
+			}
+			copied["stale"] = true
+			return copied, nil
+		}
 		return held, nil
 	}
 	var got struct {
