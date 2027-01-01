@@ -629,8 +629,6 @@ fn box_rect(area: Rect, rows: Option<u16>) -> Rect {
         None => ceiling,
     };
     let w = widest.clamp(20.min(area.width), area.width);
-    // Five rows is the floor for a box with no content hint; a box sized to one row of content
-    // plus its border is three, and that is enough.
     // Three rows is enough for a box sized to its content, and five is the floor for a box with no
     // hint. In a window too short for both the five-row floor wins, which is how it was before this
     // rule existed: a five-row pane gets a five-row box rather than one row of content, and the
