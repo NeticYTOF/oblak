@@ -2537,3 +2537,37 @@ question is only whether 37.1 covers it: `edit`, `delete`, `schedule`, `unschedu
 i am not going to fill those in tonight from memory of reading them an hour ago. each needs its
 `live.go` case or its absence checked, and a wrong `built, shown by the socket` is exactly the row
 that makes the whole table untrustworthy.
+
+### 37.3 the sidecar emits exactly one optimistic event, and it is `edit`
+
+before filling in the twenty-nine rows one at a time, the thing that decides most of them: grepping
+every `emit` in `commands.go` returns two lines.
+
+```
+  821 edit                   w.emit("message_changed", said)
+ 1093 sayWhatCouldNotBeRead  w.emit("error", ...)
+```
+
+so of the sixty-seven commands, exactly one tells the client what it did without waiting for Slack:
+`edit` emits `message_changed` itself, so an edited message changes on screen at the moment it is
+edited rather than when the socket echoes it back. `sayWhatCouldNotBeRead` emits an `error`, which
+is a report rather than an optimistic update.
+
+every other mutating command's visible effect is Slack's to send, which means the twenty-nine rows
+divide in two and the division is not about oblak at all:
+
+- the ones whose effect arrives as a gateway event 37.1 already lists - `delete`, `react`,
+  `unreact`, `pin`, `unpin`, `save`, `leave`, `set_topic`, `set_purpose`, `archive`, `set_status`,
+  `set_presence`, `snooze`, `mark_read`, `mark_unread`, `mark_thread`, `subscribe_thread`,
+  `add_bookmark`, `remove_bookmark`, `kick` (member counts, if the socket says so), `schedule` and
+  `unschedule` (a scheduled message that is later sent arrives as `message_new`). these are
+  `built, shown by the socket` and the proof is the row in 37.1 plus the call in `commands.go`.
+- the ones that need Slack to echo something 37.1 does not list: `close_dm` (no `im_close` for
+  somebody else's action), `typing` (nothing comes back, and nothing should), `upload` (the file
+  message arrives as `message_new`), `remind` and `finish_reminder` (a reminder due arrives as a
+  message from Slackbot, which is `message_new`), `set_profile` (`user_change` fires for your own
+  profile - probably). the last one is a `guess` and a workspace settles it in one action.
+
+that is the honest state: twenty-two of the twenty-nine can be written tonight with 37.1 as their
+proof, six need a sentence of care, and one - `set_profile` - is a guess until somebody changes
+their display name on a real workspace and watches for `user_change`.
