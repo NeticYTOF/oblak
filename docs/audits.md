@@ -2916,3 +2916,33 @@ for one reason: this file is the project's stated reason to exist. a memory budg
 is a wish. but the deeper fix is the one now at the top of `docs/README.md`: a plan that lands takes
 its document with it, in the same commit. every one of tonight's three stale documents was written
 in good faith, described work that then happened, and was not touched when it did.
+
+## the fake's error codes, and which of them a test reaches
+
+The fake answers eighteen of Slack's own codes, plus `invalid_auth` when the token is wrong. A code
+the fake can answer and no test ever provokes is a code the client's path for it has never run, so
+this is the list of what is actually exercised, kept next to the fake rather than in a report.
+
+| code | where the fake raises it | reached by |
+| --- | --- | --- |
+| `invalid_auth` | the token check, before any method | `api_test.go` |
+| `channel_not_found` | every method that needs a channel, and `conversations.rename` | `demo_errors_test.go` |
+| `no_text` | `chat.postMessage` with blank text | `demo_empty_message_test.go` |
+| `not_in_channel` | `chat.postMessage` into a channel we are not in | `demo_not_in_channel_test.go` |
+| `message_not_found` | `chat.update`, `chat.delete`, reactions | `demo_gone_message_test.go` (edit); delete and react are held as "already so" in `client_test.go` |
+| `thread_not_found` | `conversations.replies` on a root that is not there | `demo_refusals_test.go` |
+| `draft_not_found` | `drafts.delete` on a draft that is gone | `demo_draft_errors_test.go` |
+| `user_not_found` | `users.info` for somebody who is not there | `demo_refusals_test.go`, `plain_words_test.go` |
+| `time_in_past` | `chat.scheduleMessage` with a time that has passed | `demo_schedule_save_test.go` |
+| `already_saved` | `saved.add` for something already saved | `demo_schedule_save_test.go`, as "already so" |
+| `name_taken` | `conversations.create` for a name in use | `client_test.go` |
+| `invalid_name` | `users.prefs.set` with a name other than `highlight_words` | nothing, see below |
+| `invalid_arguments` | `files.completeUploadExternal` with no channel or no files; `drafts.create` with no channel, no text, or no `is_from_composer` | nothing, see below |
+| `file_not_found` | `files.info` | nothing: no command in the client calls `files.info` |
+| `unknown_method` | the end of the api switch | nothing: the client never sends a method it does not know |
+
+Three of these are dead on purpose and stay dead. `unknown_method` and `file_not_found` answer
+methods the client never calls, which costs nothing. `invalid_name` and `invalid_arguments` are
+guarded by our own handlers before Slack sees them, so the fake's copy of them is unreachable: that
+is the right shape, because a refusal we can word ourselves is better than one that comes back as a
+code, but it means these two lines in the fake will never fail a test.
