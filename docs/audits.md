@@ -3426,3 +3426,45 @@ reply arrives, so a healthy pipe stays short. A sidecar that stops answering wit
 case `overdue` exists for - leaves every entry behind it, and the loop keeps sending typing frames: an
 hour is 900 entries, each holding a command name. Not a leak worth a workstream, but a cap of a few
 hundred is a one-line guard, and `overdue` already walks the list every frame.
+
+## the composer's send has no client id, and the other send path has one
+
+`workspace.send` reads `in.ClientID` and puts it on the wire as `client_msg_id`, then echoes it back
+on the message it answers with (`commands.go:788`, `:809`). That field does two jobs: Slack drops a
+duplicate of the same send, and the client matches the message that comes back to the row it already
+drew.
+
+`complete.rs:504` sends it, built by `say()` at `complete.rs:468` from two `RandomState` hashes.
+`send_args` (`main.rs:1825`) - the composer's path, the one every message a person types goes through -
+does not send it at all. So a message from the composer has no `client_msg_id`: Slack cannot drop a
+double send, and the `message_new` that comes back carries `client_id: ""`, so nothing can match it to
+anything. The screen's own optimistic row is drawn by the other path and not by this one, which is why
+nobody has seen the second symptom yet.
+
+That is the third time tonight that one action has two paths and only one of them is complete
+(`save_file`'s destination, the thread send's request id, and now this).
+
+The patch, for after the gate, in the shape that leaves one generator rather than two:
+
+```rust
+// lib.rs, beside the other public helpers
+/// A fresh id for a message this client is about to send. Slack drops a duplicate of the same send,
+/// and the sidecar echoes it back so a row on screen can be matched to the message that came back.
+pub fn client_id() -> String {
+    let lot = std::collections::hash_map::RandomState::new();
+    let (a, b) = (lot.hash_one(0u8), lot.hash_one(1u8));
+    format!(
+        "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
+        a >> 32,
+        a >> 16 & 0xffff,
+        a & 0xfff,
+        b >> 48 & 0xfff,
+        b & 0xffff_ffff_ffff
+    )
+}
+```
+
+then `say()` uses `Some(crate::client_id())` and `send_args` adds `"client_id": oblak_tui::client_id()`.
+Three files, none of them drawn, and it is not a change to make blind at three in the morning: the
+generator has to move before the second caller appears, or the format string ends up in two places and
+drifts the first time one of them is touched.
