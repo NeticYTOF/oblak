@@ -384,12 +384,34 @@ func (w *workspace) meet(u wireUser) {
 			return
 		}
 	}
+	// a presence we already know is not wiped by an update that does not carry one: the socket
+	// sends presence as its own event, and losing it here would empty a person every time they
+	// edited their name.
+	if was, had := w.users[u.ID]; had && u.Presence == "" {
+		u.Presence = was.Presence
+	}
 	w.tick++
 	w.users[u.ID] = u
 	w.seen[u.ID] = w.tick
 	delete(w.missed, u.ID) // arrived by another route, so an old miss must not hold them back
 	w.mu.Unlock()
 	w.emit("user_upsert", obj{"user": u})
+}
+
+// setPresence keeps a presence change on the person it is about, so a directory read after a
+// reconnect says who is around instead of nothing until each person is asked for one at a time.
+// somebody not met yet is not created here: presence arrives for the people on screen, and a record
+// made from a presence event alone would be a name nobody has.
+func (w *workspace) setPresence(userID, presence string) {
+	if userID == "" || presence == "" {
+		return
+	}
+	w.mu.Lock()
+	if u, had := w.users[userID]; had {
+		u.Presence = presence
+		w.users[userID] = u
+	}
+	w.mu.Unlock()
 }
 
 // makeRoomLocked drops the person who has gone longest without being used and is not on the

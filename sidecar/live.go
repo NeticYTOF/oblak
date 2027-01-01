@@ -228,9 +228,11 @@ func (w *workspace) frame(f frame) {
 			ids = append(ids, id)
 		}
 		for _, id := range ids {
+			w.setPresence(id, e.Presence)
 			emit("presence", obj{"user_id": id, "presence": e.Presence})
 		}
 	case "manual_presence_change":
+		w.setPresence(w.who.UserID, e.Presence)
 		emit("presence", obj{"user_id": w.who.UserID, "presence": e.Presence})
 	case "dnd_updated":
 		until := int64(0)
