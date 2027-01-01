@@ -1234,6 +1234,16 @@ where
                             // (`commands.go:1845`), which is the snooze row this screen draws, so the
                             // screen asks for it on the way in.
                             let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
+                            // `presence` is in the table as well: it answers
+                            // `{presence: {<id>: state}}` (`commands.go:1852`), which is the presence row
+                            // this screen draws, so it is asked for the one id that matters here.
+                            let _ = c.send(
+                                "presence",
+                                serde_json::json!({
+                                    "team_id": app.team_id,
+                                    "user_id": app.self_id,
+                                }),
+                            );
                         }
                         None => app.status = "no sidecar".into(),
                     },
