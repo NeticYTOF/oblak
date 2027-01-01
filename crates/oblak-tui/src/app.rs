@@ -1,6 +1,7 @@
 //! The UI's state. One struct, owned by the event loop, borrowed by the painter.
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use oblak_protocol::SessionState;
 use oblak_store::Message;
