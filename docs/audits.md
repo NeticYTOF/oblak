@@ -2456,3 +2456,84 @@ assume one of them is a mistake.
   and micros at the last six, and a `thread_ts` out of the query.
 
 36.1 is the one to fix, and it is mine. 36.2 is worth a line of code. 36.3 and 36.4 are notes.
+
+## 37. coverage, surface by surface
+
+started 1 jan night, to be finished. the rule for every row: the proof is a file and a function, or
+the commit that added it, or both. a row that cannot be proved from the tree says `guess` and says
+what would settle it. "partly" always carries its gap in the same row, because "partly" on its own
+is the word that hides everything. and the value this table turns on is `built, shown by the
+socket`: a command the sidecar can send whose only visible effect comes back as a gateway event
+rather than as the reply. a good number of the sixty-seven are that, and calling them "built"
+without the distinction would overstate the client.
+
+the raw lists are captured in `/workspace/oblak-coverage-raw.md`: the command map, the gateway
+switch, and the `Do`/`Show`/`Then` variants. the keymap's `HELP` table is a const in the repo and
+does not need capturing.
+
+### 37.1 the gateway, complete
+
+every case in `live.go`'s frame switch, what the sidecar does with it, and the client arm that
+takes it. this section is finished and every row is provable.
+
+| Slack event(s) | the sidecar | the client |
+| --- | --- | --- |
+| `hello` | `session{live}`, plus `stale{sidebar}` on a reconnect | `heard("session")`, `heard("stale")` |
+| `message`, ordinary | `message_new` | `heard("message_new")` → `arrive` |
+| `message` subtype `message_deleted` | `message_deleted` | `heard("message_deleted")` |
+| `message` subtype `message_changed`, `message_replied` | `message_changed`, with the new message out of `e.Message` | `heard("message_changed")` |
+| `message` subtypes `channel_topic`, `channel_purpose`, `channel_name` and the group twins | `refresh` → `channel_upsert` | `heard("channel_upsert")` → `upsert` |
+| `reaction_added`, `reaction_removed` | `reaction` | `heard("reaction")` |
+| `user_typing` | `typing_start` | `heard("typing_start")` |
+| `presence_change`, `manual_presence_change` | `presence` | `heard("presence")` |
+| `dnd_updated` | `snooze` | `heard("snooze")` |
+| `channel_marked`, `im_marked`, `group_marked`, `mpim_marked` | `read` | `heard("read")` |
+| `channel_joined`, `group_joined`, `mpim_joined`, `im_open`, `mpim_open`, `im_created`, `channel_unarchive`, `group_unarchive`, `channel_rename`, `group_rename` | `refresh` → `channel_upsert` | `heard("channel_upsert")` |
+| `channel_left`, `group_left`, `im_close`, `mpim_close`, `group_close`, `channel_archive`, `group_archive`, `channel_deleted`, `group_deleted` | `channel_gone` | `heard("channel_gone")` → `gone` |
+| `user_change`, `user_profile_changed`, `user_status_changed` | `user_upsert` | `heard("user_upsert")` → `meet` |
+| `pin_added`, `pin_removed` | `pinned` | `heard("pinned")` |
+| `emoji_changed` | `stale{emoji}` | `heard("stale")`, only when emoji were asked for |
+| `pref_change`, `star_added`, `star_removed`, any `channel_section*` | `stale{sidebar}` | `heard("stale")` → asks again |
+| anything else | nothing is emitted | nothing arrives |
+
+two things this table makes plain. the first is that the switch has a `default` that ignores
+everything it does not know, which is the right shape for an undocumented event stream and the
+reason a Slack change cannot crash the socket. the second is that `message` is the only event that
+needs a subtype dispatch inside the sidecar, and it carries three of the five ways a message can
+change under the person's eyes.
+
+not yet covered here and next: whether each of these fires for other people's actions in a way the
+socket delivers - the fourth of the account-side unknowns, `message_changed` for somebody else's
+edit, is the one row in this table that cannot be proved without a workspace.
+
+### 37.2 the command map, classified
+
+sixty-seven commands in `commands.go`'s `commands` map. the client answers a reply in one of four
+ways, and the classification is which:
+
+- **by the reply**: `answered()` in `apply.rs` has an arm and does something with the data.
+- **by the socket**: no arm, and the visible effect arrives as a gateway event (37.1).
+- **as a card**: no arm; the reply fills a card that asked for it (`fill_card`), which is correct
+  for the screens.
+- **into silence**: no arm, no card, and no socket event. this is the class section 33 found, and
+  after that fix `invite` and `kick` are no longer in it. anything still here is a defect.
+
+by the reply, tonight: `hello`, `session`, `login`, `logout`, `connect`, `sidebar`, `history`,
+`thread`, `send`, `forward`, `channel_info`, `create`, `open_dm`, `join`, `rename`, `mark_unread`,
+`person`, `directory`, `emoji`, `usergroups`, `commands`, `permalink`, `slash`, `save_file`,
+`thumb`, `create_section`, `mute`, `notify`, `star`, `move`, `delete_section`, `invite`, `kick`,
+`set_keywords`.
+
+as a card: `pins`, `saved`, `activity`, `search`, `files`, `bookmarks`, `scheduled`, `reminders`,
+`threads`, `reactions`, `usergroups`, `channels` and `users` by way of `directory`.
+
+the remaining commands are the ones to check one at a time next, because for each of them the
+question is only whether 37.1 covers it: `edit`, `delete`, `schedule`, `unschedule`, `react`,
+`unreact`, `pin`, `unpin`, `save`, `unsave`, `mark_read`, `mark_thread`, `subscribe_thread`,
+`leave`, `set_topic`, `set_purpose`, `kick`, `archive`, `close_dm`, `add_bookmark`,
+`remove_bookmark`, `set_status`, `set_presence`, `set_profile`, `snooze`, `typing`, `remind`,
+`finish_reminder`, `upload`.
+
+i am not going to fill those in tonight from memory of reading them an hour ago. each needs its
+`live.go` case or its absence checked, and a wrong `built, shown by the socket` is exactly the row
+that makes the whole table untrustworthy.
