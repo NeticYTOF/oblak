@@ -5079,4 +5079,110 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn a_read_marker_moves_the_row_and_leaves_the_others_alone() {
+        let mut app = App::new("x");
+        app.rows.push(row("C1"));
+        app.rows.push(row("C2"));
+        app.rows[0].unread = 5;
+        app.rows[0].mention = 2;
+        app.rows[0].last_read = "1.0".to_string();
+        app.rows[1].unread = 3;
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"read","data":{"channel_id":"C1","last_read":"9.0","unread":0,"mention":0}}"#),
+        );
+
+        assert_eq!(app.rows[0].last_read, "9.0", "the row is read up to Slack's marker");
+        assert_eq!(app.rows[0].unread, 0, "and the counts go with it");
+        assert_eq!(app.rows[0].mention, 0);
+        assert_eq!(app.rows[1].unread, 3, "a row the event is not about is untouched");
+        assert_eq!(app.rows[1].last_read, "", "and its marker is still the one it had");
+    }
+
+    #[test]
+    fn a_login_line_lands_in_the_card_that_asked_for_it_and_nowhere_else() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"login","data":{"text":"open this address"}}"#),
+        );
+        assert!(app.sign_in.is_none(), "an event does not open a card nobody asked for");
+
+        app.sign_in = Some(crate::app::SignIn {
+            open: true,
+            said: Vec::new(),
+        });
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"login","data":{"text":"open this address"}}"#),
+        );
+        let card = app.sign_in.as_ref().expect("the card is still open");
+        assert_eq!(card.said, vec!["open this address".to_string()], "the card shows the line");
+    }
+
+    #[test]
+    fn an_error_event_says_so_even_when_no_answer_will() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"error","data":{"code":"bad_json","message":"that line was not json"}}"#),
+        );
+        assert_eq!(app.status, "that line was not json", "the message is what a person needs");
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"error","data":{"code":"partial"}}"#),
+        );
+        assert_eq!(
+            app.status, "the sidecar reported partial",
+            "with no message the code still says something happened"
+        );
+    }
+
+    #[test]
+    fn a_pin_marks_the_open_channels_list_and_not_another_channels() {
+        let mut app = App::new("x");
+        app.rows.push(row("C1"));
+        app.rows.push(row("C2"));
+        app.rebuild_order();
+        app.open_channel = Some(0);
+        app.pins_loaded = true;
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"pinned","data":{"channel_id":"C2","ts":"1.0","on":true}}"#),
+        );
+        assert!(app.pins_loaded, "a pin in another channel leaves this pane's list alone");
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"pinned","data":{"channel_id":"C1","ts":"1.0","on":true}}"#),
+        );
+        assert!(!app.pins_loaded, "a pin in the open channel marks its list unloaded");
+        assert!(app.status.contains("added"), "and the line says which way it moved");
+    }
+
+    #[test]
+    fn a_snooze_says_until_when_and_says_off_at_zero() {
+        let mut app = App::new("x");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":1,"event":"snooze","data":{"until":0}}"#),
+        );
+        assert_eq!(app.status, "do not disturb is off", "zero is off, not 1970");
+
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"event","seq":2,"event":"snooze","data":{"until":4102444800}}"#),
+        );
+        assert!(
+            app.status.starts_with("do not disturb until "),
+            "a real snooze names the time: {}",
+            app.status
+        );
+    }
+
 }

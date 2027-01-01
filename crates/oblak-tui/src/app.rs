@@ -647,6 +647,9 @@ pub struct App {
     pub send_wait: Option<(u64, String)>,
     /// The sign-out row has been pressed once and is waiting for the second press.
     pub sign_out_armed: bool,
+    /// The sign-in card, open while the sidecar is walking somebody through a login. It is
+    /// fed by the sidecar's `login` lines, and nothing opens it from an event.
+    pub sign_in: Option<SignIn>,
     /// The query being typed, and whether the search line has the keyboard.
     /// The file id of the upload that is moving, as the progress line named it: it is what a
     /// cancel is sent with, and it is empty when nothing is going out (review-log 377).
@@ -1811,6 +1814,7 @@ impl App {
             toast_at: None,
             toast_jump: None,
             sign_out_armed: false,
+            sign_in: None,
             custom_emoji: Vec::new(),
             emoji_asked: false,
             emoji_wanted: false,
@@ -3090,6 +3094,7 @@ pub enum OverlayKind {
     Prompt,
 }
 
+#[derive(Default)]
 pub struct SignIn {
     /// A browser is open and somebody is signing in to it.
     pub open: bool,
