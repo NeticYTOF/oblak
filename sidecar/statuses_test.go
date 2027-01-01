@@ -15,7 +15,7 @@ func TestTheStatusesAreListedFromWhatTheBridgeGaveUs(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"users"`
 	}
-	r.must("directory", obj{"kind": "people"}, &dir)
+	r.must("directory", obj{"kind": "users"}, &dir)
 
 	var got struct {
 		Statuses []struct {
