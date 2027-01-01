@@ -262,3 +262,27 @@ The seven real ones:
 That is the merge rule coming apart at the seams. The content decision for `crates/` was "take one side", but `app.rs` is not that side: the two files asking for these types came from the side whose `app.rs` had them, and the `app.rs` in the tree is the other one. So this is not a rename or a decode - it is seven types that existed on one branch and were resolved away.
 
 They are UI types, and the UI is not mine to invent. The honest options, for whoever draws it: take `app.rs` from the other side and lose whatever this one added, or port the seven types across and reconcile them with what `app.rs` has now. The second is the one that keeps both halves, and it needs someone who knows what `View`, `Ask`, `Due` and `OverlayKind` were meant to be rather than someone guessing at their shape.
+## the field sweep: ten fields the merge lost
+
+Every `app.FIELD` read in `oblak-tui` was resolved against the 206 fields and 124 methods the current `App` declares. 3549 reads, 11 names unresolved.
+
+One was a false positive worth naming, because it is the kind that makes a sweep look wrong: `app.slack` in `cards.rs` is the string `https://app.slack.com/client/...` inside a `format!`, not a field.
+
+The ten real ones, each a field of `9df865d`'s `App` with the type it had there:
+
+| Field | Type |
+|---|---|
+| `commands` | `Vec<(String, String)>` |
+| `complete` | `Option<Complete>` |
+| `live` | `bool` |
+| `motion` | `Motion` |
+| `outbox` | `Vec<Ask>` |
+| `overlay` | `Option<Overlay>` |
+| `people` | `HashMap<String, Person>` |
+| `reply_draft` | `Draft` |
+| `theme` | `Theme` |
+| `thread` | `Option<String>` |
+
+Nine of the ten types they name already exist in the tree - `Complete`, `Motion`, `Person`, `Draft` and `Theme` are declared here, `Ask` is one of the seven ported tonight. Only `Overlay` is missing, and it is in `9df865d`'s `app.rs` where the rest came from.
+
+So this half is small and it is not free: ten fields on a struct that has a constructor somewhere means ten initialisers, and that is where the next pass starts. The compiler will name each one it wants; this page says which ten they are so the names are not a surprise at 4am.
