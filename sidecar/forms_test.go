@@ -673,10 +673,10 @@ func TestASlashCommandGoesAsChatCommandWithAClientToken(t *testing.T) {
 	}
 }
 
-func aProfile(t *testing.T, w *workspace, send func(*workspace, context.Context) error, seen func() []posted) map[string]interface{} {
+func aProfile(t *testing.T, send func(*workspace, context.Context) error) map[string]interface{} {
 	t.Helper()
 	srv, recorded := aSlackThatAnswers(t, nil)
-	w = aWorkspaceFor(srv.URL)
+	w := aWorkspaceFor(srv.URL)
 	if err := send(w, context.Background()); err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -692,7 +692,7 @@ func aProfile(t *testing.T, w *workspace, send func(*workspace, context.Context)
 }
 
 func TestAStatusGoesAsTextAndAnEmojiWithItsColons(t *testing.T) {
-	profile := aProfile(t, nil, func(w *workspace, ctx context.Context) error {
+	profile := aProfile(t, func(w *workspace, ctx context.Context) error {
 		_, err := w.setStatus(ctx, args{Text: "back soon", Emoji: "wave", At: 1700000000})
 		return err
 	}, nil)
@@ -709,7 +709,7 @@ func TestAStatusGoesAsTextAndAnEmojiWithItsColons(t *testing.T) {
 }
 
 func TestAProfileFieldGoesAsItsOwnName(t *testing.T) {
-	profile := aProfile(t, nil, func(w *workspace, ctx context.Context) error {
+	profile := aProfile(t, func(w *workspace, ctx context.Context) error {
 		_, err := w.setProfile(ctx, args{Name: "display_name", Text: "Aarav"})
 		return err
 	}, nil)
@@ -1218,7 +1218,9 @@ func TestTheMemberDirectoryAsksOnePageOfAHundredAtACursor(t *testing.T) {
 	}
 }
 
-func TestAThreadIsItsRootAndItsRepliesAcrossPages(t *testing.T) {
+// one page: a thread with more replies than the 200 it asks for is not
+// followed any further, which is a gap in the client and not in this fake
+func TestAThreadIsItsRootAndItsReplies(t *testing.T) {
 	srv, seen := aSlackThatAnswers(t, map[string]string{
 		"conversations.replies": `{"ok":true,"has_more":false,"messages":[
 			{"ts":"1700000000.000100","text":"the root","user":"U01"},
