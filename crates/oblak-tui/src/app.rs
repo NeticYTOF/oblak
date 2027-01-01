@@ -264,6 +264,14 @@ pub struct Row {
     pub archived: bool,
 }
 
+impl Row {
+    /// Whether this row is a channel rather than a person: 10.9 draws the two differently, and
+    /// a private channel is still a channel.
+    pub fn is_channel(&self) -> bool {
+        matches!(self.kind, RowKind::Channel | RowKind::Private)
+    }
+}
+
 /// The mark 10.9 gives a presence state, as the settings row draws it: `●` active, `○` away, `◌`
 /// do not disturb, `?` unknown. One function so the row and the sidebar cannot drift apart in which
 /// glyph means what (review-log 596).
@@ -1355,6 +1363,16 @@ impl App {
     /// The row on screen, when there is one.
     pub fn open_row(&self) -> Option<&Row> {
         self.open_channel.and_then(|i| self.rows.get(i))
+    }
+
+    /// The open channel's id, or nothing when no row is open.
+    pub fn open_id(&self) -> Option<&str> {
+        self.open_row().map(|row| row.id.as_str())
+    }
+
+    /// Where a channel's row sits, by id.
+    pub fn row_of(&self, channel: &str) -> Option<usize> {
+        self.rows.iter().position(|row| row.id == channel)
     }
 
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
