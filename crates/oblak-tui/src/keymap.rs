@@ -7813,6 +7813,7 @@ mod tests {
             edited_ts: None,
             reactions: Vec::new(),
             files: Vec::new(),
+            ..Default::default(),
         });
         app.msg_cursor = 0;
         let t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);

@@ -1848,6 +1848,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             files: files_of(m.files),
                             blocks: m.blocks,
                             cards: cards_of(m.cards),
+                            ..Default::default(),
                         };
                         // 10.4: a reply to the thread that is open lands in the pane. Nothing did
                         // this before, so a reply arriving while the pane was open stayed in the
@@ -2262,6 +2263,7 @@ fn apply_thread(app: &mut App, payload: ThreadPayload, data: &serde_json::Value)
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            ..Default::default(),
         })
         .collect();
     // A page nobody is waiting for is dropped: one that lands after the pane was closed must not
@@ -2478,6 +2480,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            ..Default::default(),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
@@ -2573,6 +2576,7 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
             files: files_of(m.files),
             blocks: m.blocks,
             cards: cards_of(m.cards),
+            ..Default::default(),
         })
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));

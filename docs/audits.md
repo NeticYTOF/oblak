@@ -728,6 +728,26 @@ Written before the window runs, so the morning has an order instead of a decisio
    to rebuild the order when the activity view is the one on screen. Nothing sets it, so the rail is inert and the
    activity view cannot be reached. Setting it is the UI's call, not a backend one.
 
+### the store and the interface were built against different Messages, 2 jan
+
+`crates/oblak-store`'s `Message` had none of the five fields the interface reads off a message: no `sending`,
+no `pinned`, no `is_broadcast`, no `client_id`, no `bot_name`. `Sending` did not exist in the store at all,
+while `cards.rs` and `complete.rs` imported it from there and nine sites read `message.sending`. The two
+sides of this crate were written against two different ideas of what a message is, and neither side could
+have compiled against the other, whatever was fixed on the interface side.
+
+Fixed on 2 jan in the store, in main's shape rather than an invented one: `Default` in the derive and
+`#[serde(default)]` on the struct so a message that arrives without the fields still decodes, the four
+plain fields, and `sending: Sending` with `#[serde(skip)]`, because how far one of our own messages has got
+is something this client knows and Slack does not send. The five literals that build a `Message` by listing
+fields now end in `..Default::default()`; the three in `ui.rs` already built theirs on `Message::text` and
+needed nothing.
+
+What found it: the same sweep that checks `use crate::module::{...}` one level in, run one level out -
+`use oblak_store::{Message, Sending}` against what that crate actually publishes. `Sending` was the only
+name that did not resolve, and pulling that thread turned up the rest of the shape. Worth remembering:
+a missing method in the interface is a small thing next to a type the two sides disagree about.
+
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
