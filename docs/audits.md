@@ -2155,3 +2155,78 @@ of that are a test with literals rather than a message built in the fixture.
 
 finding 4 is left alone: it only affects the `--fake` path, and the fix belongs in the fixture
 that puts a thread before its sidebar, not in loosening a guard that protects the real path.
+
+## 34. the store crate is not the store
+
+`crates/oblak-store/src/lib.rs` opens with this:
+
+> The store is the only source of truth for the screen: a redraw reads the store, never the
+> network. It holds a bounded window per channel (see docs/memory.md, rule 1) and nothing else
+> grows.
+
+and `window.rs` opens with "`Window::insert` is the only way in". neither sentence is true of the
+code that ships. this section is the grep that says so, and it is the plainest false claim found
+in the repository so far.
+
+### what the tree actually uses
+
+every `oblak_store` import in the workspace, in full:
+
+```
+crates\oblak-tui\src\ui\talk.rs:13      use oblak_store::{FileRef, Message, Sending};
+crates\oblak-tui\src\ui\tests.rs:4      use oblak_store::{FileRef, Message, Reaction, Sending};
+crates\oblak-tui\src\app.rs:11           use oblak_store::{DEFAULT_CAP, Message, Sending};
+crates\oblak-tui\src\apply.rs:10         use oblak_store::{DEFAULT_CAP, HARD_CAP, Message, Sending};
+crates\oblak-tui\src\cards.rs:14          use oblak_store::{Message, Sending};
+crates\oblak-tui\src\complete.rs:11       use oblak_store::{Message, Sending};
+crates\oblak-tui\src\keymap.rs:11         use oblak_store::{Message, Sending};
+```
+
+seven files, and not one of them imports `Store` or `ChannelWindow`. `Store` appears in exactly
+two places in the whole tree: its own definition and its own tests. `ChannelWindow` is the same,
+plus the one line in `lib.rs` that re-exports it.
+
+what holds the messages instead is `App`: `messages: Vec<Message>` and `replies.messages:
+Vec<Message>` in `app.rs`, with the dedupe and the ordering done by `apply.rs`'s own `insert()`,
+and the caps applied by hand where they are needed - `arrive()` trims to `DEFAULT_CAP` when the
+live end is on screen, `page()` refuses to ask for more past `HARD_CAP`. that is a working design.
+it is simply not the one the store crate describes, and the store crate is not part of it.
+
+### why this is worth a section
+
+the two implementations have already drifted, and the drift is in the interesting direction. the
+one that ships, `apply.rs::insert`, dedupes by ts *or* `client_id`, which is what makes an
+optimistic message and its echo one row. the one with the doc comment, `ChannelWindow::insert`,
+dedupes by ts alone, so it would show a message twice. the code with no doc is the better code,
+and the code with the doc is dead.
+
+the six tests in that crate - two in `lib.rs`, four in `window.rs` - test nothing the client runs.
+they are green, they are counted, and they prove nothing about the shipped client. that is the
+rulack pattern of test count as currency, sitting in the one crate whose doc is most confident.
+
+### what i would do about it
+
+two honest endings, and the choice is his because one of them changes the shape of the UI's
+state:
+
+1. delete `Store` and `ChannelWindow`, keep the crate as the message types and the two caps, and
+   rewrite the crate doc to say exactly that. six tests go with them. nothing else changes,
+   because nothing calls them.
+2. move `App.messages` and `App.replies.messages` into `ChannelWindow`, and give `insert()` the
+   `client_id` rule it is missing. that is the design the docs describe and it is a better one,
+   but it touches the UI's state and the whole apply path, so it is a window of its own.
+
+until one of them happens the doc comment has to stop claiming what the code does not do, which
+is rule 4 of his six: every doc claim tested or marked unverified.
+
+### one smaller thing, for the record
+
+`Message::order_key()` parses the ts into an `f64`. an epoch second needs 31 bits and the
+fraction gets what is left of 52, so the resolution is a bit under a microsecond. Slack's ts is
+unique per microsecond inside a channel, so two messages cannot collide in practice; the value is
+only used to order and to test ranges, and a collision would put two messages in the same place
+rather than in the wrong order. noted because it is the kind of thing that reads as exact and is
+not, not because it needs changing.
+
+not applied: the first option is a deletion and the second is a state move. both need a compiler,
+and the second needs his agreement.
