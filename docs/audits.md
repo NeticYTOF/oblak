@@ -887,13 +887,22 @@ client crate, in any shape:
 Four more appear only as a label or a decode and never in a request: `dnd`, `presence`, `threads`,
 `diagnostics`.
 
-`diagnostics` is the one worth deciding about, and the decision is to wire it: it has a key binding
-(`app.rs:64`) and a card label (`app.rs:1801`), and the answer is the only thing that says why the
-client is showing what it is showing - memory, queue depth, whether the socket is up, which the
-`diagnostics` handler (`commands.go`, the end of the file) already assembles. Removing it would mean
-deleting a key binding and a card that the UI was given; wiring it is one `c.send` at the same place
-every other card action sends. It is not wired tonight because the card it draws was never checked
-against the answer shape, and a card that shows nothing is worse than a card that is not there.
+`diagnostics` has a key binding (`app.rs:64`) and a card label (`app.rs:1801`) and no sender, and
+checking the card against the handler says do not wire it yet: **there are two diagnostics in the
+sidecar and the command routes to the thin one.**
+
+- The pane (`apply_diagnostics`, `apply.rs:1027`) is written against `manager.diagnostics`
+  (`runtime.go:1287`): `state`, `session_record`, `page_cache`, `page_messages`, `followed_threads`,
+  `cache`, `last_error`, and the error ring. Its own comment says so.
+- The command table points `diagnostics` at `workspace.diagnostics` (`commands.go:1938`), which
+  answers `sidecar`, `protocol`, `team_id`, `user_id`, `user_name`, `socket`, `connected`,
+  `queue_depth`, `caps`, `rss_sidecar`, `users_cached` - and `"errors": []obj{}`, hardcoded empty.
+
+So a wired button would draw six of the pane's thirteen rows as nothing, and the error ring - the
+thing the screen exists for after a failure - could never fill. The fix is not the wiring: it is a
+case in `client.run` (`client.go:152-171`, beside `hello` and `session`) that answers `diagnostics`
+from the manager, and then the button. Until then the row stays a button that does nothing, which is
+the honest state and better than a pane that looks broken.
 
 The other three stay unwired on purpose: `dnd` is `snooze`, `presence` is `set_presence` plus the
 presence events, and `threads` is `activity` filtered to followed threads, which the client does
