@@ -680,14 +680,7 @@ where
                                 // takes a list of user ids and calls `conversations.open`
                                 // (`commands.go:1583`), so a channel id in its `channel_id` field
                                 // was a request Slack refuses - and the channel never opened.
-                                let _ = c.send(
-                                    "history",
-                                    serde_json::json!({
-                                        "team_id": app.team_id,
-                                        "channel_id": id,
-                                        "limit": app.history_page(),
-                                    }),
-                                );
+                                let _ = c.send("history", open_args(&app, &id));
                             }
                             None => app.status = "no sidecar".into(),
                         }
@@ -1963,11 +1956,21 @@ fn reopen_args(app: &oblak_tui::App) -> Option<serde_json::Value> {
     let id = app
         .open_channel
         .and_then(|i| app.rows.get(i).map(|r| r.id.clone()))?;
-    Some(serde_json::json!({
+    Some(open_args(app, &id))
+}
+
+/// What opening a channel puts on the wire: the channel and a page of it.
+///
+/// A channel in the sidebar is already a conversation, so this is `history` and not `open_dm`:
+/// `open_dm` takes a list of user ids and calls `conversations.open` (`commands.go:1583`), which is
+/// why a channel id in its payload was a request Slack refused. Both places that open a channel - the
+/// key and the reopen after a respawn - go through this, so the two cannot drift apart again.
+fn open_args(app: &oblak_tui::App, channel_id: &str) -> serde_json::Value {
+    serde_json::json!({
         "team_id": app.team_id,
-        "channel_id": id,
+        "channel_id": channel_id,
         "limit": app.history_page(),
-    }))
+    })
 }
 
 /// The payload for `save_file`: what the asker sent, with a destination added when it has none.
@@ -3874,6 +3877,20 @@ mod window_tests {
             serde_json::json!({"file_id": "F1", "to_path": "C:/tmp/x.txt"}),
         );
         assert_eq!(args["to_path"], "C:/tmp/x.txt");
+    }
+
+    // Opening a channel asks for its page, and the same payload serves the reopen after a respawn:
+    // a channel id in `open_dm` was a request Slack refuses, and the channel never opened.
+    #[test]
+    fn opening_a_channel_asks_for_a_page_of_it() {
+        let app = fixture::app();
+        let args = open_args(&app, "C1");
+        assert_eq!(args["channel_id"], "C1");
+        assert!(
+            args["limit"].as_u64().unwrap_or(0) > 0,
+            "a page needs a size: {args}"
+        );
+        assert!(args.get("users").is_none(), "a channel is not a user list");
     }
 
     // Archiving asks for the sidebar again: an archived channel that stays in the sidebar is a lie
