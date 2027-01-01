@@ -56,9 +56,20 @@ match the handlers that fill them.
 
 ## what this pass did not settle
 
-- Whether `typing` can say start and stop. The spec (10.13) describes both; the client's ask carries
-  only `channel_id` and `thread_ts` (`complete.rs:393`), with no flag, so the sidecar can only send one
-  of the two. Which one it sends is a two-line read in `live.go` that this pass did not do.
+- Nothing now: the typing question was settled after the rest of this page, and it is a fifth fault.
+
+**5. Typing says start and never says stop, and a thread's typing is not a thread's.** 10.13 describes
+`typing{start}` on the first keystroke after a second, `typing{stop}` after four seconds idle or on
+send, and "typing in a thread shows only in that thread pane". What the code does: the loop sends
+`typing {team_id, channel_id, start: true, thread_ts}` (`main.rs:825-830`), the `args` struct has no
+`Start` field so `start` is dropped on decode, and `workspace.typing` (`commands.go:958-959`) sends one
+frame, `{"type": "user_typing", "channel": in.ChannelID}`, with no thread and no stop. The manager's
+version had the flag (`runtime.go:1715`); the workspace's lost it in the port.
+
+The missing stop is probably harmless, because Slack expires typing on its own, and `uievents_test.go:161`
+already records that nothing emits `typing_stop`. The dropped `thread_ts` is not: typing in a thread
+shows in the channel, which is the one place 10.13 says it must not. Two lines in the handler - carry
+`in.ThreadTS` into the frame - and the spec sentence becomes true.
 - Every visual and numeric claim. Section 9's budgets, section 5's regions and the three frame
   sketches need a drawn frame, and the last one predates the merge.
 
