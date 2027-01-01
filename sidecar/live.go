@@ -24,7 +24,7 @@ func (w *workspace) emit(name string, data interface{}) {
 // pretended away: the UI hears "reconnecting" and then "live", and asks again
 // for what it has on screen.
 func (w *workspace) listen() {
-	w.keep(w.frame, func() { w.emit("session", w.who.public("reconnecting")) })
+	w.keep(w.frame, func() { w.emit("session", w.public("reconnecting")) })
 }
 
 func (w *workspace) keep(onFrame func(frame), lost func()) {
@@ -45,6 +45,11 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 			w.sock, w.live = nil, false
 			w.mu.Unlock()
 		}
+		if code, text, ok := closeCode(err); ok {
+			w.mu.Lock()
+			w.close, w.closeText = code, text
+			w.mu.Unlock()
+		}
 		if w.ctx.Err() != nil {
 			return
 		}
@@ -53,7 +58,7 @@ func (w *workspace) keep(onFrame func(frame), lost func()) {
 			if refusals >= 2 {
 				// Slack refused the handshake twice. No number of retries fixes a dead
 				// session; only a new sign-in does.
-				w.emit("session", w.who.public("expired"))
+				w.emit("session", w.public("expired"))
 				return
 			}
 		}
@@ -190,7 +195,7 @@ func (w *workspace) frame(f frame) {
 		w.hellos++
 		again := w.hellos > 1
 		w.mu.Unlock()
-		emit("session", w.who.public("live"))
+		emit("session", w.public("live"))
 		if again {
 			// a reconnect missed whatever was marked read while the socket was down, so the
 			// counts on screen are stale: docs/backend.md says do not pretend the gap did not

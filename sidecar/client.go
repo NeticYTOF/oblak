@@ -177,7 +177,7 @@ func (k *client) run(name string, in args) (interface{}, error) {
 	}
 	data, err := do(w, ctx, in)
 	if ended(err) {
-		w.emit("session", w.who.public("expired"))
+		w.emit("session", w.public("expired"))
 		// Slack has already refused this session once, so the loop must not keep dialling
 		w.stopListening()
 	}
@@ -299,6 +299,8 @@ type workspace struct {
 	mu       sync.Mutex
 	hellos   int                  // frames of hello: the first is the connection, the rest are reconnects
 	missed   map[string]time.Time // people who could not be fetched, and when
+	close    int                  // the last websocket close code Slack gave, and its words
+	closeText string
 	users    map[string]wireUser
 	asking   map[string]chan struct{}
 	watched  []string // whose presence is wanted
@@ -362,6 +364,17 @@ func (w *workspace) meet(u wireUser) {
 	delete(w.missed, u.ID) // arrived by another route, so an old miss must not hold them back
 	w.mu.Unlock()
 	w.emit("user_upsert", obj{"user": u})
+}
+
+// public is the session as the UI may see it, with the last close code riding along when
+// there is one: it is the only evidence a real run can give about which codes Slack uses for
+// a session it has revoked.
+func (w *workspace) public(state string) wireSession {
+	out := w.who.public(state)
+	w.mu.Lock()
+	out.Close, out.CloseText = w.close, w.closeText
+	w.mu.Unlock()
+	return out
 }
 
 // forget records that a person could not be fetched, for a while. Without it every page

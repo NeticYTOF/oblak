@@ -107,6 +107,17 @@ func statusOf(resp *http.Response) int {
 	return resp.StatusCode
 }
 
+// closeCode is the code and words Slack closed the socket with, when it closed it with a code
+// rather than the connection simply dying. The design calls this the only evidence there will
+// ever be about which codes mean a revoked session, so it is kept rather than dropped.
+func closeCode(err error) (int, string, bool) {
+	var closed *websocket.CloseError
+	if !errors.As(err, &closed) {
+		return 0, "", false
+	}
+	return closed.Code, closed.Text, true
+}
+
 // refused says whether Slack answered the handshake by refusing this session.
 func refused(err error) bool {
 	var d *dialError

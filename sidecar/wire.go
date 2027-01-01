@@ -14,6 +14,11 @@ type wireSession struct {
 	UserID   string `json:"user_id"`
 	UserName string `json:"user_name"`
 	State    string `json:"state,omitempty"`
+	// Close is the websocket close code Slack last gave, when it gave one. It rides along on
+	// the state change it explains, because it is the only evidence a real run can offer
+	// about which codes Slack uses for a session it has revoked. Nothing reads it yet.
+	Close     int    `json:"close,omitempty"`
+	CloseText string `json:"close_text,omitempty"`
 }
 
 // public is the part of a session the UI may have. The token and the cookie
