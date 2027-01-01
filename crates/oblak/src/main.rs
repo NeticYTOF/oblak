@@ -496,7 +496,7 @@ where
             if !ids.is_empty() {
                 if let Some(c) = side.ipc() {
                     let _ = c.send(
-                        "people",
+                        "directory",
                         serde_json::json!({
                             "team_id": app.team_id,
                             "user_ids": ids,
@@ -1266,7 +1266,7 @@ where
                             match open {
                                 Some(channel_id) => {
                                     let _ = c.send(
-                                        "members",
+                                        "directory",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1291,7 +1291,7 @@ where
                                     // cursor are the same command.
                                     app.members_paging = true;
                                     let _ = c.send(
-                                        "members",
+                                        "directory",
                                         serde_json::json!({
                                             "team_id": app.team_id,
                                             "channel_id": channel_id,
@@ -1708,7 +1708,7 @@ fn invite_commands(
             }),
         ),
         (
-            "members",
+            "directory",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
@@ -1738,7 +1738,7 @@ fn kick_commands(
             }),
         ),
         (
-            "members",
+            "directory",
             serde_json::json!({
                 "team_id": app.team_id,
                 "channel_id": channel_id,
