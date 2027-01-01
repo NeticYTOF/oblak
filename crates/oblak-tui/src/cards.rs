@@ -363,7 +363,7 @@ impl App {
 
     /// A message somewhere else, as a line that goes to it.
     fn found(&self, cmd: &str, data: &Value, message: &Message) -> Item {
-        let who = message.user_id.as_deref().map(|id| self.name_of(id)).or(message.bot_name.as_deref()).unwrap_or("someone");
+        let who = message.user_id.as_deref().map(|id| self.name_of(id)).or(message.bot_name.clone()).unwrap_or_else(|| "someone".to_string());
         let place = self.row_of(&message.channel_id).map_or_else(String::new, |row| format!("  {}", self.rows[row].title()));
         let at = At { channel: message.channel_id.clone(), ts: message.ts.clone() };
         // the root of a thread is in the thread too, but it is the channel it is found in
@@ -1005,7 +1005,7 @@ impl App {
             ("house_with_garden", "Working remotely", "at 23:59"),
         ];
         let mut items = vec![item("\u{2026}", "Something else\u{2026}", Do::Write(Then::Status))];
-        if self.people.get(&self.me).is_some_and(|me| !me.status.is_empty() || me.emoji.is_some()) {
+        if self.people.get(self.my_id()).is_some_and(|me| !me.status.is_empty() || me.emoji.is_some()) {
             items.push(item("\u{2715}", "Clear it", Do::Ask("set_status", json!({"emoji": "", "text": "", "at": 0}), "your status is cleared".into())));
         }
         for (name, words, until) in usual {
@@ -1048,7 +1048,7 @@ impl App {
             ),
             item("\u{25a0}", "Pause notifications", Do::Show(Show::Snooze)),
             item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords().join(", ")),
-            item("@", "Your profile", Do::Show(Show::Person(self.me.clone()))),
+            item("@", "Your profile", Do::Show(Show::Person(self.my_id().to_string()))),
             item("\u{2713}", "Mark everything read", Do::ReadAll),
             item("\u{25a3}", "Workspaces", Do::Show(Show::Teams)).note("f6"),
             item("\u{25d0}", "Theme", Do::Themes).note("ctrl t"),
@@ -1215,7 +1215,7 @@ impl App {
             let there = chrono::Utc::now() + chrono::Duration::seconds(i64::from(person.tz_offset));
             items.push(fact("their time", &format!("{}, {}", there.format("%H:%M"), person.timezone)));
         }
-        if user == self.me {
+        if user == self.my_id() {
             items.extend([
                 item("\u{263a}", "Set a status", Do::Show(Show::Status)),
                 item("\u{270e}", "Change your name\u{2026}", Do::Write(Then::Profile("display_name"))),

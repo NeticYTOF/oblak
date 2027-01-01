@@ -101,7 +101,7 @@ fn inline(app: &App, text: &str, base: Style) -> Vec<(String, Style)> {
             '@' if opens => {
                 let name = word(&rest[1..]);
                 let known = matches!(name, "here" | "channel" | "everyone")
-                    || name == app.name_of(&app.me)
+                    || name == app.name_of(app.my_id())
                     || app.people.values().any(|known| known.shown() == name || known.handle == name)
                     || app.groups.iter().any(|(_, handle, _)| handle == name);
                 (known && !name.is_empty()).then(|| (vec![mention(app, name)], name.len() + 1))
@@ -158,7 +158,7 @@ fn link(app: &App) -> Style {
 
 fn mention(app: &App, name: &str) -> (String, Style) {
     let theme = &app.theme;
-    let ours = name == app.name_of(&app.me) || matches!(name, "here" | "channel" | "everyone");
+    let ours = name == app.name_of(app.my_id()) || matches!(name, "here" | "channel" | "everyone");
     let color = theme.color(if ours { Token::Accent } else { Token::Info });
     let style = Style::default().fg(color).bg(theme.wash(color, color, if ours { 0.24 } else { 0.12 }));
     (format!("@{name}"), if ours { style.add_modifier(Modifier::BOLD) } else { style })

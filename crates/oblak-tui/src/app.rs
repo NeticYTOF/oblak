@@ -2440,6 +2440,13 @@ impl App {
 
     /// The name to draw for an author: the display name when the people reply brought
     /// one, and the id when it did not.
+    /// This account's own id as the wire spells it, empty when the client has not signed
+    /// in yet. `me` is an Option because a workspace can be signed out, and the UI names it in
+    /// seven places where an empty string is the honest answer rather than a panic.
+    pub fn my_id(&self) -> &str {
+        self.me.as_deref().unwrap_or_default()
+    }
+
     pub fn name_of(&self, user_id: &str) -> String {
         self.names
             .iter()

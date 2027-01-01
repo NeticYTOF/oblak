@@ -289,7 +289,7 @@ impl App {
             }
             let Some(rank) = rank(&[person.shown(), &person.handle, &person.real_name]) else { continue };
             let (sign, _) = crate::cards::presence_sign(person.presence);
-            let near = self.rows.iter().any(|row| row.user.as_ref() == Some(id));
+            let near = self.rows.iter().any(|row| row.user == *id);
             let note = if person.real_name == person.shown() { String::new() } else { person.real_name.clone() };
             found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown().to_string(), note, with: format!("{} ", self.call(id)) }));
         }
@@ -463,7 +463,7 @@ impl App {
             ts: format!("{}.{:06}", now.timestamp(), now.timestamp_subsec_micros()),
             is_broadcast: broadcast && thread.is_some(),
             thread_ts: thread,
-            user_id: Some(self.me.clone()),
+            user_id: Some(self.my_id().to_string()),
             text: self.outgoing(words),
             client_id: Some(format!(
                 "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
@@ -579,7 +579,7 @@ impl App {
             "msg" | "dm" => {
                 let (ids, words) = self.aimed(rest);
                 let to = ids.first().ok_or("say who, or where: /msg @somebody hello")?.clone();
-                let known = self.rows.iter().find(|row| row.id == to || row.user.as_ref() == Some(&to)).map(|row| row.id.clone());
+                let known = self.rows.iter().find(|row| row.id == to || row.user == to).map(|row| row.id.clone());
                 match known {
                     Some(channel) => {
                         if !words.is_empty() {
