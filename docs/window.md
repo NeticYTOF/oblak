@@ -186,19 +186,21 @@ What landed, in the order it is worth unpicking:
 4. **The directory decode reads `users` first and `people` after it**, and the discriminator that routes an answer to `apply_directory` accepts either key. The four `keymap.rs` fixtures still carry `people` and still work through the fallback.
 5. **Three docs are now checked against the dispatch.** `sidecar-coverage.md` names 79 commands and the dispatch answers 79; `backend-gaps.md` has a verdict for every one; `protocol.md` names none that the switch does not answer. A command added without a row fails the suite rather than passing quietly, which is the point.
 
-The numbers the gate should see: 566 Go tests, 672 Rust, 79 commands in the coverage table. The manifest sweep in `docs/merge-plan.md` runs before either suite, because a key defined twice merges silently by definition.
+The gate prints three numbers and compares none of them: the Go test count, the Rust test count per crate, and the 79 commands in the coverage table. The manifest sweep in `docs/merge-plan.md` runs before either suite, because a key defined twice merges silently by definition.
 
 Branch tip when this was written: `1c6cbfe`.
 ## the order the gate runs in, 1 January night
 
 1. **`gofmt -l sidecar`**, first. A file that needs formatting is a fact about the tree, and a format check that runs after a red build is a fact nobody reads: the compile error is louder and the formatting gets dismissed as noise. Tonight's `commands.go` change is unformatted on purpose-to-be-fixed, so this is expected to list it once and then be empty.
 2. **The manifest sweep** from `docs/merge-plan.md`. A key defined twice merges silently by definition, so it is checked before anything that would blame the compiler for it.
-3. **`go test -p 1 -count=1 ./...`**, expecting 566 test functions. The two new ones are `TestTheActivityFoldPutsEachMessageOnItsChannel` and `TestTheActivityFoldKeepsTheNewestMessagePerChannel`.
-4. **`cargo test --workspace`** with `CARGO_BUILD_JOBS=1`, expecting 672 `#[test]`.
+3. **`go test -p 1 -count=1 ./...`**, printing the number it ran. No stored expectation: any failure is a failure and a zero is a failure.
+4. **`cargo test --workspace`** with `CARGO_BUILD_JOBS=1`, printing the number each crate ran. Any failure is a failure and a zero for a crate that has tests is a failure.
 
 Nothing merges before all four, and the numbers are reported before anything merges at all.
-## where the gate's two numbers come from
+## the gate prints the count and compares it to nothing
 
-They are counted on the branch the gate runs on, not carried over from the branch the work started on. That distinction cost an hour tonight: 275 and 174 were counted on `backend/audits`, and the merged tree has 566 Go test functions and 672 Rust `#[test]` - roughly twice, because it is two branches' worth of suite. A gate comparing the merged tree against the audits branch's numbers would report a healthy tree as broken.
+A stored count can only ever be a lie with a delay on it. So the gate fails on any failure and on any zero - a suite that ran nothing is the one failure that looks like success - and reports the number it ran. The number is output, not expectation.
 
-So the count is a command, not a memory: `grep -c '^func Test' sidecar/*_test.go` summed, and `#[test]` counted per crate. One caveat on the Go side: `session_crypto_test.go` is tagged `//go:build windows` and only runs there, so on another platform the suite is five tests shorter and the count would not say why.
+The history that produced the rule is worth keeping, because it is the argument: 275 Go tests and 174 Rust tests were counted on `backend/audits` and carried across the merge. The merged tree has 566 `func Test` in `sidecar/*_test.go` and 672 `#[test]` across the crates - roughly twice, because it is two branches' worth of suite. A gate comparing the merged tree against those numbers would have reported a healthy tree as broken, or worse, waved through a broken one whose count happened to land near the old figure.
+
+One caveat that is a fact rather than a target: `sidecar/session_crypto_test.go` is tagged `//go:build windows`, so it only runs on Windows. On another platform the suite is five tests shorter and the count would not say why.
