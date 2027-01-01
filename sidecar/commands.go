@@ -1546,9 +1546,35 @@ func (w *workspace) setStatus(ctx context.Context, in args) (interface{}, error)
 func (w *workspace) setProfile(ctx context.Context, in args) (interface{}, error) {
 	switch in.Name {
 	case "display_name", "title", "pronouns", "phone":
-		return done(w.profile(ctx, obj{in.Name: in.Text}))
+		if err := w.profile(ctx, obj{in.Name: in.Text}); err != nil {
+			return nil, err
+		}
+		w.tellOurProfile(in.Name, in.Text)
+		return nil, nil
 	}
 	return nil, &apiError{Code: "unknown_field"}
+}
+
+// tellOurProfile says our own record changed without waiting for Slack to say so. Whether
+// Slack sends user_change for your own display name is one of the six unknowns in
+// docs/audits.md 37.4, and the client should not depend on the answer: a name that stays the
+// old one until the next start looks like the change was refused.
+func (w *workspace) tellOurProfile(field, value string) {
+	u, had := w.user(w.who.UserID)
+	if !had {
+		u = wireUser{ID: w.who.UserID}
+	}
+	switch field {
+	case "display_name":
+		u.DisplayName = value
+	case "title":
+		u.Title = value
+	case "pronouns":
+		u.Pronouns = value
+	case "phone":
+		u.Phone = value
+	}
+	w.meet(u)
 }
 
 func (w *workspace) setPresence(ctx context.Context, in args) (interface{}, error) {
