@@ -38,6 +38,22 @@ they are not all the same kind of conflict either, and the kinds need different 
 rather than to merge hunks), and **24 content** conflicts. `git merge-tree` prints the kind in the CONFLICT line,
 so the count is read rather than assumed.
 
+the two add/add files, resolved by reading both sides rather than by picking one:
+
+- **`sidecar/reconnect_test.go`**: ours is one test - a reconnect says the counts on screen are stale
+  (`stale{sidebar}`). theirs is two - a socket drop reconnects, and the socket stops when the session is
+  dead. different questions and both worth holding. **keep both**: theirs stays at that name, ours moves
+  to `sidecar/reconnect_stale_test.go`.
+- **`sidecar/session_test.go`**: ours is the store - nine tests over one record per workspace, the
+  record not being the token in the clear, no temporary file left behind, one unreadable record not
+  hiding the others. theirs is the path and the connect - four tests over the session directory, a
+  record that will not open, and a traversal id being refused. **keep both**: ours stays, and the four
+  move to `sidecar/session_local_test.go`. the two "unreadable record" tests ask different things -
+  ours that the others still load, theirs that it is counted - so neither is redundant.
+
+checked before writing this: none of their six test function names exists among our 266, so landing both
+files cannot put two functions of the same name in the package.
+
 **two sidecars that speak different vocabularies.** the command names each side dispatches:
 
 - both have: `sidebar`, `history`, `thread`, `send`, `edit`, `delete`, `react`, `pin`, `pins`,
