@@ -2806,7 +2806,7 @@ no match arm - and it is invisible to anyone reading `answered()` looking for wh
 | `save`, `unsave` | sentence | built | `Do::Ask("save", …, "saved. it is under Later")`; the Later card asks again when opened |
 | `mark_read` | optimistic + socket | built | `mark_row` sets the row then asks; `read` in 37.1 |
 | `mark_unread` | optimistic + sentence | built | `Do::MarkUnread`; `answered("mark_unread")` sets unread to at least one |
-| `mark_thread` | silence | **partly** | `arrive` asks `mark_thread` with no sentence and there is no arm: the thread's own row is already right, and nothing confirms it |
+| `mark_thread` | silence, deliberately | built | `arrive` asks it on every reply that arrives while the thread is open, so a sentence would be noise on each one; the thread's own row is already right |
 | `subscribe_thread` | sentence | built | `Do::Ask(…, "following it")` |
 | `leave`, `archive` | sentence + socket | built | `sure(…, "you have left")`, `sure(…, "archived")`; `channel_gone` in 37.1 |
 | `set_topic`, `set_purpose` | sentence + socket | built | `ask_and(…, "the topic is set")`; the topic subtype refreshes the channel |
@@ -2823,9 +2823,11 @@ no match arm - and it is invisible to anyone reading `answered()` looking for wh
 | `schedule`, `unschedule` | sentence | built | `"it will be sent …"`; the draft is taken in the same call |
 | `set_profile` | sentence | **guess** | 37.4's fifth unknown: whether `user_change` fires for your own profile |
 
-so: twenty-two built, three partly-or-guess on the socket question, four guesses that one session
-settles. the `mark_thread` row is the only one that is a defect rather than a question, and it is a
-small one - it should say "following" the way `subscribe_thread` does.
+so: twenty-three built, two partly-or-guess on the socket question, four guesses that one session
+settles. there is no defect in the twenty-nine. i wrote that `mark_thread` was one before reading
+`arrive` again: it is asked automatically on every reply that arrives while the thread is open, so
+a sentence there would be noise on each one, and its silence is the same deliberate silence as
+`typing`'s.
 
 this is what the whole of 37 was for. the honest summary of the surface: the client can reach
 sixty-seven commands, sixty of which it can show an effect for, and the seven that cannot are one
