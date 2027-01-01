@@ -229,5 +229,5 @@ one: three are under `crates/`, which is theirs, and one is under `sidecar/`, wh
 The check that makes the first three safe is the same one as the add/add files: taking a `crates/` file from
 sessions only works if the other `crates/` files taken from sessions are the ones that reference it, and they
 are, because the whole subtree goes one way. The check for the fourth is that nothing in this branch's
-sidecar names anything `cache.go` defined - it was deleted in the commit that moved the cache into
-`client.go`, and nothing has referenced it since.
+sidecar names anything `cache.go` defined - it was deleted in `6d99bc5`, the commit that wrote the whole
+client surface, and a grep for its symbols across `sidecar/` finds nothing.
