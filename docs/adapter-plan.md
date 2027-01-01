@@ -110,3 +110,23 @@ free to leave alone, and free to use later: `saved`/`unsave`, `threads`, `mark_u
 whether option 1 is the right option at all. `docs/merge-plan.md` says what choosing it costs: the
 1,626 commits on `backend/sessions` stop being the trunk, and the sidecar they were written against
 stops being the one that ships. this page only says how, if that is the choice.
+
+## a card for statuses, for whoever draws it
+
+The command exists and nothing in the interface asks for it. What the card needs to know, and no
+more:
+
+- it asks `statuses{}` and gets `{"statuses": [{user_id, name, display_name, status_emoji,
+  status_text}], "count": n}`. The list is already sorted by `name`, so the card draws it in order
+  and does not sort again.
+- a row shows the display name, falling back to the handle, then the emoji and the words. **No
+  expiry and no "until"**: the bridge gives the emoji and the words and nothing about time, so a
+  card that implies "back at 3pm" would be inventing the one thing a person would plan around.
+- an empty list says "nobody has one set". That is a fact about the workspace, not a failure, and
+  it must not look like the screen that failed to load.
+- a `user_upsert` for somebody in the list means ask again rather than patch the row: the event
+  carries the profile, and the presence and ordering in the answer come from the session.
+- somebody who has a status and is no longer in the workspace does not appear, because the command
+  skips deleted people. The card does not need to filter.
+
+That is the contract. The layout, the keys and the empty state's wording are Opus's.
