@@ -648,10 +648,17 @@ where
                                 // The thread is named by the action rather than by the pane, which is
                                 // what makes `Alt+Enter` work with the pane closed (review-log 398).
                                 args["thread_ts"] = serde_json::Value::String(root);
-                                let _ = c.send("send", args);
+                                // The id is kept exactly as the plain send keeps it: a reply in a
+                                // thread that Slack refuses has the same right to put its words back
+                                // in the composer as one sent to a channel. Throwing the id away made
+                                // the refusal land on a message nothing was waiting for.
+                                match c.send("send", args) {
+                                    Ok(id) => app.send_wait = Some((id, text.clone())),
+                                    Err(why) => app.send_failed(&text, &why.to_string()),
+                                }
                             }
-                            (Ok(_), None) => app.status = "no sidecar".into(),
-                            (Err(why), _) => app.status = why.into(),
+                            (Ok(_), None) => app.send_failed(&text, "no sidecar"),
+                            (Err(why), _) => app.send_failed(&text, &why),
                         }
                     }
                     Action::OpenChannel(id) => {
