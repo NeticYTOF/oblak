@@ -2781,3 +2781,52 @@ two things this table makes visible and neither is a bug:
 this section does not cover the painter: `ui.rs`, `ui/side.rs`, `ui/talk.rs`, `ui/card.rs` and
 `paint.rs` draw what these tables describe, and they are not mine to change. sections 29 and 31
 covered the seams they sit on.
+
+### 37.8 the twenty-nine, one row each, and a correction to 37.2
+
+37.2 said a reply is answered one of four ways and then listed four that were the wrong four. the
+right four, after going through the commands one at a time:
+
+- **by the reply's arm**: `answered()` in `apply.rs` does something with the data.
+- **by the ask's own sentence**: `ask_and(cmd, args, said)` sets the status line from `said` when
+  the reply arrives, so the command needs no arm to be confirmed to the person.
+- **by the socket**: the visible effect is a gateway event from 37.1.
+- **into silence**: none of the above, which is right for `typing` and wrong anywhere else.
+
+the sentence route is the one 37.2 missed, and it is the busiest one: it is how most of the
+mutating commands confirm themselves. that is a good design - it costs one string per call site and
+no match arm - and it is invisible to anyone reading `answered()` looking for what a command does.
+
+| command | route | built? | proof |
+| --- | --- | --- | --- |
+| `edit` | socket, and optimistically before it | built | `commands.go:821` emits `message_changed` itself; `heard("message_changed")` |
+| `delete` | sentence + socket | built | `Do::Sure(…, "deleted")`; `message_deleted` in 37.1 |
+| `react`, `unreact` | optimistic + socket | built | `toggle_reaction` changes the message then asks; `reaction` in 37.1 |
+| `pin`, `unpin` | optimistic + sentence + socket | built | `Do::Pin`; `pinned` in 37.1 |
+| `save`, `unsave` | sentence | built | `Do::Ask("save", …, "saved. it is under Later")`; the Later card asks again when opened |
+| `mark_read` | optimistic + socket | built | `mark_row` sets the row then asks; `read` in 37.1 |
+| `mark_unread` | optimistic + sentence | built | `Do::MarkUnread`; `answered("mark_unread")` sets unread to at least one |
+| `mark_thread` | silence | **partly** | `arrive` asks `mark_thread` with no sentence and there is no arm: the thread's own row is already right, and nothing confirms it |
+| `subscribe_thread` | sentence | built | `Do::Ask(…, "following it")` |
+| `leave`, `archive` | sentence + socket | built | `sure(…, "you have left")`, `sure(…, "archived")`; `channel_gone` in 37.1 |
+| `set_topic`, `set_purpose` | sentence + socket | built | `ask_and(…, "the topic is set")`; the topic subtype refreshes the channel |
+| `kick` | sentence + a re-ask | built | the sentence names the person and the channel; 33's fix asks `channel_info` again for the member count |
+| `close_dm` | sentence | **guess** | the sentence says "closed"; whether `im_close` also fires for your own close is not provable here |
+| `add_bookmark`, `remove_bookmark` | sentence | built | the Bookmarks card asks again when opened |
+| `set_status` | sentence + socket | **guess** | the sentence is sure; whether your own status change comes back as `user_change` is the same unknown as `set_profile` |
+| `set_presence` | sentence + socket | **guess** | the sentence is sure; `manual_presence_change` should echo it, and one press on a real workspace settles it |
+| `snooze` | sentence + socket | built | `dnd_updated` → `snooze` in 37.1 |
+| `typing` | silence, deliberately | built | nothing should come back; `Do::Ask` for typing sets no sentence on purpose |
+| `remind` | sentence | built | `"slack will remind you …"`, with the time in it |
+| `finish_reminder` | sentence + the line going | built | `Do::Without` removes the line in the same keystroke |
+| `upload` | sentence + socket | built | the status is set at once; the file message arrives as `message_new` |
+| `schedule`, `unschedule` | sentence | built | `"it will be sent …"`; the draft is taken in the same call |
+| `set_profile` | sentence | **guess** | 37.4's fifth unknown: whether `user_change` fires for your own profile |
+
+so: twenty-two built, three partly-or-guess on the socket question, four guesses that one session
+settles. the `mark_thread` row is the only one that is a defect rather than a question, and it is a
+small one - it should say "following" the way `subscribe_thread` does.
+
+this is what the whole of 37 was for. the honest summary of the surface: the client can reach
+sixty-seven commands, sixty of which it can show an effect for, and the seven that cannot are one
+deliberate silence, one small gap, and five questions a real workspace answers in ten minutes.
