@@ -942,9 +942,15 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::MarkAllRead => match side.ipc() {
-                        Some(_c) => {
-                            // mark_all_read is gone: nothing dispatches it. mark_read and mark_unread are the two
-                            // this sidecar answers, and both need a channel and a timestamp.
+                        Some(c) => {
+                            // The command is in the table (`commands.go:61`) and its answer is decoded
+                            // (`apply_mark_all_read`: marked, skipped and failed on one line). The stub
+                            // here said nothing dispatched it, which was true of the other lineage and
+                            // not of this one.
+                            let _ = c.send(
+                                "mark_all_read",
+                                serde_json::json!({ "team_id": app.team_id }),
+                            );
                         }
                         None => app.status = "no sidecar".into(),
                     },
@@ -1212,18 +1218,22 @@ where
                     },
                     Action::Diagnostics => match side.ipc() {
                         Some(_c) => {
-                            // diagnostics is gone: nothing dispatches it.
+                            // Still not wired, but not because nothing dispatches it: the command is in
+                            // the table (`commands.go:61`) and answers a thinner shape than the pane draws
+                            // (`workspace.diagnostics`, `commands.go:1938`, against the pane written for
+                            // `manager.diagnostics`). Wiring it before that is a pane that looks broken;
+                            // docs/audits.md has the two-handler finding and the fix.
                         }
                         None => app.status = "no sidecar".into(),
                     },
                                         Action::Settings => match side.ipc() {
-                        Some(_c) => {
-                            // dnd and prefs are gone: this sidecar dispatches neither, so the
-                            // notification switches had nothing to read and nothing to write.
-                            // `notify` is the command it answers for that screen.
-                            // presence is gone too: client.go answers six names before its command
-                            // map and this is not one of them. set_presence is the write it
-                            // answers; there is no read.
+                        Some(c) => {
+                            // `prefs` is the one that is gone: no command in the table answers it, and
+                            // the notification switches get their values from `notify`. `dnd` is not
+                            // gone: it answers `{enabled, snooze, snooze_remaining, next_end}`
+                            // (`commands.go:1845`), which is the snooze row this screen draws, so the
+                            // screen asks for it on the way in.
+                            let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
                         }
                         None => app.status = "no sidecar".into(),
                     },
