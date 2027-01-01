@@ -686,6 +686,8 @@ func (w *workspace) findChannels(ctx context.Context, in args) (interface{}, err
 		if w.find(ctx, "channels", in.Query, &found) == nil && len(found) > 0 {
 			for _, f := range found {
 				ch := f.slackChannel.wire()
+				// the browser offers join only on an explicit false, which wire() already
+				// gives: a search result that does not say is_member is unknown, not absent
 				ch.MemberCount = max(ch.MemberCount, f.Members)
 				ch.Topic, ch.Purpose = words(f.Topic), words(f.Purpose)
 				list = append(list, ch)

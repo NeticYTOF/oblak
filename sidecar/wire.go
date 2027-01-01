@@ -438,9 +438,11 @@ func (ch slackChannel) wire() wireChannel {
 	out := wireChannel{
 		ID: ch.ID, Name: ch.Name, Kind: "channel", Topic: ch.Topic.Value, Purpose: ch.Purpose.Value,
 		MemberCount: ch.NumMembers, IsArchived: ch.IsArchived, LastRead: ch.LastRead,
-		// a workspace that does not say is_member is not claiming it: absent means not a
-		// member, everywhere. claiming membership we cannot prove is the worse error.
-		IsMember: ch.IsMember != nil && *ch.IsMember,
+		// absent is unknown, and unknown draws as a member. client.userBoot and
+		// users.conversations only return channels you are in, and search.modules says
+		// is_member when it means it, so only an explicit false takes a channel out of the
+		// sidebar or offers a join. an empty sidebar is the worst thing this can draw.
+		IsMember: ch.IsMember == nil || *ch.IsMember,
 	}
 	switch {
 	case ch.IsIM || (ch.User != "" && strings.HasPrefix(ch.ID, "D")):
