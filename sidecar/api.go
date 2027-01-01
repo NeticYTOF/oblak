@@ -87,6 +87,10 @@ func plain(code string) string {
 		return "that draft is gone"
 	case "channel_not_found":
 		return "that channel is not there, or you cannot see it"
+	case "message_not_found":
+		return "that message is gone"
+	case "not_in_channel":
+		return "you are not in that channel"
 	}
 	return code
 }
