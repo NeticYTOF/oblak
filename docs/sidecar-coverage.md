@@ -40,7 +40,6 @@ line out, newline-delimited JSON on stdin/stdout.
 | Command | Does | Slack endpoints | Events emitted |
 |---|---|---|---|
 | `hello` | protocol + sidecar version | - | `hello` |
-| `workspaces` | stored sessions and their state, no network | - | - |
 | `session` | stored session records | - | - |
 | `connect` | validate a stored session, open the socket, prime counts | `auth.test`, `client.counts` | `session` |
 | `sidebar` | sections, channels, badges, DM names, and `presence` on DM and group DM rows for up to 50 people (DMs first), 5 at a time within 5s; a group is `active` when anyone else in it is; rows past the cap, failed lookups, groups Slack sent no members for and channels say `unknown`; `me` is who you are signed in as (`user_id`, `user_name`, `team_id`, `team_name`) from the session record, with `presence` only if this session already holds an answer under a minute old, else `unknown`, never a request of its own | `client.userBoot`, `client.counts`, `users.channelSections.list` (fallback when unavailable), `users.list`, `users.getPresence` per person | - |
@@ -52,58 +51,70 @@ line out, newline-delimited JSON on stdin/stdout.
 | `react` / `unreact` | add or remove a reaction; `already_reacted` is not an error and emits nothing | `reactions.add`, `reactions.remove` | `reactions_changed` |
 | `mark_read` | move the read cursor | `conversations.mark` | `read_state_changed` |
 | `person` | profile card fields, always asked fresh; the answer replaces what `people` has cached | `users.info` | - |
-| `people` | `person` fields for up to 50 `user_ids` at once, as `people[]` in the order asked, duplicates dropped; whoever this session has already resolved costs no request and is not refreshed until a `person` call or a new session; ids Slack does not know are absent; more than 50 is `bad_args`; any other failure fails the whole reply and keeps what was resolved, so asking again only fetches the rest | `users.info` per person not cached, 5 at a time | - |
 | `search` | server-side message search, paged with `count` and `page`; `sort` is `score` (default) or `timestamp`, anything else is sent as `score`; each result has `thread_ts`, the root of the thread it replies to, empty for a top-level message | `search.messages` | - |
 | `typing` | send the web client's typing frame over the socket; best effort | socket | - |
-| `upload_begin` | take the upload ticket and stop: returns `upload_id`, `name`, `bytes`, and moves no bytes. up to four tickets are held, oldest dropped, 30 min expiry | `files.getUploadURLExternal` | - |
-| `upload_commit` / `upload_finish` | stream the bytes for one ticket, emitting `upload_progress` per whole percent, then complete and post; a ticket is single use | `POST upload_url`, `files.completeUploadExternal` | `upload_progress`, `upload_failed`, `send_result` |
-| `upload_cancel` | drop the pending ticket for `upload_id` and free its slot, answers `accepted`; an id that is not pending (never begun, committed, already cancelled) answers `unknown_upload`. a transfer that is already moving bytes is stopped by cancelling the context behind its byte POST (`runtime.go:2012`), so a cancel stops a big file going out rather than only dropping a ticket, and no request goes to Slack because a ticket that is never completed posts nothing (review-log 377) | - | - |
 | `upload` | ticket, bytes, complete, one message | `files.getUploadURLExternal`, `POST upload_url`, `files.completeUploadExternal` | `send_result` |
-| `save_thumb` | fetch a file's thumbnail (480/360/160, whichever exists) to a path, because the urls in a message need the session cookie the UI does not have; a file with no thumbnail answers `available:false` | `files.info`, thumbnail url | - |
-| `conversation_open` | header plus first page plus cursor in one reply, for the channel-open path; the header is best effort and `channel_error` says why if it failed; `channel` carries the same `pins` / `bookmarks` counts as `channel_info` | `conversations.info`, `pins.list`, `bookmarks.list`, `conversations.history` | - |
 | `save_file` | download one file to a path you name | `files.info` | `save_progress` per whole percent, counted from the length the file host sends, and nothing at all when it sends none (review-log 378) |
 | `pins` | pinned messages in a channel | `pins.list` | - |
 | `pin` / `unpin` | pin or unpin one message | `pins.add`, `pins.remove` | - |
 | `bookmarks` | channel bookmarks | `bookmarks.list` | - |
-| `follow_thread` / `subscribe_thread` | follow or unfollow a thread; the two names are the same command | `subscriptions.thread.add` / `.remove` | `thread_upsert` |
-| `channels` | channel directory, paged | `conversations.list` | - |
 | `directory` | people directory, paged, filtered locally | `users.list` | - |
-| `members` | channel members, paged | `conversations.members` | - |
 | `join` / `leave` | join or leave a channel | `conversations.join`, `conversations.leave` | `channel_upsert` |
-| `create_channel` | create a public or private channel | `conversations.create` | `channel_upsert` |
-| `rename_channel` / `set_topic` | rename, set topic | `conversations.rename`, `conversations.setTopic` | `channel_upsert` |
 | `drafts` | Slack cloud drafts, `available:false` when the workspace has none or the request was refused; `error` carries Slack's code in the second case, so an empty list and a wrong request shape are not the same answer | `drafts.list` | - |
-| `channels_page` | page the workspace's channels, for a picker that is not the sidebar | `conversations.list` | - |
-| `prefs_get` | read the workspace's stored preferences, as Slack keeps them | `users.prefs.get` | - |
-| `prefs_set` | write one preference back, untyped, because a guessed type corrupts the account | `users.prefs.set` | - |
-| `notify_settings_get` | read the notification settings out of the same preferences | `users.prefs.get` | - |
-| `notify_settings_set` | write one notification setting back | `users.prefs.set` | - |
 | `delete_draft` | remove one cloud draft, so a composer cleared to empty text does not come back with words in it | `drafts.delete` | - |
 | `save_draft` | write one cloud draft: the words go in `blocks` as a rich text section, the target in `destinations`, and `is_from_composer:false` is sent because Slack refuses the request without it | `drafts.create` | - |
 | `delete_draft{draft_id, ts}` | remove one cloud draft; `ts` is the row's `updated`, sent as `client_last_updated_ts` padded to microseconds so a draft somebody edited on another device is not deleted from under them. An Enterprise Grid workspace may refuse with `team_is_restricted` when the session holds a team-level token, and that code is passed through as Slack sent it | `drafts.delete` | - |
 | `emoji` | workspace emoji table, kept on the session for 10 minutes; `refresh:true` fetches it again, and a refresh that fails is an error that leaves the previous table in place; a table that has expired is still served if the refetch fails, unless the session is dead | `emoji.list` | - |
 | `presence` | presence for up to 50 named users | `users.getPresence` | - |
-| `dnd` | do-not-disturb state | `dnd.info` | - |
 | `set_presence` / `set_status` / `snooze` | presence, custom status, snooze | `users.setPresence`, `users.profile.set`, `dnd.setSnooze`, `dnd.endSnooze` | `presence_changed`, `user_upsert`, `session` |
 | `connect_all` | connect every stored workspace, capped at five sockets | `auth.test`, `client.counts` | `session` |
 | `open_dm` | open or create a DM (`user_id`) or group DM (`user_ids`, up to 8 people, duplicates dropped) | `conversations.open` | `channel_upsert` |
-| `archive_channel` | archive a channel | `conversations.archive` | `channel_upsert` |
 | `invite` | add up to 50 people to a channel, reports who was already in | `conversations.invite` | `members_changed` |
 | `kick` | remove one person from a channel | `conversations.kick` | `members_changed` |
-| `diagnostics` | state, socket, cache occupancy and the caps, from memory only, so it answers even when a workspace is idle; `last_error` is `{code, message, at}` for the newest command Slack refused in this workspace (the reply's code, `at` in unix seconds), kept through later successes and a failed sign-in, absent when there is none; text is cut at 200 characters with tokens and URLs replaced by `[removed]`; failures that never came from Slack are not recorded | - | - |
 | `activity` | the activity view: unread channels with mention counts, followed threads, and a `stale` flag when the counts request failed; each thread row has `last_ts`, the newest reply that arrived on the socket this session (yours included, empty when none has), and `channel_name` as of the last `sidebar`, a DM by the person's name, empty before the first one or past 500 conversations | `client.counts` | - |
-| `mark_all_read` | clear every unread channel, capped at 25 and reporting what it skipped | `client.counts`, one `conversations.history` per channel, `conversations.mark` per channel | `read_state_changed` |
-| `unsnooze` | end a do-not-disturb window | `dnd.endSnooze` | `session` |
 | `channel_info` | one channel's name, topic, purpose, member count, and `pins` / `bookmarks` counts; a count that could not be fetched within 5s is `-1` and the rest of the reply is unaffected | `conversations.info`, `pins.list`, `bookmarks.list` | - |
 | `usergroups` | user groups and their members | `usergroups.list` | - |
 | `reactions` | who reacted with what, names resolved | `reactions.get` | - |
 | `files` | files in a channel, paged | `files.list` | - |
-| `search_files` | file search, same `count`, `page` and `sort` as `search`; `thread_ts` is the thread of the newest share Slack listed, empty when that was top level or Slack listed none | `search.files` | - |
-| `prefs` / `set_pref` | notification and UI preferences | `users.prefs.get`, `users.prefs.set` | - |
-| `own_profile` | your own profile fields | `users.profile.get` | - |
 | `permalink` | canonical link for a message | `chat.getPermalink` | - |
-| `disconnect` | close the workspace it names, or every workspace when no team id is given | - | - |
 | `logout` | forget one workspace: close it if it is live, then delete the stored record; refuses a team id with no record and an empty team id | - | settings · sign out |
+| `add_bookmark` | bookmark a message | `bookmarks.add` | - |
+| `archive` | archive a channel and answer the updated row | `conversations.archive` | - |
+| `close_dm` | close a direct message | `conversations.close` | - |
+| `commands` | the workspace's slash commands | `commands.list` | - |
+| `create` | create a channel, public or private | `conversations.create` | - |
+| `create_section` | add a sidebar section | `users.channelSections.create` | - |
+| `delete_section` | remove a sidebar section | `users.channelSections.delete` | - |
+| `draft` | one stored draft by id | `drafts.list` | - |
+| `edit_draft` | rewrite a draft: write the new one, then delete the old | `drafts.create`, `drafts.delete` | - |
+| `finish_reminder` | mark a reminder done | `reminders.complete` | - |
+| `forward` | post a message's permalink into another channel | `chat.postMessage` | - |
+| `mark_thread` | subscribe to a thread | `subscriptions.thread.mark` | - |
+| `mark_unread` | mark a message unread, from just before its ts | `conversations.mark` | - |
+| `move` | move a channel between sections | `users.channelSections.channels.bulkUpdate` | - |
+| `mute` | mute or unmute a channel | `users.prefs.setNotifications` | - |
+| `notify` | the desktop notification level for a channel | `users.prefs.setNotifications` | - |
+| `remind` | set a reminder | `reminders.add` | - |
+| `reminders` | the reminders this session holds | `reminders.list` | - |
+| `remove_bookmark` | remove a bookmark | `bookmarks.remove` | - |
+| `rename` | rename a channel and answer the updated row | `conversations.rename` | - |
+| `save` | save an item | `saved.add` | - |
+| `saved` | the saved items | `saved.list` | - |
+| `schedule` | schedule a message | `chat.scheduleMessage` | - |
+| `scheduled` | the scheduled messages | `chat.scheduledMessages.list` | - |
+| `set_keywords` | the words that count as a mention | `users.prefs.set` | - |
+| `set_profile` | one profile field: display name, title, pronouns or phone | `users.profile.set` | - |
+| `set_purpose` | a channel's purpose | `conversations.setPurpose` | - |
+| `slash` | run a slash command | `chat.command` | - |
+| `star` | star or unstar a channel | `stars.add`, `stars.remove` | - |
+| `statuses` | the statuses this session has seen, from the store, no request | - | - |
+| `threads` | one thread view | `subscriptions.thread.getView` | - |
+| `thumb` | fetch a picture the answer carried, capped, and hand back rgb rows | - | - |
+| `unsave` | remove a saved item | `saved.delete` | - |
+| `unschedule` | delete a scheduled message | `chat.deleteScheduledMessage` | - |
+| `set_topic` | a channel's topic | `conversations.setTopic` | - |
+| `subscribe_thread` | follow a thread, so its replies arrive as they are posted | - | - |
+| `login_cancel` | stop a login that is waiting on Slack | - | - |
 
 Socket frames mapped to UI events. Unknown frame types are dropped quietly:
 Slack adds them all the time and none of them may stop the socket.

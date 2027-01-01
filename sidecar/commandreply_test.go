@@ -26,20 +26,18 @@ func everyCommand() []string {
 	return names
 }
 
-// nameSwitchCommands is the part a map cannot give: the socket switches on the request
-// name itself in client.go and queue.go. The test below reads those two files, so a case
-// label added there without being added here fails, and a name left here after its case
-// label went away fails too.
+// nameSwitchCommands is the part a map cannot give: client.go switches on the request name
+// itself for the commands that are not workspace methods. The test below reads that file, so
+// a case label added there without being added here fails, and a name left here after its
+// case label went away fails too. queue.go has a switch on the event name and it is not this
+// one: it keys the queue so a stale notice replaces the last one, it does not dispatch.
 var nameSwitchCommands = []string{
 	"connect",
 	"hello",
 	"login",
 	"login_cancel",
 	"logout",
-	"presence",
 	"session",
-	"stale",
-	"user_upsert",
 }
 
 func nameSwitchHas(name string) bool {
@@ -53,39 +51,39 @@ func nameSwitchHas(name string) bool {
 
 func TestTheNameSwitchCommandsAreTheOnesInTheSwitch(t *testing.T) {
 	label := regexp.MustCompile(`case "([a-z_]+)"`)
+	raw, err := os.ReadFile("client.go")
+	if err != nil {
+		t.Fatalf("reading client.go: %v", err)
+	}
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	in := false
 	seen := map[string]bool{}
-	for _, file := range []string{"client.go", "queue.go"} {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("reading %s: %v", file, err)
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "switch name {" {
+			in = true
+			continue
 		}
-		lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
-		in := false
-		for _, line := range lines {
-			if strings.TrimSpace(line) == "switch name {" {
-				in = true
-				continue
-			}
-			if in && strings.HasPrefix(line, "}") {
-				in = false
-				continue
-			}
-			if !in {
-				continue
-			}
-			for _, c := range label.FindAllStringSubmatch(line, -1) {
-				seen[c[1]] = true
-			}
+		if in && strings.HasPrefix(line, "}") {
+			break
 		}
+		if !in {
+			continue
+		}
+		for _, c := range label.FindAllStringSubmatch(line, -1) {
+			seen[c[1]] = true
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatal("no case labels read out of client.go; the parser is wrong")
 	}
 	for name := range seen {
 		if !nameSwitchHas(name) {
-			t.Errorf("the socket switches on %q and nameSwitchCommands does not carry it", name)
+			t.Errorf("client.go switches on %q and nameSwitchCommands does not carry it", name)
 		}
 	}
 	for _, name := range nameSwitchCommands {
 		if !seen[name] {
-			t.Errorf("nameSwitchCommands carries %q and neither switch has a case for it", name)
+			t.Errorf("nameSwitchCommands carries %q and client.go has no case for it", name)
 		}
 	}
 }
