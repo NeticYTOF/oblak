@@ -835,6 +835,9 @@ pub struct App {
     pub people: HashMap<String, Person>,
     pub reply_draft: Draft,
     pub theme: Theme,
+    /// where the theme file lives. nothing sets it yet, so a look chosen in settings
+    /// says it is for this run only.
+    pub theme_path: Option<std::path::PathBuf>,
     /// Waits that are running, and what is done when each is over: the loop asks for the
     /// nearest so it can sleep exactly that long.
     pub due: Vec<(Instant, Due)>,
@@ -1800,6 +1803,7 @@ impl App {
             people: HashMap::new(),
             reply_draft: Draft::default(),
             theme: Theme::default(),
+            theme_path: None,
             team: team.to_string(),
             team_id: String::new(),
             prefs: Vec::new(),
@@ -2617,6 +2621,30 @@ impl App {
             self.focus = Focus::Main;
         }
     }
+    /// Choose a look for good, and write it down.
+    pub fn keep_look(&mut self, look: Look) {
+        self.theme.wear(look);
+        let kept = self.write_down("look", &format!("\"{}\"", look.name()));
+        self.status = format!("theme: {}{kept}", look.name());
+    }
+
+    /// Turn the scenery on or off, and write it down.
+    pub fn toggle_scenery(&mut self) {
+        self.theme.scenery = !self.theme.scenery;
+        let on = self.theme.scenery;
+        let kept = self.write_down("scenery", if on { "true" } else { "false" });
+        self.status = format!("scenery is {}{kept}", if on { "on" } else { "off" });
+    }
+
+    /// Write one key into the theme file, and say in the status line whether it stayed.
+    fn write_down(&self, key: &str, value: &str) -> &'static str {
+        let kept = self
+            .theme_path
+            .as_ref()
+            .is_some_and(|path| crate::theme::keep(path, key, value).is_ok());
+        if kept { "" } else { ", for this run only" }
+    }
+
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
