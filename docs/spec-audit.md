@@ -73,3 +73,22 @@ shows in the channel, which is the one place 10.13 says it must not. Two lines i
 - Every visual and numeric claim. Section 9's budgets, section 5's regions and the three frame
   sketches need a drawn frame, and the last one predates the merge.
 
+## the sixth fault, found after the spec was fixed
+
+**10.12 promises no delete row on somebody else's message, and the card draws one.** The section says
+"a message from another user has no edit or delete row", and the message card
+(`cards.rs:1146-1149`) pushes `Edit it` only when the message is ours - and then pushes `Delete it`
+unconditionally, outside that branch. So a destructive action is offered on a message the session
+cannot delete, which is worse than a missing row: pressing it sends a `delete` the sidecar will refuse,
+and the person is told Slack said no about a message that was never theirs.
+
+That is a UI change, so it is written here and not made: the `Delete it` push belongs inside the same
+`if ours` as `Edit it`, or beside it with its own condition if a channel manager is meant to be able to
+delete others' messages (the sidecar's `remove` would refuse that today).
+
+The same card is also narrower than 10.12's sketch in three places - no `pin`, no `copy text`, no
+`reply in thread` row - and wider in four the sketch does not name: who reacted, links and files,
+follow the thread, about the person. That is not a fault either way; it is the card and the sketch
+having drifted, and it is worth one pass to decide which is right before a frame is drawn from the
+sketch.
+
