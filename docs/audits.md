@@ -2228,8 +2228,18 @@ only used to order and to test ranges, and a collision would put two messages in
 rather than in the wrong order. noted because it is the kind of thing that reads as exact and is
 not, not because it needs changing.
 
-not applied: the first option is a deletion and the second is a state move. both need a compiler,
-and the second needs his agreement.
+### what happened
+
+option 1, taken the same evening: `Store`, `ChannelWindow`, `window.rs` and their six tests are
+deleted, and the two caps moved into `lib.rs`. the crate doc now says what the crate is - the
+message types and the two numbers - says why the store went, and points at this section so the
+next person to open it meets the reason instead of rediscovering it. the deletion needed no
+compiler to be right, only to be built.
+
+option 2 is queued rather than dropped: one real `ChannelWindow` holding `App`'s two lists and
+the `client_id` dedupe. it changes the shape of the UI's state, and the thing that should decide
+it is a real workspace - which is the same sign-in that would settle four other questions in this
+document.
 
 ## 35. keymap.rs, the keys and what they do without asking
 
