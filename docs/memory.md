@@ -70,7 +70,9 @@ prove. The rules have not changed; the tree has not caught up with them.
   (`crates/oblak/src/ipc.rs`, `last_words`: ten looks of 15 ms, only after the child's stdout has closed, so a child
   that closes stdout and keeps running is still reported gone at once). The fifth was added on 1 jan with section
   31.3, and it is a wait rather than a poll: it ends as soon as there is something to say, and the alternative was a
-  sidecar that died without the window noticing.
+  sidecar that died without the window noticing. There is a second wait of the same kind:
+  `Ipc::drop` waits up to 300 ms for a child to leave before killing it. `crates/oblak/tests/timers.rs` walks both
+  crates' source and fails on any wait that is not one of these, which is the enforcement this rule asks for.
 - Enforced by review and by `rg "sleep\("`; every hit must be one of those five
   and carry a comment naming it.
 - Test: `test_no_timers` fails on an unlisted `sleep`/`interval` call site.
