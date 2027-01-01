@@ -2035,6 +2035,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 app.upload_name = None;
                 app.upload_percent = 0;
                 app.upload_id.clear();
+                // A send that failed before Slack took it says so here, with no reply to carry it
+                // (`runtime.go:800`: the same event, with `error` and no `ts`). Ignoring that field
+                // made a message that never went look like one that did - the worst of the two
+                // outcomes, because the composer has already cleared.
+                if let Some(why) = data
+                    .get("error")
+                    .and_then(|v| v.as_str())
+                    .filter(|w| !w.is_empty())
+                {
+                    app.status = format!("not sent: {}", why);
+                }
             }
             // Someone is typing in the open channel: the composer hint says so. Slack
             // repeats this event about every five seconds while they type, so the loop

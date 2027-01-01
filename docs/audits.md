@@ -920,7 +920,8 @@ no field for, so it decodes as zero and the command runs on a default.
    be sent after the conversation opens, which is a handler change.
 5. **`files` never sends `page`.** The handler pages with `page` (`commands.go:1442-1444`) and its
    comment says why a cursor would be wrong; the client asks once, so a channel shows its first
-   fifty files forever. Not fixed: files paging has no UI hook yet.
+   fifty files forever. Fixed (`32bef5f`): the ask carries `page`, and `files_next` holds the next
+   page number from `pages > page`. The screen that asks is unchanged.
 
 Everything else matches. Six the automated diff flagged and this pass cleared by reading the call
 site: `mute`/`star` build `on` through a `with(...)` helper, `unpin`/`unsave` build `channel_id` and
@@ -929,6 +930,40 @@ site: `mute`/`star` build `on` through a `with(...)` helper, `unpin`/`unsave` bu
 that scans forward from a command name picks up the next call's keys; all six were that false
 positive, which is the fifth time tonight a name-plus-neighbours heuristic gave a confident wrong
 answer and the fifth time reading the call site fixed it.
+
+### every way a failure reaches the client, 2 jan
+
+The family that decides whether a person ever learns something failed. Each path the sidecar has for
+saying no, and what the client does with it:
+
+| the sidecar says | the client |
+| --- | --- |
+| reply `ok:false` with `error{code,message,retry_after}` | shown: the status line carries Slack's own words, with the retry count when there is one. Also drives `send_failed` (the words go back into the composer), `save_error` on its card, the edit-window sentence, and the expired state for `session_expired`/`invalid_auth`/`token_revoked`/`not_authed` (`apply.rs:1234-1306`) |
+| reply `ok:false` with no error object | shown: "the sidecar refused that" |
+| reply `ok:true` with partial work (`marked`/`skipped`/`failed`) | shown: one line counting all three |
+| `error` event: `bad_json`, a frame that panicked, a page partly unreadable (`partial`) | shown in the status line |
+| `rate_limited` with `wait` | shown: "slack is rate limiting us, retrying in Ns" |
+| `upload_failed` | shown, and the upload state is cleared |
+| the sidecar's stdout closing | shown: state Dead, the reason from `side.died()`, waiting ids dropped, and a respawn with its own line (`main.rs:392-413`) |
+| `stale` | shown: which surface may be out of date |
+| frames the reader skipped | shown: a count |
+
+Two paths were not honest, and one is now fixed:
+
+1. **`send_result` carrying `error` was ignored** (`runtime.go:800`). A send that failed before
+   Slack took it emits the same event with `error` and no `ts`, and the client only cleared the
+   upload state. So the composer cleared, the message never went, and nothing said so: a fake
+   success, which is worse than a silent failure because the person believes it landed. Fixed: the
+   arm reads `error` and the status line says `not sent: ...`.
+2. **A `session` event's `error` text is dropped.** The state goes to Expired and the sign-in card
+   appears, which is the right next step, but Slack's own sentence for why is not shown anywhere.
+   Small, and not fixed: it wants a place on the sign-in card that the UI owns.
+
+One gap that is not a path but the absence of one: **the client has no timeout on a request**. If
+the sidecar stops answering without dying, `send_wait` waits forever and the screen says nothing.
+The sidecar has its own 20 to 30 second context on every call, so this needs the sidecar to hang
+rather than Slack to, but a client that can wait forever with no line about it is the last silent
+failure in the list. Not fixed: it wants a decision about what the sentence should say.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
