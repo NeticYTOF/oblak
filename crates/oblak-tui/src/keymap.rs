@@ -929,8 +929,6 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
-/// The quick switcher: letters narrow the list, arrows move, enter opens the row
-/// under the cursor, esc closes without opening anything.
 /// The workspace picker: j/k or the arrows move, enter switches the whole client to the
 /// workspace under the cursor, esc or the settings row closes it.
 fn ws_keys(app: &mut App, key: KeyEvent) -> Action {
@@ -1774,6 +1772,8 @@ fn person_keys(app: &mut App, key: KeyEvent) -> Action {
     }
 }
 
+/// The quick switcher: letters narrow the list, arrows move, enter opens the row
+/// under the cursor, esc closes without opening anything.
 fn switch_keys(app: &mut App, key: KeyEvent) -> Action {
     match key.code {
         KeyCode::Esc => {
