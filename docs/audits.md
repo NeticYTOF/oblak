@@ -1603,3 +1603,91 @@ people quit an app") is a good one and the sidecar is the only side that knows.
 
 The doc cites `apply.rs` by line number for the UI crate. Same ruling applies: name the arm, not the
 line. That file is not mine to edit; the note is for whoever does.
+
+## 28. the Rust protocol crate against the Go side, done 1 jan
+
+Read for one question only: what does the UI's own description of a line say the Go side will send,
+and does the Go side send it. Nothing about drawing.
+
+### the finding
+
+`oblak_protocol::Session` requires seven fields:
+
+```rust
+pub struct Session {
+    pub team_id: String,
+    pub team_name: String,
+    pub team_domain: String,
+    pub api_base: String,
+    pub user_id: String,
+    pub user_name: String,
+    pub state: SessionState,
+}
+```
+
+The Go side's `wireSession` sends five: `team_id`, `team_name`, `user_id`, `user_name`, `state`. No
+`team_domain`, no `api_base`, and neither field has `#[serde(default)]`. So a real `session` event
+does not deserialise into this struct: it is missing two fields that are required.
+
+It does not break anything today, and the reason is worth writing down: nothing deserialises it.
+`apply.rs` reads a session event straight out of the JSON `Value` (`text(data, "team_id")` and the
+rest), so the typed struct is a description of the wire that no code uses. That is why a three-way
+disagreement has sat there quietly:
+
+- `protocol.md` says a Session is "team_id, team_name, user_id, user_name, state" - it agrees with
+  the Go side.
+- the Go side sends exactly that.
+- the crate that calls itself "the only place that knows the shape of a line" says seven fields.
+
+Two of the three are right, and the wrong one is the one with the authoritative comment on it.
+
+### the plan, and why it is not applied
+
+The fix is small: either drop `team_domain` and `api_base` from the struct, or mark them
+`#[serde(default)]` and have `session.public` send them. Dropping is right unless the UI wants the
+domain on the workspace card - `Session.team_domain` exists in the crate for a reason, but nothing
+reads it, and `protocol.md` deliberately leaves it out. I would drop both and add the test the crate
+is missing:
+
+```rust
+// written as the sidecar writes it (sidecar/wire.go, session.public), the same way the
+// three reply tests above are
+#[test]
+fn a_session_from_the_sidecar_parses_here() {
+    let text = r#"{"kind":"event","seq":4,"event":"session","data":
+        {"team_id":"T1","team_name":"acme","user_id":"U1","user_name":"aarav","state":"live"}}"#;
+    match serde_json::from_str::<Line>(text).unwrap() {
+        Line::Event(e) => {
+            let s: Session = serde_json::from_value(e.data).unwrap();
+            assert_eq!(s.team_id, "T1");
+            assert_eq!(s.state, SessionState::Live);
+        }
+        _ => panic!("not an event"),
+    }
+}
+```
+
+That test fails against the struct as it stands, which is the point: the crate's other three seam
+tests are written from the sidecar's side and this is the fourth one, missing.
+
+Not applied because the crate is not mine to change: it is the shared protocol, and the rule about
+the UI is that I do not touch it without a word. One line from him and it is a five-minute commit.
+
+### what matches, checked
+
+- `PROTOCOL_VERSION` 1, `MAX_LINE_BYTES` 8 MiB, `PAGE_DEFAULT` 50, `PAGE_MAX` 200 - the same four
+  numbers the Go side holds (`protocolVersion`, `maxLineBytes`, the page sizes), and the crate has a
+  test pinning them.
+- `WireError` is `code`, `message`, optional `retry_after`, `fatal` - exactly what `failWith` builds,
+  including `fatal` only for a dead session.
+- `Reply` omits `data` on a failure and `error` on a success, which is what `reply` and `fail` do.
+- `Command.args` defaults to null, and the Go side reads a null `args` as "no arguments"
+  (`len(cmd.Args) > 0`).
+
+### one more thing seen while reading
+
+`SessionState` has a fifth variant, `Dead`, which the wire never carries: the Go side sends
+`connecting`, `live`, `reconnecting` and `expired`, and `protocol.md` lists the same four. `Dead` is
+the UI's own word for "there is nobody to ask any more" (`app.rs`, `cut_off`). Sharing one enum for
+both jobs is fine; what is not fine is a reader of the crate believing `dead` is something the
+sidecar will say. A comment on the variant would do it.
