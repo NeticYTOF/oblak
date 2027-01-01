@@ -2240,8 +2240,6 @@ fn draw_browse(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The activity view: one row per channel Slack calls unread, its mention count, and a
-/// header that says when the counts may be behind.
 /// What an activity row says beside the channel's name: the mention count, or `muted`.
 /// 470: it read `row.muted` alone, which is the workspace's mute, so a channel silenced with
 /// `alt+m` looked live on the page a person opens to decide whether anything needs them. The
@@ -2257,6 +2255,8 @@ fn activity_mark(app: &App, row: &crate::app::ActivityRow) -> String {
     }
 }
 
+/// The activity view: one row per channel Slack calls unread, its mention count, and a
+/// header that says when the counts may be behind.
 fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     let pane = area;
     // No count before the answer that carries it (230, 231): `0 unread` over `loading` is a
@@ -2438,16 +2438,6 @@ fn draw_activity(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// The activity pane's two rows of keys, in 5.2's order: what the row does, then the way out. One
-/// row of six keys does not fit a 44-column box (review-log 524), and at 40 columns the second row
-/// was cut by the ellipsis into `esc …`, so the way out was named and then taken away again. Each row
-/// now drops its own middle keys before it is cut (review-log 599).
-/// The activity pane's three counts in the width the box gives: the full line, then the same line
-/// with the labels shortened, then the two that fit, then a marked cut. `unreads` is the count that
-/// goes first - it is the one the sidebar's own badges carry (review-log 625).
-/// The help pane's header: where the reader is in the table, in the width the box gives. At 24x14
-/// the box gives it 16 columns and `keys · page 1 of 3` was clipped to `keys · page 1 o`
-/// (review-log 626).
 /// The composer's placeholder line, in the width the composer gets. At 24x14 that is 21 columns and
 /// `react to this message` was cut mid-word (review-log 627).
 fn composer_hint(reacting: bool, width: usize) -> String {
@@ -2470,6 +2460,9 @@ fn composer_hint(reacting: bool, width: usize) -> String {
     fit(short, width)
 }
 
+/// The help pane's header: where the reader is in the table, in the width the box gives. At 24x14
+/// the box gives it 16 columns and `keys · page 1 of 3` was clipped to `keys · page 1 o`
+/// (review-log 626).
 fn help_head(page: usize, pages: usize, matching: Option<usize>, width: usize) -> String {
     let pages = pages.max(1);
     let full = match matching {
@@ -2507,6 +2500,9 @@ fn activity_message_row(who: &str, body: &str, picked: bool, width: usize) -> St
     )
 }
 
+/// The activity pane's three counts in the width the box gives: the full line, then the same line
+/// with the labels shortened, then the two that fit, then a marked cut. `unreads` is the count that
+/// goes first - it is the one the sidebar's own badges carry (review-log 625).
 fn activity_counts(threads: &str, mentions: &str, unreads: &str, width: usize) -> String {
     let full = format!("threads {threads} · mentions {mentions} · unreads {unreads}");
     if crate::text::width(&full) + 1 <= width {
@@ -2523,6 +2519,10 @@ fn activity_counts(threads: &str, mentions: &str, unreads: &str, width: usize) -
     format!(" {}", fit(&pair, width.saturating_sub(1)))
 }
 
+/// The activity pane's two rows of keys, in 5.2's order: what the row does, then the way out. One
+/// row of six keys does not fit a 44-column box (review-log 524), and at 40 columns the second row
+/// was cut by the ellipsis into `esc …`, so the way out was named and then taken away again. Each row
+/// now drops its own middle keys before it is cut (review-log 599).
 fn activity_keys(width: usize) -> [String; 2] {
     let pick = |rows: &[&'static str]| -> String {
         // The leading space is part of the row, so it counts against the width the pane gives.
@@ -2551,8 +2551,6 @@ fn activity_keys(width: usize) -> [String; 2] {
     ]
 }
 
-/// The person card: who wrote the selected message, one line per fact that the
-/// sidecar actually sent, so an empty field is a line that is not drawn.
 /// How wide the person card's label column is: ten columns when the box can spare them, and twelve
 /// columns of value protected when it cannot (review-log 622).
 fn person_label_width(inner: usize) -> usize {
@@ -2594,6 +2592,8 @@ fn person_label(label: &str, w: usize) -> &'static str {
     }
 }
 
+/// The person card: who wrote the selected message, one line per fact that the
+/// sidecar actually sent, so an empty field is a line that is not drawn.
 fn draw_person(f: &mut Frame, area: Rect, app: &App) {
     // Same as the browser: the header carries the name and the id, so the border does not repeat it.
     // The rows come first and the box is drawn to them: a card with three facts is a small box
@@ -3253,8 +3253,6 @@ fn thread_header(count: usize, who: &str, following: bool, width: usize) -> Stri
     fit(picked, width)
 }
 
-/// The thread pane: its root and replies, and who is in it. The sidecar sends the
-/// whole page including the root, so this draws what it was given in ts order.
 /// The colour of the thread pane's left edge. 5.3: the focused pane's edge is `accent`, the others
 /// `faint`. A function so a test can ask it, because the frame text carries glyphs and not colours
 /// (review-log 491).
@@ -3286,6 +3284,8 @@ fn thread_row_bg(app: &App, idx: usize) -> ratatui::style::Color {
     }
 }
 
+/// The thread pane: its root and replies, and who is in it. The sidecar sends the
+/// whole page including the root, so this draws what it was given in ts order.
 fn draw_thread(f: &mut Frame, area: Rect, app: &App) {
     // 5.3: the focused pane's border edge is `accent`, the others `faint`. The thread pane had no
     // edge at all - the two panes were separated by nothing but the end of the list's text - so the
@@ -3637,8 +3637,6 @@ fn draw_menu(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// `v`: the message's exact ts, author, thread and contents, over the conversation it is about
-/// (review-log 446).
 /// The detail box's rows, each fitted to the box it will be drawn in, with the cut marked. The ts is
 /// the one value here a person might copy down, so a cut through it has to look like a cut.
 fn detail_rows(lines: &[String], width: usize) -> Vec<String> {
@@ -3676,6 +3674,8 @@ fn pick_head(query: &str, path: &str, width: usize) -> String {
     fit(" pick a file", width)
 }
 
+/// `v`: the message's exact ts, author, thread and contents, over the conversation it is about
+/// (review-log 446).
 fn draw_detail(f: &mut Frame, area: Rect, app: &App) {
     let lines: Vec<String> = app.detail_lines();
     if lines.is_empty() {
@@ -4543,20 +4543,6 @@ fn draw_conversation(f: &mut Frame, area: Rect, app: &App, divider: Option<usize
     );
 }
 
-/// Break text into lines of at most `width` columns, on spaces where it can, so a long
-/// message reads in full instead of being cut at the pane's edge.
-/// Slack's wire syntax turned into what a person reads: `<@U123>` as `@name`, `<#C123|general>`
-/// as `#general`, and `:tada:` as the emoji when the built-in table has that name (ui-spec 7.5).
-/// Names come from the same table the sidebar uses, so an id nobody named stays the id it is -
-/// which is honest, where an empty `@` would not be. A message body is drawn as words, not as
-/// Slack's protocol, and before this it was drawn as `<@U123>` and `:tada:` (review-log 368).
-/// A message body on one line: mrkdwn flattened (a row is one line, so a fence cannot be drawn
-/// there) and the wire syntax rendered. Everything that draws a message as a single string goes
-/// through this, so a backtick never reaches the screen (review-log 371).
-/// A message body as styled runs, cut to `width` and padded to it: a code span keeps its own
-/// background and `*bold*` is bold, which is what one styled span could not do (review-log 372).
-/// Everything the row draws beyond the body - the file chip, the reactions, the reply count - comes
-/// in as part of `text` and is drawn in the row's own colour.
 /// A code span's own padding: a space either side so its background does not touch the word beside
 /// it - and not a second one where that word already ends or begins with a space. `this is `code``
 /// was drawing as `this is  code`, which is the kind of thing a person notices in every message
@@ -4570,6 +4556,10 @@ fn code_pad(text: &str, before: bool, after: bool) -> String {
     )
 }
 
+/// A message body as styled runs, cut to `width` and padded to it: a code span keeps its own
+/// background and `*bold*` is bold, which is what one styled span could not do (review-log 372).
+/// Everything the row draws beyond the body - the file chip, the reactions, the reply count - comes
+/// in as part of `text` and is drawn in the row's own colour.
 fn body_spans(
     app: &App,
     text: &str,
@@ -4733,10 +4723,18 @@ fn wrap_segs(segs: &[Seg], width: usize) -> Vec<Vec<Seg>> {
     out
 }
 
+/// A message body on one line: mrkdwn flattened (a row is one line, so a fence cannot be drawn
+/// there) and the wire syntax rendered. Everything that draws a message as a single string goes
+/// through this, so a backtick never reaches the screen (review-log 371).
 fn body_text(app: &App, text: &str) -> String {
     rendered(app, &crate::mrkdwn::flat(text))
 }
 
+/// Slack's wire syntax turned into what a person reads: `<@U123>` as `@name`, `<#C123|general>`
+/// as `#general`, and `:tada:` as the emoji when the built-in table has that name (ui-spec 7.5).
+/// Names come from the same table the sidebar uses, so an id nobody named stays the id it is -
+/// which is honest, where an empty `@` would not be. A message body is drawn as words, not as
+/// Slack's protocol, and before this it was drawn as `<@U123>` and `:tada:` (review-log 368).
 fn rendered(app: &App, text: &str) -> String {
     if !text.contains('<') && !text.contains(':') {
         return text.to_string();
@@ -4834,6 +4832,8 @@ fn rendered(app: &App, text: &str) -> String {
     out
 }
 
+/// Break text into lines of at most `width` columns, on spaces where it can, so a long
+/// message reads in full instead of being cut at the pane's edge.
 fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut line = String::new();
@@ -4854,10 +4854,6 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
-/// nothing, so the common case is unchanged.
-/// Files as one dim tail on the row: `📎 notes.txt`. The name is what a reader needs;
-/// the size and the id are for the save, not for the line.
 /// How many replies a message has, said on the row: 10.3's row carries the thread's size, and a
 /// message with a conversation under it that says nothing about it hides the conversation.
 fn replies_summary(n: u32) -> String {
@@ -4889,6 +4885,8 @@ fn fit_tail(text: &str, width: usize) -> String {
     format!("\u{2026}{}", tail)
 }
 
+/// Files as one dim tail on the row: `📎 notes.txt`. The name is what a reader needs;
+/// the size and the id are for the save, not for the line.
 fn files_summary(list: &[oblak_store::FileRef]) -> String {
     if list.is_empty() {
         return String::new();
@@ -4992,6 +4990,8 @@ fn host_of(link: &str) -> String {
         .to_string()
 }
 
+/// Reactions as one dim tail on the row: `:tada:2 :heart:1`. A row with none gets
+/// nothing, so the common case is unchanged.
 fn reaction_line(list: &[oblak_store::Reaction], bg: ratatui::style::Color) -> Vec<Span<'static>> {
     let mut spans: Vec<Span> = Vec::new();
     if list.is_empty() {
@@ -5560,8 +5560,6 @@ fn draw_composer(f: &mut Frame, area: Rect, app: &App, narrow: bool) {
     }
 }
 
-/// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
-/// names the command that fixes it because this client has no login of its own (6, review-log 518).
 /// The expired pane's sentence, in the order it may be shortened. At 40 columns `fit` cut it to
 /// ` session expired. run oblak-sidecar \u2026`, which kept the state and lost the command - the one
 /// thing the pane exists to say (review-log 610).
@@ -5633,6 +5631,8 @@ fn draw_dead(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// The expired session, in the pane rather than in a toast: nothing else works, and the sentence
+/// names the command that fixes it because this client has no login of its own (6, review-log 518).
 fn draw_expired(f: &mut Frame, area: Rect, _app: &App) {
     let [_, mid, _] = Layout::vertical([
         Constraint::Min(0),
