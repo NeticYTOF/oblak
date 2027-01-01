@@ -614,6 +614,16 @@ pub struct App {
     /// away what was typed. In memory only: nothing writes these to disk yet.
     /// Emoji used most recently, newest first. Nothing here reads it yet: this branch has no
     /// picker that orders by it, so it records and stops.
+    /// Which channel was last open in each workspace, by team id, so a start opens where the
+    /// person left off.
+    pub last_in: HashMap<String, String>,
+    /// The channel the last session ended in.
+    pub last_open: Option<String>,
+    /// The sections that are closed, by name. This branch closes a section through one list in
+    /// the settings; this is that list, in memory.
+    pub folded: std::collections::HashSet<String>,
+    /// Whether pictures are drawn or only named.
+    pub show_pictures: bool,
     pub recent: Vec<String>,
     pub drafts: Vec<(String, String)>,
     /// Slack's own cloud drafts: id, channel id and text. Restored into an empty
@@ -889,6 +899,9 @@ pub const TONEABLE: &[&str] = &["thumbsup", "pray", "wave", "clap", "muscle"];
 pub const EMOJI_COLS: usize = 4;
 /// The glyph a workspace's own emoji carry in the picker, beside their `:name:` (ui-spec 10.6).
 pub const CUSTOM_EMOJI_GLYPH: &str = "⌗";
+
+/// How many recently used emoji are remembered. The settings file keeps twelve too.
+pub const RECENT: usize = 12;
 
 /// What a settings row does when it is changed. A read-only row still takes the cursor,
 /// so the list reads as one list rather than a list with holes in it.
@@ -1967,6 +1980,10 @@ impl App {
             mention_notice: None,
             names: Vec::new(),
             names_wanted: false,
+            last_in: HashMap::new(),
+            last_open: None,
+            folded: std::collections::HashSet::new(),
+            show_pictures: true,
             recent: Vec::new(),
             drafts: Vec::new(),
             cloud_drafts: Vec::new(),
@@ -2764,12 +2781,12 @@ impl App {
         }
     }
 
-    /// An emoji that was just used is offered first the next time. main also caps the list at
-    /// RECENT, which this branch has no constant for; the list is a handful of short strings per
-    /// session, so it is left uncapped rather than given a number nobody chose.
+    /// An emoji that was just used is offered first the next time, and only the last RECENT of
+    /// them are kept.
     pub(crate) fn used(&mut self, name: &str) {
         self.recent.retain(|had| had != name);
         self.recent.insert(0, name.to_owned());
+        self.recent.truncate(RECENT);
     }
 
     /// Leave the workspace: everything that was known about it goes, everything that belongs to
@@ -2786,6 +2803,11 @@ impl App {
         let team = std::mem::take(&mut self.team);
         let was = std::mem::replace(self, Self::new(&team));
         self.team_id = was.team_id;
+        self.last_in = was.last_in;
+        self.last_open = was.last_open;
+        self.folded = was.folded;
+        self.show_pictures = was.show_pictures;
+        self.recent = was.recent;
         self.drafts = was.drafts;
         self.theme = was.theme;
         self.theme_path = was.theme_path;
@@ -2802,6 +2824,31 @@ impl App {
     /// nothing to look up and an alias resolves to nothing here instead of to its real name.
     pub fn glyph(&self, name: &str) -> Option<&'static str> {
         crate::emoji::glyph(name)
+    }
+
+    /// Before the open channel is left: nothing that was written in it goes missing.
+    ///
+    /// main also gathers each channel it is holding into its drafts here. This branch holds one
+    /// channel at a time, so there is nothing to gather and the box is the only place words could
+    /// be lost from.
+    pub fn leave(&mut self) {
+        self.stop_editing();
+        self.keep_drafts();
+    }
+
+    /// Close or open one section by its place in the sidebar, through the same list
+    /// `toggle_section` writes, and keep `folded` telling the truth about it. main toggles a flag
+    /// on the section itself; this branch has the list, so the flag would be a second copy.
+    pub fn fold(&mut self, section: usize) {
+        let Some(name) = self.sections.get(section).map(|section| section.name.clone()) else {
+            return;
+        };
+        if self.is_section_collapsed(&name) {
+            self.folded.remove(&name);
+        } else {
+            self.folded.insert(name.clone());
+        }
+        self.toggle_section(&name);
     }
 
     pub fn messages(&self) -> &[Message] {
