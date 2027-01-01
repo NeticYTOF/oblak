@@ -1581,8 +1581,9 @@ func TestARefusedActivityFeedFallsBackToTheMentions(t *testing.T) {
 
 func TestSavedMessagesComeWithWhatTheyAreDue(t *testing.T) {
 	srv, seen := aSlackThatAnswers(t, map[string]string{
-		// one message, because the fake answers every read of a message with the same
-		// one: a second message could only be checked by a fake that reads the request
+		// one message, because this fake answers every read of a message with the same
+		// one: a second message could only be told apart by a fake that reads the
+		// request, as the one in TestEachLeavesOutWhatItCannotRead does
 		"saved.list": `{"ok":true,"saved_items":[
 			{"item_type":"message","item_id":"C1","ts":"1700000000.000100","date_due":1700000000},
 			{"item_type":"file","item_id":"F1","ts":"1700000000.000300"}]}`,
@@ -1609,8 +1610,8 @@ func TestSavedMessagesComeWithWhatTheyAreDue(t *testing.T) {
 	if due["1700000000.000100"] != 1700000000 {
 		t.Errorf("due = %v", due)
 	}
-	if _, wrong := due["1700000000.000200"]; wrong {
-		t.Errorf("a message with no due date is in the due map: %v", due)
+	if _, wrong := due["1700000000.000300"]; wrong {
+		t.Errorf("a file with no due date is in the due map: %v", due)
 	}
 	found, ok := answered["found"].([]wireMessage)
 	if !ok || len(found) != 1 {
