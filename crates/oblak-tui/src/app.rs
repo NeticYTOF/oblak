@@ -367,6 +367,17 @@ impl Row {
     pub fn is_channel(&self) -> bool {
         matches!(self.kind, RowKind::Channel | RowKind::Private)
     }
+
+    /// The row's name as a sentence says it: `#` for a channel, private ones included, and
+    /// `@` for a person or a group. That is the same split cards.rs:860 uses for its glyph, so
+    /// a sentence and the list agree about what a row is.
+    pub fn title(&self) -> String {
+        if self.is_channel() {
+            format!("#{}", self.name)
+        } else {
+            format!("@{}", self.name)
+        }
+    }
 }
 
 /// The mark 10.9 gives a presence state, as the settings row draws it: `●` active, `○` away, `◌`
