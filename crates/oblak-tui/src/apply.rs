@@ -1363,6 +1363,21 @@ mod tests {
     }
 
     #[test]
+    fn pictures_are_bounded_by_a_count_and_a_flush() {
+        let mut app = App::new("x");
+        let small = || Picture { width: 1, height: 1, rgb: vec![0, 0, 0] };
+        for i in 0..48 {
+            app.keep_picture(format!("P{i}"), small());
+        }
+        assert_eq!(app.pictures.len(), 48, "the count is the bound, not the bytes");
+
+        app.keep_picture("last".into(), small());
+
+        assert_eq!(app.pictures.len(), 1, "one past the bound drops the whole map, so it cannot grow");
+        assert!(app.pictures.contains_key("last"), "and what came after the flush is held");
+    }
+
+    #[test]
     fn an_ask_that_was_never_answered_is_said_once_and_lets_go_of_what_it_held() {
         let mut app = App::new("x");
         app.paging = true;

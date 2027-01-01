@@ -40,12 +40,16 @@ prove. The rules have not changed; the tree has not caught up with them.
 
 ### 3. Nothing decodes off screen
 
-- Images decode when their row enters the visible range plus one screen.
-- Enforced in `crates/oblak-tui/src/imgcache.rs`: `decode(row)` is only called
-  from the paint path with the visible range.
-- Budget: 32 MiB of decoded bytes, LRU eviction.
-- Test: `test_image_budget` decodes 200 images and asserts peak bytes and that
-  off-screen rows hold metadata only.
+- A picture is decoded when its row is drawn and it is not already held, and at most 48 of them
+  are held at once (`PICTURES`, in `crates/oblak-tui/src/app.rs`, enforced by `keep_picture`).
+- The bound is a **count, not bytes**. At the limit the whole map is dropped rather than one entry:
+  a picture is cheap to ask for again, and a flush cannot grow.
+- What 48 weigh is `width * height * 3` each, where the width and height are what the painter asked
+  for with `thumb`. At a 120x60 thumb that is about 1 MB; at 400x200, about 11.5 MB.
+- This rule used to name `crates/oblak-tui/src/imgcache.rs` and a 32 MiB LRU budget. Neither is in
+  this tree (`docs/audits.md` section 38); the count above is what exists.
+- Test: none yet. `test_image_budget` does not exist. The one to write fills the map past 48 and
+  asserts it holds only what came after the flush.
 
 ### 4. Startup loads four things
 
