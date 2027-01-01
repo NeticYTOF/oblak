@@ -94,8 +94,10 @@ pub enum Do {
     Jump { at: At, thread: Option<String> },
     React(At, String),
     Ask(&'static str, Value, String),
-    /// Ask first whether it is really wanted.
-    Sure(&'static str, Box<Do>),
+    /// Ask first whether it is really wanted. The question names what it is about, so it is
+    /// a String and not a literal: a confirmation that cannot say what it confirms is no
+    /// confirmation.
+    Sure(String, Box<Do>),
     /// Take a line out of the card as well.
     Without(Box<Do>),
     Show(Show),
@@ -942,7 +944,7 @@ impl App {
                     .iter()
                     .map(|(id, name)| {
                         let here = *id == self.team_id;
-                        let out = Do::Sure("Sign out of it here?", Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
+                        let out = Do::Sure("Sign out of it here?".into(), Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
                         let does = if here { Do::Nothing } else { Do::Team(id.clone()) };
                         let there = self.elsewhere.get(id).copied().unwrap_or_default();
                         let note = match there {
@@ -1077,7 +1079,7 @@ impl App {
             item("\u{2197}", "Open it in Slack", Do::Open(self.slack_url(channel))).note("huddles, canvases"),
         ]);
         if row.is_channel() {
-            let sure = |question, cmd, said: &str| Do::Sure(question, Do::Ask(cmd, here.clone(), said.into()).into());
+            let sure = |question: &str, cmd, said: &str| Do::Sure(question.into(), Do::Ask(cmd, here.clone(), said.into()).into());
             items.push(item("\u{2263}", "Rename it\u{2026}", Do::Write(Then::Rename(id()))));
             if row.member {
                 items.push(item("\u{2715}", "Leave it", sure("Leave the channel?", "leave", "you have left")).tint(Token::Danger));
@@ -1132,7 +1134,7 @@ impl App {
 
     pub(crate) fn delete(&self, at: &At) -> Do {
         let gone = Do::Ask("delete", json!({"channel_id": at.channel, "ts": at.ts}), "deleted".into());
-        Do::Sure("Delete this message for everybody?", gone.into())
+        Do::Sure("Delete this message for everybody?".into(), gone.into())
     }
 
     /// Everything a message points to: what it is, and what opening it does.
@@ -1204,7 +1206,7 @@ impl App {
             if let Some(row) = self.open_row().filter(|row| row.is_channel()) {
                 let args = json!({"channel_id": row.id, "user_id": user});
                 let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown, row.title()));
-                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?", gone.into())).tint(Token::Danger));
+                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?".into(), gone.into())).tint(Token::Danger));
             }
         }
         items

@@ -402,7 +402,13 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
         KeyCode::Down => drop(app.draft_mut().go(true)),
         KeyCode::Enter if shift => app.write(|draft| draft.push('\n')),
         KeyCode::Enter => match outside {
-            Some(channel) => app.ask_and("join", json!({"channel_id": channel}), "you are in"),
+            // joining is not private: everybody in the channel sees somebody arrive, so it is
+            // asked for by name before it is done
+            Some(channel) => {
+                let title = app.open_row().map_or_else(|| channel.clone(), |row| row.title());
+                let join = Do::Ask("join", json!({"channel_id": channel}), format!("you are in {title}"));
+                app.run(Do::Sure(format!("Join {title}? everybody in it will see you join"), join.into()));
+            }
             None => app.send(alt),
         },
         KeyCode::Char('j') if !typed => app.write(|draft| draft.push('\n')),
@@ -613,6 +619,66 @@ mod tests {
         for c in text.chars() {
             handle(app, key(KeyCode::Char(c)));
         }
+    }
+
+    /// The open channel, with nobody in it.
+    fn an_outsider(app: &mut App) -> String {
+        let at = app.open_channel.expect("a channel is open");
+        app.rows[at].member = false;
+        app.rows[at].title()
+    }
+
+    #[test]
+    fn enter_in_a_channel_you_are_not_in_asks_before_it_joins() {
+        let mut app = fixture::app();
+        let title = an_outsider(&mut app);
+        let channel = app.rows[app.open_channel.unwrap()].id.clone();
+        app.focus = Focus::Composer;
+
+        handle(&mut app, key(KeyCode::Enter));
+
+        assert!(
+            app.outbox.is_empty(),
+            "nothing is asked of slack yet: {:?}",
+            app.outbox.iter().map(|ask| ask.cmd).collect::<Vec<_>>()
+        );
+        let card = app.overlay.as_ref().expect("a card asks first");
+        assert!(card.card.title.contains(&title), "the card names the channel: {:?}", card.card.title);
+
+        // the cursor starts on "No, leave it", so joining is a deliberate move
+        handle(&mut app, key(KeyCode::Up));
+        handle(&mut app, key(KeyCode::Enter));
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert_eq!(asked, ["join"], "and only then is it joined");
+        assert_eq!(app.outbox[0].args["channel_id"], channel.as_str());
+    }
+
+    #[test]
+    fn escape_on_the_join_card_joins_nothing_and_leaves_the_channel_open() {
+        let mut app = fixture::app();
+        an_outsider(&mut app);
+        app.focus = Focus::Composer;
+        handle(&mut app, key(KeyCode::Enter));
+        assert!(app.overlay.is_some(), "the card is up");
+
+        handle(&mut app, key(KeyCode::Esc));
+
+        assert!(app.overlay.is_none(), "the card is gone");
+        assert!(app.outbox.is_empty(), "and nothing was asked");
+        assert!(app.open_channel.is_some(), "and the channel is still open where it was");
+    }
+
+    #[test]
+    fn enter_in_a_channel_you_are_in_still_sends_without_a_card() {
+        let mut app = fixture::app();
+        app.focus = Focus::Composer;
+        say(&mut app, "hi");
+
+        handle(&mut app, key(KeyCode::Enter));
+
+        assert!(app.overlay.is_none(), "no card for a channel you are in");
+        assert_eq!(app.outbox.last().map(|ask| ask.cmd), Some("send"));
     }
 
     #[test]
