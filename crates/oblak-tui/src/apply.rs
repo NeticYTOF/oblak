@@ -617,6 +617,66 @@ fn apply_activity(app: &mut App, data: &serde_json::Value) {
             _ => 0,
         }
     };
+    // This sidecar answers `{found: [messages], why: {"<ts>": reason}}`: the messages Activity
+    // named and the reason for each, not a list of channels with counts. So the rows are folded
+    // from the messages onto their channel - one row per channel, the newest ts as `last_ts`, and
+    // a mention count that counts only the reasons that are a mention. A reaction is not a
+    // mention, and the reason strings are the sidecar's own words, so this is reading its
+    // vocabulary rather than inventing one.
+    //
+    // What the card wants and the answer does not carry is left empty rather than guessed:
+    // `channel_name`, `muted`, `last_read`, `root_ts`, the two header totals, and `stale`. The
+    // page names them one by one.
+    if let Some(found) = data.get("found").and_then(|v| v.as_array()) {
+        let why = data.get("why").and_then(|v| v.as_object());
+        let mut rows: Vec<crate::app::ActivityRow> = Vec::new();
+        for m in found {
+            let channel_id = m
+                .get("channel")
+                .or_else(|| m.get("channel_id"))
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            if channel_id.is_empty() {
+                continue;
+            }
+            let ts = m.get("ts").and_then(|v| v.as_str()).unwrap_or_default();
+            let mention = why
+                .and_then(|w| w.get(ts))
+                .and_then(|v| v.as_str())
+                .map(|reason| reason == "mentioned you")
+                .unwrap_or(false);
+            match rows.iter_mut().find(|r| r.channel_id == channel_id) {
+                Some(row) => {
+                    if ts > row.last_ts.as_str() {
+                        row.last_ts = ts.to_string();
+                    }
+                    if mention {
+                        row.mentions += 1;
+                    }
+                }
+                None => rows.push(crate::app::ActivityRow {
+                    kind: crate::app::ActivityKind::Unread,
+                    channel_id: channel_id.to_string(),
+                    channel_name: String::new(),
+                    mentions: if mention { 1 } else { 0 },
+                    muted: false,
+                    last_read: String::new(),
+                    root_ts: String::new(),
+                    last_ts: ts.to_string(),
+                }),
+            }
+        }
+        app.activity = rows;
+        app.activity_stale = false;
+        app.activity_open = true;
+        app.activity_loaded = true;
+        app.activity_asked = true;
+        app.activity_cursor = 0;
+        if app.activity.is_empty() {
+            app.status = "nothing unread".into();
+        }
+        return;
+    }
     app.activity = data
         .get("channels")
         .and_then(|v| v.as_array())

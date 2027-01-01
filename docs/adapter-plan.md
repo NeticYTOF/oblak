@@ -180,3 +180,21 @@ Five functions were flagged and one of them is real.
 The other twenty-five agree with their handlers.
 
 The limit of the check, said plainly: it compares key names. It cannot see a key that exists on the wrong struct, and it cannot see a value of the wrong type under a right name. `activity` is the case it can prove; the rest are unproven but not contradicted.
+## activity: what the card wants and the answer does not carry
+
+The handler in `sidecar/commands.go` answers `activity` with `{"found": [...], "why": {"<ts>": "replied" | "mentioned you" | "<@U> reacted :name:">}}`. `found` is the messages the feed named, read one at a time through `each`, and `why` is the reason for each, keyed by the message's ts.
+
+The card was written against a different answer: `channels[]` with `channel_id`, `mentions`, `muted`, `last_read`; `threads[]` with `channel_id`, `root_ts`, `channel_name`, `last_ts`; and `stale`, `unread_channels`, `mentions` at the top. Not one of those keys exists in what this sidecar sends, so the card drew empty.
+
+The decode now folds `found` onto its channels: one row per channel, the newest ts as `last_ts`, and a mention count that counts only the reasons that are exactly `mentioned you`. A reaction is a reason but it is not a mention, and the reason strings are the sidecar's own words, so this reads its vocabulary rather than inventing one.
+
+These fields the card draws and the answer does not carry. They are left at their empty value rather than filled with something plausible:
+
+- `channel_name` - the messages carry the channel id, not its name. Filling it means a second request per row.
+- `muted` - nothing in the answer says whether the channel is muted.
+- `last_read` - the read cursor is not in the answer, so the card cannot say how much is unread below the newest message.
+- `root_ts` - a thread reply arrives with the reason `replied` and no root, so a thread row cannot be built from it. Every row is `Unread` for that reason, and that is a card decision rather than a decode one.
+- `stale` - the answer has no staleness flag; the sidecar caches the answer for its own screen window and says nothing about it.
+- `unread_channels` and `mentions` in the header - these were Slack's counts, and the feed answer carries no counts at all. The header has no source on this sidecar until the handler starts sending one.
+
+Two ways out, both of them someone else's call: the handler grows the counts and the names, which is a sidecar change, or the card draws a list of messages with a reason each, which is a card change. This page exists so that choice is made rather than assumed.
