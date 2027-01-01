@@ -1467,3 +1467,79 @@ Checked and fine, each because a grep that answers zero would have been wrong:
 
 What this read cannot say: whether the spec's screens are right. That is not a question about the
 sidecar, and it is not mine.
+
+## 26. `docs/backend.md` against the sidecar, done 1 jan
+
+The doc that says what the session can do. Read against the code, one claim is not kept, and it is
+the one the doc itself warns about.
+
+### the claim that is not kept
+
+§4 ends with: "Reconnect: refetch unread counts and the open channel's last page. Do not pretend the
+gap did not happen."
+
+On a reconnect the sidecar emits `session{live}` and re-subscribes presence (`live.go:186-194`:
+`go w.watch(ids)`). It does not refetch `client.counts`, and it says nothing to the UI about the
+counts being stale. A socket that dropped while someone read three channels comes back with badges
+that are three channels out of date, and nothing in either process is told to fix them. The UI's
+own 60 second timer after a reconnect (§9.2 of the UI spec) covers it only if the UI implements
+that timer, and the sidecar cannot rely on that.
+
+The fix is small and uses an event that already exists for exactly this: on the second and later
+`hello`, emit `stale{what: "sidebar"}`. The UI already knows what to do with it - it is what the
+sidecar sends when a channel is renamed or joined - and `mergeKey` already coalesces it.
+
+```go
+// in the workspace
+	hellos int // frames of hello, so the first is not a reconnect
+
+// in frame, case "hello", after w.live = true and the session event
+	w.mu.Lock()
+	w.hellos++
+	again := w.hellos > 1
+	w.mu.Unlock()
+	if again {
+		// a reconnect missed whatever was marked read while the socket was down: the counts
+		// on screen are stale and the doc says not to pretend the gap did not happen
+		emit("stale", obj{"what": "sidebar"})
+	}
+```
+
+The test: a workspace whose frames are fed two `hello` frames emits exactly one
+`stale{what:"sidebar"}`, on the second and not the first, and a `session` event each time. It runs
+through the same fake socket frame path the other live tests use, so it does not need Slack.
+
+Not applied: it is another unrun change, and it belongs in the window with the rest.
+
+### what the doc claims and the code keeps
+
+- **Two secrets, both required** (`backend.md` §2). Every call goes through `api.call`, which sets
+  the token in the form and the `d` cookie on the header (`api.go:77-120`). Nothing sends one
+  without the other.
+- **Grid base from `auth.test`'s `url`, never hardcoded** (§2). `apiBaseFrom` (`api.go:166`) turns
+  the url into the base and `login.go:346` stores it per workspace, so a Grid workspace gets its own
+  host. Tested at `forms_test.go:996`.
+- **`auth.test` is the validity check and a dead session is said, not retried forever** (§2).
+  `ended(err)` covers `invalid_auth`, `not_authed` and `token_revoked`; `connect` refuses rather
+  than installing, and the socket stops dialling after two refusals.
+- **The login** (§5): the window opens `https://app.slack.com/client` (`login.go:27`, exactly), it
+  polls every two seconds (`login.go:330`), gives up at ten minutes (`main.go:18`), validates each
+  workspace it found and keeps all of them with no picker (`login.go:351`), and the throwaway
+  profile is removed on every path.
+- **The socket** (§4): a 60 second read deadline reset by both a pong and a ping handler
+  (`socket.go:119-155`), which is the shape the doc asks for. The code also pings every 24 seconds;
+  the doc says Slack pings about every 30 and does not mention our own ping, so the doc is behind
+  the code here rather than ahead of it.
+- **`client.userBoot` is a starting picture, not a directory** (§3): `boot` falls back to
+  `users.conversations` pages when it is refused, which is what that sentence means in practice.
+
+### two housekeeping notes
+
+- **Six endpoints §3 names are never called**: `conversations.view`, `conversations.listPrefs`,
+  `drafts.create`, `drafts.list`, `reactions.list`, `reactions.get`. Four are deliberate - the
+  client hydrates with `conversations.history` and `conversations.replies`, drafts are local, and
+  prefs come from `client.userBoot`. `reactions.get` is the hole recorded in §25.
+- **The line citations rot.** §3 cites `commands.go:773` for `chat.scheduleMessage`; it is at
+  `commands.go:809` now. Every line number in these docs is a promise that the file has not moved,
+  and none of them are checked by anything. Either they go, or a test checks them, and until then
+  they should not be trusted when reading the doc alone.
