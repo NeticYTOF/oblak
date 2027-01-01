@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -437,5 +438,100 @@ func TestAPictureOverTheSizeLimitSaysHowBigItIs(t *testing.T) {
 				t.Fatalf("the refusal does not say the size it was: %v", err)
 			}
 		})
+	}
+}
+
+// A file that cannot be sent must be noticed before anything is: five files and a folder
+// must not leave four of them in Slack, invisible, because the fifth was a folder.
+func TestAFileThatCannotBeSentStopsTheUploadBeforeAnyIs(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.txt")
+	if err := os.WriteFile(good, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	srv, seen := aSlackThatAnswers(t, map[string]string{
+		"files.getUploadURLExternal": `{"ok":true,"upload_url":"` + "http://127.0.0.1:1/up" + `","file_id":"F01"}`,
+	})
+	w := aWorkspace(srv.URL + "/api")
+
+	_, err := w.upload(context.Background(), args{Paths: []string{good, dir}, ChannelID: "C1"})
+	if err == nil || !strings.Contains(err.Error(), "not a file") {
+		t.Fatalf("a folder in the list came back as %v", err)
+	}
+	for _, call := range seen() {
+		if call.method == "files.getUploadURLExternal" {
+			t.Fatal("Slack was asked for an upload link before the folder was noticed")
+		}
+	}
+}
+
+// A failure partway through the bytes cannot just be returned: a file whose bytes are in
+// Slack and never completed is invisible and cannot be deleted from the client, so what did
+// land is posted, and the error says which file failed and how many made it.
+func TestAFailurePartwayStillPostsWhatLanded(t *testing.T) {
+	dir := t.TempDir()
+	one := filepath.Join(dir, "one.txt")
+	two := filepath.Join(dir, "two.txt")
+	for _, f := range []string{one, two} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+
+	var mu sync.Mutex
+	var calls []posted
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/upload/") {
+			if strings.HasSuffix(r.URL.Path, "two.txt") {
+				rw.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			_, _ = rw.Write([]byte("took it"))
+			return
+		}
+		_ = r.ParseForm()
+		method := strings.TrimPrefix(r.URL.Path, "/api/")
+		mu.Lock()
+		calls = append(calls, posted{method: method, form: r.PostForm})
+		mu.Unlock()
+		rw.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "files.getUploadURLExternal":
+			name := r.PostForm.Get("filename")
+			_, _ = rw.Write([]byte(`{"ok":true,"upload_url":"` + srv.URL + `/upload/` + name + `","file_id":"F-` + name + `"}`))
+		case "files.completeUploadExternal":
+			_, _ = rw.Write([]byte(`{"ok":true,"files":[]}`))
+		default:
+			_, _ = rw.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	w := aWorkspace(srv.URL + "/api")
+
+	_, err := w.upload(context.Background(), args{Paths: []string{one, two}, ChannelID: "C1", Text: "here they are"})
+	if err == nil {
+		t.Fatal("an upload whose second file was refused came back with no error")
+	}
+	if !strings.Contains(err.Error(), "two.txt") || !strings.Contains(err.Error(), "the other 1 were posted") {
+		t.Fatalf("the error does not say which failed and what landed: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	var completed []posted
+	for _, call := range calls {
+		if call.method == "files.completeUploadExternal" {
+			completed = append(completed, call)
+		}
+	}
+	if len(completed) != 1 {
+		t.Fatalf("files.completeUploadExternal was called %d times, wanted once for the file that landed", len(completed))
+	}
+	if got := completed[0].form.Get("files"); !strings.Contains(got, "F-one.txt") || strings.Contains(got, "two") {
+		t.Errorf("what was completed is %q, wanted only the file that landed", got)
+	}
+	if got := completed[0].form.Get("initial_comment"); got != "here they are" {
+		t.Errorf("the comment posted with the landed file is %q", got)
 	}
 }

@@ -173,11 +173,19 @@ func (w *workspace) saveFile(ctx context.Context, in args) (interface{}, error) 
 
 // upload sends files into a channel or a thread, all under one message.
 func (w *workspace) upload(ctx context.Context, in args) (interface{}, error) {
+	// nothing is asked for until every path is known to be sendable: a refusal that arrives
+	// after half the files are in Slack leaves files that are invisible and cannot be
+	// deleted from here, so the cheap refusals must cost nothing at all
+	for _, path := range in.Paths {
+		if _, err := weigh(path); err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+	}
 	var ids []string
 	for _, path := range in.Paths {
 		id, err := w.uploadOne(ctx, path)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+			return w.completeWhatLanded(ctx, in, ids, filepath.Base(path), err)
 		}
 		ids = append(ids, fmt.Sprintf(`{"id":%q}`, id))
 	}
@@ -188,30 +196,61 @@ func (w *workspace) upload(ctx context.Context, in args) (interface{}, error) {
 		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil))
 }
 
+// completeWhatLanded posts the files whose bytes are already in Slack. A file that was
+// uploaded and never completed counts against the workspace's storage and cannot be seen
+// or deleted from the client, so a failure partway cannot simply be returned.
+func (w *workspace) completeWhatLanded(ctx context.Context, in args, ids []string, failed string, why error) (interface{}, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%s: %w", failed, why)
+	}
+	_, err := w.call(ctx, "files.completeUploadExternal", form("files", "["+strings.Join(ids, ",")+"]",
+		"channel_id", in.ChannelID, "initial_comment", in.Text, "thread_ts", in.ThreadTS), nil)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; the %d already sent could not be posted either: %v", failed, why, len(ids), err)
+	}
+	return nil, fmt.Errorf("%s: %w; the other %d were posted", failed, why, len(ids))
+}
+
+// weigh says whether a path can be sent, before any of it is. The refusals that are about
+// the file itself are then free, and a list of five files is not half-sent because the
+// fifth is a folder.
+func weigh(path string) (int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	about, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	switch {
+	case !about.Mode().IsRegular():
+		return 0, errors.New("not a file")
+	case about.Size() == 0:
+		return 0, errors.New("the file is empty")
+	case about.Size() > maxUpload:
+		return 0, errors.New("over a gigabyte")
+	}
+	return about.Size(), nil
+}
+
 func (w *workspace) uploadOne(ctx context.Context, path string) (string, error) {
+	size, err := weigh(path)
+	if err != nil {
+		return "", err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	about, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case !about.Mode().IsRegular():
-		return "", errors.New("not a file")
-	case about.Size() == 0:
-		return "", errors.New("the file is empty")
-	case about.Size() > maxUpload:
-		return "", errors.New("over a gigabyte")
-	}
 	var got struct {
 		URL string `json:"upload_url"`
 		ID  string `json:"file_id"`
 	}
 	err = w.call(ctx, "files.getUploadURLExternal", form("filename", filepath.Base(path),
-		"length", strconv.FormatInt(about.Size(), 10)), &got)
+		"length", strconv.FormatInt(size, 10)), &got)
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +262,7 @@ func (w *workspace) uploadOne(ctx context.Context, path string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	req.ContentLength = about.Size()
+	req.ContentLength = size
 	req.Header.Set("Content-Type", "application/octet-stream")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
