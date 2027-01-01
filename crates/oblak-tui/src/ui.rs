@@ -7673,7 +7673,7 @@ mod tests {
     fn the_composer_says_when_it_is_editing() {
         let mut app = crate::fixture::app();
         app.editing = Some("100.0".to_string());
-        app.draft = "half a change".to_string();
+        app.draft = "half a change".into();
         let frame = frame_text(&app);
         assert!(
             frame.contains("Edit #"),
@@ -7724,7 +7724,7 @@ mod tests {
     fn the_composer_draws_the_caret_where_it_is() {
         let mut app = crate::fixture::app();
         app.composer_focus = true;
-        app.draft = "first line\nsecond".to_string();
+        app.draft = "first line\nsecond".into();
         app.caret = Some("first line\nsec".len());
         let frame = frame_text(&app);
         let lines: Vec<&str> = frame.lines().collect();
@@ -7752,7 +7752,7 @@ mod tests {
     fn the_composer_draws_the_selection_on_raised() {
         let mut app = crate::fixture::app();
         app.composer_focus = true;
-        app.draft = "hello".to_string();
+        app.draft = "hello".into();
         app.anchor = Some(0);
         app.caret = Some(2);
         let buf = frame_buffer_at(&app, 80, 20);
@@ -8628,7 +8628,7 @@ mod tests {
     fn a_draft_with_lines_shows_the_line_being_typed() {
         let mut app = crate::fixture::app();
         app.composer_focus = true;
-        app.draft = "first line\nsecond line".to_string();
+        app.draft = "first line\nsecond line".into();
         let frame = frame_text_at(&app, 100, 30);
         assert!(
             frame.contains("second line"),

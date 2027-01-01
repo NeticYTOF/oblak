@@ -745,7 +745,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         // rejects took the words with it.
         let n = text.chars().count();
         if n > MAX_MESSAGE_CHARS {
-            app.draft = text;
+            app.draft = text.into();
             app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
             return Action::None;
         }
@@ -819,7 +819,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                 // leaves the edit armed rather than stranding the words.
                 let n = text.chars().count();
                 if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
+                    app.draft = text.into();
                     app.editing = Some(ts);
                     app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
                     return Action::None;
@@ -836,7 +836,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             // send is refused here instead, with the count, and the draft stays where it is.
             let n = text.chars().count();
             if n > MAX_MESSAGE_CHARS {
-                app.draft = text;
+                app.draft = text.into();
                 app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
                 return Action::None;
             }
@@ -3374,7 +3374,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                 // 472: the same refusal as the composer's, from the list as well.
                 let n = text.chars().count();
                 if n > MAX_MESSAGE_CHARS {
-                    app.draft = text;
+                    app.draft = text.into();
                     app.editing = Some(ts);
                     app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
                     return Action::None;
@@ -5045,7 +5045,7 @@ mod tests {
     fn shift_enter_is_a_newline_and_enter_still_sends() {
         let mut app = fixture::app();
         app.composer_focus = true;
-        app.draft = "first line".to_string();
+        app.draft = "first line".into();
         assert_eq!(
             handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT)),
             Action::Typing
@@ -5067,7 +5067,7 @@ mod tests {
         // A reply: the action names the root it belongs to, not the reply's own ts.
         app.messages_mut()[0].thread_ts = Some("100.0".to_string());
         app.msg_cursor = 0;
-        app.draft = "in the thread".to_string();
+        app.draft = "in the thread".into();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
             Action::SendToThread(text, root) => {
                 assert_eq!(text, "in the thread");
@@ -5080,7 +5080,7 @@ mod tests {
         let mut app = fixture::app();
         app.composer_focus = true;
         app.msg_cursor = 0;
-        app.draft = "a new thread".to_string();
+        app.draft = "a new thread".into();
         let ts = app.messages()[0].ts.clone();
         match handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)) {
             Action::SendToThread(_, root) => assert_eq!(root, ts),
@@ -5115,7 +5115,7 @@ mod tests {
         app.composer_focus = true;
         app.self_id = "U1".to_string();
         app.messages_mut()[0].user_id = Some("U1".to_string());
-        app.draft = "half a thought".to_string();
+        app.draft = "half a thought".into();
         handle(&mut app, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         assert!(app.editing.is_none(), "a draft keeps the arrow");
         assert_eq!(app.draft, "half a thought");
@@ -5221,7 +5221,7 @@ mod tests {
     fn a_colon_in_a_draft_is_a_colon_and_not_the_picker() {
         let mut app = fixture::app();
         app.composer_focus = true;
-        app.draft = "hello ".to_string();
+        app.draft = "hello ".into();
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char(':'))),
             Action::Typing
@@ -5818,7 +5818,7 @@ mod tests {
         let mut app = fixture::app();
         app.focus = Focus::Main;
         app.composer_focus = true;
-        app.draft = "ask ".to_string();
+        app.draft = "ask ".into();
         assert!(matches!(
             handle(&mut app, key(KeyCode::Char('@'))),
             Action::Directory
@@ -5850,7 +5850,7 @@ mod tests {
         let mut app = fixture::app();
         app.focus = Focus::Main;
         app.composer_focus = true;
-        app.draft = "see ".to_string();
+        app.draft = "see ".into();
         for c in "#gen".chars() {
             handle(&mut app, key(KeyCode::Char(c)));
         }
@@ -5966,7 +5966,7 @@ mod tests {
         assert!(app.activity_open, "the list it opened over is still open");
         app.activity_open = false;
         // Esc closes it and the words in the composer are still there.
-        app.draft = "half a thought".to_string();
+        app.draft = "half a thought".into();
         handle(&mut app, key(KeyCode::Esc));
         assert!(!app.settings_open);
         assert_eq!(app.draft, "half a thought");
@@ -6045,7 +6045,7 @@ mod tests {
         // From the composer too, and it does not eat the half-written message.
         app.focus = Focus::Main;
         app.composer_focus = true;
-        app.draft = "still here".to_string();
+        app.draft = "still here".into();
         assert_eq!(handle(&mut app, d), Action::Diagnostics);
         assert!(app.diag_open);
         assert_eq!(app.draft, "still here");
@@ -6702,7 +6702,7 @@ mod tests {
         app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
         app.focus = Focus::Main;
         app.composer_focus = false;
-        app.draft = "a message".to_string();
+        app.draft = "a message".into();
         app.composer_focus = true;
         assert!(matches!(
             handle(&mut app, key(KeyCode::Enter)),
@@ -6723,18 +6723,18 @@ mod tests {
             app.draft_to_save().is_none(),
             "nothing typed, nothing to save"
         );
-        app.draft = "half a thought".to_string();
+        app.draft = "half a thought".into();
         app.draft_dirty = true;
         assert_eq!(
             app.draft_to_save(),
             Some(("C1".to_string(), "half a thought".to_string()))
         );
-        app.draft = "   ".to_string();
+        app.draft = "   ".into();
         assert!(app.draft_to_save().is_none(), "whitespace is not a draft");
         app.cloud_drafts = vec![("D1".to_string(), "C1".to_string(), "old".to_string())];
         app.draft.clear();
         assert_eq!(app.draft_to_delete(), Some("D1".to_string()));
-        app.draft = "typing again".to_string();
+        app.draft = "typing again".into();
         assert!(
             app.draft_to_delete().is_none(),
             "no delete while there is text"
@@ -6767,7 +6767,7 @@ mod tests {
             app.cloud_draft("C2").map(|(id, _)| id),
             Some("D2".to_string())
         );
-        app.draft = "typed here".to_string();
+        app.draft = "typed here".into();
         crate::apply::apply_line(&mut app, &line);
         assert_eq!(app.draft, "typed here", "a draft never overwrites typing");
         let refused: oblak_protocol::Line = serde_json::from_str(
@@ -6784,7 +6784,7 @@ mod tests {
     fn a_draft_survives_a_channel_switch() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
-        app.draft = "half a thought".to_string();
+        app.draft = "half a thought".into();
         app.stash_draft("C1");
         app.draft.clear();
         assert_eq!(app.kept_draft("C1"), "half a thought");

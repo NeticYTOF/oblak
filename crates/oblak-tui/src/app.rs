@@ -376,7 +376,7 @@ pub struct App {
     pub reached_start: bool,
     pub history_cursor: Option<String>,
     pub history_asked: bool,
-    pub draft: String,
+    pub draft: Draft,
     /// Where the caret sits in the draft, in bytes, or `None` for the end of it. `None` is what a
     /// draft has before an arrow key touches it and what every whole-draft write leaves behind, so
     /// a composer nobody has moved in behaves exactly as it did while the draft was append-only
@@ -1711,7 +1711,7 @@ impl App {
             reached_start: false,
             history_cursor: None,
             history_asked: false,
-            draft: String::new(),
+            draft: Draft::default(),
             caret: None,
             anchor: None,
             menu: None,
@@ -2052,7 +2052,7 @@ impl App {
         if channel_id.is_empty() {
             return;
         }
-        let text = self.draft.clone();
+        let text = self.draft.text().to_owned();
         match self.drafts.iter_mut().find(|(id, _)| id == channel_id) {
             Some((_, slot)) => *slot = text.clone(),
             None => self.drafts.push((channel_id.to_string(), text.clone())),
@@ -2081,7 +2081,7 @@ impl App {
         let channel = self
             .open_channel
             .and_then(|i| self.rows.get(i).map(|r| r.id.clone()))?;
-        Some((channel, self.draft.clone()))
+        Some((channel, self.draft.text().to_owned()))
     }
 
     /// The cloud draft to delete: the open channel's own, once the composer is empty
@@ -2943,7 +2943,7 @@ impl App {
     /// A draft already in the composer is left alone: it is newer than the words that failed.
     pub fn send_failed(&mut self, text: &str, why: &str) {
         if self.draft.trim().is_empty() && !text.trim().is_empty() {
-            self.draft = text.to_string();
+            self.draft = text.into();
             self.draft_dirty = false;
         }
         self.status = why.to_string();

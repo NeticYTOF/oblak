@@ -41,6 +41,12 @@ impl PartialEq<&str> for Draft {
     }
 }
 
+impl PartialEq<String> for Draft {
+    fn eq(&self, other: &String) -> bool {
+        &self.text == other
+    }
+}
+
 impl PartialEq<str> for Draft {
     fn eq(&self, other: &str) -> bool {
         self.text == other

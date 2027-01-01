@@ -817,7 +817,7 @@ fn apply_cloud_drafts(app: &mut App, payload: DraftsPayload, data: &serde_json::
     if let Some(channel) = open {
         if app.draft.is_empty() {
             if let Some((_, text)) = app.cloud_draft(&channel) {
-                app.draft = text;
+                app.draft = text.into();
                 app.status = "cloud draft restored".into();
             }
         }
@@ -2506,7 +2506,7 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.draft = if was_open && !app.draft.trim().is_empty() {
         app.draft.clone()
     } else {
-        app.kept_draft(&id)
+        app.kept_draft(&id).into()
     };
     app.composer_focus = true;
     app.drafts_wanted = true;
@@ -2989,7 +2989,7 @@ mod tests {
         let page = r#"{"kind":"reply","id":1,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"1.0","text":"one"},{"ts":"2.0","text":"two"},{"ts":"3.0","text":"three"},{"ts":"4.0","text":"four"},{"ts":"5.0","text":"five"}]}}"#;
         apply_line(&mut app, &line(page));
         app.msg_cursor = 1;
-        app.draft = "half typed".to_string();
+        app.draft = "half typed".into();
         assert_eq!(app.row_under_cursor().unwrap().text, "two");
         // the respawn: same channel, same page
         apply_line(&mut app, &line(page));
