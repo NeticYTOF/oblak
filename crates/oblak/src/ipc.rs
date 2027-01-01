@@ -87,6 +87,9 @@ pub struct Ipc {
     /// Lines that arrived and could not be read. Counted rather than fatal: the frame boundary is
     /// the newline, so one unreadable line costs itself and the stream after it is still sound.
     skipped: Arc<AtomicU64>,
+    /// Requests sent and not yet answered, with the moment they went out. A sidecar that stops
+    /// answering without dying is the one failure no event can report, so the loop asks here.
+    inflight: Vec<(u64, String, std::time::Instant)>,
 }
 
 impl Ipc {
@@ -149,6 +152,7 @@ impl Ipc {
             failed: 0,
             dropped,
             skipped,
+            inflight: Vec::new(),
         })
     }
 
@@ -165,7 +169,25 @@ impl Ipc {
 
     /// One line, nothing, or the end: the three answers the loop has to tell apart.
     pub fn next(&mut self) -> Drain {
-        classify(self.rx.try_recv())
+        let drain = classify(self.rx.try_recv());
+        // An answer, however it reads, is an answer: the request stops waiting here.
+        if let Drain::Line(Line::Reply(reply)) = &drain {
+            self.inflight.retain(|(waiting, _, _)| *waiting != reply.id);
+        }
+        drain
+    }
+
+    /// The oldest request that has waited longer than this, taken out so it is said once. The
+    /// command comes back with it, because "the sidecar has not answered" names nothing a person
+    /// can act on.
+    pub fn overdue(&mut self, after: std::time::Duration) -> Option<String> {
+        let now = std::time::Instant::now();
+        let at = self
+            .inflight
+            .iter()
+            .position(|(_, _, sent)| now.duration_since(*sent) > after)?;
+        let (_, cmd, _) = self.inflight.remove(at);
+        Some(cmd)
     }
 
     pub fn send(&mut self, cmd: &str, args: serde_json::Value) -> std::io::Result<u64> {
@@ -184,7 +206,10 @@ impl Ipc {
             .write_all(text.as_bytes())
             .and_then(|_| self.stdin.flush());
         match written {
-            Ok(()) => Ok(id),
+            Ok(()) => {
+                self.inflight.push((id, cmd.to_string(), std::time::Instant::now()));
+                Ok(id)
+            }
             Err(e) => {
                 self.failed += 1;
                 self.last_failed_cmd = Some(cmd.to_string());
