@@ -14,6 +14,20 @@
 use std::io::BufReader;
 use std::path::Path;
 
+/// The most pixels a preview will decode.
+///
+/// The largest terminal anybody runs is a few hundred columns by a hundred rows, and a preview
+/// spends two pixels on every cell: 300x100 cells is 60,000 pixels drawn. Four million is more than
+/// sixty screens' worth, and a Slack thumbnail is well under one megapixel, so this refuses only what
+/// no screen could use. Refusing here is the difference between a picture that does not appear and a
+/// decode that allocates a hundred megabytes on a machine chosen for its memory.
+const MAX_PIXELS: u64 = 4_000_000;
+
+/// Whether an image is larger than a preview could ever draw.
+fn over(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) > MAX_PIXELS
+}
+
 /// One cell of a preview: the two pixels it stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
@@ -61,6 +75,29 @@ pub fn read(path: &Path, cols: u16, rows: u16) -> Option<Preview> {
     Some(blocks(&img, cols, rows))
 }
 
+/// Whether this file is a picture that `read` refuses for its size alone.
+///
+/// The caller says so in words rather than leaving the row blank, because "no preview" under a
+/// photograph reads as a bug. Only the headers are read.
+pub fn too_large(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut reader = BufReader::new(file);
+    if let Ok(header) = png::Decoder::new(&mut reader).read_info() {
+        let info = header.info();
+        return over(info.width, info.height);
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(file));
+    decoder
+        .read_info()
+        .map(|i| over(i.width.into(), i.height.into()))
+        .unwrap_or(false)
+}
+
 /// Decode a png or a jpeg. The format is decided by the bytes, not by the file name: a
 /// screenshot saved as `.dat` is still a png.
 pub fn decode(path: &Path) -> Option<Rgb> {
@@ -80,6 +117,11 @@ fn decode_png(reader: impl std::io::BufRead + std::io::Seek) -> Option<Rgb> {
     // widened for us rather than refused.
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut png_reader = decoder.read_info().ok()?;
+    // The size is known from the header, before the pixel buffer exists.
+    let (w, h) = (png_reader.info().width, png_reader.info().height);
+    if over(w, h) {
+        return None;
+    }
     let mut buf = vec![0; png_reader.output_buffer_size()];
     let info = png_reader.next_frame(&mut buf).ok()?;
     let channels = match info.color_type {
@@ -107,6 +149,13 @@ fn decode_png(reader: impl std::io::BufRead + std::io::Seek) -> Option<Rgb> {
 
 fn decode_jpeg(reader: impl std::io::BufRead) -> Option<Rgb> {
     let mut decoder = jpeg_decoder::Decoder::new(reader);
+    // The dimensions come from the header, before the decoder allocates anything: six megabytes of
+    // jpeg is not a six-megabyte picture.
+    if let Ok(info) = decoder.read_info() {
+        if over(info.width.into(), info.height.into()) {
+            return None;
+        }
+    }
     let pixels = decoder.decode().ok()?;
     let info = decoder.info()?;
     let (w, h) = (info.width as u32, info.height as u32);
@@ -261,5 +310,16 @@ mod tests {
         assert_eq!(small.len(), 1);
         // Red, green, blue and white average to grey: (255+255)/4 on every channel.
         assert_eq!(small[0], [127, 127, 127]);
+    }
+
+    // A picture no screen could use is refused before anything is allocated. The line is four
+    // megapixels: sixty screens' worth of cells, and many times the largest thumbnail Slack serves.
+    #[test]
+    fn a_picture_too_large_to_draw_is_refused() {
+        assert!(!over(300, 200), "a terminal-sized preview is fine");
+        assert!(!over(2000, 2000), "four megapixels is the line, not over it");
+        assert!(over(2001, 2000));
+        assert!(over(6000, 4000), "a photograph is refused");
+        assert!(over(60000, 40000), "and so is one that would be a gigabyte");
     }
 }
