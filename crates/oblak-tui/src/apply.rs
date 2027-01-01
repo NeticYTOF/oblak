@@ -20,8 +20,12 @@ struct SidebarChannel {
     mention: u32,
     #[serde(default)]
     muted: bool,
-    #[serde(default)]
+    #[serde(default, rename = "is_archived")]
     archived: bool,
+    // Whether this user is in the channel. The sidecar sends is_member, and a row built without
+    // it said every channel was one you are in.
+    #[serde(default, rename = "is_member")]
+    member: bool,
     #[serde(default)]
     presence: String,
     // The person a DM row stands for, which the sidebar sends so a presence event can find its
@@ -169,7 +173,7 @@ struct WireMessage {
     thread_ts: Option<String>,
     #[serde(default, deserialize_with = "lenient_u32")]
     reply_count: u32,
-    #[serde(default)]
+    #[serde(default, rename = "deleted")]
     is_deleted: bool,
     #[serde(default)]
     is_system: bool,
@@ -472,8 +476,8 @@ fn apply_browse(app: &mut App, data: &serde_json::Value) {
                             .and_then(|v| v.as_str())
                             .unwrap_or_default()
                             .to_string(),
-                        member: flag(r, "member"),
-                        archived: flag(r, "archived"),
+                        member: flag(r, "is_member"),
+                        archived: flag(r, "is_archived"),
                         members: r.get("members").and_then(|v| v.as_i64()).unwrap_or(0),
                         topic: r
                             .get("topic")
@@ -873,11 +877,11 @@ fn apply_person(app: &mut App, data: &serde_json::Value) {
         real_name: field("real_name"),
         title: field("title"),
         email: field("email"),
-        timezone: field("timezone"),
+        timezone: field("tz"),
         status: field("status_text"),
         is_bot: flag("is_bot"),
-        deleted: flag("deleted"),
-        gone: flag("deleted"),
+        deleted: flag("is_deleted"),
+        gone: flag("is_deleted"),
         emoji: Some(field("status_emoji")).filter(|emoji| !emoji.is_empty()),
     });
     app.person_open = true;
@@ -2173,7 +2177,7 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
                 .and_then(|v| v.as_str())
                 .unwrap_or_default()
                 .to_string(),
-            member: true,
+            member: c.member,
         });
     }
     let sections: Vec<Section> = payload
