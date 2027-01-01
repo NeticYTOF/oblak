@@ -76,7 +76,7 @@ func plain(code string) string {
 	case "no_text":
 		return "that message is empty"
 	case "invalid_name":
-		return "that is not a name a channel can have"
+		return "that name cannot be used here"
 	case "time_in_past":
 		return "that time has already passed"
 	case "user_not_found":
