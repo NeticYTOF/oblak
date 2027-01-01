@@ -81,7 +81,8 @@ if those seven hold, the client works in the sense `docs/rulack.md` says matters
   are written: `the_client_does_not_poll` in `crates/oblak/tests/timers.rs` for rule 5, and
   `pictures_are_bounded_by_a_count_and_a_flush` in `apply.rs` for rule 3.
 - whatever the first window finds broken in the batch written on 1 jan. the list of what is unproven
-  is in the 04:00 prompt and in `docs/audits.md` 32.
+  is in the 04:00 prompt and in `docs/audits.md` 32, and in `docs/merge-plan.md` for the merge.
+- `tellOurProfile` (`commands.go:1571`), the three lines that let `set_profile` say the new name without waiting on a frame that may never come, has no test. it is new code and it is the one piece of 1 jan work with nothing behind it at all.
 
 ## what would make this document wrong
 
@@ -97,12 +98,11 @@ edges, which is what reading the code says and not what running it will.
 - the fake Slack paged nothing (1 jan, fixed in `demo.go`): `conversations.replies` ignored
   `limit`, `oldest`, `latest` and `cursor` and answered with the whole thread, so the client's
   cursor loop in `thread` (`commands.go:509-527`) was never exercised by a test. the fake now
-  honours all four and returns `has_more` and `next_cursor`. prove the loop with a thread of 300
-  replies across two pages, and prove the five-page cap stops at 1,000 rather than looping.
-- six decisions of 1 jan, written and uncompiled, each needing its proof: `history` and `around` no
+  the fake now honours all four and returns `has_more` and `next_cursor`, and the loop has its two tests:
+  `TestAThreadLongerThanOnePageIsFollowedToTheEnd` (300 replies across two pages) and `TestAThreadStopsAtFivePagesOfReplies` (1,200 stop at 1,000, the thousandth last). both uncompiled.
   longer wait on names, so a cold channel whose senders are new answers inside 400 ms and the names
-  arrive as `user_upsert` after the reply; absent `is_member` means not a member in `wire.go` alone,
-  so a channel browser row for a channel you are in still says you are in it when slack sends the
+  arrive as `user_upsert` after the reply; absent `is_member` is unknown and unknown draws as a member in `wire.go` alone,
+  so a workspace that omits the field cannot empty the sidebar and only an explicit false offers a join;
   field; `huddle_thread` is a system subtype, so a huddle draws as a system line; thumbnails fall
   back 480, 360, 800; Later and Activity answer from a 60-second cache that `save`, `unsave` and
-  `mark_read` drop; a display name falls back to the handle.
+  `mark_read` drop; a display name falls back through the real name to the handle (`TestAUserWithNeitherNameFallsBackToTheirHandle`).
