@@ -2145,3 +2145,13 @@ nothing here found a field read wrongly that is wrong on a real screen right now
 smaller result than the section started out to find, and it is the true one: the decode layer is
 the most careful code in this repository, and its weakness is not in what it reads but in the two
 places where it silently does nothing.
+
+### applied after writing this
+
+1, 2 and 3 are fixed in the tree. `invite` and `kick` ask for their channel again. `mark_unread`
+and the `read` event keep the position they had when the wire carries none. a mention is matched
+with `mentions()`, so an id that merely starts the same way is somebody else, and the six cases
+of that are a test with literals rather than a message built in the fixture.
+
+finding 4 is left alone: it only affects the `--fake` path, and the fix belongs in the fixture
+that puts a thread before its sidebar, not in loosening a guard that protects the real path.

@@ -297,7 +297,10 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             let channel = text(&ask.args, "channel_id").to_owned();
             if let Some(row) = app.row_of(&channel) {
                 app.rows[row].unread = app.rows[row].unread.max(1);
-                app.rows[row].last_read = text(data, "last_read").to_owned();
+                let last = text(data, "last_read");
+                if !last.is_empty() {
+                    app.rows[row].last_read = last.to_owned();
+                }
             }
             if app.open_id() == Some(&channel) {
                 app.new_from = Some(text(&ask.args, "ts").to_owned());
@@ -382,6 +385,14 @@ fn answered(app: &mut App, ask: &Ask, data: &Value) {
             app.ask("sidebar", json!({}));
         }
         "mute" | "notify" | "star" | "move" | "delete_section" => app.ask("sidebar", json!({})),
+        // neither of these is followed by a socket event that refreshes the channel, so the
+        // member count on screen would keep the number it had before
+        "invite" | "kick" => {
+            let channel = text(&ask.args, "channel_id").to_owned();
+            if !channel.is_empty() {
+                app.ask("channel_info", json!({"channel_id": channel}));
+            }
+        }
         _ => app.fill_card(ask, data),
     }
 }
@@ -702,7 +713,12 @@ fn heard(app: &mut App, event: &str, data: &Value) {
             if let Some(row) = app.row_of(&at.channel) {
                 let row = &mut app.rows[row];
                 (row.unread, row.mention) = (count("unread"), count("mention"));
-                row.last_read = text(data, "last_read").to_owned();
+                // an absent ts is an empty string, and an empty one parses as nought, which
+                // would make every message in the channel newer than the read position
+                let last = text(data, "last_read");
+                if !last.is_empty() {
+                    row.last_read = last.to_owned();
+                }
             }
             if app.tab == crate::app::Tab::Activity {
                 app.rebuild_order();
@@ -887,8 +903,17 @@ fn arrive(app: &mut App, message: Message, live: bool) {
     }
 }
 
+/// Whether a text names this id in a mention, and not one that merely starts the same way.
+fn mentions(text: &str, id: &str) -> bool {
+    let tag = format!("<@{id}");
+    !id.is_empty()
+        && text.match_indices(&tag).any(|(at, _)| {
+            text[at + tag.len()..].chars().next().is_none_or(|after| !after.is_alphanumeric())
+        })
+}
+
 fn meant_for_us(app: &App, message: &Message) -> bool {
-    !app.me.is_empty() && message.text.contains(&format!("<@{}", app.me))
+    mentions(&message.text, &app.me)
         || ["<!here", "<!channel", "<!everyone"].iter().any(|all| message.text.contains(all))
         || app.my_groups.iter().any(|group| message.text.contains(&format!("<!subteam^{group}")))
         || app.keywords.iter().any(|word| has_word(&message.text, word))
@@ -1320,6 +1345,48 @@ mod tests {
 
         assert_eq!(app.pending.len(), 1, "nothing is given up on in the first moments");
         assert!(!app.status.contains("no answer"), "and nothing is said: {}", app.status);
+    }
+
+    #[test]
+    fn inviting_somebody_asks_for_the_channel_again() {
+        let mut app = crate::fixture::app();
+        let channel = app.open_id().unwrap().to_owned();
+        app.ask("invite", json!({"channel_id": channel, "users": ["U1"]}));
+        let ask = app.outbox.pop().unwrap();
+        app.sent(11, ask);
+
+        apply_line(&mut app, &line(r#"{"kind":"reply","id":11,"ok":true,"data":{}}"#));
+
+        let asked: Vec<&str> = app.outbox.iter().map(|ask| ask.cmd).collect();
+        assert!(asked.contains(&"channel_info"), "the member count is asked for again: {asked:?}");
+    }
+
+    #[test]
+    fn a_read_event_with_no_ts_keeps_the_position_the_channel_had() {
+        let mut app = crate::fixture::app();
+        let at = app.open_channel.expect("a channel is open");
+        let channel = app.rows[at].id.clone();
+        app.rows[at].last_read = "1700000000.000100".to_owned();
+
+        apply_line(
+            &mut app,
+            &line(&format!(
+                r#"{{"kind":"event","seq":12,"event":"read","data":{{"channel_id":"{channel}","unread":2,"mention":1}}}}"#
+            )),
+        );
+
+        assert_eq!(app.rows[at].last_read, "1700000000.000100", "a read with no ts keeps the position it had");
+        assert_eq!((app.rows[at].unread, app.rows[at].mention), (2, 1), "and the counts still move");
+    }
+
+    #[test]
+    fn a_mention_is_matched_whole() {
+        assert!(mentions("hello <@U123ABC> how are you", "U123ABC"));
+        assert!(mentions("<@U123ABC|aarav> look at this", "U123ABC"));
+        assert!(!mentions("<@U123ABCD> look", "U123ABC"), "an id that starts the same way is somebody else");
+        assert!(!mentions("<@U123AB> look", "U123ABC"));
+        assert!(!mentions("nobody here", "U123ABC"));
+        assert!(!mentions("<@> odd", ""));
     }
 
     #[test]
