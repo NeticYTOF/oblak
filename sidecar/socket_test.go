@@ -55,13 +55,13 @@ func TestRunDeliversFramesInOrderAndSendsCookie(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
-	d := websocket.Dialer{}
-	conn, _, err := d.Dial(wsURL, http.Header{"Cookie": {"d=xoxd-test"}})
+	// through dial(), not a dialer of this test's own: the cookie is set on the upgrade by
+	// dial, so a hand-built connection would leave the thing the test is named after unproven
+	s, err := dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"), "T1", "xoxc-a-token", "d=xoxd-test")
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	s := &socket{conn: conn, deadline: 2 * time.Second}
+	s.deadline = 2 * time.Second
 
 	var types []string
 	s.onFrame = func(f frame) { types = append(types, f.Type) }
@@ -73,8 +73,8 @@ func TestRunDeliversFramesInOrderAndSendsCookie(t *testing.T) {
 	if len(types) != 2 || types[0] != "hello" || types[1] != "message" {
 		t.Fatalf("frames = %v", types)
 	}
-	if gotCookie == "" {
-		t.Log("server saw no cookie; the real dial sets it on the upgrade")
+	if gotCookie != "d=xoxd-test" {
+		t.Fatalf("the upgrade carried cookie %q, wanted the session's own", gotCookie)
 	}
 }
 
