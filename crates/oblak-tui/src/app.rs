@@ -3008,6 +3008,56 @@ impl App {
         }
     }
 
+    /// Go to a channel by id. One the sidebar does not have is asked about first, because a
+    /// permalink can point at a channel this session has never seen.
+    ///
+    /// main also pushes where it came from onto a `trail` and clears an `ahead` list, which is
+    /// the back and forward history. This branch has neither, so going somewhere leaves no trail:
+    /// that is state this branch does not keep, not state this method forgot.
+    pub fn go(&mut self, channel: &str) {
+        let Some(row) = self.row_of(channel) else {
+            self.ask(
+                "channel_info",
+                serde_json::json!({"channel_id": channel, "go": true}),
+            );
+            return;
+        };
+        self.open(row);
+        self.reload();
+    }
+
+    /// Go to one message, in its channel and in its thread.
+    pub fn jump(&mut self, channel: &str, ts: &str, thread: Option<&str>) {
+        let Some(row) = self.row_of(channel) else {
+            self.ask(
+                "channel_info",
+                serde_json::json!({"channel_id": channel, "go": true, "around": ts}),
+            );
+            return;
+        };
+        if self.open_channel != Some(row) {
+            self.go(channel);
+        }
+        let root = thread.filter(|root| *root != ts);
+        let show = root.unwrap_or(ts).to_owned();
+        if let Some(at) = self.messages().iter().position(|message| message.ts == show) {
+            self.msg_cursor = at;
+            self.focus = Focus::Main;
+            // main sets a follow flag here; this branch keeps the same thing as a plain bool on
+            // the thread pane, so the jump lands with the pane following the newest reply.
+            self.thread_following = true;
+        } else {
+            self.paging = true;
+            self.ask(
+                "history",
+                serde_json::json!({"channel_id": channel, "around": show, "show": "yes"}),
+            );
+        }
+        if let Some(root) = thread {
+            self.open_root(root);
+        }
+    }
+
     pub fn messages(&self) -> &[Message] {
         self.store
             .channel(&self.open_channel_id())
