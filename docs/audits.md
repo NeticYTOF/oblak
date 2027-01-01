@@ -2371,10 +2371,11 @@ will see you join. the sentence is right and the colour is now wrong, which is a
 is entirely my doing and belongs on the record before somebody sees it and wonders whether joining
 is dangerous.
 
-the fix is one of two, and it is a decision rather than a patch: either `Sure` carries the tint
-(the caller knows whether its question is destructive), or there is a second variant for
-confirmations that are only about being seen. the first is a field, the second is a variant, and
-both are cheaper than a red button that means two different things.
+applied, as the second of the two: `Do::Confirm` is the same two lines with an untinted yes, and
+both variants now go through one `ask_first(question, does, danger)` so the difference between
+them is one bool in one place. the six destructive confirmations still say `Sure` and still go red;
+joining says `Confirm`. adding a variant rather than a field was the smaller risk, because it
+leaves the six that were already right untouched.
 
 ### 36.2 a draft can become invisible without being lost
 
@@ -2391,8 +2392,10 @@ is not.
 
 reachable the ordinary way: write something in a channel, leave the channel, open the drafts card.
 the draft is gone from the list and the only way back to it is to remember which channel it was in
-and open it. a line that says the channel's id with no title, or a title built from the id when the
-row is unknown, is enough.
+and open it.
+
+applied: the title falls back to the channel's id when the row is unknown, so the draft is listed
+and can be opened from there.
 
 ### 36.3 "everything is read" uses this machine's clock, and now disagrees with `m`
 

@@ -420,7 +420,7 @@ fn composer_keys(app: &mut App, key: KeyEvent, typed: bool) {
             Some(channel) => {
                 let title = app.open_row().map_or_else(|| channel.clone(), |row| row.title());
                 let join = Do::Ask("join", json!({"channel_id": channel}), format!("you are in {title}"));
-                app.run(Do::Sure(format!("Join {title}? everybody in it will see you join"), join.into()));
+                app.run(Do::Confirm(format!("Join {title}? everybody in it will see you join"), join.into()));
             }
             None => app.send(alt),
         },

@@ -96,8 +96,13 @@ pub enum Do {
     Ask(&'static str, Value, String),
     /// Ask first whether it is really wanted. The question names what it is about, so it is
     /// a String and not a literal: a confirmation that cannot say what it confirms is no
-    /// confirmation.
+    /// confirmation. The yes is tinted as a warning, because this is for the answers that
+    /// cannot be taken back.
     Sure(String, Box<Do>),
+    /// Ask first, and the answer is not a warning: nothing is destroyed by it. Joining a
+    /// channel is the case this exists for - it is visible to other people, and it is undone
+    /// by leaving.
+    Confirm(String, Box<Do>),
     /// Take a line out of the card as well.
     Without(Box<Do>),
     Show(Show),
@@ -570,7 +575,9 @@ impl App {
             .iter()
             .filter_map(|(key, text)| {
                 let (channel, root) = key.split_once(':').map_or((key.as_str(), None), |(channel, root)| (channel, Some(root)));
-                let place = self.rows[self.row_of(channel)?].title();
+                // a draft whose channel has left the sidebar is still a draft, and the list of
+                // what is half written is the one place it must not go missing from
+                let place = self.row_of(channel).map_or_else(|| channel.to_owned(), |at| self.rows[at].title());
                 let line = item("\u{270e}", place.clone(), Do::Draft(key.clone())).about(text.split_whitespace().collect::<Vec<_>>().join(" "));
                 let line = if root.is_some() { line.note("in a thread") } else { line };
                 Some((place, line.drop(Do::Without(Do::DropDraft(key.clone()).into()))))
@@ -649,15 +656,8 @@ impl App {
                     self.ask_and(cmd, args, said);
                 }
             }
-            Do::Sure(question, does) => {
-                self.list(question, vec![
-                    item("\u{2713}", "Yes", *does).tint(Token::Danger),
-                    item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into())),
-                ]);
-                if let Some(open) = &mut self.overlay {
-                    open.selected = 1;
-                }
-            }
+            Do::Sure(question, does) => self.ask_first(question, *does, true),
+            Do::Confirm(question, does) => self.ask_first(question, *does, false),
             Do::Without(does) => {
                 if let Some(open) = &mut self.overlay {
                     let at = open.card.items.iter().position(|item| {
@@ -754,6 +754,19 @@ impl App {
             Do::Help => self.open_overlay(OverlayKind::Help),
             Do::Restart => self.effects.push(Effect::Restart),
             Do::Quit => self.quit = true,
+        }
+    }
+
+    /// Two lines, and the cursor on the one that does nothing. `danger` tints the yes, and it
+    /// is for the questions whose answer cannot be taken back.
+    fn ask_first(&mut self, question: String, does: Do, danger: bool) {
+        let mut yes = item("\u{2713}", "Yes", does);
+        if danger {
+            yes = yes.tint(Token::Danger);
+        }
+        self.list(question, vec![yes, item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into()))]);
+        if let Some(open) = &mut self.overlay {
+            open.selected = 1;
         }
     }
 
