@@ -21,7 +21,7 @@ column.
 `directory`, `search`, `emoji`, `channels`, `activity`, `channel_info`, `usergroups`, `permalink`,
 `open_dm`, `save_file`, `upload`.
 
-**39 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
+**35 of them, and this is the bulk of the port: it is free.** the two branches agree on these names
 because they were both written from the same `docs/protocol.md` before they diverged.
 
 one caveat worth checking first, because it is cheap: `history` takes `channel_id`, `before` or
@@ -57,7 +57,7 @@ becomes a card or a status line that says the feature is not in this build, whic
 | asks for | why it goes |
 | --- | --- |
 | `upload_begin`, `upload_commit`, `upload_finish`, `upload_cancel` | audits' `upload` takes a path and does ticket, bytes and complete in one command. the chunked path was sessions' own design; a cancelled upload is a command that does not come back rather than one that is withdrawn |
-| `drafts`, `save_draft`, `delete_draft` | audits keeps drafts in the interface (`App.drafts`) and never asks the sidecar. the server-side drafts list is sessions' |
+| ~~`drafts`, `save_draft`, `delete_draft`~~ | these stay, and the row is struck rather than deleted: the backend gained them on 1 Jan (`drafts`, `save_draft`, `edit_draft`, `delete_draft`), so the interface's asks now have an answer. `App.drafts` is still the copy that survives a crash |
 | `workspaces`, `connect_all` | audits' sidecar keeps other workspaces quiet (`quiet.go`) and has no command to list or connect them; the interface shows one workspace |
 | `presence`, `dnd` | presence arrives on the socket and `person` carries it; there is no separate command to ask |
 | `diagnostics` | there is no diagnostics surface on this backend |
@@ -80,12 +80,12 @@ free to leave alone, and free to use later: `saved`/`unsave`, `threads`, `mark_u
 
 ## 5. the order the work goes in
 
-1. **the 42 that already match.** change nothing, run the interface against the demo sidecar
+1. **the 35 that already match.** change nothing, run the interface against the demo sidecar
    (`oblak demo`), and find out what breaks. it will be the reply shapes, not the names: audits'
    `thumb` answers rgb rows, `directory` answers `users` plus `next_cursor`, `history` answers
    `messages` plus `has_more`.
 2. **the 13 renames.** one commit, mechanical, and each one is provable by the demo answering.
-3. **the nine that go.** one commit that deletes the ask sites and puts a card where the screen was.
+3. **the eight that go.** one commit that deletes the ask sites and puts a card where the screen was.
    nothing here should touch the sidecar.
 4. **only then**, if he wants them: `mark_all_read`, a `login` command, and a prefs command. those
    are backend work with tests, and they belong in the same queue as everything else the sidecar
