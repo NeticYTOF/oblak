@@ -1,6 +1,7 @@
 //! Keys. One function, no global state, so a test can drive it. See ui-spec 8.
 
 use crate::app::{App, Focus, SettingKind};
+use crate::draft::Draft;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -735,7 +736,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
         app.anchor = None;
         if let (Some((from, to)), Some(q)) = (sel, quote) {
             text.replace_range(from..to, "");
-            text = format!("{}\n{}", q.trim_end(), text.trim_start_matches('\n'));
+            text = Draft::from(format!("{}\n{}", q.trim_end(), text.trim_start_matches('\n')));
         }
         let text = text.trim_end().to_string();
         if text.trim().is_empty() {
@@ -825,7 +826,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                     return Action::None;
                 }
                 app.status = String::new();
-                return Action::Edit(ts, text);
+                return Action::Edit(ts, text.to_string());
             }
             let text = std::mem::take(&mut app.draft);
             if text.trim().is_empty() {
@@ -843,7 +844,7 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             // Sending empties the composer, which is the loop's cue to delete the cloud
             // draft this message came from.
             app.draft_dirty = true;
-            Action::Send(text)
+            Action::Send(text.to_string())
         }
         KeyCode::Backspace => {
             app.draft_backspace();
@@ -3361,7 +3362,7 @@ fn main_keys(app: &mut App, key: KeyEvent, shift: bool) -> Action {
                     return Action::None;
                 }
                 app.status = String::new();
-                return Action::Edit(ts, text);
+                return Action::Edit(ts, text.to_string());
             }
             // A card on screen takes the key before the thread does: 10.7 says `Enter` on a card
             // opens it, and a card is only on screen when the message is read in full, so this

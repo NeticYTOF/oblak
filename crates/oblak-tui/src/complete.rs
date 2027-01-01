@@ -488,7 +488,7 @@ impl App {
                 if self.newer {
                     self.reload();
                 }
-                self.messages().push(message.clone());
+                self.messages_mut().push(message.clone());
                 self.msg_cursor = self.messages().len() - 1;
                 self.motion.fire("stir", 1600.0);
             }
