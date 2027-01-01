@@ -1197,7 +1197,8 @@ are measured.
 One row per command the sidecar answers, with the files in the TUI that ask for it, read out of the sources rather than remembered. The test beside this page fails when a command has no row, because a spec that falls behind the surface is a page nobody can trust.
 
 | Command | Asked by |
-|---|---|| `activity` | cards.rs, main.rs, ui.rs |
+|---|---|
+| `activity` | cards.rs, main.rs, ui.rs |
 | `add_bookmark` | cards.rs |
 | `archive` | cards.rs, complete.rs, main.rs |
 | `bookmarks` | app.rs, apply.rs, cards.rs, keymap.rs, main.rs |
