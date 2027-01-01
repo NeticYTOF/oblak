@@ -127,6 +127,7 @@ fn row(
         presence,
         member: true,
         archived: false,
+        ..Default::default()
     }
 }
 

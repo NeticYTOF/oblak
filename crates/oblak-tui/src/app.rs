@@ -298,8 +298,9 @@ pub struct Bookmark {
     pub kind: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RowKind {
+    #[default]
     Channel,
     Private,
     Dm,
@@ -328,7 +329,7 @@ impl Presence {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Row {
     pub id: String,
     pub name: String,
@@ -351,6 +352,13 @@ pub struct Row {
     /// carries `archived` - and the client dropped it, so 10.12's "an archived channel has no pin
     /// row" had nothing to read (review-log 583).
     pub archived: bool,
+    /// The channel's topic and purpose as Slack words them: `topic.value` and
+    /// `purpose.value` on a conversation (`sidecar/commands.go:707-708`).
+    pub topic: String,
+    pub purpose: String,
+    /// How many people are in it, Slack's `member_count` (`commands.go:706`). Not the same
+    /// fact as `member`, which is whether this reader is one of them.
+    pub member_count: u32,
 }
 
 impl Row {

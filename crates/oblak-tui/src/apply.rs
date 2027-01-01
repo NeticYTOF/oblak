@@ -26,6 +26,14 @@ struct SidebarChannel {
     // it said every channel was one you are in.
     #[serde(default, rename = "is_member")]
     member: bool,
+    // The channel's topic and purpose arrive as Slack's {"value": "..."} objects
+    // (commands.go:707-708), and member_count beside them (commands.go:706).
+    #[serde(default)]
+    topic: Option<serde_json::Value>,
+    #[serde(default)]
+    purpose: Option<serde_json::Value>,
+    #[serde(default)]
+    member_count: u32,
     #[serde(default)]
     presence: String,
     // The person a DM row stands for, which the sidebar sends so a presence event can find its
@@ -2245,6 +2253,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
     }
 }
 
+/// Slack wraps a channel's topic and purpose as `{"value": "..."}`. A missing one, or one
+/// whose value is not a string, reads as empty rather than as a guess.
+fn value_of(v: &Option<serde_json::Value>) -> String {
+    v.as_ref()
+        .and_then(|v| v.get("value"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
 fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
     if let Some(me) = payload.me.as_ref() {
         if !me.user_name.is_empty() {
@@ -2291,6 +2309,9 @@ fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
                 .unwrap_or_default()
                 .to_string(),
             member: c.member,
+            topic: value_of(&c.topic),
+            purpose: value_of(&c.purpose),
+            member_count: c.member_count,
         });
     }
     let sections: Vec<Section> = payload
