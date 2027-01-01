@@ -3845,3 +3845,46 @@ mod answers {
         assert_eq!(parsed[0].0, "Pins");
     }
 }
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    // A card asks to save with a file id and nothing else, because it has no business knowing where
+    // a person keeps things. The destination is filled at the outbox and the id is the fallback name:
+    // without this the sidecar refuses the ask for want of `to_path` (`files.go:142`).
+    #[test]
+    fn a_card_save_gets_the_destination_the_key_builds() {
+        let app = fixture::app();
+        let args = save_args(&app, serde_json::json!({"file_id": "F1"}));
+        let path = args["to_path"].as_str().unwrap_or_default();
+        assert!(path.ends_with("F1"), "the id names the file: {path}");
+        assert!(
+            args["team_id"].is_string(),
+            "the ask says which workspace it belongs to"
+        );
+    }
+
+    // A save that already names where it goes is left exactly as it was.
+    #[test]
+    fn a_save_with_a_destination_keeps_it() {
+        let app = fixture::app();
+        let args = save_args(
+            &app,
+            serde_json::json!({"file_id": "F1", "to_path": "C:/tmp/x.txt"}),
+        );
+        assert_eq!(args["to_path"], "C:/tmp/x.txt");
+    }
+
+    // Archiving asks for the sidebar again: an archived channel that stays in the sidebar is a lie
+    // about where the person can still go.
+    #[test]
+    fn archiving_asks_for_the_sidebar_again() {
+        let app = fixture::app();
+        let cmds = archive_commands(&app, "C1");
+        assert_eq!(cmds[0].0, "archive");
+        assert_eq!(cmds[0].1["channel_id"], "C1");
+        assert_eq!(cmds[1].0, "sidebar");
+    }
+}
+
