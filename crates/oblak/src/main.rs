@@ -44,6 +44,10 @@ fn main() -> std::io::Result<()> {
         // The theme is read before the first frame, so a person who chose the light one
         // never sees a dark flash at start-up.
         oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
+        // Where the theme file lives, beside the settings, so a look chosen from the picker has a
+        // file to go to instead of lasting until the process ends. A frame dump and a test leave
+        // this empty, so neither ever writes the person's theme.
+        app.theme_path = oblak_tui::theme::default_path();
     }
 
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop

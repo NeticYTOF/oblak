@@ -59,7 +59,7 @@ Rules for changing these:
 
 ## every edit is read back, and the window checks for a half-edited tree
 
-A replace that matches nothing exits 0 and says nothing, so a script that reports success has reported that it ran, not that it changed anything. On this tree the trap is line endings: `crates/oblak/src/main.rs` takes CRLF and the Rust and Go sources beside it take LF, so a replace written with one ending silently misses in the other file. Three edits did exactly that in one night and all three were found by reading the file back, none by the exit code.
+A replace that matches nothing exits 0 and says nothing, so a script that reports success has reported that it ran, not that it changed anything. On this tree the trap is line endings, and the ending belongs to the file rather than to the crate: `crates/oblak/src/main.rs` and `crates/oblak-tui/src/app.rs`, `keymap.rs`, `ui.rs` and `apply.rs` take CRLF, while `theme.rs`, `cards.rs`, `complete.rs`, `cloud.rs` and the Go sidecar take LF, so a replace written with one ending silently misses in the other file, and two files in one crate can disagree. Three edits did exactly that in one night and all three were found by reading the file back, none by the exit code.
 
 The rule is the same one the frames and the numbers already follow. Read every edit back from the file before believing it, and read the whole changed region rather than the line that was meant to move, because the failure is a change that did not happen.
 
