@@ -476,8 +476,11 @@ fn apply_browse(app: &mut App, data: &serde_json::Value) {
                             .and_then(|v| v.as_str())
                             .unwrap_or_default()
                             .to_string(),
-                        member: flag(r, "is_member"),
-                        archived: flag(r, "is_archived"),
+                        // The channel page is a map, not the sidebar struct, and it spells these
+                        // `member` and `archived` (runtime.go:655). The sidebar struct spells the same
+                        // two facts `is_member` and `is_archived`. Two shapes, one fact.
+                        member: flag(r, "member"),
+                        archived: flag(r, "archived"),
                         members: r.get("members").and_then(|v| v.as_i64()).unwrap_or(0),
                         topic: r
                             .get("topic")

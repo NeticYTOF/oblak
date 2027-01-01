@@ -757,6 +757,9 @@ Rust field that defaults, which is most of them. Do not read it as "the wire is 
 Every Go struct in `sidecar/` that carries json tags, against the Rust struct each event is decoded
 into. No renames on the Rust side, so a serde field name is the wire name exactly. Biggest first.
 
+Status, 2 jan: 1, 2, 3, 4 and 5 are fixed (`567a7a0`). 6 and 7 are open and are the next
+work. 8 is by design.
+
 1. **`deleted` against `is_deleted`.** `wireMessage` sends `deleted,omitempty`; `WireMessage` reads
    `is_deleted`. Every message Slack reports deleted decodes as a live one. Silent, wrong on screen,
    and a delete event would look like it did nothing.
@@ -764,13 +767,17 @@ into. No renames on the Rust side, so a serde field name is the wire name exactl
    every person's timezone is empty and the card's local-time line is blank for everybody.
 3. **`is_deleted` against `deleted`, on a person.** The same fault one struct over: a person who has
    left the workspace draws as present.
-4. **`is_archived` against `archived`, on a channel.** `wireChannel` sends `is_archived`;
-   `SidebarChannel` reads `archived`, so every archived channel draws as active. The older generic
-   decode path reads `archived` off the raw value, so the two paths disagree about the same channel.
-5. **`is_member`, and the member flag.** `wireChannel` sends it and `SidebarChannel` has no member
-   field at all. Membership is read from a generic value in two other places (`apply.rs:475` and the
-   `channel_upsert` event), so whether a channel counts as one you are in depends on which payload
-   last touched the row. Half-handled is worse than either.
+4. **`is_archived` against `archived`, on a channel.** `wireChannel`, the sidebar struct, sends
+   `is_archived`; `SidebarChannel` read `archived`, so every archived channel drew as active.
+   Fixed. The channel page is a different shape: `channelRowOf` (`runtime.go:651`) builds a map
+   that spells the same fact `archived`, and `apply_browse` read that correctly all along.
+5. **`is_member`, and the member flag.** `wireChannel` sends `is_member`, and `SidebarChannel` had
+   no member field at all: the sidebar row was hardcoded `member: true`, so every channel claimed
+   you were in it, while the channel page (`runtime.go:655`, spelling it `member`) was read
+   correctly. The sidebar now carries `member` off `is_member`. The finding underneath is the Go
+   side's: one fact has two spellings depending on which function built the payload, so a client
+   cannot read one name everywhere. Making both paths read `is_member` broke the page; that revert
+   is in the same commit as this line, and the page keeps `member`.
 6. **Four fields sent and never read, which now have homes in the store and nothing to fill them:**
    `pinned`, `is_broadcast`, `client_id`, `bot_name`. A pinned message draws unpinned; a reply sent to
    the channel as well draws as a plain reply; our own message's `client_id` never comes back, so the
@@ -785,8 +792,8 @@ What matches: `threadPayload`, `historyPayload`, `sidebarPayload`, `wireReaction
 
 What this list cannot see: a name that decodes into the wrong Rust type, and a field the Go side omits
 under `omitempty` that Rust does not default. Rust defaults nearly everything on the way in, which is
-why those do not appear here. Items 1, 3 and 4 are one-word fixes each and are the three to make
-before a live run.
+why those do not appear here. Items 1 to 4 were one-word fixes each and are made; the fault worth
+remembering is item 5, where the sidecar itself used two names for one fact.
 
 ## 17. `sidecar/client.go` end to end, done 1 jan
 
