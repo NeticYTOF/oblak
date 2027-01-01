@@ -5,6 +5,19 @@
 
 #[cfg(test)]
 mod alloc_probe;
+pub mod backdrop;
+pub mod cards;
+pub mod cloud;
+pub mod complete;
+pub mod draft;
+pub mod emoji;
+pub mod icons;
+pub mod looks;
+pub mod markup;
+pub mod motion;
+pub mod paint;
+pub mod theme;
+pub mod when;
 pub mod app;
 pub mod apply;
 pub mod fixture;
