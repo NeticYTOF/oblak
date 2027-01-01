@@ -1492,13 +1492,16 @@ func (w *workspace) rename(ctx context.Context, in args) (interface{}, error) {
 func (w *workspace) setTopic(ctx context.Context, in args) (interface{}, error) {
 	f := form("channel", in.ChannelID)
 	f.Set("topic", in.Text) // an empty one takes the topic away
-	return done(w.call(ctx, "conversations.setTopic", f, nil))
+	// the answer carries the channel, and a card that has just set a topic should not have to
+	// ask for the channel again to draw it. rename beside this does the same.
+	return w.changed(ctx, "conversations.setTopic", f)
 }
 
 func (w *workspace) setPurpose(ctx context.Context, in args) (interface{}, error) {
 	f := form("channel", in.ChannelID)
 	f.Set("purpose", in.Text)
-	return done(w.call(ctx, "conversations.setPurpose", f, nil))
+	// as setTopic: the answer is the channel, and it is worth keeping.
+	return w.changed(ctx, "conversations.setPurpose", f)
 }
 
 func (w *workspace) invite(ctx context.Context, in args) (interface{}, error) {

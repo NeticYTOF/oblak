@@ -3006,3 +3006,15 @@ Left out, with the reason in the map:
 - **`workspaces`** - this sidecar is one team. A list of one is not a list.
 
 That closes the seven. What is still owed is a test for each of the four, of the kind written tonight: one that fails when the handler is reverted, on the live path, with the fake Slack answering.
+## the three-place read over every handler, 1 January night
+
+A value can be lost at the socket (never asked for), at the store (asked for and dropped), or at the answer (kept and not sent). Read across the 77 names in the `commands` map.
+
+Twenty-seven handlers return `done(...)` and nothing else - ok, or ok with a code. For a write that is the honest answer and not a loss: `react`, `pin`, `unpin`, `save`, `unsave`, `star`, `invite`, `kick`, `leave`, `delete`, `edit`, `mark_read`, `mark_thread`, `add_bookmark`, `remove_bookmark`, `close_dm`, `archive`, `create_section`, `delete_section`, `move`, `remind`, `finish_reminder`, `subscribe_thread`, `unsubscribe`-shaped calls, `set_topic`, `set_purpose` and `snooze`.
+
+Three of those were losing something worth keeping, and the difference is visible beside them:
+
+- **`set_topic`** and **`set_purpose`** passed `nil` for the answer and returned `done(...)`. `conversations.setTopic` and `conversations.setPurpose` both return the channel, so the new topic was thrown away and a card that had just set one had to ask for the channel again to draw it. `rename` sits directly beside them and goes through `changed(ctx, method, form)`, which keeps the channel and re-reads it. Both now do the same.
+- **`save`** discards two answers (`saved.add`, and `saved.update` when the date moves). Left alone: `saved.add` answers ok and nothing else, so there is nothing to keep.
+
+What this pass does not cover, said plainly: it reads for a discarded answer and an ok-only reply. It does not read every field of every answer against the UI that draws it - that is the `apply_*` audit in `docs/adapter-plan.md`, and between the two pages a handler is checked at both ends.
