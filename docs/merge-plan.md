@@ -18,6 +18,9 @@ produce them are named so anybody can check a row without trusting this page.
 resolution and no judgement: the commits land and the tree is audits'. that is the whole of #2.
 
 **`#3` is the only real merge in the set**, and it is the one this page is about. `#1` targets
+sessions and is untouched - and it is worth knowing that its branch is not *based* on sessions:
+`git merge-base --is-ancestor origin/theme/koi-port origin/backend/sessions` exits 1, so retargeting
+it would be a second real merge with its own conflicts, not a fast-forward.
 sessions and is untouched.
 
 ## why it is not a 30-file merge
