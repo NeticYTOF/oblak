@@ -3662,3 +3662,19 @@ run reported "did not exit on stdin close". It was the script redirecting the ch
 never reading it, so the child blocked on a full pipe after twenty pages. Tested properly, **both
 the plain and the demo sidecar exit on stdin close with code 0**, which is what `Ipc::drop` waits
 for.
+
+### The client's frame, measured on this tree
+
+`alloc_probe::measure` wraps one `draw` at 200x60 in the counting allocator, which is what
+`docs/memory.md` rule 7 is about. Run on this tree:
+
+    frame allocation 200x60: 91,838 bytes with messages, 72,391 without
+
+The last figure on record, from 26 December, was **81,251 with messages and 66,388 without**. So
+the frame has grown **10,587 bytes with messages (+13%) and 6,003 without (+9%)** since then, and
+the test's budget is 96 KiB (98,304 bytes). It passes, and there are 6,466 bytes of headroom left.
+
+That is not a fault, and it is not nothing either: the comment above that test still quotes the
+December numbers as if they were current, and the budget was set as "the measured floor plus
+room". At 93% of it, the next feature that allocates in the draw path has nowhere to go. Worth
+knowing before somebody adds one, which is the only reason to write it down.
