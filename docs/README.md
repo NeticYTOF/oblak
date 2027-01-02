@@ -39,7 +39,6 @@ Rules for changing these:
   this tree has both. `audits.md` is CRLF and `memory.md` is LF, so the same script that edits one
   correctly rewrote every line of the other on 2 jan - 196 insertions and 185 deletions for a
   thirteen-line change. The check catches it every time; the endings have to be read, not assumed.
-  edit telling you it went wrong.
 - **A value is lost in one of three places, and fixing one of them looks like fixing the
   bug.** At the socket: the event arrives, is passed to the interface, and is never kept.
   At the store: it is kept, and nothing reads it back out. At the answer: the command reads
