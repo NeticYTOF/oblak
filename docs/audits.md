@@ -2760,6 +2760,22 @@ document.
 
 ## 35. keymap.rs, the keys and what they do without asking
 
+**measured on this branch, 2 jan:** two of the three are not here, and one is in now.
+
+- 35.1 (a confirmation before Enter joins a channel the person is not in) is **absent**: nothing in
+  this tree puts a card in front of that Enter. `Do::Sure` itself is here and takes a `String`
+  (`cards.rs:101`), so the fix is the Enter arm and its three tests, not the type.
+- 35.2 (`hold_status` keeps a rate-limit sentence on screen until it resolves) has **no premise
+  here**: there is no single `app.status.clear()` at the top of `handle`, the clears are per arm
+  (`keymap.rs:791`, `:828`, and others), so a held status has nothing to be held against. What this
+  branch has instead is that a rate-limit sentence survives until a key in the same arm clears it,
+  which is the behaviour the section wanted, arrived at differently.
+- 35.3 (mark read from the sidebar uses the newest message rather than this clock) was **absent**:
+  `Do::ReadAll` built one ts from `chrono::Utc::now()` for every row (`cards.rs:704`). In now, at
+  `60ad4fe`, with the store's newest message per channel and the clock only where the store holds
+  nothing for it.
+
+
 894 lines of input handling, and the first thing to say is that it is the best-behaved file in the
 repository about its own claims: the help overlay is not a document, it is `HELP` at the top of
 this file, and it is the only thing the overlay reads. so the help cannot describe a key the code
