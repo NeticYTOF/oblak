@@ -1651,7 +1651,7 @@ impl App {
                         .unwrap_or_default()
                         .to_string();
                     if !text.is_empty() {
-                        self.send_failed(&text, "the answer never came");
+                        self.send_unconfirmed(&text);
                     }
                 }
                 _ => {}
@@ -3785,6 +3785,23 @@ impl App {
             self.draft_dirty = false;
         }
         self.status = why.to_string();
+    }
+
+    /// A send whose answer never came. Not the same as a refusal: a refusal is certain, and this
+    /// is not - the message may well have arrived. So the words go back for the person to decide,
+    /// and the sentence says what is known rather than calling it a failure. A person told "it
+    /// failed" sends it again, and the channel gets the message twice.
+    ///
+    /// The row keeps its ellipsis on purpose: `Sending` has Going, Done and Failed, and none of
+    /// them means "unknown". Marking it failed would be the same lie in the list instead of the
+    /// status line.
+    pub fn send_unconfirmed(&mut self, text: &str) {
+        if self.draft.trim().is_empty() && !text.trim().is_empty() {
+            self.draft = Draft::from(text);
+            self.draft_dirty = false;
+        }
+        self.status =
+            "no answer came back, so this may have arrived. the words are in the box".into();
     }
 
     /// What is worth interrupting for. `mentions` is the default, which is what the client did

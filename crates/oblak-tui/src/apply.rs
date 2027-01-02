@@ -3359,7 +3359,11 @@ mod tests {
         app.fire_due();
         assert!(!app.pending.contains_key(&41), "ten minutes is past its patience");
         assert!(!app.paging, "and the channel may ask again");
-        assert!(app.status.contains("never came"), "and it says so: {}", app.status);
+        assert!(
+            app.status.contains("may have arrived"),
+            "and it says what is known rather than calling it failed: {}",
+            app.status
+        );
         assert!(
             app.gave_up.iter().any(|(id, _)| *id == 41),
             "kept, so an answer that arrives late is still read"
