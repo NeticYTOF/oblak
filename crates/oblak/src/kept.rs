@@ -49,9 +49,12 @@ impl Kept {
         Self { path: None, state: State::default(), said: None, warned: false }
     }
 
-    pub fn load(app: &mut App) -> Self {
+    /// The same, at a path the caller picks. `None` is beside the theme; a test passes a folder of
+    /// its own so it never reads or writes the drafts of the person who ran it.
+    pub fn load_at(app: &mut App, path: Option<PathBuf>) -> Self {
         // beside the theme
-        let path = oblak_tui::theme::default_path().map(|path| path.with_file_name("state.json"));
+        let path = path
+            .or_else(|| oblak_tui::theme::default_path().map(|path| path.with_file_name("state.json")));
         let mut kept = Self::read(path);
         if let Some(said) = kept.said.take() {
             app.status = said;

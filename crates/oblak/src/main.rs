@@ -28,27 +28,8 @@ fn main() -> std::io::Result<()> {
         None => fixture::app(),
     };
 
-    // The settings that outlive the process. `--fake` and the tests have no file: a frame
-    // dump must never rewrite the settings of the person who ran it.
-    if arg_value(&args, "--fake").is_none() {
-        let path = ui_state_path();
-        app.ui = oblak_store::UiState::load(&path);
-        // The stored window is the one the store runs at, not only the next window opened: 10.15's
-        // `history per channel` row has to be true at start-up as well as after a change
-        // (review-log 591).
-        app.store.set_cap(app.history_window());
-        if let Some(e) = app.ui.load_error.clone() {
-            app.status = format!("settings could not be read: {}", e);
-        }
-        app.ui_path = Some(path);
-        // The theme is read before the first frame, so a person who chose the light one
-        // never sees a dark flash at start-up.
-        oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
-        // Where the theme file lives, beside the settings, so a look chosen from the picker has a
-        // file to go to instead of lasting until the process ends. A frame dump and a test leave
-        // this empty, so neither ever writes the person's theme.
-        app.theme_path = oblak_tui::theme::default_path();
-    }
+    // The settings and what was kept between runs, read before the first frame.
+    let mut kept = boot_settings(&mut app, &args, None);
 
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
     // says after a copy or a save, so a dump asks for it by name.
@@ -239,6 +220,7 @@ fn main() -> std::io::Result<()> {
             answer_after,
             dump_size.is_some() || cells.is_some(),
             answers,
+            &mut kept,
         );
         if let Some((size, path)) = cells.as_ref() {
             dump_cells(size, path, &app)?;
@@ -264,6 +246,7 @@ fn main() -> std::io::Result<()> {
         answer_after,
         dump_size.is_some() || cells.is_some(),
         answers.clone(),
+        &mut kept,
     );
     if let Some(size) = dump_size.as_deref() {
         dump_frame(size, &app)?;
@@ -279,6 +262,41 @@ fn main() -> std::io::Result<()> {
     result
 }
 
+/// The settings and the kept state that outlive the process, read before the first frame. `--fake`
+/// gets no file of the person's - a frame dump must never rewrite the settings or the drafts - and
+/// neither does a test, which passes a folder of its own. `dir` is that seam: a real run passes
+/// None and gets the folders the person already has.
+fn boot_settings(
+    app: &mut oblak_tui::App,
+    args: &[String],
+    dir: Option<std::path::PathBuf>,
+) -> kept::Kept {
+    if arg_value(args, "--fake").is_some() {
+        return kept::Kept::nowhere();
+    }
+    let path = match &dir {
+        Some(dir) => dir.join("ui_state.json"),
+        None => ui_state_path(),
+    };
+    app.ui = oblak_store::UiState::load(&path);
+    // The stored window is the one the store runs at, not only the next window opened: 10.15's
+    // `history per channel` row has to be true at start-up as well as after a change
+    // (review-log 591).
+    app.store.set_cap(app.history_window());
+    if let Some(e) = app.ui.load_error.clone() {
+        app.status = format!("settings could not be read: {}", e);
+    }
+    app.ui_path = Some(path);
+    // The theme is read before the first frame, so a person who chose the light one never sees a
+    // dark flash at start-up.
+    oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
+    // Where the theme file lives, beside the settings, so a look chosen from the picker has a file
+    // to go to instead of lasting until the process ends.
+    app.theme_path = oblak_tui::theme::default_path();
+    let state = dir.map(|dir| dir.join("state.json"));
+    kept::Kept::load_at(app, state)
+}
+
 fn run<B>(
     terminal: &mut ratatui::Terminal<B>,
     app: &mut oblak_tui::App,
@@ -289,6 +307,7 @@ fn run<B>(
     answer_after: bool,
     stop_when_script_ends: bool,
     answers: Vec<(String, oblak_protocol::Line)>,
+    kept: &mut kept::Kept,
 ) -> std::io::Result<()>
 where
     B: ratatui::backend::Backend,
@@ -1512,6 +1531,12 @@ where
             }
         }
     }
+    // The last thing that happens to the app: a message entered at the last moment goes back into
+    // its channel draft, and then all of it goes on disk. Nothing will answer after this, so a
+    // close that cannot write says so on stderr - there is no frame left to put a status line in.
+    if let Some(said) = kept.close(app) {
+        eprintln!("oblak: {said}");
+    }
     Ok(())
 }
 
@@ -2086,6 +2111,39 @@ fn mark_read_args(
 
 #[cfg(test)]
 mod tests {
+    // The rule this tree broke: a persistence layer nothing called. This goes through the same boot
+    // function main calls, twice, with a folder of its own - type something, put the app away the way
+    // quitting does, bring it up again, and find it there. A test that builds a Kept by hand is the
+    // test that let kept.rs sit unused.
+    #[test]
+    fn a_draft_typed_in_one_run_is_there_in_the_next() {
+        let dir = std::env::temp_dir().join(format!("oblak-boot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a folder of its own");
+        let args: Vec<String> = Vec::new();
+
+        let mut first = fixture::app();
+        let mut kept = boot_settings(&mut first, &args, Some(dir.clone()));
+        // after the boot, not before: booting is what reads the file, and a draft set before it is
+        // overwritten by what the file says - which is the bug this test found in itself first.
+        first.team_id = "T1".to_string();
+        first.drafts.insert("C1".to_string(), "half a thought".to_string());
+        assert!(kept.close(&mut first).is_none(), "the first run writes its file");
+        let written = std::fs::read_to_string(dir.join("state.json"))
+            .expect("the file the first run wrote is where the next run will look");
+        assert!(written.contains("half a thought"), "what was written: {written}");
+
+        let mut second = fixture::app();
+        let _kept = boot_settings(&mut second, &args, Some(dir.clone()));
+        assert_eq!(
+            second.drafts.get("C1").map(String::as_str),
+            Some("half a thought"),
+            "the draft typed in the first run is in the second, through the boot path"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // The join command, through the pipe: the wire line carries the three things the sidecar's own
     // case reads, and its `accepted` reply lands without inventing a channel row, because the
     // membership flag comes back on `channel_upsert` instead (rule 3, review-log 509).
