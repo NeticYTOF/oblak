@@ -153,10 +153,10 @@ What it does not have, and where each one comes from:
 | `channel_info` / `create` / `open_dm` / `join` / `rename` | `upsert()`, `go`, `say`, `jump` | `go` and `jump` here, `upsert` is the loop's row-building, `say` is the loop's send |
 | `mark_unread` | `row_of`, `unread`, `last_read`, `open_id`, `new_from` | all here |
 | `person` | `meet()`, `fill_card()` | `fill_card` exists in `cards.rs`; `meet` is the loop's person decode |
-| `directory` | `meet()`, `upsert()`, `recomplete()`, `fill_card()` | `recomplete` is missing: the completion list is rebuilt in `keymap.rs` today |
-| `emoji` | `own_emoji`, `emoji_alias`, `recomplete()` | fields here, `recomplete` missing |
-| `usergroups` | `groups`, `recomplete()` | field here, `recomplete` missing |
-| `commands` | `commands`, `recomplete()` | field here, `recomplete` missing |
+`recomplete()` here, at `complete.rs:220` - the table above was wrong about this
+| `emoji` | `own_emoji`, `emoji_alias`, `recomplete()` | all here; the handler is `apply_emoji` |
+| `usergroups` | `groups`, `recomplete()` | both here; the handler is `apply_usergroups` |
+| `commands` | `commands`, `recomplete()` | field here, nothing wrote it; the arm is new |
 | `permalink` | `copy` | here |
 | `slash`, `save_file` | `status` | here |
 | `thumb` | `Picture`, `keep_picture()` | the loop keeps pictures in `imgcache`; this is a move plus a type |

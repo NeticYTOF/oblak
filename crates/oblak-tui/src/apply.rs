@@ -1352,6 +1352,53 @@ fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
             }
             true
         },
+        // Who someone is, and the whole directory. Both already have a handler here that
+        // decodes the payload; the command only says which one to run. The card they asked
+        // for was already filled above.
+        "person" => {
+            if let Some(user) = data.get("user") {
+                apply_person(app, user);
+            }
+            true
+        }
+        "directory" => {
+            apply_directory(app, data);
+            // A name that was looked up while it was being written, and a mention list that
+            // was waiting on this answer.
+            app.recomplete();
+            true
+        }
+        "emoji" => {
+            apply_emoji(app, data);
+            app.recomplete();
+            true
+        }
+        "usergroups" => {
+            apply_usergroups(app, data);
+            app.recomplete();
+            true
+        }
+        // The slash table. Nothing in the client ever set it: the composer asked for it
+        // (`complete.rs:257`) and the answer had nowhere to go, so `/` offered nothing in a
+        // real session. main fills it from this reply (`apply.rs:327-336`).
+        "commands" => {
+            app.commands = data
+                .get("commands")
+                .and_then(|v| v.as_array())
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|c| {
+                            let name = c.get("name").and_then(|v| v.as_str())?;
+                            let usage = c.get("usage").and_then(|v| v.as_str()).unwrap_or("");
+                            let desc = c.get("desc").and_then(|v| v.as_str()).unwrap_or("");
+                            Some((name.to_string(), format!("{usage} {desc}").trim().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            app.recomplete();
+            true
+        },
         "sidebar" => match serde_json::from_value::<SidebarPayload>(data.clone()) {
             Ok(payload) => {
                 apply_sidebar(app, payload);
@@ -1508,6 +1555,12 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // Anything answered() does not handle falls through to the shape checks below, which is
             // what keeps this a port rather than a rewrite: nothing that works today stops working.
             if let Some(ask) = app.pending.remove(id) {
+                // A card that asked for this answer fills before anything else decides what
+                // the answer means. main fills the card on the way out of every answer; this
+                // branch wrote `fill_card` and called it nowhere, so a card whose list came
+                // from the sidecar kept its spinner for ever. It no-ops when no overlay is
+                // waiting on this card number, so every answer can call it.
+                app.fill_card(&ask, data);
                 if answered(app, &ask, data) {
                     return;
                 }
@@ -3089,6 +3142,31 @@ mod tests {
         assert!(
             app.mentions_me("the ferry is late"),
             "a word Slack holds counts as a mention"
+        );
+    }
+
+    // The slash table is Slack's, not this client's: the composer asks for it and the answer
+    // fills the list `/` reads. Nothing in the client ever wrote that list, so it was always
+    // empty in a real session.
+    #[test]
+    fn a_commands_answer_fills_the_table_slash_reads() {
+        let mut app = crate::fixture::app();
+        app.ask("commands", serde_json::json!({}));
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        app.sent(12, ask);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":12,"ok":true,"data":{"commands":[{"name":"/deploy","usage":"/deploy [env]","desc":"ship it"},{"name":"/me","usage":"","desc":"say it as you"}]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.commands,
+            vec![
+                ("/deploy".to_string(), "/deploy [env] ship it".to_string()),
+                ("/me".to_string(), "say it as you".to_string()),
+            ],
+            "each row is its name and what it does, the way main words it"
         );
     }
 
