@@ -18,16 +18,23 @@ prove. The rules have not changed; the tree has not caught up with them.
 ### 1. The store holds a window, not a history
 
 - Per channel: 200 messages by default, 2000 hard cap, oldest evicted first.
-- The two numbers are `DEFAULT_CAP` and `HARD_CAP`, in `crates/oblak-store/src/lib.rs`.
-- Enforced in `crates/oblak-tui/src/apply.rs`: `arrive` trims the open channel's list to `DEFAULT_CAP` when the live
-  end is on screen, and `page` refuses to ask for another page past `HARD_CAP`.
-- This rule used to name `crates/oblak-store/src/window.rs` and `Window::insert`. Both were deleted on 1 jan because
-  nothing called them (`docs/audits.md` section 34). The caps did not move - they were always in `apply.rs`, and the
-  store was describing a window it never held.
-- Test: none on this branch. The test that proved the trim went with `window.rs`, and `apply.rs` has no replacement
-  yet. The one to write is a run of `message_new` events past `DEFAULT_CAP`, asserting the list length and that the
-  oldest message is the one that went. Until that exists this rule is enforced by reading, which is what this file
-  is for and also its weakness.
+- The two numbers are `DEFAULT_CAP` and `HARD_CAP`, in `crates/oblak-store/src/window.rs`.
+- **Corrected 2 jan.** This rule used to say the caps were enforced in `apply.rs` by functions
+  called `arrive` and `page`, that `window.rs` had been deleted, and that no test proved any of
+  it. All three were wrong. `ChannelWindow::insert` places the message in ts order and trims
+  from the front while it is over its cap, so the newest are kept and the oldest go;
+  `insert_older` does the opposite on purpose, dropping the newest, because somebody paging
+  back is reading upward and the page they just asked for must not be the one thrown away
+  (review-log 334); `set_cap` moves the windows already in hand, not only the next one made.
+  There is no `arrive` and no `page` in this tree.
+- Test: `test_window_cap_keeps_the_newest_and_drops_the_oldest` in `window.rs` inserts 5,000
+  and asserts the length is `DEFAULT_CAP`, the newest is the last one in, and the oldest is
+  exactly `5,000 - cap` in. Also `inserting_a_known_ts_replaces_in_place`,
+  `out_of_order_inserts_land_in_ts_order` and `a_cap_of_zero_is_one`.
+- What is still unproven: nothing refuses a history request past `HARD_CAP`. `HARD_CAP` is
+  read only by the store, so the client can ask for page after page and the window will keep
+  answering; the cap bounds what is held, not what is asked for. That is the gap this rule
+  leaves, and it is smaller than the one it claimed.
 
 ### 2. History is fetched one page at a time, on demand
 
