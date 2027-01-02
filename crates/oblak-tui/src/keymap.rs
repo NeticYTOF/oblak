@@ -843,6 +843,29 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
             }
             // Sending empties the composer, which is the loop's cue to delete the cloud
             // draft this message came from.
+            // Enter in a channel the person is not a member of asks first rather than sending:
+            // joining is visible to everybody in that channel and changes what Slack sends them
+            // from then on, which is the case `Do::Confirm` exists for - its own comment says so.
+            // audits 35.1, and janem's client raises the same confirmation for the same key.
+            let outside = app
+                .open_row()
+                .filter(|row| !row.member)
+                .map(|row| (row.id.clone(), row.title().to_string()));
+            if let Some((channel, name)) = outside {
+                // The words go back in the box while the card is up, so nothing typed is lost
+                // to a question.
+                app.draft = text.into();
+                app.draft_dirty = false;
+                app.run(crate::cards::Do::Confirm(
+                    format!("Join {}? everybody in it will see you join", name),
+                    Box::new(crate::cards::Do::Ask(
+                        "join",
+                        serde_json::json!({"channel_id": channel}),
+                        "you are in".into(),
+                    )),
+                ));
+                return Action::None;
+            }
             app.draft_dirty = true;
             Action::Send(text.to_string())
         }
@@ -7762,6 +7785,41 @@ mod tests {
 
     // `a` takes a typed path and returns an upload; the path is never typed into the
     // composer, where it would be sent as a message. ctrl+o is the picker instead.
+    // Enter in a channel the person is not a member of asks first, and the card names the
+    // channel. Nothing is joined without a deliberate move: the yes is the next key.
+    #[test]
+    fn enter_in_a_channel_you_are_not_in_asks_before_it_joins() {
+        let mut app = crate::fixture::app();
+        let row = app.row_of("C1").expect("C1 is in the sidebar");
+        app.rows[row].member = false;
+        app.open_channel = Some(row);
+        app.composer_focus = true;
+        app.draft = "hello".into();
+        let action = handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(action, Action::None, "nothing is sent");
+        assert!(app.outbox.is_empty(), "and nothing has been asked of Slack yet");
+        let title = app
+            .overlay
+            .as_ref()
+            .map(|open| open.card.title.clone())
+            .unwrap_or_default();
+        assert!(title.contains("Join"), "the card says what it is about: {title}");
+        assert_eq!(app.draft.text(), "hello", "and the words are still in the box");
+    }
+
+    // The same key in a channel the person is in: no card, no question.
+    #[test]
+    fn enter_in_a_channel_you_are_in_still_sends() {
+        let mut app = crate::fixture::app();
+        let row = app.row_of("C1").expect("C1 is in the sidebar");
+        app.rows[row].member = true;
+        app.open_channel = Some(row);
+        app.composer_focus = true;
+        app.draft = "hello".into();
+        let action = handle(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(action, Action::Send("hello".into()), "no card, no question");
+    }
+
     #[test]
     fn ctrl_o_takes_a_path_and_returns_an_upload() {
         let mut app = App::new("x");
