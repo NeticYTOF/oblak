@@ -66,22 +66,30 @@ subject looks like; `READ` means the subject is shared and the file has to be re
 
 ## The corpus, by the numbers
 
-- 157 test files, 570 test functions.
+- 157 test files, 570 test functions, before the harness moved.
 - **56 carry `//go:build manager`** after the rule was applied.
-- **101 live.** Of those, **40 use a manager-bound helper** - they build a `*manager` or a `*server` and are
-  the manager's tests, whatever their subject: `api_errors`, `bootlenient`, `botmessage`, `bounds`, `cache`,
-  `capstable`, `caps`, `commandreply`, `connect`, `dmname`, `dmnotify`, `emojichange`, `files_no_paging`,
-  `files_paging`, `files`, `firstfive`, `forms`, `frameguard`, `hintrace`, `kindscap`, `liverow`, `logout`,
-  `loopguard`, `markallread`, `message`, `nestedframe`, `presence`, `quiet`, `readframe`, `reconnectcache`,
-  `reconnecthints`, `renamecache`, `requeue`, `rss`, `session_death`, `session_local`, `stalecache`, `state`,
-  `teamjoin`, `tsfield`.
-- **61 live files use only generic helpers or none at all**, and seven of those touch a manager-side type
-  anyway - `live` in `client_test.go`, `close_test.go`, `commands_test.go`, `queue_test.go`, `uievents_test.go`
-  and `wire_test.go`, and `newCache` in `peopleorder_test.go` - so they are not cleanly this side's either.
-  **That leaves 54 files** whose only obstacle is where the generic helpers live. They are this lineage's own
-  tests, and they should compile as soon as the harness moves out of the tagged files. They are the number
-  that matters: **54 files, about 180 test functions by a rough count, that are this lineage's and currently
-  cannot build.**
+- **102 live** once `harness_test.go` exists. Of those, **32 reference the manager at all** - a call to
+  `newServer(`, `managerWith(`, `managerWithUser(`, `managerWithURL(` or `serverWith(`, or a `*manager`,
+  `*server` or `*live` in a signature - and those are the manager's tests whatever their subject:
+  `bootlenient`, `botmessage`, `bounds`, `cache`, `caps`, `capstable`, `commandreply`, `dmname`, `dmnotify`,
+  `emojichange`, `firstfive`, `frameguard`, `hintrace`, `kindscap`, `liverow`, `logout`, `loopguard`,
+  `markallread`, `message`, `nestedframe`, `presence`, `readframe`, `reconnectcache`, `reconnecthints`,
+  `renamecache`, `requeue`, `rss`, `session_local`, `stalecache`, `state`, `teamjoin`, `tsfield`.
+- **70 live files reference the manager nowhere at all.** Those are this lineage's own tests and the only
+  thing that was ever wrong with them was where the harness lived.
+
+**Second correction, and it is the same mistake twice.** An earlier pass of this document said 40 manager-bound
+and 61 that were not, and then 54 after a further look. Both were produced by a case-insensitive match:
+`httptest.NewServer` contains the string `newServer`, so every test that starts a fake HTTP server was counted
+as manager-bound. The extraction that built `harness_test.go` aborted on the same false positive before it was
+fixed. The check is now case-sensitive, matches a call rather than a word, and refuses `x.NewServer`. **32 and
+70 are the numbers that survive that check.**
+
+**The two big files are the good news.** `forms_test.go` has 50 tests and **no manager reference at all**: it
+calls `w.setTopic(ctx, args{...})`, `w.setPurpose(...)` and the rest on `*workspace`, which is this lineage's
+type, and it builds its own fake Slack with `recordingSlack` in its own file. `files_test.go` is the same shape
+with 25 tests over fetch, upload, thumb and shrink. **75 tests, and not one of them needed the manager.** They
+were counted as casualties for an hour because of `NewServer`.
 
 ## The two files that are not a tagging problem
 
