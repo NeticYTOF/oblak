@@ -4523,3 +4523,34 @@ The queue's frame loop, the notifier's dedupe before counting (`notify.go:360-36
 returning code-or-message with no token in it, `safeErrorText` on every log line and on the error
 record, the retry-once-with-the-token-in-the-body path with its log line (`api.go:117-133`), and
 `clampPage`'s default and cap. Those were read and are right.
+
+### 40.7 files.go and drafts.go: read, and files.go is the careful one
+
+`files.go` is the most defensive file in the sidecar and it deserves saying so:
+
+- `trusted` allows `https` on `slack.com` or any `*.slack.com`, plus the session's own API host
+  (`files.go:33-44`). `fetch` refuses anything else with `not_a_slack_file`.
+- Redirects are capped at five and the cookie and the bearer are **stripped the moment a redirect
+  leaves those hosts** (`files.go:58-67`), which is the check that matters: a Slack link that
+  redirects to a CDN is normal, and one that redirects to somebody else must not carry the session.
+- `plainName` maps control characters and the nine characters a Windows path is made of to `_`, trims
+  leading and trailing dots and spaces, truncates to 120 runes keeping the extension, and prefixes the
+  reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`) so a download cannot become a
+  device (`files.go:88-112`).
+- `place` opens with `O_CREATE|O_EXCL` and numbers the name up to a thousand times rather than
+  overwriting (`files.go:115-132`). `saveFile` removes the half-written file when the copy fails
+  (`files.go:171`). `copyAtMost` reads one byte past the limit so "too big" is detected rather than
+  silently truncated (`files.go:184-194`).
+
+Two things worth knowing, neither a defect:
+
+- a redirect to an untrusted host is still **followed**, just without credentials. Refusing it would
+  break Slack's own CDN hops; the choice is defensible and it is a choice, not an oversight.
+- `maxThumbSide = 4096` means one preview can be 4096x4096x3 bytes - about 48 MB - for the moment it
+  is decoded and shrunk. The bound exists; it is just larger than the picture cache's whole budget.
+
+`drafts.go` reads as the shape it is: a `draftSeconds` unmarshaller that accepts both a number and a
+string for a time, `padDraftTS` padding to the microseconds Slack's delete guard wants, and
+`draftRefusal` turning Slack's codes into sentences. Nothing there contradicts section 22's account of
+it, and its five commands are the ones the client sends except `draft` and `edit_draft`, which the
+parity page already lists.
