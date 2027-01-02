@@ -1357,31 +1357,37 @@ been stood behind and which have not.
 ### paths: 23 of 24 exist
 
 The only path token with no file anywhere in the tree is `theme.toml`. Nothing in the source reads
-that name either, so it is either a plan that has not been built or a name that was changed
-somewhere else; until one of those is settled, a builder should not create it.
+or writes a file by that name, and line 1085 of this document says the same values are persisted in
+`ui_state`, so `theme.toml` is either a plan that has not been built or a second home for settings
+that already have one. Until that is settled, a builder should not create it.
 
 ### symbols: 22 appear nowhere in the source
 
 - **line references that have drifted** - `cards.rs:744`, `commands.go:56`, `commands.go:958`,
   `runtime.go:2515`. The files exist; the lines do not point at what the sentence says any more,
   because both trees were edited after the sentence was written. `cards.rs` is 1,313 lines today.
-- **command names the sidecar does not have** - `notify_settings_set`, `prefs_set`, `upload_finish`.
-  The sidecar's command map has 77 entries and none of these is one of them. A builder who follows
-  the document here sends a command that will come back `unknown_method`.
+- **names that appear only inside a correction** - `notify_settings_set`, `prefs_set`, `upload_finish`,
+  `FileShared`. None is in the sidecar's command map, and each is named in this file only by a
+  sentence that says so: line 1044 ("manager methods the workspace runtime does not answer"), 1096,
+  799, 851. This section's first version listed them as commands a builder would send, which was
+  wrong: the corrections were already written on 2 Jan, and the sweep was matching tokens without
+  reading the sentence around them - the same loose-check mistake it exists to catch.
 - **a test name that describes a mechanism this branch does not use** -
   `pictures_are_bounded_by_a_count_and_a_flush`. The picture cache here is `imgcache.rs`, a byte
   budget with least-recently-used eviction, and its tests are `test_image_budget` and
   `test_cache_cap`. The name is a leftover from the count-and-flush design and the sentence around
   it should be read against `imgcache.rs`, not against that name.
 - **unchecked, and named here rather than guessed at** - `last_words`, `downloading`, `validating`,
-  `reconnected`, `FileShared`, `badge_bg`, and the field paths `auth.test.url`, `Channel.muted`,
-  `User.presence`, `client.counts.last_read`, `workspace.typing`. These are words the document uses
-  for states or fields; whether the code has a field by that name is a per-name read this pass did
-  not do, and saying "yes" without it would be the same mistake the audits made five times today.
+  `reconnected`, `badge_bg`, and the field paths `auth.test.url`, `Channel.muted`, `User.presence`,
+  `client.counts.last_read`, `workspace.typing`. These are words the document uses for states or
+  fields; whether the code has a field by that name is a per-name read this pass did not do, and
+  saying "yes" without it would be the same mistake the audits made five times today. `downloading`
+  is the one of these the document already qualifies: line 852 says the state cannot be drawn yet
 
 ### what this section does not say
 
-It does not say the document is right. It says which names are in the tree and which are not. A
+It does not say the document is right. It says which names are in the tree and which are not - and
+it counts names, not sentences, which is why the first version of it got four of them wrong.
 description can use every correct name and still describe behaviour the code does not have - that is
 the fault section 38 of `audits.md` records, and the only defence against it is reading the code the
 sentence points at, which is a longer pass than this one.
