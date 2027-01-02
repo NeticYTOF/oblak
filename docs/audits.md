@@ -3903,6 +3903,20 @@ would run `go test`, see it pass, and read that as coverage of a suite that is m
 whole corpus would gut it silently. `git checkout -- sidecar` put every file back as it was; nothing in this
 section is a change to the tree.
 
+**The triage, so the decision is cheap.** Every test file was read for the names the excluded code took with it
+(`manager`, `server`, `presenceEntry`, `muxServer`, `writeJSON`, `serverWith`, `runLines`) against the names this
+lineage builds (`client`, `workspace`), counting code lines only:
+
+- **52 files name only the excluded things.** These are the manager lineage's tests. They are the safe half:
+  they take the same `//go:build manager` tag as the code they test, and nothing else changes.
+- **20 files name both.** These are the work: each one tests behaviour that exists on both sides and has to be
+  read before anything is decided about it. `presence_test.go`, `quiet_test.go` and `session_death_test.go` are
+  in here, and those three are the ones worth reading first, because presence, quiet and session death are
+  behaviours this lineage also has.
+- **85 files name neither** and are not affected either way.
+
+So 72 of 157 files are dark, not 36 - the loop's count was the alphabetical prefix of the same set.
+
 **What it needs is its own workstream, next to `docs/manager-deletion.md`:** per test file, decide whether it
 tests this lineage (then port it to `client`/`workspace`) or the manager's (then it takes the same tag as the
 code it tests). Until that is done, `go test` cannot run at all, `check.cmd` fails at the Go step as well as
