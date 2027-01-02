@@ -1354,12 +1354,14 @@ searching the tree for the exact name. The count is 24 path-shaped tokens and 22
 This section is the result, so that a builder reading the document cold knows which sentences have
 been stood behind and which have not.
 
-### paths: 23 of 24 exist
+### paths: all 24 exist
 
-The only path token with no file anywhere in the tree is `theme.toml`. Nothing in the source reads
-or writes a file by that name, and line 1085 of this document says the same values are persisted in
-`ui_state`, so `theme.toml` is either a plan that has not been built or a second home for settings
-that already have one. Until that is settled, a builder should not create it.
+All 24 path tokens are real files, and `theme.toml` is the one that looked absent: it is not in the
+repository because it is **created at runtime**, in `%APPDATA%\oblak` beside `ui_state.json`.
+`theme::default_path` builds it (`theme.rs:447`) and the writer is at 536, so the line at 148 is
+right and this section was wrong about it - a file the app writes is never in the tree, which is the
+same shape as the line-reference mistake below. Line 1085 is not a contradiction: `ui_state` keeps
+which look was chosen (`app.rs:2971`), and `theme.toml` holds the colours that look may change.
 
 ### symbols: 22 appear nowhere in the source
 
@@ -1388,16 +1390,26 @@ that already have one. Until that is settled, a builder should not create it.
   `client.counts.last_read` (`wire.go:186` and 450, `LastRead string \`json:"last_read"\``).
   `workspace.typing` is real as a command - it is in the map and has a handler at the line
   the sentence gives (`commands.go:958`).
-- **named as code that is not there** - `last_words`: line 505 says every `sleep(` hit must be one of
-  two waits in `crates/oblak/src/ipc.rs`, the other being `Ipc::drop`, and no function of that name
-  exists. The file waits with `recv_timeout` (340, 341, 555), not `sleep(`, so the reviewer check
-  the sentence describes would find nothing to check; `crates/oblak/tests/timers.rs` exists and
-  `test_no_timers` is the test that actually enforces it.
-- **states the document names and the code does not** - `validating` (line 556, "`checking session.`
-  per workspace"): that string is not in the source. `reconnected` (line 350, an example toast): the
-  word in the code is `reconnecting`, and it is a session state drawn by `ui.rs:5714`, not a toast.
-  `badge_bg` (line 602): there is no theme token by that name; the tokens are the `Token` enum in
-  `crates/oblak-tui`.
+- **`last_words` and `Ipc::drop` are both gone, and the waits have other names.** Line 505 says every
+  `sleep(` hit must be one of those two in `crates/oblak/src/ipc.rs`. No function called `last_words`
+  exists, there is no `impl Drop for Ipc` anywhere in the crate, and the file does not call `sleep(`
+  at all: it waits with `recv_timeout`, at 341 (inside a two-second loop in a test) and 555 (the read
+  a caller blocks on). So the reviewer check the sentence describes has nothing to count, and what
+  enforces the rule is `test_no_timers` in `crates/oblak/tests/timers.rs`. The sentence should name
+  `recv_timeout` and that test.
+- **`validating` has no string in the tree.** Line 556 says the word is "`checking session.` per
+  workspace, one line each"; that string does not appear in the source. What exists is the session
+  state itself (`SessionState`, drawn as `reconnecting` at `ui.rs:5714`), so the line describes a
+  status line nobody has written. It is a plan, and the sentence does not say so.
+- **`reconnected` is `reconnecting`, and it is a state, not a toast.** Line 350 offers `reconnected`
+  as an example toast. The word in the code is `reconnecting` (`lib.rs:95`, `ui.rs:5714`) and it is
+  the session state in the header, not a message that appears when a reconnect succeeds. If a toast
+  on recovery is wanted, it is a plan; the example should say so.
+- **`badge_bg` is `Token::MentionBg`.** Line 602 tints the mention count with a token by that name;
+  the theme has no `badge_bg`. The mention pill is drawn as `theme.bold(Token::Accent).bg(theme.paper())`
+  (`side.rs:162`) and the token for a row that mentions you is `Token::MentionBg` (`theme.rs:58`),
+  whose theme-file name is `mention_bg`. Two names for one job is how a theme file ends up with a
+  colour nobody can set.
 - `downloading` is the one that was already qualified here: line 852 says the state cannot be drawn
   yet, because nothing reports progress.
 
