@@ -1,3 +1,5 @@
+//go:build manager
+
 package main
 
 // A workspace at the size one actually reaches: two hundred channels, fifty messages each,

@@ -3898,7 +3898,30 @@ since the tag went in at 04:00 on 2 jan.** The 247-test figure in the project no
 lineage's `apiError` has no such method. So part of the corpus is the other lineage's tests rather than
 this one's tests that happen to be untagged, and no amount of tagging will make that file pass.
 
-**I stopped, and put the tree back.** Thirty-six half-tagged files would be worse than none: the next person
+**The rule was then applied, and the tree carries it now.** A test file takes the same build tag as the code
+it tests, matched by the symbols it uses and not by the failure list: **56 test files carry `//go:build
+manager`**, each one naming only symbols that live in `sessions.go`, `runtime.go` or `notify.go`. That is a
+mechanical rule and it was applied mechanically. Nothing was deleted, nothing was moved.
+
+**One was mis-tagged and put back.** `attach_test.go` names a missing harness *and* three fields this
+lineage's `slackAttachment` does not have, and a loop that could only see "undefined" tagged it - which
+would have hidden a real gap behind a tag. It is untagged again, and that mistake is the reason the rule is
+"the tag of the code it tests" and not "the tag that makes the build pass".
+
+**What is left, which is the number that matters: two files, and it is a floor, not a total.** The build now
+stops at ten errors, all of them in these two, so files later in the alphabet have not been reached:
+
+- `api_errors_test.go`: `e.Temporary` - `*apiError` on this lineage has no such method.
+- `attach_test.go`: `ImageURL`, `TitleLink`, `ServiceName` missing from `slackAttachment`; `Thumb64`
+  missing from `slackFile`; `slackReaction` undefined.
+
+Those two are this lineage's own tests, written against types this lineage then changed or dropped. Fixing
+them means deciding, field by field, whether the type should grow the field back or the test should stop
+asserting it - which is a judgement about which lineage's message shape this sidecar is meant to speak, and
+that is the same question as the lineage decision. **So the count to carry forward is: at least two test
+files, and the enumeration stops at the compiler's ten-error limit.** Running the same loop with the tag
+rule and no stopping would finish it in an hour.
+
 would run `go test`, see it pass, and read that as coverage of a suite that is mostly not running. Tagging the
 whole corpus would gut it silently. `git checkout -- sidecar` put every file back as it was; nothing in this
 section is a change to the tree.

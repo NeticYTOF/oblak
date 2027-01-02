@@ -1,3 +1,5 @@
+//go:build manager
+
 package main
 
 // `disconnect` with a team id used to close every workspace and answer ok. For a person with two

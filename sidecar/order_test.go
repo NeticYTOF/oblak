@@ -1,3 +1,5 @@
+//go:build manager
+
 package main
 
 // The order a person clicked in is the order Slack sees, for everything that changes

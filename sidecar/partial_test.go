@@ -1,3 +1,5 @@
+//go:build manager
+
 package main
 
 // A screen built from many single-message reads must say when it could not read them

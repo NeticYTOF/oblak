@@ -1,3 +1,5 @@
+//go:build manager
+
 package main
 
 // conversations.replies takes a thread's root ts. Given a reply's own ts Slack answers with
