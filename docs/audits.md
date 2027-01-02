@@ -2157,7 +2157,7 @@ correctly, and two messages a hundred nanoseconds apart cannot exist because Sla
 microseconds. It works, and it works by about a factor of four. If the window ever needs a tie
 breaker, compare the ts as two integers rather than as a float; there is no bug today.
 
-## 30. `each` throws every error away, planned 1 jan
+## 30. `each` throws every error away, done 1 jan (heading corrected 2 jan)
 
 §22's finding, written up because it needs a run to prove and because the fix has a limit that should
 be said out loud.
@@ -4030,6 +4030,20 @@ Three of the four shapes above are invisible to a compiler and to a green test r
 only by reading a change against the thing on the other side of it. That is the same conclusion §26
 and §27 reached from the other direction, and it is why the reading was pulled forward rather than
 left for the window.
+
+### The commit rule, 2 jan
+
+Written down because it was broken twice in one afternoon, both times about tests:
+
+**A commit message may only claim a test when that test's file is in the same commit's diff.** Before
+the word "Test:" goes in, the staged change is read for the test file. If it is not there, the
+sentence does not go in - and when a test is dropped while writing it, the message changes in the
+same breath, not in a later commit. The same holds for "verified" and "proven": until the 04:00 build
+has run, nothing in this branch has been proven, and the word does not appear.
+
+The two failures: `d350b34` claimed a boot test that was dropped as flaky while it was being written,
+and an earlier message the same day claimed a test that went in under a different commit. Both were
+caught by reading the message against the diff, which is the only thing that catches it.
 
 
 ### The next list, written 2 jan 14:59
