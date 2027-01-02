@@ -1316,12 +1316,29 @@ fn words_of(data: &serde_json::Value, key: &str) -> Option<String> {
     Some(words.join(", "))
 }
 
+/// A thumbnail the UI asked for, answered with the path the sidecar wrote it to. The ask is
+/// matched by the id it went out under, because two previews can be in flight at once and the
+/// answer does not say which file it is for. An answer with no path is a file Slack has no
+/// thumbnail for, which is not an error and must not be asked for again.
+fn apply_thumb(app: &mut App, id: u64, data: &serde_json::Value) {
+    let Some(at) = app.thumb_asks.iter().position(|(rid, _)| *rid == id) else {
+        return;
+    };
+    let (_, file_id) = app.thumb_asks.remove(at);
+    let path = data
+        .get("path")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    app.note_thumb(&file_id, &path);
+}
+
 /// What an answer does, dispatched on the command that asked for it. `main`'s interface works this way:
 /// the ask is kept under the id the sidecar answers by, and the command decides what the payload means.
 /// This branch sniffed the payload's shape instead, which cannot tell a person from a directory and
 /// cannot tell an empty answer from an absent one. Each arm here is one of those shapes made explicit;
 /// an arm that is not here yet falls through to the shape checks, so nothing regresses while the port runs.
-fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
+fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool {
     match ask.cmd {
         "hello" => {
             let theirs = data.get("protocol").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -1399,6 +1416,12 @@ fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
             app.recomplete();
             true
         },
+        // A preview the UI asked for. The answer carries where the sidecar put it, and which
+        // file it is for is the id it went out under.
+        "thumb" => {
+            apply_thumb(app, id, data);
+            true
+        }
         "sidebar" => match serde_json::from_value::<SidebarPayload>(data.clone()) {
             Ok(payload) => {
                 apply_sidebar(app, payload);
@@ -1561,7 +1584,7 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // from the sidecar kept its spinner for ever. It no-ops when no overlay is
                 // waiting on this card number, so every answer can call it.
                 app.fill_card(&ask, data);
-                if answered(app, &ask, data) {
+                if answered(app, &ask, *id, data) {
                     return;
                 }
             }
@@ -1574,14 +1597,8 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // save the person asked for: it fills the picture and opens nothing. An answer
             // with no path is a file Slack has no thumbnail for, which is not an error and
             // must not be asked for again.
-            if let Some(at) = app.thumb_asks.iter().position(|(rid, _)| *rid == *id) {
-                let (_, file_id) = app.thumb_asks.remove(at);
-                let path = data
-                    .get("path")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string();
-                app.note_thumb(&file_id, &path);
+            if app.thumb_asks.iter().any(|(rid, _)| *rid == *id) {
+                apply_thumb(app, *id, data);
                 return;
             }
             if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
