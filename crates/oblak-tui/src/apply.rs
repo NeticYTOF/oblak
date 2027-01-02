@@ -81,6 +81,13 @@ struct SidebarPayload {
     channels: Vec<SidebarChannel>,
     #[serde(default)]
     me: Option<SidebarMe>,
+    // The team's own words for a mention and how it wants to be told, which the sidebar has
+    // always carried (`commands.go:415`) and this client dropped: the bell then only knew what
+    // was typed here.
+    #[serde(default)]
+    keywords: Option<Vec<String>>,
+    #[serde(default)]
+    notify: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1296,6 +1303,19 @@ fn sentence(code: &str) -> Option<&'static str> {
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
+/// A list of words as the one comma-separated line the settings row keeps them in: the same
+/// shape `App::keywords` reads back, so a list from Slack and a line typed here are one thing.
+fn words_of(data: &serde_json::Value, key: &str) -> Option<String> {
+    let list = data.get(key)?.as_array()?;
+    let words: Vec<&str> = list
+        .iter()
+        .filter_map(|w| w.as_str())
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .collect();
+    Some(words.join(", "))
+}
+
 /// What an answer does, dispatched on the command that asked for it. `main`'s interface works this way:
 /// the ask is kept under the id the sidecar answers by, and the command decides what the payload means.
 /// This branch sniffed the payload's shape instead, which cannot tell a person from a directory and
@@ -1322,6 +1342,16 @@ fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
         // handler below that reads the payload and does the work; the command only says which
         // handler to run. So this routes, and the handlers stay exactly as they are. A payload
         // that does not fit falls through to the shape checks instead of being dropped.
+        // The words that count as a mention, as Slack now holds them. The sidecar answers with
+        // the list it just wrote (`commands.go:1542`), and this branch kept the words in `ui`
+        // only when they were typed here - so a word added on another client never reached the
+        // bell here. The same list rides on every sidebar (`commands.go:415`).
+        "set_keywords" => {
+            if let Some(words) = words_of(data, "keywords") {
+                app.ui.set("keywords", &words);
+            }
+            true
+        },
         "sidebar" => match serde_json::from_value::<SidebarPayload>(data.clone()) {
             Ok(payload) => {
                 apply_sidebar(app, payload);
@@ -2418,6 +2448,12 @@ fn value_of(v: &Option<serde_json::Value>) -> String {
 }
 
 fn apply_sidebar(app: &mut App, payload: SidebarPayload) {
+    if let Some(words) = &payload.keywords {
+        app.ui.set("keywords", &words.join(", "));
+    }
+    if let Some(mode) = &payload.notify {
+        app.ui.set("notify", mode);
+    }
     if let Some(me) = payload.me.as_ref() {
         if !me.user_name.is_empty() {
             app.me = Some(me.user_name.clone());
@@ -3027,6 +3063,32 @@ mod tests {
             app.row_of("C7").is_some(),
             "the channel the answer named is in the sidebar: {:?}",
             app.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>()
+        );
+    }
+
+    // The words that count as a mention come from Slack, not from this client's own memory of
+    // what was typed here. The sidecar answers a `set_keywords` with the list it just wrote
+    // (`commands.go:1542`) and puts the same list on every sidebar (`commands.go:415`).
+    #[test]
+    fn the_words_slack_holds_are_the_ones_the_bell_uses() {
+        let mut app = crate::fixture::app();
+        app.ask("set_keywords", serde_json::json!({"text": "ferry"}));
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        app.sent(11, ask);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":11,"ok":true,"data":{"keywords":[" ferry ","release notes",""]}}"#,
+            ),
+        );
+        assert_eq!(
+            app.keywords(),
+            vec!["ferry".to_string(), "release notes".to_string()],
+            "trimmed, empty ones dropped, in the order Slack gave them"
+        );
+        assert!(
+            app.mentions_me("the ferry is late"),
+            "a word Slack holds counts as a mention"
         );
     }
 
