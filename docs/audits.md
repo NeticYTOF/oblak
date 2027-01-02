@@ -3537,3 +3537,28 @@ one line, and it changes which name wins where both are filled - a test that set
 and expects that name would then be overruled by the person. Slack's display name is the better
 answer for a screen, but that is the same question as the one stored name, and it is the owner's
 to settle.
+
+## 19. The scenery is in the tree and has never been compiled
+
+`scripts/sweep.ps1` fails on this branch with one fault, and it is not the sweep:
+
+    UNDECLARED oblak-tui/scenery/
+
+`crates/oblak-tui/src/scenery/` holds `mod.rs`, `canvas.rs` and `scenes.rs`, 126 KB between them,
+and **no `mod scenery;` declares it anywhere in the crate**. Nothing references it either: every
+hit for the word in the rest of `src` is `theme.scenery`, the on/off switch, which is a different
+thing. So those three files are not part of the build.
+
+That is very likely why the koi frames have no pond in them. The switch exists, the art exists,
+and the two have never been connected on this branch. Found on 2 January by running `sweep.ps1`
+for the first time, which is the point of the script and the reason it is worth running.
+
+Not fixed here: putting a module back into the build and calling it from the pane is drawing code,
+and the drawing belongs to whoever owns the UI. It is written down so that the lineage question
+has this in it.
+
+`scripts/check-docnames.ps1` also reports four names that docs mention and the tree does not have:
+`test_queue_overflow`, `test_sidecar_cache_cap`,
+`TestCallRetryingTellsTheClientAboutARateLimit`, `TestNetworkFailuresAreToldApartFromSlacks`. It
+prints them and exits 0, so nothing is gated on it. Either the docs are describing tests that were
+never written or the tests were lost in a merge; that is the next thing to check.
