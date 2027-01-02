@@ -169,3 +169,20 @@ the checker is looking at a file with no commands in it.
 The guard repoint itself is not in this commit: both tests in `crates/oblak/src/main.rs` have to be
 read whole before they are edited, and half-reading a test that is supposed to catch loose checks is
 how the loose check got there. It is the next piece of work on this page.
+
+### the four commands that are neither sent nor listed (measured 2 january)
+
+With both guards reading `commands.go` and `client.go`, the set is 85 commands: 79 keys in the map
+plus the six names `client.go`'s run switch takes. Replicating the guard's own extraction in
+PowerShell - the same search for `(*workspace).` and the same `case "` scan - and checking each name
+against `main.rs`, `cards.rs`, `keymap.rs`, `complete.rs` and this page leaves **four**:
+
+- `draft`, `edit_draft` - the single-draft commands. The client uses `drafts`, `save_draft` and
+  `delete_draft`; these two answer one draft by id and nothing asks for one.
+- `mark_thread` - the client marks a channel or everything read, not a thread.
+- `statuses` - lists everybody's status; the client draws a status from the user record it already
+  holds, so the list is not asked for.
+
+None of the four is a defect. Each is a command the sidecar answers because the manager lineage had
+it, and the client has a cheaper path. That is what the guard is for: it now says so out loud
+instead of passing because it was reading a file with no commands in it.
