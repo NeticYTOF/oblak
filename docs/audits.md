@@ -2645,6 +2645,19 @@ of that are a test with literals rather than a message built in the fixture.
 finding 4 is left alone: it only affects the `--fake` path, and the fix belongs in the fixture
 that puts a thread before its sidebar, not in loosening a guard that protects the real path.
 
+**measured on this branch, 2 jan:** of the three fixes this section says were applied, one was not
+here, one was half here, and one is here under another name.
+
+- finding 1 (`invite` and `kick` ask for their channel again) was **absent**: neither command had an
+  arm, and neither produces a socket event that refreshes the channel. In now, at `8ab90b7`.
+- finding 2 (a `last_read` that arrives empty keeps the old position) was **half**: the `read` event
+  had the guard (`apply.rs:2001`) and the `mark_unread` arm did not - and that arm is one this branch
+  only got today, with the reply-arms port. In now, at `d854caa`.
+- finding 3 (a mention matched by boundary rather than prefix) is here under **another name**: this
+  branch's matcher is `App::mentions_me` (`app.rs:3705`), which checks the boundary and also takes
+  the keyword list, so searching for `mentions()` finds nothing and the fix is present.
+- finding 4 is left alone, as the section says, because it only affects the `--fake` path.
+
 ## 34. the store crate is not the store
 
 `crates/oblak-store/src/lib.rs` opens with this:
