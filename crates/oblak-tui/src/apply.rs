@@ -1385,8 +1385,33 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             app.recomplete();
             true
         }
+        // This sidecar answers `emoji.list` as `{names, aliases, total}` (`commands.go:991-1004`),
+        // not as the raw `{emoji: {name: url}}` table `apply_emoji` decodes - that decode reads
+        // the shape Slack's own API returns, and this sidecar does not pass it on. So
+        // `own_emoji` and `emoji_alias` were initialised (`app.rs:2152`) and never written, and
+        // the `:` completion (`complete.rs:245`) never offered the workspace's own emoji.
         "emoji" => {
-            apply_emoji(app, data);
+            app.emoji_asked = true;
+            app.own_emoji = data
+                .get("names")
+                .and_then(|v| v.as_array())
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|n| n.as_str())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            app.emoji_alias = data
+                .get("aliases")
+                .and_then(|v| v.as_object())
+                .map(|table| {
+                    table
+                        .iter()
+                        .filter_map(|(name, of)| of.as_str().map(|of| (name.clone(), of.to_string())))
+                        .collect()
+                })
+                .unwrap_or_default();
             app.recomplete();
             true
         }
