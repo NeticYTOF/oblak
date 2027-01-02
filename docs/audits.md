@@ -2762,9 +2762,11 @@ document.
 
 **measured on this branch, 2 jan:** two of the three are not here, and one is in now.
 
-- 35.1 (a confirmation before Enter joins a channel the person is not in) is **absent**: nothing in
-  this tree puts a card in front of that Enter. `Do::Sure` itself is here and takes a `String`
-  (`cards.rs:101`), so the fix is the Enter arm and its three tests, not the type.
+- 35.1 (a confirmation before Enter joins a channel the person is not in) was **absent**, and is
+  in now at `5a76041`: `Do::Confirm` is the type for it and says so in its own comment ("joining a
+  channel is the case this exists for"), and nothing raised it from the composer. janem's client
+  raises the same confirmation for the same key, so the two can be compared line for line; this is
+  the branch's copy of that behaviour, not a new decision.
 - 35.2 (`hold_status` keeps a rate-limit sentence on screen until it resolves) has **no premise
   here**: there is no single `app.status.clear()` at the top of `handle`, the clears are per arm
   (`keymap.rs:791`, `:828`, and others), so a held status has nothing to be held against. What this
