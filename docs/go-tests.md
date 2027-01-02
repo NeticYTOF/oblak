@@ -75,9 +75,12 @@ subject looks like; `READ` means the subject is shared and the file has to be re
   `loopguard`, `markallread`, `message`, `nestedframe`, `presence`, `quiet`, `readframe`, `reconnectcache`,
   `reconnecthints`, `renamecache`, `requeue`, `rss`, `session_death`, `session_local`, `stalecache`, `state`,
   `teamjoin`, `tsfield`.
-- **61 live files use only generic helpers or none at all.** These are this lineage's own tests, and they
-  should compile as soon as the generic harness moves out of the tagged files. They are the number that
-  matters: **61 files, about 200 test functions by a rough count, that are this lineage's and currently
+- **61 live files use only generic helpers or none at all**, and seven of those touch a manager-side type
+  anyway - `live` in `client_test.go`, `close_test.go`, `commands_test.go`, `queue_test.go`, `uievents_test.go`
+  and `wire_test.go`, and `newCache` in `peopleorder_test.go` - so they are not cleanly this side's either.
+  **That leaves 54 files** whose only obstacle is where the generic helpers live. They are this lineage's own
+  tests, and they should compile as soon as the harness moves out of the tagged files. They are the number
+  that matters: **54 files, about 180 test functions by a rough count, that are this lineage's and currently
   cannot build.**
 
 ## The two files that are not a tagging problem
@@ -101,3 +104,27 @@ Not decided here.
 3. Only then is there a real count of this lineage's tests, and only then does `check.cmd` mean anything for
    the sidecar.
 4. The two shape files stay open until he rules on them.
+
+
+## What was moved after the window shut, and is unverified
+
+`sidecar/harness_test.go` now holds the generic harness, with no build tag: `safeBuf`, `newSafeBuf`,
+`fakeSlack`, `newFakeSlack`, `writeJSON`, `events`, `muxServer` and `notifies`. They came out of
+`runtime_test.go`, `slackerrors_test.go` and `notify_test.go`, which keep their `//go:build manager` tag, and
+`runtime_test.go` lost the six imports that only those declarations used. Each of the eight was checked
+against the manager-side names before it moved - `newServer(`, `newManager(`, `managerWith`, `serverWith(`,
+`*manager`, `*server`, `*live`, `newCache(`, `pageCache` - and none of them mentions one. The one apparent hit
+was `httptest.NewServer`, which is not the manager's constructor.
+
+**Not moved, because they are manager-bound:** `managerWith`, `managerWithURL`, `managerWithUser`,
+`serverWith` and `runLines` (it takes a `*server`). Still to sort, and small: `codeOf`, `dispatchMsg`,
+`deadSocketServer`, `waitForEvent`, `closeCodeSocket`.
+
+**This is unverified.** No build ran: the window shut at 09:00 and the next one opens at 04:00, which is the
+proof. What was checked is what a text can check - each declaration now exists in exactly one file, the brace
+counts balance in all four, every import in the new file is used, and nothing in it names a type that only a
+tagged file defines. What a text cannot check is whether `newFakeSlack`'s handlers depend on the manager's
+request shapes; if they do, the 04:00 build will say so in one line and the file comes back out.
+
+**The first thing the 04:00 window does:** `go test -count=1 ./...` in `sidecar/`, and the number of files
+that now compile is the real count this document could not produce.

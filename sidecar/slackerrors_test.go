@@ -15,19 +15,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// The fake in runtime_test answers like a healthy workspace. These tests answer
-// like a real one on a bad day, and assert what the user sees: the error code on
-// the reply, no retry where a retry would post twice, and a session marked dead
-// only when it actually is.
-func muxServer(t *testing.T, h func(mux *http.ServeMux)) *httptest.Server {
-	t.Helper()
-	mux := http.NewServeMux()
-	h(mux)
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func serverWith(t *testing.T, srv *httptest.Server, userID string) (*server, *safeBuf) {
 	t.Helper()
 	buf := newSafeBuf()

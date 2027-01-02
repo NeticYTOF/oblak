@@ -15,17 +15,6 @@ func managerWithUser(f *fakeSlack, buf *safeBuf, userID string) *manager {
 	return m
 }
 
-func notifies(t *testing.T, buf *safeBuf) []map[string]interface{} {
-	t.Helper()
-	var out []map[string]interface{}
-	for _, e := range events(t, buf) {
-		if e["event"] == "notify" {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
 func dispatchMsg(m *manager, channel, ts, user, text, threadTS string) {
 	payload := fmt.Sprintf(`{"type":"message","channel":"%s","ts":"%s","user":"%s","text":%q`,
 		channel, ts, user, text)
