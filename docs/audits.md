@@ -3562,3 +3562,39 @@ has this in it.
 `TestCallRetryingTellsTheClientAboutARateLimit`, `TestNetworkFailuresAreToldApartFromSlacks`. It
 prints them and exits 0, so nothing is gated on it. Either the docs are describing tests that were
 never written or the tests were lost in a merge; that is the next thing to check.
+
+## 20. The scenery compiles
+
+Asked and answered on a scratch branch, thrown away afterwards: `mod scenery;` added to
+`crates/oblak-tui/src/lib.rs`, `cargo check -p oblak-tui` run, branch deleted.
+
+**It builds.** `Finished dev profile ... in 10.73s`, warnings only, no errors, and none of the
+warnings are about the scenery's own code - the 96 on the library were there before. So the 126 KB
+in `scenery/` is not stale art: it is a working module that nothing declares. Whoever owns the UI
+has a pond to hook up rather than a rewrite to do, and the only thing missing between the switch
+and the art is a `mod scenery;` and a call from the pane.
+
+Not done: wiring it in, changing a scene, or keeping the branch. Compiling was the question.
+
+## 21. The four test names the docs carry
+
+`scripts/check-docnames.ps1` names four. `git log --all -S` settles what each one is:
+
+- `test_sidecar_cache_cap` - **renamed, and the test exists**: `TestCacheCap` in
+  `sidecar/client_test.go:435`, with `TestTheOnesOnScreenSurviveTheCap` beside it.
+- `TestCallRetryingTellsTheClientAboutARateLimit` - **renamed, and the test exists**:
+  `TestCallMapsRateLimit` in `sidecar/api_test.go:53`, written by `63103dc` under the longer name
+  the docs kept.
+- `TestNetworkFailuresAreToldApartFromSlacks` - **renamed, and the behaviour is tested**:
+  `TestABadNetworkIsNeverASignIn` and `TestAGoodConnectionBetweenRefusalsResetsTheCount` in
+  `sidecar/session_death_test.go`, from `f8814e0`.
+- `test_queue_overflow` - **never written**, on either side of the wire. `crates/oblak/src/ipc.rs`
+  has `QUEUE_DEPTH = 4096` and three `sync_channel` calls and no test about what happens when the
+  channel is full. The nearest thing is `TestQueueingNeverWaitsOnAStuckWriter`
+  (`sidecar/emitstall_test.go:56`), which is the sidecar's emit queue, not the client's channel.
+  That is the one real gap of the four, and a full client queue dropping a frame is exactly the
+  sort of thing that shows up as a stuck pane rather than an error.
+
+So three are doc lines that did not follow a rename and one is a promise nobody kept. The docs rule
+that stops this is worth having run: `check-docnames.ps1` prints and exits 0, so nothing is gated
+on it, and three of these four have been wrong for weeks without anyone noticing.
