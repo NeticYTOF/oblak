@@ -841,8 +841,6 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                 app.status = format!("{} characters, the limit is {}", n, MAX_MESSAGE_CHARS);
                 return Action::None;
             }
-            // Sending empties the composer, which is the loop's cue to delete the cloud
-            // draft this message came from.
             // Enter in a channel the person is not a member of asks first rather than sending:
             // joining is visible to everybody in that channel and changes what Slack sends them
             // from then on, which is the case `Do::Confirm` exists for - its own comment says so.
@@ -866,6 +864,8 @@ fn composer_keys(app: &mut App, key: KeyEvent) -> Action {
                 ));
                 return Action::None;
             }
+            // Sending empties the composer, which is the loop's cue to delete the cloud
+            // draft this message came from.
             app.draft_dirty = true;
             Action::Send(text.to_string())
         }
