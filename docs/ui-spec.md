@@ -542,10 +542,10 @@ After login, a workspace picker, because a person can be in several:
 ```
 
 **Waiting, 2 jan**: the picker above is not built and cannot be yet. `connect_all`, the command that
-would bring several workspaces up, is answered only by the manager lineage (`runtime.go:2515`) and the
+would bring several workspaces up, is answered only by the manager lineage (`runtime.go:2512`, `manager.connectAll`) and the
 workspace runtime has no case for it, and the sidecar's login emits prose (`login{text}`) and nothing
 else, so there is no `login{start}` and no `login{pick}` to open it. What exists is the sign-in card
-(`cards.rs:744`) and one saved workspace, which is what `docs/spec-audit.md` describes.
+(`cards.rs:1002`) and one saved workspace, which is what `docs/spec-audit.md` describes.
 
 **States**
 
@@ -949,7 +949,7 @@ filters.
   fetched up front).
 - A `Mark all read` action exists behind a confirm. **Waiting, 2 jan:** nothing sends
   `mark_all_read` - not the loop, not the outbox - so the control is not drawn. The command is in the
-  sidecar (`commands.go:56`) and the appendix lists it against this screen.
+  sidecar (`commands.go:61`) and the appendix lists it against this screen.
 
 **Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
 mentions, `thread_upsert` for followed threads, `mark_read`.
@@ -1363,9 +1363,14 @@ that already have one. Until that is settled, a builder should not create it.
 
 ### symbols: 22 appear nowhere in the source
 
-- **line references that have drifted** - `cards.rs:744`, `commands.go:56`, `commands.go:958`,
-  `runtime.go:2515`. The files exist; the lines do not point at what the sentence says any more,
-  because both trees were edited after the sentence was written. `cards.rs` is 1,313 lines today.
+- **line references, checked one at a time** - a line reference is never a literal in the source,
+  so the sweep counted all four as absent, which was wrong. What each holds today:
+  `commands.go:958` is `func (w *workspace) typing` exactly as the sentence says; `commands.go:56`
+  is the read-marking entries of the command map and `mark_all_read` is at 61, five lines below;
+  `runtime.go:2515` sits inside the comment over `manager.connectAll` at 2512; and `cards.rs:744`
+  is the `Do::Draft` arm, while the sign-in row the sentence means is at `cards.rs:1002`. The three
+  that were off are repointed in the text above. Two were within a few lines and one was a different
+  card entirely - which is why a line reference is worth less than a function name.
 - **names that appear only inside a correction** - `notify_settings_set`, `prefs_set`, `upload_finish`,
   `FileShared`. None is in the sidecar's command map, and each is named in this file only by a
   sentence that says so: line 1044 ("manager methods the workspace runtime does not answer"), 1096,
@@ -1377,12 +1382,24 @@ that already have one. Until that is settled, a builder should not create it.
   budget with least-recently-used eviction, and its tests are `test_image_budget` and
   `test_cache_cap`. The name is a leftover from the count-and-flush design and the sentence around
   it should be read against `imgcache.rs`, not against that name.
-- **unchecked, and named here rather than guessed at** - `last_words`, `downloading`, `validating`,
-  `reconnected`, `badge_bg`, and the field paths `auth.test.url`, `Channel.muted`, `User.presence`,
-  `client.counts.last_read`, `workspace.typing`. These are words the document uses for states or
-  fields; whether the code has a field by that name is a per-name read this pass did not do, and
-  saying "yes" without it would be the same mistake the audits made five times today. `downloading`
-  is the one of these the document already qualifies: line 852 says the state cannot be drawn yet
+- **wire fields that are real, with the tag to prove it** - `auth.test.url` (`sidecar/api.go:230`,
+  `URL string \`json:"url"\``, and `apiBaseFrom` at 240 is the thing that reads it); `Channel.muted`
+  (`commands.go:189`, `runtime.go:108`); `User.presence` (`commands.go:764`, `runtime.go:109`);
+  `client.counts.last_read` (`wire.go:186` and 450, `LastRead string \`json:"last_read"\``).
+  `workspace.typing` is real as a command - it is in the map and has a handler at the line
+  the sentence gives (`commands.go:958`).
+- **named as code that is not there** - `last_words`: line 505 says every `sleep(` hit must be one of
+  two waits in `crates/oblak/src/ipc.rs`, the other being `Ipc::drop`, and no function of that name
+  exists. The file waits with `recv_timeout` (340, 341, 555), not `sleep(`, so the reviewer check
+  the sentence describes would find nothing to check; `crates/oblak/tests/timers.rs` exists and
+  `test_no_timers` is the test that actually enforces it.
+- **states the document names and the code does not** - `validating` (line 556, "`checking session.`
+  per workspace"): that string is not in the source. `reconnected` (line 350, an example toast): the
+  word in the code is `reconnecting`, and it is a session state drawn by `ui.rs:5714`, not a toast.
+  `badge_bg` (line 602): there is no theme token by that name; the tokens are the `Token` enum in
+  `crates/oblak-tui`.
+- `downloading` is the one that was already qualified here: line 852 says the state cannot be drawn
+  yet, because nothing reports progress.
 
 ### what this section does not say
 
