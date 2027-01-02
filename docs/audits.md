@@ -4454,19 +4454,24 @@ than "no such workspace" (`sessions.go:326-330`). So the person is told. What is
 *second* workspace whose record is unreadable is invisible in the list, and nothing says so until
 somebody asks for it by id. The list is built from the records that opened.
 
-### 40.2 the reconnect loop: the backoff is right and the client does not act on the notice
+### 40.2 the reconnect loop: the backoff is right, and the re-ask is in the loop
 
 `keep` dials, counts consecutive refusals, gives up after two with `session{expired}`, resets the
 attempt counter after a minute of a live socket, and waits `backoff(min(attempt,5))` plus up to 500 ms
 of jitter (`live.go:30-77`). That is a correct loop.
 
 On the first frame after a reconnect it emits `session{live}` and, when it was not the first hello,
-`stale{sidebar}` (`live.go:196-203`). The client's `stale` arm sets `activity_stale` and says so in the
-status line - and its own comment admits the rest: "Nothing re-asks for it yet - that is the TODO in
-`docs/reconnect.md`" (`apply.rs:2116-2120`). So after a drop the sidebar counts are marked not current
-and nothing refreshes them until the person switches channel. That is the visible half of the
-reconnect story and it is missing.
+`stale{sidebar}` (`live.go:196-203`). **Corrected the same evening:** this section first said nothing
+re-asked for the sidebar and that the counts stayed wrong until the person switched channel. That was
+wrong, and the source of the error was a comment rather than the code. The client's `stale` arm sets
+`sidebar_wanted` (`apply.rs`), the loop sends `sidebar` whenever that flag is up (`main.rs:569`), and
+`docs/reconnect.md` says the same thing in its own words: "the loop already sends `sidebar` when that
+flag is up - the flag had no writer, not no reader". So the re-ask works, and the comment in the arm
+that claimed otherwise has been corrected in the code.
 
+The lesson is the one this document keeps learning: a comment is a claim, and this one was stale by the
+time it was read. The code and the page agreed with each other; only the comment disagreed, and the
+comment was believed first.
 ### 40.3 token expiry: three paths, all of them say so, none of them persist it
 
 A refused handshake twice ends the socket loop with `session{expired}` (`live.go:56-63`); an API call

@@ -290,6 +290,14 @@ func (a *api) history(ctx context.Context, channel, before string, limit int) (h
 	form := url.Values{"channel": {channel}, "limit": {strconv.Itoa(clampPage(limit))}}
 	if before != "" {
 		form.Set("latest", before)
+		// Slack treats `latest` as inclusive, so paging back returned the boundary message
+		// again. `around` passes inclusive=true deliberately for the older half; this is the
+		// other case (audits 40.4).
+		form.Set("inclusive", "false")
+		// Slack treats `latest` as inclusive, so paging back returned the boundary message
+		// again. `around` passes inclusive=true deliberately for the older half; this is the
+		// other case (audits 40.4).
+		form.Set("inclusive", "false")
 	}
 	var out historyPage
 	err := a.call(ctx, "conversations.history", form, &out)

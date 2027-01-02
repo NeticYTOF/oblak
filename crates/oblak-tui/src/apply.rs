@@ -2107,6 +2107,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // and zero means it is off.
             "snooze" => {
                 let until = data.get("until").and_then(|v| v.as_i64()).unwrap_or(0);
+                // The card asks `self.snooze` whether to offer "turn notifications back on", and
+                // nothing wrote that field until now: declared, initialised to zero, read, never
+                // written, so the row could never appear (audits 40.5).
+                app.snooze = until;
                 app.status = if until > 0 {
                     format!("do not disturb until {}", crate::when::clock(until))
                 } else {
@@ -2115,11 +2119,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
             }
             "stale" => {
                 // The socket came back and something on screen was counted before it went down.
-                // Nothing re-asks for it yet - that is the TODO in docs/reconnect.md - but a
-                // screen that claims its numbers are current when they are not is the worse of
-                // the two, so the flag goes up and the line says which surface it is about: the
-                // sidecar says what went stale, and saying "sidebar" when the emoji list is the
-                // stale one is the same fault one size smaller.
+                // The flag is the whole of the re-ask: the loop sends `sidebar` whenever it is up
+                // (`main.rs:569`), which is what closed the TODO in `docs/reconnect.md`. This
+                // comment used to say nothing re-asked for it, and that was wrong when it was
+                // written - the flag had no writer, not no reader.
+                //
+                // The line says which surface it is about: the sidecar says what went stale, and
+                // saying "sidebar" when the emoji list is the stale one is the same fault one size
+                // smaller.
                 let what = data.get("what").and_then(|v| v.as_str()).unwrap_or_default();
                 match what {
                     "sidebar" => {
@@ -2166,7 +2173,24 @@ pub fn apply_line(app: &mut App, line: &Line) {
                             .and_then(|v| v.as_str())
                             .map(|n| n.to_string())
                     });
+                // The reasons are worked out in the sidecar (`notify.go:369-381`) and were thrown
+                // away here: a reply in a followed thread and a direct mention rang the same bell
+                // with the same words (audits 40.5).
+                let because = match data
+                    .get("reasons")
+                    .and_then(|v| v.as_array())
+                    .and_then(|list| list.first())
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                {
+                    "mention" => "a mention",
+                    "thread_reply" => "a reply in a thread you follow",
+                    "dm" => "a direct message",
+                    "mpdm" => "a group message",
+                    _ => "a message",
+                };
                 if let Some(name) = name {
+                    app.status = format!("{} in {}", because, name);
                     app.mention_notice = Some(name);
                 }
             }
@@ -2195,6 +2219,16 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 }
                 if let Some(v) = data.get("sidecar").and_then(|v| v.as_str()) {
                     app.sidecar_version = v.to_string();
+                }
+                // A session event carries how long do-not-disturb has left, and nothing read it:
+                // the settings row asks `app.snooze`, which only the `snooze` event wrote before
+                // this (audits 40.5).
+                if let Some(minutes) = data.get("snooze_minutes").and_then(|v| v.as_i64()) {
+                    app.snooze = if minutes > 0 {
+                        chrono::Utc::now().timestamp() + minutes * 60
+                    } else {
+                        0
+                    };
                 }
                 if let Some(state) = data.get("state").and_then(|v| v.as_str()) {
                     app.state = match state {
