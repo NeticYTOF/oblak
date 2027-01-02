@@ -2394,6 +2394,10 @@ pub fn close(&mut self, app: &mut App) -> Option<String> {
 `close` itself, so deleting the `refuse()` line makes it fail - which is the point of testing
 the sequence and not the mechanism. applied, unproven, and in the 04:00 window's chain.
 
+**measured 2 jan, on this branch:** applied. `Kept::close` (`kept.rs:127-134`) calls `refuse`, then
+`keep_drafts`, then `leave`, then `save`, and `main.rs:1582` calls it on the way out. Unproven:
+nothing in this tree has run since 09:00.
+
 ### 31.3 a sidecar that closes stdout and stays alive is never reported dead
 
 in `ipc.rs` the reader thread ends its loop when stdout closes, then does
@@ -2415,6 +2419,12 @@ and no more.
 
 what a run would prove: a fake sidecar that prints nothing, closes stdout and sleeps ten
 seconds. today the window stays quiet; it should say the sidecar stopped.
+
+**measured 2 jan, on this branch:** the fault is not here, and neither is the code this section
+describes. There is no `complaints` thread, no `Input::Gone` and no `Arc<Mutex<String>>` anywhere in
+the tree. This branch reads a closed stdout as `ipc::Drain::Closed` from `next()`, and `main.rs:348-352`
+turns that into `sidecar_dead` whatever the child is doing - so a sidecar that closes stdout and stays
+alive is noticed here. The section stays as the record of the tree it was written about.
 
 ### 31.4 what the client tells slack you have read, and when it does not
 
