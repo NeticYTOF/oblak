@@ -122,8 +122,19 @@ prove. The rules have not changed; the tree has not caught up with them.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
-- Fixed-size caches: 4 channels x 200 messages, 2000 users, 500 channels.
-- Enforced in the sidecar's `cache` package, one struct, no globals.
+- Fixed-size caches, and **corrected 2 jan**: this line used to read "4 channels x 200 messages, 2000
+  users, 500 channels, enforced in the sidecar's `cache` package, one struct, no globals". There is
+  no `cache` package in `sidecar/`, and two of the three numbers were not caps. What is there:
+  `maxCachedUsers = 2000` (`client.go:18`), `maxCachedPresence = 500` (`runtime.go:58`),
+  `maxUserNames = 200` (`runtime.go:500`), `historyMax = 200` (`api.go:24`), `maxThreadTimes = 512`
+  and `maxFollowedThreads = 200` (`notify.go:38`, `254`), `maxEmojiNames = 4000` (`client.go:22`),
+  8 MiB frames both ways (`ipc.go:17`, `api.go:21`), `maxUpload = 1 GiB` and `maxThumbBytes = 6 MiB`
+  (`files.go:27-29`).
+- The "4 channels x 200 messages" window is the **client's** store, not the sidecar's:
+  `crates/oblak-store/src/window.rs`, with `test_window_cap_keeps_the_newest_and_drops_the_oldest`.
+  500 channels is not a cap anywhere in the tree. So rule 8 is enforced, by nine constants in six
+  files rather than by one struct - a weaker promise than "no globals" was meant to be, and worth
+  knowing when the next cache is added.
 - The cap is 2000 and it is enforced in `meet` (`client.go`). What goes when the map is full is the
   person who has gone longest without being met or read, and **never one the last answer drew**:
   `wires` calls `screenOn` with the people in the reply it is about to send, so the sidecar knows
