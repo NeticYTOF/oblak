@@ -365,18 +365,25 @@ where
             }
             // Everything a pane asked for through `App::ask`, handed over in the order it was
             // asked for. The outbox is the one path from the app to the pipe.
-            for ask in std::mem::take(&mut app.outbox) {
+            for mut ask in std::mem::take(&mut app.outbox) {
                 // A card asks to save with the file's id and nothing else, because it has no
                 // business knowing where a person keeps things. The destination is filled in here,
                 // exactly as `Action::SaveFile` fills it, so both ways of saving one file send the
                 // same payload. Without this the sidecar refuses the ask for want of `to_path`
                 // (`files.go:142`) and the card's "saving..." never becomes a path.
-                let args = if ask.cmd == "save_file" {
-                    save_args(app, ask.args)
-                } else {
-                    ask.args
-                };
-                let _ = c.send(ask.cmd, args);
+                if ask.cmd == "save_file" {
+                    ask.args = save_args(app, std::mem::take(&mut ask.args));
+                }
+                // The id it went out under, kept with the ask. `pending` had one writer in the
+                // whole tree and it was a test, so an answer could only be read by its shape -
+                // which cannot tell a person from a directory, or an empty answer from an absent
+                // one. Now the answer carries the command that asked it, and `apply.rs`
+                // dispatches on that command. The clone is one small payload per ask, against a
+                // pipe round trip that is already happening.
+                match c.send(ask.cmd, ask.args.clone()) {
+                    Ok(id) => app.sent(id, ask),
+                    Err(e) => app.status = format!("the sidecar would not take {}: {e}", ask.cmd),
+                }
             }
         }
         // What a card asked the loop to do rather than the sidecar. Nothing drained these: the

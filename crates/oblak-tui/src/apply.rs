@@ -4,7 +4,7 @@
 //! defensive: a reply with a missing field leaves the UI as it was rather than
 //! panicking, because the sidecar is a separate process with its own bugs.
 
-use crate::app::{App, Presence, Row, RowKind, Section};
+use crate::app::{App, Ask, Presence, Row, RowKind, Section};
 use oblak_protocol::{Event, Line, Reply};
 use serde::Deserialize;
 
@@ -1296,6 +1296,76 @@ fn sentence(code: &str) -> Option<&'static str> {
 
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
+/// What an answer does, dispatched on the command that asked for it. `main`'s interface works this way:
+/// the ask is kept under the id the sidecar answers by, and the command decides what the payload means.
+/// This branch sniffed the payload's shape instead, which cannot tell a person from a directory and
+/// cannot tell an empty answer from an absent one. Each arm here is one of those shapes made explicit;
+/// an arm that is not here yet falls through to the shape checks, so nothing regresses while the port runs.
+fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
+    match ask.cmd {
+        "hello" => {
+            let theirs = data.get("protocol").and_then(|v| v.as_u64()).unwrap_or(0);
+            if theirs != 0 && theirs != u64::from(oblak_protocol::PROTOCOL_VERSION) {
+                app.status = format!(
+                    "the sidecar speaks protocol {theirs} and this is {}; build them both again",
+                    oblak_protocol::PROTOCOL_VERSION
+                );
+            }
+            true
+        }
+        "connect" => {
+            app.moving = false;
+            app.ask("sidebar", serde_json::json!({}));
+            true
+        }
+        "permalink" => {
+            let url = data.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            app.copy(url, "copied the link");
+            true
+        }
+        "slash" => {
+            if let Some(said) = data.get("text").and_then(|v| v.as_str()) {
+                if !said.is_empty() {
+                    app.status = said.to_string();
+                }
+            }
+            true
+        }
+        "save_file" => {
+            if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
+                app.status = format!("saved {path}");
+            }
+            true
+        }
+        "create_section" => {
+            let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let channel = ask.args.get("channel_id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            if !id.is_empty() && !channel.is_empty() {
+                app.ask("move", serde_json::json!({ "channel_id": channel, "to": id }));
+            }
+            app.ask("sidebar", serde_json::json!({}));
+            true
+        }
+        "mute" | "notify" | "star" | "move" | "delete_section" => {
+            app.ask("sidebar", serde_json::json!({}));
+            true
+        }
+        "mark_unread" => {
+            let channel = ask.args.get("channel_id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let last_read = data.get("last_read").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            if let Some(row) = app.row_of(&channel) {
+                app.rows[row].unread = app.rows[row].unread.max(1);
+                app.rows[row].last_read = last_read;
+            }
+            if app.open_id() == Some(channel.as_str()) {
+                app.new_from = ask.args.get("ts").and_then(|v| v.as_str()).map(|ts| ts.to_string());
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 pub fn apply_line(app: &mut App, line: &Line) {
     match line {
         Line::Reply(Reply {
@@ -1379,6 +1449,14 @@ pub fn apply_line(app: &mut App, line: &Line) {
             data: Some(data),
             ..
         }) => {
+            // The ask this answers, if the UI still holds it, and the arm for the command that asked.
+            // Anything answered() does not handle falls through to the shape checks below, which is
+            // what keeps this a port rather than a rewrite: nothing that works today stops working.
+            if let Some(ask) = app.pending.remove(id) {
+                if answered(app, &ask, data) {
+                    return;
+                }
+            }
             // 475: the send that was waiting has landed. Forgetting it here is what stops a
             // later refusal from putting these words back over a draft that has moved on.
             if matches!(&app.send_wait, Some((want, _)) if want == id) {
@@ -2875,6 +2953,33 @@ mod tests {
             &line(r#"{"kind":"reply","id":3,"ok":false,"error":{"code":"another_code","message":""}}"#),
         );
         assert_eq!(app.status, "another_code", "and with no message, the code, as before");
+    }
+
+    // An answer is read by the command that asked it, not by the shape of its payload. A
+    // permalink answer is a url and nothing that says it is one, so the shape can only guess;
+    // the ask says what it is. This is how the interface arriving from `main` reads answers
+    // (docs/adapter.md), and why the ask is kept under the id it went out with.
+    #[test]
+    fn a_reply_is_read_by_the_command_that_asked() {
+        let mut app = crate::fixture::app();
+        app.ask("permalink", serde_json::json!({}));
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        app.sent(7, ask);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":7,"ok":true,"data":{"url":"https://hackclub.slack.com/archives/C1/p1"}}"#,
+            ),
+        );
+        assert_eq!(
+            app.pending_copy.as_deref(),
+            Some("https://hackclub.slack.com/archives/C1/p1"),
+            "the url went where a copy goes"
+        );
+        assert!(
+            app.pending.is_empty(),
+            "and the ask is spent, so a second answer for that id cannot act twice"
+        );
     }
 
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row
