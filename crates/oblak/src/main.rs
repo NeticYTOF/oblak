@@ -361,7 +361,12 @@ where
             // the session says it is live - asking earlier answers no_such_workspace,
             // because nothing is connected yet.
             for (cmd, args) in connect_requests(app, &mut done) {
-                let _ = c.send(cmd, args);
+                match c.send(cmd, args.clone()) {
+                    // Recorded under the id it went out with, like every ask from the outbox:
+                    // without this the `hello` and `connect` arms had nothing to be answered by.
+                    Ok(id) => app.ask_sent(id, cmd, args),
+                    Err(e) => app.status = format!("the sidecar would not take {cmd}: {e}"),
+                }
             }
             // Everything a pane asked for through `App::ask`, handed over in the order it was
             // asked for. The outbox is the one path from the app to the pipe.

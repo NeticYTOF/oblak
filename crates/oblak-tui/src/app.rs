@@ -1608,6 +1608,13 @@ impl App {
         self.pending.insert(id, ask);
     }
 
+    /// Ask for something, and keep the ask under the id it went out with. For the asks the
+    /// loop sends itself rather than through the outbox: `hello` and `connect`, which had no
+    /// way to be answered by command because nothing recorded them.
+    pub fn ask_sent(&mut self, id: u64, cmd: &'static str, args: Value) {
+        self.sent(id, Ask { cmd, args, ..Ask::default() });
+    }
+
     /// Ask for the open channel again: the same page the first open asked for.
     pub fn reload(&mut self) {
         if let Some(channel) = self.open_id().map(str::to_owned) {
