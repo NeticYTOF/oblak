@@ -3678,3 +3678,18 @@ That is not a fault, and it is not nothing either: the comment above that test s
 December numbers as if they were current, and the budget was set as "the measured floor plus
 room". At 93% of it, the next feature that allocates in the draw path has nowhere to go. Worth
 knowing before somebody adds one, which is the only reason to write it down.
+
+## 24. The duplicate `elsewhere` is noise, not a bell rung twice
+
+The demo run emitted `elsewhere` twice with identical data (`{"mention":1,"team_id":"T2","unread":true}`,
+seq 4 and 5). Chased, because a duplicate event is usually a duplicate side effect:
+
+- **The sidecar emits it unconditionally.** `quiet.go:103` `report()` walks the tally and calls
+  `w.emit("elsewhere", ...)` on every count, with no comparison against what it last said. Two
+  counts of the same workspace therefore say the same thing twice.
+- **The client only sets state on it.** `apply.rs:1801` writes `elsewhere[team].unread`,
+  `.mention` and `.expired` and does nothing else: no bell, no notice, no status line.
+
+So a duplicate costs one line on the pipe and one idempotent write, and nothing a person can see.
+Written down because the day somebody makes `elsewhere` ring, this becomes a double bell, and the
+reason it does not today is one handler in `apply.rs` and nothing on the sidecar's side.
