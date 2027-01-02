@@ -4422,3 +4422,86 @@ to show. So no reply in the forty is unread, and the fault section 33 found - a 
 nothing looks at - is not in this list. The first version of this paragraph carried wrong totals and
 argued with itself about them; the rows were right and the sum was not, which is the failure mode of
 every table in this document.
+
+## 40. the sidecar's Go, read for what the client cannot use
+
+Five areas, read end to end rather than where a client fix happened to touch them, with one question
+for each: if this goes wrong, what does the screen show, and does anything say so.
+
+### 40.1 the session store: right shape, and one silent path that is covered
+
+`saveSession` marshals, encrypts with DPAPI, writes a temp file and renames it, so a crash cannot leave
+half a session behind (`session.go:93-111`). `deleteSession` ignores only `IsNotExist`. Both good.
+
+`loadAllSessions` skips a record it cannot read - undecryptable, or not JSON - with no record of
+having done so (`session.go:57-88`). That looked like the fault `design-store.md` was written about,
+and it is not: `loadSessionsReport` counts the unreadable records, `connect` consults
+`sessionRecordUnreadable(teamID)` when the team is not found and answers `errUnreadableSession` rather
+than "no such workspace" (`sessions.go:326-330`). So the person is told. What is not covered: a
+*second* workspace whose record is unreadable is invisible in the list, and nothing says so until
+somebody asks for it by id. The list is built from the records that opened.
+
+### 40.2 the reconnect loop: the backoff is right and the client does not act on the notice
+
+`keep` dials, counts consecutive refusals, gives up after two with `session{expired}`, resets the
+attempt counter after a minute of a live socket, and waits `backoff(min(attempt,5))` plus up to 500 ms
+of jitter (`live.go:30-77`). That is a correct loop.
+
+On the first frame after a reconnect it emits `session{live}` and, when it was not the first hello,
+`stale{sidebar}` (`live.go:196-203`). The client's `stale` arm sets `activity_stale` and says so in the
+status line - and its own comment admits the rest: "Nothing re-asks for it yet - that is the TODO in
+`docs/reconnect.md`" (`apply.rs:2116-2120`). So after a drop the sidebar counts are marked not current
+and nothing refreshes them until the person switches channel. That is the visible half of the
+reconnect story and it is missing.
+
+### 40.3 token expiry: three paths, all of them say so, none of them persist it
+
+A refused handshake twice ends the socket loop with `session{expired}` (`live.go:56-63`); an API call
+that answers `invalid_auth`, `not_authed`, `token_revoked`, `token_expired` or `account_inactive` goes
+to `markExpired`, which sets the state and emits once, and does nothing on a second call
+(`sessions.go:278-288`); a quiet workspace says `elsewhere{state: expired}` (`quiet.go:67`). Three
+paths, one state, and the screen is told each time.
+
+What none of them does is mark the stored record. So the next start loads the dead session, dials it,
+is refused twice, and says expired again - correct, but it costs a handshake and a second of the
+person's time on every launch until they sign in. A field on the record (`expired_at`) would let the
+client say so before dialling. Worth knowing; not worth doing before the build.
+
+### 40.4 history paging: one parameter missing, and a duplicate at every boundary
+
+`api.history` sets `latest` from `before` and nothing else (`api.go:289-297`). Slack's
+`conversations.history` treats `latest` as **inclusive** by default, so asking for the page before
+`X` returns `X` again. `around` shows the author knew the parameter - it passes `inclusive: "true"`
+deliberately for the older half (`commands.go:506`). The fix is one line, `form.Set("inclusive",
+"false")` when `before != ""`, and it should wait for the build to prove the current state first,
+because a client that merges by ts may already hide the duplicate.
+
+`thread` pages with a cursor up to five times of 200 (`commands.go:525-528`), which is a real bound
+with a comment saying so. `around` fetches two pages of 30 and reports `has_newer`.
+
+### 40.5 four values computed in Go that the client never reads
+
+This is the class the parent asked about, and it has five members:
+
+- **`notify.reasons`** - the sidecar works out whether a notification fired for a mention, a dm, or a
+  followed thread reply (`notify.go:369-381`) and puts the list on the wire. The client reads only
+  `channel_name`/`channel_id` (`apply.rs:2153-2172`), so a thread reply and a direct mention ring the
+  same bell and say the same sentence. The work is done and thrown away.
+- **`notify.unread_hint`** - the count the notifier just bumped, never read.
+- **`notify.at`** - the time, in seconds, never read. Nothing draws it, so the type does not matter
+  yet; if something draws it, it is an `int64` where every other time on the wire is a `ts` string.
+- **`session.snooze_minutes`** - two emitters send it (`runtime.go:1555`, `2378`) and the client's
+  `session` arm reads team, user, protocol, sidecar and state, not this (`apply.rs:2173-2200`). So the
+  settings screen's do-not-disturb row does not move when a session event carries the minutes.
+- **`around.has_newer`** - the newer half of an around-page is reported and no client code reads the
+  key, so a jump-to-message can page older and not newer.
+
+None of the five is a crash. Each is a decision somebody made in Go that the screen does not honour,
+which is the same shape as `read_state_changed` this morning: a value on the wire with no reader.
+
+### 40.6 what is fine, written down so it is not re-read
+
+The queue's frame loop, the notifier's dedupe before counting (`notify.go:360-367`), `apiError.Error`
+returning code-or-message with no token in it, `safeErrorText` on every log line and on the error
+record, the retry-once-with-the-token-in-the-body path with its log line (`api.go:117-133`), and
+`clampPage`'s default and cap. Those were read and are right.
