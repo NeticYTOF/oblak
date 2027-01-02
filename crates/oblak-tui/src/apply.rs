@@ -3440,6 +3440,34 @@ mod tests {
         assert!(app.gave_up.is_empty(), "and the kept ask is spent");
     }
 
+    // Marking everything read built one ts from this machine's clock for every row. A clock
+    // ahead of Slack's sets a read position in the future, and that channel cannot show unread
+    // until Slack's own read event puts it back. The newest message of the channel is the ts to
+    // use, and the clock only covers a channel the store holds nothing for.
+    #[test]
+    fn marking_everything_read_uses_the_newest_message_not_the_clock() {
+        let mut app = crate::fixture::app();
+        app.push_message(oblak_store::Message::text(
+            "C1",
+            "1766700000.000100",
+            "U1",
+            "hi",
+        ));
+        let row = app.row_of("C1").expect("C1 is in the sidebar");
+        app.rows[row].member = true;
+        app.rows[row].unread = 3;
+        app.run(crate::cards::Do::ReadAll);
+        let sent = app
+            .outbox
+            .iter()
+            .find(|ask| ask.cmd == "mark_read")
+            .expect("mark_read went out");
+        assert_eq!(
+            sent.args["ts"], "1766700000.000100",
+            "the newest message of the channel, not this machine's clock"
+        );
+    }
+
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row
     // without an id is not a file (review-log 641).
     #[test]

@@ -701,10 +701,31 @@ impl App {
             }
             Do::Forget(at) => self.mark_deleted(&at),
             Do::ReadAll => {
-                let now = format!("{}.000000", chrono::Utc::now().timestamp());
+                // The newest message of each channel when the store holds one, and this
+                // machine's clock only where it does not. A clock ahead of Slack's sets a read
+                // position in the future, and every message in that channel is then older than
+                // it until the next one arrives - so the channel cannot show unread until
+                // Slack's own read event puts the position back. audits 35.3.
+                let clock = format!("{}.000000", chrono::Utc::now().timestamp());
                 for row in 0..self.rows.len() {
                     if self.rows[row].unread > 0 || self.rows[row].mention > 0 {
-                        self.mark_row(row, &now);
+                        let id = self.rows[row].id.clone();
+                        let newest = self
+                            .store
+                            .channel(&id)
+                            .and_then(|window| {
+                                window
+                                    .rows()
+                                    .iter()
+                                    .map(|m| m.ts.clone())
+                                    .max_by(|a, b| {
+                                        a.parse::<f64>()
+                                            .unwrap_or(0.0)
+                                            .total_cmp(&b.parse::<f64>().unwrap_or(0.0))
+                                    })
+                            })
+                            .unwrap_or_else(|| clock.clone());
+                        self.mark_row(row, &newest);
                     }
                 }
                 self.new_from = None;
