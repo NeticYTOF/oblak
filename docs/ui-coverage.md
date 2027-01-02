@@ -154,9 +154,11 @@ and are not explained by the sentence that names them:
   none of them is that one, so the recipe cannot be re-run as written. Either the fixture was never
   committed or it was renamed; until one of those is settled the row is a photograph nobody can
   retake.
-- `test_sidecar_cache_cap`, which this file already lists at line 138 as one of the three known
-  docname misses - so it is a known miss, not a new one, and `scripts/check-docnames.ps1` is the
-  thing that should keep catching it.
+- `test_sidecar_cache_cap` is a **stale name, not a missing test**: the test exists as `TestCacheCap`
+  in `sidecar/client_test.go:435`, with `TestTheOnesOnScreenSurviveTheCap` beside it, and
+  `audits.md` 3811 already records the rename. The three documents that name it should name the
+  test that is there, because a docname miss that is really a rename reads as an owed test to
+  everyone who finds it fresh.
 
 The rest are either already explained in place (`overlay_soft_rows` at 132, the four manager-only
 prefs commands at 134) or are Go-side names this document is describing rather than pointing at
