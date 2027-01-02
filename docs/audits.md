@@ -3946,6 +3946,13 @@ code it tests). Until that is done, `go test` cannot run at all, `check.cmd` fai
 at the Rust parity test, and the sidecar's tests are dark - which also means every Go change made since 04:00
 has been unproven, including anything I do there.
 
+**What this means for the branch, said plainly.** Every Go test number quoted for this tree - the 247 in the
+project notes, and any I gave tonight before finding this - predates 04:00 and describes a suite that no
+longer links. A green Rust count does not cover the sidecar and never did. So of the two lineages on offer,
+one of them is carrying **570 Go test functions that have not run since the merge**, and the other one's
+tests are the ones that do run. That belongs in the lineage decision next to the `backdrop` question, because
+it is the same kind of fact: what a choice buys, and what it costs.
+
 **How it turned up.** Checking Â§17 item 2's claim that `user_upsert` was the one event the queue could not
 merge. The claim was false, and the check for it found a suite that cannot run. That is the argument for
 checking a claim rather than trusting the sentence it sits in.
