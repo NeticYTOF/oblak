@@ -2291,7 +2291,7 @@ in `ipc.go:17` - so the numbers agree. nothing ties them together. the rust cons
 by a test; the go one is only used by a test, so a change on the go side alone would not be
 caught, and the symptom would be a stuck ask rather than a failed test.
 
-the fix, applied on the client side:
+the fix, and what this branch actually has of it (measured 2 jan):
 
 - `Ask` carries `sent: Option<Instant>`, set in `App::sent`, which is the one place an ask goes
   out and so the only place that could know when.
@@ -2314,6 +2314,22 @@ the fix, applied on the client side:
   the kept ask is the real one, so its args are the real args: a late page is applied to the
   channel it was asked for, and `history`'s own guard drops it if that channel has been left.
   one test gives up on an ask ten minutes old and then delivers its page.
+
+**what is on this branch, read at `app.rs:3832-3842` and swept for by name:** the field `sent:`
+`Option<Instant>` exists, and its comment says it is there so that an ask which is never answered can
+be given up on. **Nothing sets it.** `App::ask` and `App::ask_sent` both build `Ask::default()`, so
+every ask carries `None`, and there is no `gave_up`, no patience constant, no give-up pass in `tick`,
+and no `no_answer` anywhere in the tree. So the paragraph above describes a fix that is not here: the
+field and its comment are the whole of it, which is this project's fault family once more - a thing
+written, commented as if it worked, and connected to nothing.
+
+the work it breaks into, in order: (1) `App::sent` sets `sent: Some(Instant::now())`, which is one
+line and makes the field mean what its comment says; (2) a give-up pass in the frame tick that takes
+any ask older than its patience - twenty seconds for a screen, ninety for a send or an upload - and
+puts it through the refusal path with `no_answer`; (3) `App.gave_up`, bounded to 32, so a reply that
+arrives after the deadline is still read rather than dropped in a live session, which is the one thing
+this design does not otherwise handle. (1) is safe alone; (2) is what makes the screens stop lying;
+(3) is what keeps a slow page from being thrown away.
 
 the sidecar half needs nothing: `client.go:139` already answers an id whose reply could not be
 written with `too_large`.
