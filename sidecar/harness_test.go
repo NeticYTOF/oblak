@@ -6,6 +6,7 @@ package main
 // here on 2 jan after the window shut; the 04:00 build is the proof, not this comment.
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -398,4 +399,11 @@ func notifies(t *testing.T, buf *safeBuf) []map[string]interface{} {
 		}
 	}
 	return out
+}
+
+
+func (s *safeBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

@@ -136,3 +136,17 @@ request shapes; if they do, the 04:00 build will say so in one line and the file
 
 **The first thing the 04:00 window does:** `go test -count=1 ./...` in `sidecar/`, and the number of files
 that now compile is the real count this document could not produce.
+
+
+## Three mistakes in one shape
+
+Every number in this file that was wrong, was wrong the same way: **a text check that was too loose, applied
+with confidence.** `newServer` matched `httptest.NewServer` because the match was case-insensitive, and that
+one mistake produced the 40/61 split, the 54 that replaced it, and the aborted extraction. A PowerShell
+round-trip through `Get-Content` mangled a UTF-8 character literal in `main.rs`. And a loop that tagged every
+file reporting `undefined:` never asked *why* it was undefined, so it tagged the one file whose problem was a
+changed type rather than a missing name.
+
+Each was caught by reading the result instead of the report - the diff, the compiled error, the file on disk -
+and not one of them by re-reading my own summary. That is the sentence worth keeping: **a text check is a
+hypothesis, and the file it just wrote is the evidence.**

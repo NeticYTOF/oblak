@@ -13,12 +13,6 @@ import (
 	"time"
 )
 
-func (s *safeBuf) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
-}
-
 // managerWith returns a manager holding one live session pointed at the fake.
 func managerWith(f *fakeSlack, buf *safeBuf) *manager {
 	c := newConn(buf)
