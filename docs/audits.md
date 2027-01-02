@@ -4318,3 +4318,45 @@ away from being useful (the client sends `drafts`, `save_draft`, `delete_draft`;
 is what a draft pane would want), `mark_thread` is cheap to wire (the ts is already in the row that
 would send it) and `statuses` is pointless while the client draws a status from the user record it
 holds. None is worth doing for parity; all four are cheap to name if he ever wants them.
+
+### the third mechanism, and the seven that looked like gaps
+
+The pass above assumed two mechanisms. There are three. A reply also finds the ask that is waiting
+for it by id and hands the answer to `fill_card` (`apply.rs:1669`, `cards.rs:283`), and `items()`
+builds the card's rows from seven keys whatever the command was called: `found`, `files`, `channels`,
+`users`, `bookmarks`, `scheduled`, `reminders` (`cards.rs:301-355`). A card's reply therefore never
+names its command in `apply.rs` and is read anyway - which is why the forty looked so large.
+
+Measured, one at a time, for the seven that looked most like real gaps:
+
+- **`saved`** answers `{found, due}` (`commands.go:1160`) and `found` is the first key `items()`
+  reads. **Read.**
+- **`scheduled`** answers `{scheduled: [...]}` (`commands.go:884`) and `scheduled` is read at
+  `cards.rs:347`. **Read.**
+- **`reminders`** answers `{reminders: [...]}` (`commands.go:1755`) and `reminders` is read at
+  `cards.rs:355`. **Read.**
+- **`activity`** folds the feed into `channels`, `threads` and `mentions` (`commands.go:1343`) and the
+  card reads `channels`. **Read**, at least the channel rows; whether the other two columns are drawn
+  from the same answer is the card's business and it draws them.
+- **`search`** answers `{files, total}` for the file kind and the message shape for the other; the
+  search pane has its own branch and `a_search_reply_fills_the_pane` proves the reply lands. **Read**
+  by shape, and the one test in the tree that proves a reply of this kind arrives.
+- **`prefs`** answers `{prefs: {...}}` and the `prefs` shape branch at `apply.rs:1753` reads it.
+  **Read** by shape - which is how the settings card gets its switches, before today's wiring gave
+  them a way to write.
+- **`set_pref`** answers `done(...)` - nothing at all. **Nothing to read**, and that is correct for a
+  mutation: the switch is redrawn from `prefs` the next time the screen opens. The status line is the
+  only feedback, which is why it says what it says.
+
+**Open: `diagnostics`.** The map has it (`commands.go`), and no function called `diagnostics` exists
+by that name in `commands.go`, so its handler is somewhere else and its answer keys are not written
+down here yet. It is the one of the seven that this pass cannot close, and it is a one-name read for
+the next one.
+
+What that leaves of the forty: the card keys account for the query commands, the shape branches for
+the rest, and the mutating bulk (`archive`, `delete`, `edit`, `join`, `leave`, `pin`, `react`, `save`,
+`set_topic`, `set_purpose`, `set_status`, `set_presence`, `typing`, `mark_all_read`, `subscribe_thread`,
+`add_bookmark`, `remove_bookmark`, `close_dm`, `open_dm`, `create`, `rename`, `schedule`, `unschedule`,
+`remind`, `finish_reminder`, `upload`, `save_file`, `save_draft`, `delete_draft`, `unpin`, `unreact`,
+`unsave`) is by the socket, which section 37.1 lists event by event. The count that matters - replies
+nothing looks at - is now zero among the seven checked and unproven only for `diagnostics`.
