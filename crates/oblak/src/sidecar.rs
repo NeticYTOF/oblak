@@ -87,6 +87,11 @@ impl Sidecar {
     /// The same shape the loop already used: `Some` when there is a process to talk to.
     /// The boot questions this process was asked, and the ids they went out under. Taken once
     /// by the loop, which keeps each ask under its id the way it does for every other ask.
+    ///
+    /// No test covers this. The fake sidecar in this module's tests is a `.cmd` that says one
+    /// line and exits, so the second boot write is not guaranteed to land and an assertion on
+    /// both ids would be flaky rather than wrong. What covers it is the first build of this
+    /// code at 04:00, and the first live session after it.
     pub fn take_boot(&mut self) -> Vec<(&'static str, u64)> {
         std::mem::take(&mut self.boot)
     }
