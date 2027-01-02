@@ -35,6 +35,10 @@ Rules for changing these:
   ending in protocol.md twice in one night: a one-line addition came out as 200 insertions
   and 199 deletions, and the file had to be reverted and redone. The check is `git diff
   --stat` before the commit: one line added says one insertion, and anything else is the
+  edit telling you it went wrong. **And check the endings of the file you are about to write:**
+  this tree has both. `audits.md` is CRLF and `memory.md` is LF, so the same script that edits one
+  correctly rewrote every line of the other on 2 jan - 196 insertions and 185 deletions for a
+  thirteen-line change. The check catches it every time; the endings have to be read, not assumed.
   edit telling you it went wrong.
 - **A value is lost in one of three places, and fixing one of them looks like fixing the
   bug.** At the socket: the event arrives, is passed to the interface, and is never kept.
