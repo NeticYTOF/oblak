@@ -2969,6 +2969,30 @@ assume one of them is a mistake.
 
 36.1 is the one to fix, and it is mine. 36.2 is worth a line of code. 36.3 and 36.4 are notes.
 
+measured 2 jan, after the fix. this section was written the night the finding was made and its
+numbers have moved since, so what follows is the tree, not the draft.
+
+- 36.1 is in, and the draft's count is right: six `Do::Sure` constructions survive - four in
+  cards.rs (sign out 989, delete this message 1179, remove them from the channel 1251, and the
+  leave/archive closure at 1124, called at 1127 and 1129) and two in complete.rs (archive 535,
+  leave 539). `ask_first` is at 783 and takes the bool: `Do::Sure` passes true at 659, `Do::Confirm`
+  false at 660. the cursor-on-No property the "gets it right" list credits is inside `ask_first`
+  itself (`selected = 1` at 790), so both variants inherit it instead of each remembering to.
+- the new use of it is a single `Do::Confirm` construction, in keymap.rs at 857 - the Enter arm,
+  above the send. cards.rs's `Do::Confirm` at 660 is the match arm, not a second call site.
+- 36.2 is in: 580 falls back to the channel id. the same `?` was fixed at 350 while the card was
+  open, which the draft does not mention because it was found second.
+- 36.3 was right when written and is wrong now: "here it cannot be fixed the same way" stopped
+  being true at `60ad4fe`, which takes the newest held message per channel and falls back to this
+  clock only where the store has none (713-727), with that reasoning in the code above it. the two
+  places now agree on purpose. the permanent inconsistency the draft described lasted about an hour,
+  and leaving the paragraph as it stands would have taught a later reader the opposite of the code.
+- 36.4 stands as written: 900 calls `asked(...)` and then fills `card.items` from `person_items`,
+  so the spinner and a non-empty list are on screen together; 801 is the `row_of(channel).is_some()`
+  that sends a channel this client has not loaded to the browser.
+- the draft's line count is 1,269; the file is 1,313 today, the difference being this section's own
+  two fixes.
+
 ## 37. coverage, surface by surface
 
 started 1 jan night, to be finished. the rule for every row: the proof is a file and a function, or
