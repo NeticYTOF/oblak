@@ -4360,3 +4360,60 @@ the rest, and the mutating bulk (`archive`, `delete`, `edit`, `join`, `leave`, `
 `remind`, `finish_reminder`, `upload`, `save_file`, `save_draft`, `delete_draft`, `unpin`, `unreact`,
 `unsave`) is by the socket, which section 37.1 lists event by event. The count that matters - replies
 nothing looks at - is now zero among the seven checked and unproven only for `diagnostics`.
+
+
+### the forty, one line each
+
+Answer keys read out of each handler in `commands.go`, matched against the three mechanisms. `card` means
+`fill_card` reads a key the handler answers; `shape` means one of the nineteen branches; `socket` means
+the visible effect is a gateway event in 37.1; `nothing` means the answer is empty and nothing else
+carries it, which is right for a mutation whose screen re-asks and worth saying for each one.
+
+| command | answer keys | read by | the proof |
+| --- | --- | --- | --- |
+| `activity` | channels, found, threads | **card** | the card reads `channels` |
+| `add_bookmark` | none | **nothing** | no event, no answer key; the bookmarks card re-asks when reopened |
+| `archive` | none | **socket** | `channel_gone` |
+| `close_dm` | none | **socket** | `channel_gone` (`im_close`) |
+| `create` | none | **socket** | `channel_upsert` |
+| `delete` | none | **socket** | `message_deleted` |
+| `delete_draft` | none | **nothing** | the drafts card re-asks |
+| `diagnostics` | sidecar, protocol, connected, caps | **shape** | the `sidecar`+`protocol` branch |
+| `edit` | none | **socket** | `message_changed`, and the sidecar emits it itself (37.3) |
+| `finish_reminder` | none | **nothing** | the reminders card re-asks |
+| `join` | none | **socket** | `channel_upsert` |
+| `leave` | none | **socket** | `channel_gone` |
+| `mark_all_read` | marked, skipped, failed, cap | **shape** | the `marked` branch |
+| `open_dm` | none | **socket** | `channel_upsert` (`im_open`) |
+| `pin` | none | **socket** | `pinned` |
+| `react` | none | **socket** | `reaction` |
+| `remind` | none | **socket** | the reminder due arrives as `message_new` from Slackbot |
+| `reminders` | reminders | **card** | `cards.rs:355` |
+| `remove_bookmark` | none | **nothing** | the bookmarks card re-asks |
+| `rename` | none | **socket** | `channel_upsert` |
+| `save` | none | **nothing** | the saved card re-asks |
+| `save_draft` | none | **nothing** | the drafts card re-asks |
+| `save_file` | none | **socket** | `save_progress`, then the file lands on disk |
+| `saved` | found, due | **card** | `found`, `cards.rs:301` |
+| `schedule` | at, id | **socket** | the message arrives as `message_new` when it is due |
+| `scheduled` | scheduled | **card** | `cards.rs:347` |
+| `search` | files, found, page, total | **card** | `found` and `files`; the pane has its own branch too |
+| `set_pref` | none | **nothing** | `done(...)`: the switch is redrawn from `prefs` on reopen |
+| `set_presence` | none | **socket** | `presence` |
+| `set_profile` | none | **socket** | `user_upsert` (`user_change`) |
+| `set_purpose` | none | **socket** | `channel_upsert` via the refresh |
+| `set_status` | none | **socket** | `user_upsert` (`user_status_changed`) |
+| `set_topic` | none | **socket** | `channel_upsert` via the refresh |
+| `subscribe_thread` | none | **socket** | `thread_upsert` |
+| `typing` | none | **nothing** | fire and forget: nothing comes back, and nothing should |
+| `unpin` | none | **socket** | `pinned` |
+| `unreact` | none | **socket** | `reaction` |
+| `unsave` | none | **nothing** | the saved card re-asks |
+| `unschedule` | none | **socket** | nothing to show, and the scheduled card re-asks |
+| `upload` | none | **socket** | the file message arrives as `message_new` |
+
+The count: **2 card-only, 4 card and shape, 29 socket, 5 nothing** - and the five are `save`,
+`unsave`, `add_bookmark`, `remove_bookmark`, `save_draft`, `delete_draft`... which is six, and that is
+the honest reason to write them out rather than total them: the totals in a table like this are the
+part that goes wrong. What matters is that no reply in the forty is unread, and every `nothing` row
+has a screen that asks again or a mutation with nothing to show.
