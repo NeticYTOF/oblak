@@ -1103,11 +1103,18 @@ gate, about a day, and it is named here so it is not discovered by someone else 
 
 The command loop, the workspace switch and the people cache. Six things, one of them a bug.
 
+Line numbers here were taken on 1 jan. The connect rewrite (section 19) landed after this was written and
+moved everything below `connect`, so the citations in items 1, 2, 3 and 4 point a few dozen lines early; the
+code they name is all still there, and where an item was fixed the fix is cited at its current line.
+
 1. **A switch to a team whose session is dead logs you out of the team you were using.** `connect` calls
    `k.swap(nil)` (`client.go:213`) *before* `authTest`, and only puts the new workspace in place if the test passes.
    So picking a team whose session Slack has refused closes the session that was working, and the client is left with
    nothing open at all. The fix is the other order: build the workspace, test it, and swap only when it answers - the
    old one stays on screen until then, which is also what a person would expect.
+   **Fixed 2 jan** by section 19 below: `connect` builds the candidate and asks Slack before anything on screen
+   changes (`client.go:200-251`). The only `k.swap(nil)` left is in `stop` (`client.go:115`) and `logout`
+   (`client.go:289`), where losing the session is the point.
 2. **`user_upsert` is the one event the queue cannot merge.** Every person met emits one (`meet`, `client.go:346`), and
    a page of two hundred messages names dozens of people. None of those merge today, so a burst of them can push
    message events out of a full queue. `mergeKey` should carry `user_upsert` keyed by user id: only the newest record
@@ -1130,14 +1137,23 @@ The command loop, the workspace switch and the people cache. Six things, one of 
 
 `files.go` end to end, and the upload path in `commands.go`. Five things, three of them worth a fix.
 
+Line numbers here were taken before the two fixes below landed, so they are early by ten to eighty lines. The
+fixed items carry their current lines; the rest are named by function as well as number for that reason.
+
 1. **A picture over six megabytes is reported as "not a picture".** `thumb` reads through an `io.LimitReader` of
    `maxThumbBytes` (`files.go:277`) and then decodes what it got, so the stream ends early, the decode fails, and the
    person is told their PNG is not an image. It is. The fix is to look at `Content-Length` when the answer carries one,
    and otherwise read `maxThumbBytes + 1` bytes and say `picture_too_large` when there is one more.
+   **Fixed 2 jan:** `thumb` reads `Content-Length` when the answer carries one (`files.go:308`), otherwise reads
+   `maxThumbBytes + 1` and refuses past it (`files.go:311-315`), and the message names both sizes (`files.go:340`).
 2. **An upload that fails partway leaves the earlier files in Slack, invisible.** `upload` (`files.go:178`) uploads
    each path in turn and returns on the first failure, so files already sent are never completed with
    `files.completeUploadExternal` - they sit in the workspace counting against storage and cannot be seen or deleted
    from the client. Either complete what succeeded before returning the error, or name the ones that did in the
+   message.
+   **Fixed 2 jan, and stronger than the plan above:** every path is weighed before any byte is sent
+   (`files.go:200-204`), so a folder as the fifth of five costs nothing; and a failure partway posts what landed
+   and says how many (`completeWhatLanded`, `files.go:223-233`).
    message.
 3. **`shrink` costs one `At()` call per source pixel** (`files.go:293`), on the sidecar's goroutine, inside the
    sixty-second patience. A 4096 by 4096 picture is sixteen million calls before the first row of the thumb exists.
@@ -1203,7 +1219,9 @@ real token, and each is small enough that the first sign-in settles it.
 None of the four blocks a build or a merge. Each is a question the first real sign-in answers in a minute, and
 each is written down here so the answer lands in one place instead of in a memory of what was tried.
 
-## 19. `connect` takes the session away before it knows the new one works, planned 1 jan
+## 19. `connect` takes the session away before it knows the new one works, done 2 jan
+
+**In the tree.** The body below is what `client.go:200-251` does now, and it closes item 1 of section 17.
 
 Found reading `client.go` end to end. `connect` changes what is on screen before it asks Slack
 anything, so a switch to a team Slack refuses costs the person the session that was working.
@@ -3693,3 +3711,38 @@ seq 4 and 5). Chased, because a duplicate event is usually a duplicate side effe
 So a duplicate costs one line on the pipe and one idempotent write, and nothing a person can see.
 Written down because the day somebody makes `elsewhere` ring, this becomes a double bell, and the
 reason it does not today is one handler in `apply.rs` and nothing on the sidecar's side.
+
+
+## 25. `cargo clippy`, run 2 jan, and the dead list it hands you
+
+It runs. `CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets` on this tree exits 0 with no errors, in
+20.32s warm. That is worth knowing on its own: nothing here blocks a lint gate later.
+
+What it generated, per target: `oblak-tui` lib 66 warnings, `oblak` bin 27, `oblak` bin test 23 (21 of them
+duplicates of the bin), `oblak-tui` lib test 77 (63 duplicates), `oblak-tui` manifest 2. Three kinds inside that
+pile are worth naming and the rest are style.
+
+1. **Three `warning[E0133] unsafe_op_in_unsafe_fn`,** at `crates/oblak-tui/src/alloc_probe.rs:27`, `:31` and `:35`.
+   That is the allocation probe added for the memory measurements. Rust 2024 wants an explicit `unsafe` block
+   inside an `unsafe fn`. It compiles and measures today, so this changes nothing now; it is the one warning here
+   that turns into an error on an edition bump, and the fix is three blocks.
+2. **Two unused dependencies** in `oblak-tui`'s manifest: `base64` and `rayon`. Clippy suggests removing them.
+   Left alone: a dependency list is not a doc claim, and nothing asked for it.
+3. **The dead list, thirteen items with no caller.** This is the part worth reading, because a name with no
+   caller is this project's recurring fault and clippy finds them for free.
+
+**And one of the thirteen is the fault again, at full size.** `crates/oblak/src/kept.rs` is declared at
+`main.rs:8`, and no file outside it names a `Kept`: nothing calls `Kept::load` and nothing calls `Kept::nowhere`.
+Clippy reports both, plus `yes` (`kept.rs:32`) and both constants (`kept.rs:27`, `:28`), as never used. So the whole
+persistence layer is written and never connected: the file
+beside the theme, the drafts it carries between runs, the setting whose default has to be on, and the sentence
+said once when the file cannot be read. 11 tests in that file build a `Kept` themselves, which is why the
+suite is green over it. **On this branch the client saves nothing between runs and reads nothing back.**
+
+The rest are small: `fill_card`, `items`, `found` and `person_item` (`app.rs:3848`, `:3850`, `cards.rs:188`,
+`:192`, `:205`, `:283`), `str_of` (`complete.rs:359`), `each` (`motion.rs:60`) and `show` (`motion.rs:114`), each a
+helper left behind by a change. A test that reads a private helper keeps it alive; none of these has one.
+
+So the honest one-line state of this tree after clippy: it builds, it lints clean, and it keeps nothing across
+restarts. The second clause is the one that would cost a person something, and it is the next thing to fix.
+
