@@ -3598,3 +3598,37 @@ Not done: wiring it in, changing a scene, or keeping the branch. Compiling was t
 So three are doc lines that did not follow a rename and one is a promise nobody kept. The docs rule
 that stops this is worth having run: `check-docnames.ps1` prints and exits 0, so nothing is gated
 on it, and three of these four have been wrong for weeks without anyone noticing.
+
+## 22. The sidecar binary, run for the first time on this branch
+
+`cargo` never builds `oblak-sidecar.exe` on its own here, and it was not in `target`. Built with
+`go build` and run:
+
+- **`selftest`**: `selftest ok: 230 bytes sealed, round trip matches`. The sealing path works.
+- **`demo`**: the real line protocol, over stdin and stdout, against the fake Slack. Sent
+  `connect`, waited, then `sidebar` and `history`:
+
+      hello        {"protocol":1,"sidecar":"0.1.0"}
+      connect      ok, session state "connecting", and a `session` event
+      session      state "live" - a second event, after the reply
+      sidebar      ok, channels with topic, member_count, is_member, unread, mention, last_read
+      history      ok, messages with channel_id, ts, user_id, text
+      events       user_upsert, presence, elsewhere
+
+Three things worth knowing, all seen rather than assumed:
+
+1. **`connect` answers `ok` before the session is live.** The reply carries `state: "connecting"`
+   and a `session` event with `state: "live"` follows. A client that asks for the sidebar on the
+   strength of the reply alone gets `no_session`: that is what happened when all three commands
+   went in at once. The client here gates on `Live`, so it is right, and this is the proof of why
+   that gate has to stay.
+2. `elsewhere` came twice with identical data (`mention: 1, team_id: T2, unread: true`) in the
+   demo run. Either the demo emits it twice on purpose or something emits per subscriber; not
+   chased, and recorded because a duplicate event is the kind of thing that shows up as a bell
+   rung twice.
+3. The demo's message text arrives as `\u003c!here\u003e`: Go escapes `<` in JSON. serde decodes
+   it back to `<` before markup sees it, so nothing on this side has to know.
+
+`scripts/prove.ps1` stays unrun: it needs a workspace somebody is signed in to, and the sidecar's
+`login` is his to run. What it needs is in its own header - a `oblak-sidecar.exe`, a channel, and
+30 seconds.
