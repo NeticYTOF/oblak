@@ -3249,15 +3249,19 @@ mod tests {
         app.sent(12, ask);
         apply_line(
             &mut app,
+    // The fixture is what crosses the pipe: `slashList` strips the leading slash before it
+    // answers (`commands.go:949`), so a name arrives as `deploy`. The usage string keeps
+    // whatever Slack put in it. Asserting a `/deploy` name here would be the test agreeing
+    // with itself rather than with the builder.
             &line(
-                r#"{"kind":"reply","id":12,"ok":true,"data":{"commands":[{"name":"/deploy","usage":"/deploy [env]","desc":"ship it"},{"name":"/me","usage":"","desc":"say it as you"}]}}"#,
+                r#"{"kind":"reply","id":12,"ok":true,"data":{"commands":[{"name":"deploy","usage":"/deploy [env]","desc":"ship it"},{"name":"me","usage":"","desc":"say it as you"}]}}"#,
             ),
         );
         assert_eq!(
             app.commands,
             vec![
-                ("/deploy".to_string(), "/deploy [env] ship it".to_string()),
-                ("/me".to_string(), "say it as you".to_string()),
+                ("deploy".to_string(), "/deploy [env] ship it".to_string()),
+                ("me".to_string(), "say it as you".to_string()),
             ],
             "each row is its name and what it does, the way main words it"
         );
