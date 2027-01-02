@@ -58,6 +58,7 @@ var commands = map[string]handler{
 	"search": (*workspace).search, "files": (*workspace).files,
 
 	"dnd": (*workspace).dnd, "presence": (*workspace).presence,
+	"prefs": (*workspace).prefs, "set_pref": (*workspace).setPref,
 	"mark_all_read": (*workspace).markAllRead, "diagnostics": (*workspace).diagnostics,
 	"join": (*workspace).join, "leave": (*workspace).leave, "create": (*workspace).create,
 	"rename": (*workspace).rename, "set_topic": (*workspace).setTopic, "set_purpose": (*workspace).setPurpose,
@@ -1542,6 +1543,34 @@ func (w *workspace) setKeywords(ctx context.Context, in args) (interface{}, erro
 	return obj{"keywords": list}, w.call(ctx, "users.prefs.set", fields, nil)
 }
 
+// prefs is the workspace's own notification preferences, under the names Slack uses, which is what
+// the settings card draws a switch for. docs/ui-parity-gaps.md said this command did not exist and
+// the card wrote to a socket with no handler behind it (2 jan).
+func (w *workspace) prefs(ctx context.Context, in args) (interface{}, error) {
+	var got struct {
+		Prefs map[string]interface{} 
+`
+json:"prefs"
+`
+	}
+	if err := w.call(ctx, "users.prefs.get", nil, &got); err != nil {
+		return nil, err
+	}
+	return obj{"prefs": got.Prefs}, nil
+}
+
+// setPref writes one of them. Slack takes the value as a JSON string in a form field, which is why
+// this marshals rather than passing the value through as it came.
+func (w *workspace) setPref(ctx context.Context, in args) (interface{}, error) {
+	if in.Name == "" {
+		return nil, errors.New("a preference needs a name")
+	}
+	value, err := json.Marshal(in.Value)
+	if err != nil {
+		return nil, err
+	}
+	return done(w.call(ctx, "users.prefs.set", form("name", in.Name, "value", string(value)), nil), "pref_not_set")
+}
 func (w *workspace) star(ctx context.Context, in args) (interface{}, error) {
 	method := "stars.remove"
 	if in.On {

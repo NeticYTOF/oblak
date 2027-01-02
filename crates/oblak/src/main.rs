@@ -1226,9 +1226,14 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::SetPref { name, on } => match side.ipc() {
-                        Some(_c) => {
-                            // set_pref is gone: nothing dispatches it, so every switch in the settings card was
-                            // writing to a socket that had no handler behind it.
+                        Some(c) => {
+                            // The switch writes through now: `set_pref` is a command in the table
+                            // (`commands.go`, over `users.prefs.set`) as of 2 jan. Until then this arm
+                            // changed a status line and nothing else.
+                            let _ = c.send(
+                                "set_pref",
+                                serde_json::json!({ "team_id": app.team_id, "name": name.clone(), "value": on }),
+                            );
                             app.status = format!("{} {}", name, if on { "on" } else { "off" });
                         }
                         None => app.status = "no sidecar".into(),
@@ -1308,11 +1313,12 @@ where
                     },
                                         Action::Settings => match side.ipc() {
                         Some(c) => {
-                            // `prefs` is the one that is gone: no command in the table answers it, and
-                            // the notification switches get their values from `notify`. `dnd` is not
+                            // `prefs` is a command in the table now (`commands.go`, over `users.prefs.get`),
+                            // so the switches get their values from the workspace. `dnd` is not
                             // gone: it answers `{enabled, snooze, snooze_remaining, next_end}`
                             // (`commands.go:1845`), which is the snooze row this screen draws, so the
                             // screen asks for it on the way in.
+                            let _ = c.send("prefs", serde_json::json!({ "team_id": app.team_id }));
                             let _ = c.send("dnd", serde_json::json!({ "team_id": app.team_id }));
                             // `presence` is in the table as well: it answers
                             // `{presence: {<id>: state}}` (`commands.go:1852`), which is the presence row

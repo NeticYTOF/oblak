@@ -66,6 +66,7 @@ type args struct {
 	Private   bool     `json:"private"`
 	Broadcast bool     `json:"broadcast"`
 	Under     string   `json:"under"`
+	Value     interface{} `json:"value"`
 }
 
 type obj = map[string]interface{}
