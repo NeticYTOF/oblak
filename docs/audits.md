@@ -3520,3 +3520,20 @@ is not.
 Found on 2 January while fixing `a_message_still_on_its_way_when_the_window_closes_comes_back_as_a_draft`.
 Not fixed: it needs either the outbox, or a `refuse` that puts each going text away under its own
 channel id instead of going through the composer.
+
+## 18. `name_of` reads the names list and not the people map
+
+`App::name_of` is what a mention is drawn through: `markup::reference` asks it for `<@U3>`. It
+searches `App::names`, a `Vec<(id, name)>` filled by the names answer, and it never looks at
+`App::people`, the map the directory and the person card fill. So a workspace where a person
+arrived through `people` and not through the names answer draws them as `@U3`.
+
+Found on 2 January: the fixture had no people at all, which is how five tests in `complete.rs`
+and `markup.rs` were failing, and filling `people` did not fix them because the lookup goes to
+`names`. The fixture now fills both lists.
+
+Not fixed, and it needs a decision rather than a patch: making `name_of` read `people` first is
+one line, and it changes which name wins where both are filled - a test that sets `names` alone
+and expects that name would then be overruled by the person. Slack's display name is the better
+answer for a screen, but that is the same question as the one stored name, and it is the owner's
+to settle.
