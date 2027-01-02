@@ -90,6 +90,15 @@ impl Sidecar {
     }
 
     /// A sidecar that has gone live is a sidecar that started, so the count starts again.
+    /// Start again now, because something asked for it rather than because the pipe closed. The
+    /// wait is skipped - a person pressing restart is not a network that has to be waited out -
+    /// and the attempt count is left alone, so a restart that keeps failing still backs off.
+    pub fn restart(&mut self) -> String {
+        self.ipc = None;
+        self.retry_at = Some(Instant::now());
+        waiting(self.attempts)
+    }
+
     pub fn live(&mut self) {
         self.attempts = 0;
     }

@@ -379,6 +379,27 @@ where
                 let _ = c.send(ask.cmd, args);
             }
         }
+        // What a card asked the loop to do rather than the sidecar. Nothing drained these: the
+        // effect went into the vector and stayed there, so a card's link did nothing and its
+        // restart button did nothing. `Copy` and `Bell` are named by the enum and made by nothing -
+        // a copy goes through `App::copy` and its pending slot, which this loop already drains.
+        for effect in std::mem::take(&mut app.effects) {
+            match todo_of(&effect) {
+                Todo::Open(url) => {
+                    if !open::link_allowed(&url) {
+                        app.status = "not a link this will open".into();
+                    } else {
+                        match open::with_desktop(&url) {
+                            Ok(()) => app.status = format!("opened {url}"),
+                            Err(e) => app.status = format!("could not open that: {e}"),
+                        }
+                    }
+                }
+                Todo::Restart => app.status = side.restart(),
+                Todo::Nothing => {}
+            }
+        }
+
         // 477: the channel that was open last time comes back on the first connect. It is done
         // here rather than in the boot list because the rows have to exist before a row can be
         // opened, and this is the first point where they do.
@@ -2111,6 +2132,22 @@ fn mark_read_args(
 
 #[cfg(test)]
 mod tests {
+    // A card asks the loop to open a link or start the sidecar again, and nothing took the ask out
+    // of the vector: `Effect::Open` and `Effect::Restart` were made by cards.rs and drained by
+    // nothing, so both buttons did nothing at all. This is the mapping the loop now runs.
+    #[test]
+    fn a_cards_effect_becomes_something_the_loop_does() {
+        use oblak_tui::app::Effect;
+        assert_eq!(
+            todo_of(&Effect::Open("https://example.com".into())),
+            Todo::Open("https://example.com".into()),
+            "a card's link is handed to the desktop opener"
+        );
+        assert_eq!(todo_of(&Effect::Restart), Todo::Restart, "a card's restart starts the sidecar again");
+        assert_eq!(todo_of(&Effect::Copy("words".into())), Todo::Nothing, "a copy already has its own path");
+        assert_eq!(todo_of(&Effect::Bell), Todo::Nothing, "nothing makes a bell yet");
+    }
+
     // The rule this tree broke: a persistence layer nothing called. This goes through the same boot
     // function main calls, twice, with a folder of its own - type something, put the app away the way
     // quitting does, bring it up again, and find it there. A test that builds a Kept by hand is the
@@ -3461,6 +3498,24 @@ mod tests {
 /// Put text on the desktop's clipboard. A terminal client cannot set the clipboard
 /// itself, so this is `cmd /C clip` with the text on stdin - the same route a saved file
 /// takes to its opener.
+/// What the loop does with one effect from a card. A function rather than a match inside the
+/// loop so the mapping can be tested at all: the loop has no harness, which is how two of these
+/// sat undrained through every green run.
+#[derive(Debug, PartialEq, Eq)]
+enum Todo {
+    Open(String),
+    Restart,
+    Nothing,
+}
+
+fn todo_of(effect: &oblak_tui::app::Effect) -> Todo {
+    match effect {
+        oblak_tui::app::Effect::Open(url) => Todo::Open(url.clone()),
+        oblak_tui::app::Effect::Restart => Todo::Restart,
+        oblak_tui::app::Effect::Copy(_) | oblak_tui::app::Effect::Bell => Todo::Nothing,
+    }
+}
+
 fn copy(text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut child = std::process::Command::new("cmd")

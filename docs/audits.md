@@ -716,17 +716,25 @@ Written before the window runs, so the morning has an order instead of a decisio
    are enforced somewhere; whether a file over the limit is refused with a sentence a person can act on, or fails
    halfway, has not been read.
 
-6. **`Effect::Restart` is pushed and never drained.** `Do::Restart` pushes it (`cards.rs:755`) and nothing in
-   `crates/oblak/src` reads `app.effects`, so restarting the sidecar from the interface does nothing at all.
-   What it needs is the loop: `app.forget()`, then start the sidecar again and pump it - main has that as
-   `effects()` in its own `main.rs`, and this branch's loop holds the same handle under another name.
-7. **`Effect::Open` is pushed and never drained.** A link in a message pushes it (`cards.rs:793`) and nothing
-   takes it, so opening a link does nothing. What it needs is an opener: this branch already hands a saved file
-   to the desktop with `open::with_desktop`, and a url goes the same way. Copy was the third effect and no longer
-   pushes one at all: it puts its words in `pending_copy`, which the loop already takes once a frame (649a193).
-8. **`App::tab` is written nowhere.** The field exists with the rail's three views and only `mark_row` reads it,
-   to rebuild the order when the activity view is the one on screen. Nothing sets it, so the rail is inert and the
-   activity view cannot be reached. Setting it is the UI's call, not a backend one.
+6. **`Effect::Restart`, drained 2 jan.** `Do::Restart` pushes it (`cards.rs:755`) and nothing read
+   `app.effects`, so restarting the sidecar from the interface did nothing at all. The loop now takes the
+   vector once a frame and runs `todo_of` on each: `Effect::Restart` calls `Sidecar::restart`, which drops
+   the pipe and sets the wait to now, so the `tick` that already respawns a dead sidecar does it on the next
+   frame; the attempt count is left alone, so a restart that keeps failing still backs off. The mapping has
+   a test (`a_cards_effect_becomes_something_the_loop_does`); the loop itself has no harness, and that is
+   said here rather than implied by the green run.
+7. **`Effect::Open`, drained 2 jan, the same way.** A link in a message pushes it (`cards.rs:793`) and
+   nothing took it. The loop now hands it to `open::with_desktop`, after the same `open::link_allowed`
+   check the `OpenLink` action uses, and says so on the status line either way.
+   **Copy and Bell are the other half of the same finding, and they are not fixed by draining.** The enum
+   names them and nothing constructs them: a copy goes through `pending_copy`, which the loop already
+   drains, and no key raises a bell. Two variants with no producer, left in place because deleting a variant
+   is the UI's call and this is a backend one.
+8. **`App::tab` is written nowhere.** The field exists with the rail's three views and two places read it:
+   the rail's own title (`ui/side.rs:30`) and `mark_row` (`app.rs:3107`), which rebuilds the order when the
+   activity view is the one on screen. Nothing sets it, so the rail is inert and the activity view cannot be
+   reached. Setting it is the UI's call, not a backend one.
+
 
 ### the store and the interface were built against different Messages, 2 jan
 
