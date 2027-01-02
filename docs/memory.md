@@ -169,17 +169,20 @@ prove. The rules have not changed; the tree has not caught up with them.
 
 | Measure | Budget | Producer on this branch |
 |---|---|---|
-| UI RSS, idle, one channel | 40 MiB | **none** - `perf_rss_idle` does not exist |
-| Both processes, idle | 70 MiB | **none** - the same |
-| Both processes, images on screen | 120 MiB | **none** - `perf_rss_busy` does not exist |
-| Key to paint, p99 | 16 ms at 200x60 | `perf_frame_time`, in `crates/oblak-tui/src/ui/tests.rs` |
-| Channel switch, cached | 100 ms | **none** - `perf_switch_cached` does not exist |
-| Channel switch, cold | 400 ms to first paint | **none** - `perf_switch_cold` does not exist |
+| UI RSS, idle, one channel | 40 MiB | `scripts/perf.ps1` - a reading, client process only |
+| Both processes, idle | 70 MiB | **none**: needs the sidecar process; the script starts only the client |
+| Both processes, images on screen | 120 MiB | **none**: needs a live session and a decoded preview |
+| Key to paint, p99 | 16 ms at 200x60 | `perf_frame_time`, in `crates/oblak-tui/src/ui/tests.rs` - the one test |
+| Channel switch, cached | 100 ms | `scripts/perf.ps1`, answer held out of the keypress - a floor |
+| Channel switch, cold | 400 ms to first paint | `scripts/perf.ps1`, answer inside the keypress - a floor |
 
-**Five of these six have no producer on this branch.** That was already said at the top of the
-file and is repeated here because a table with a budget column reads as if something checks it.
-There is no `--frame-time` flag and no rss flag in `crates/oblak/src/main.rs`, so nothing is
-printed in a commit message and no CI fails on a 10% regression: the sentence below this table
+**Corrected 2 jan.** This paragraph used to say five of the six have no producer and that there is
+no `--frame-time` flag. Both were wrong: `crates/oblak/src/main.rs` has `--frame-time`,
+`--key-time`, `--key-times`, `--answer-after` and `--size`, `docs/performance.md` has readings
+taken with them, and `scripts/perf.ps1` (added 2 jan) runs the four that need nothing but a fixture.
+What is missing is not a producer but a **test**: one of the six (`perf_frame_time`) asserts, the
+rest are readings, and a reading nobody re-runs is how a budget becomes a wish. There is still no
+rss flag in the binary and no CI that fails on a 10% regression, so the sentence below this table
 has nothing behind it.
 
 The two numbers measured by hand on this branch on 2 January are in `docs/audits.md` section 23:

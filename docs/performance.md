@@ -195,6 +195,18 @@ binary's 11.9 ms is why the release numbers are the ones that count.
 
 ## the commands
 
+The four readings that need nothing but a fixture are in the tree as `scripts/perf.ps1` (added
+2 jan): it starts `target\release\oblak.exe`, samples its working set every millisecond, runs the
+scripted switch twice - with the answer applied in the keypress and held out of it - and reads the
+frame p99 at 200x60, then prints each number beside its budget and lists the readings it cannot
+produce. It prints the binary's own timestamp and warns when that is older than the newest source,
+because a stale exe is the one way a reading can look current and not be.
+
+```
+cargo build --release
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf.ps1
+```
+
 ```
 cargo build --release
 powershell -NoProfile -ExecutionPolicy Bypass -File C:\Github\Code etc v2\perf.ps1
