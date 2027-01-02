@@ -1562,7 +1562,11 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             let last_read = data.get("last_read").and_then(|v| v.as_str()).unwrap_or_default().to_string();
             if let Some(row) = app.row_of(&channel) {
                 app.rows[row].unread = app.rows[row].unread.max(1);
-                app.rows[row].last_read = last_read;
+                // An absent marker is not a marker of zero: it is the wire saying nothing,
+                // and writing it would make every message look newer than this row.
+                if !last_read.is_empty() {
+                    app.rows[row].last_read = last_read;
+                }
             }
             if app.open_id() == Some(channel.as_str()) {
                 app.new_from = ask.args.get("ts").and_then(|v| v.as_str()).map(|ts| ts.to_string());
