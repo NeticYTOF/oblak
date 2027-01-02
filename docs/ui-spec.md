@@ -1388,6 +1388,6 @@ that already have one. Until that is settled, a builder should not create it.
 
 It does not say the document is right. It says which names are in the tree and which are not - and
 it counts names, not sentences, which is why the first version of it got four of them wrong.
-description can use every correct name and still describe behaviour the code does not have - that is
+A description can use every correct name and still describe behaviour the code does not have - that is
 the fault section 38 of `audits.md` records, and the only defence against it is reading the code the
 sentence points at, which is a longer pass than this one.
