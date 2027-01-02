@@ -4272,3 +4272,49 @@ marked **his** is not mine to take.
 
 The rule for the daytime ones is the one this section is about: read the change against the thing on
 the other side of it, and write down what the reading found even when it found nothing.
+
+## 39. the command table, counted against the client's reply dispatch
+
+The sidecar's map answers 79 commands. The client reads a reply in one of three ways, and this is
+the count of which:
+
+- **by name** - a labelled arm in `apply.rs`. Seventeen labels cover 26 commands (`"send" | "forward"`,
+  `"mute" | "notify" | "star" | "move" | "delete_section"`, `"invite" | "kick"`, and the single ones).
+- **by shape** - no name, and a chain of 19 `else if data.get("...")` branches decides instead, on
+  which keys the answer carries: `query`+`files`, `members`, `purpose`, `sidecar`+`protocol`,
+  `snooze`, `prefs`, `presence`, `reactions`+`ts`, `files`, `next_cursor`+`channels`, `marked`,
+  `emoji`, `unread_channels`, `next_cursor`, `connected`, `usergroups`, `user`.
+- **not at all** - the reply arrives and nothing looks at it. For a mutating command that is fine when
+  a gateway event carries the effect (section 37.1); for a query it is the fault section 33 found.
+
+Counted from the tree on 2 january: 26 commands have a named arm, 4 are not sent by the client at all
+(`draft`, `edit_draft`, `mark_thread`, `statuses`), and 49 have no named arm. Of those 49, nine are
+named somewhere else in `apply.rs` - `bookmarks`, `channel_info`, `drafts`, `files`, `mark_read`,
+`pins`, `prefs`, `reactions`, `threads` - so their replies are read, by a shape branch or by a card.
+That leaves **40** commands whose reply has no named arm and whose name appears nowhere in `apply.rs`.
+
+That list is not a list of unread replies, and saying it was would be the mistake this document keeps
+catching itself in. A reply is read by shape when its keys match one of the nineteen branches, and the
+branches already account for several of the 40 without naming them:
+
+- `mark_all_read` answers `{marked, skipped, failed, cap, candidates}`, and the `marked` branch reads
+  it - which is also why the arm that reads `channels` (37.5) matters less than it looked.
+- `search` answers `{query, page, total, results}`, and `query`+`files`... does not cover it: that
+  branch wants `files`, so the plain message search is read by the `query` key only if another branch
+  takes it. **To check.**
+- `channel_info` answers `{channel, members, ...}` and is named in `apply.rs` (line 1556), so it is
+  read by name after all - it is in the nine, not the forty.
+- `activity`, `saved`, `scheduled`, `reminders`, `diagnostics`, `set_pref` are in the forty with no
+  shape branch that obviously matches them. Each needs its handler's answer keys read against the
+  nineteen branches. **This is the next pass and it is a per-name read, not a grep.**
+
+What this section does establish: the client's reply dispatch is **two mechanisms, not one**, and any
+check that looks only for a named arm will call 49 commands unread when nine of them are read by shape
+and several more by a card. The count that matters is not "how many have an arm" but "how many replies
+nothing looks at", and that number needs the per-name pass.
+
+The four residue commands from the parity page, for the record: `draft` and `edit_draft` are a rename
+away from being useful (the client sends `drafts`, `save_draft`, `delete_draft`; a single draft by id
+is what a draft pane would want), `mark_thread` is cheap to wire (the ts is already in the row that
+would send it) and `statuses` is pointless while the client draws a status from the user record it
+holds. None is worth doing for parity; all four are cheap to name if he ever wants them.
