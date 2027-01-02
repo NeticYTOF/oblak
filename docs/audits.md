@@ -2660,6 +2660,21 @@ here, one was half here, and one is here under another name.
 
 ## 34. the store crate is not the store
 
+**measured on this branch, 2 jan: the difference runs the other way.** Here the store is what the
+screen reads. `App.store` is an `oblak_store::Store` (`app.rs:948`), written through
+`self.store.channel_mut(...)` in `app.rs`, `apply.rs` and `keymap.rs`, its cap set at startup
+(`main.rs:285`) and from the settings row (`keymap.rs:1242`), and `scale.rs` exercises `Store` and
+`ChannelWindow` directly, including the two-hundred-channel hold. `App::messages()` reads the open
+channel's window rather than a `Vec` field, and a page of history is built into `Message`s and put in
+the store (`apply.rs:2998`).
+
+So the choice this section puts to the owner is already made on this branch, in the direction it
+prefers: option 2, the store is the source of truth. What is still true here is smaller - the
+`client_id` dedupe lives in `App::push_message` (`app.rs:3312`) rather than in the window, whose
+`place()` matches on ts alone (`window.rs:61-65`), so the window would show an optimistic message and
+its echo as two rows if anything inserted through it directly. Nothing does today.
+
+
 `crates/oblak-store/src/lib.rs` opens with this:
 
 > The store is the only source of truth for the screen: a redraw reads the store, never the
