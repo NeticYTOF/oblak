@@ -80,3 +80,17 @@ Ordered by what a person would miss first.
 opens and draws a switch for each boolean one whose name says notification, sending `set_pref` when
 a row changes (review-log 374). What is left is curation rather than code - which of Slack's names
 deserve a friendlier label - and that is handover item 1.
+
+## checked 2 january
+
+Every path and backticked symbol here was searched for in the tree. 3 paths, all present; 40
+symbols, 8 not in the source. Four of those are line references (`api.go:526`, `ipc.go:338`,
+`runtime.go:175`, `runtime.go:99`) and three are the already-corrected command names
+(`notify_settings_set`, `prefs_set`, `upload_finish`). The eighth is a finding:
+
+- `use_cli`, which line 64 says the `login` command answers on purpose. No `.go` file contains that
+  string; the only files that do are documents (`audits.md`, `backend-gaps.md`,
+  `live-session-handover.md`, `review-log.md`, `roadmap.md`). So either the login answer carries a
+  different code or it carries none, and the sentence tells a reader the wrong thing about what a
+  client sees when it asks the runtime to sign in. This is a live-session question to settle, not a
+  code change to guess at.

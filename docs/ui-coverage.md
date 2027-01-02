@@ -143,3 +143,22 @@ The three greps that produced it, and that will catch drift: the state fields ar
 `pub [a-z_]+: (bool|Option<)` in `app.rs`, the surfaces are `fn draw_` in `ui.rs`, and the
 commands are `case "..."` in `sidecar/ipc.go` counted against `"..."` in `crates/`. A screen
 added without a row here is the same class of drift as a key without a test (review-log 161).
+
+## checked 2 january
+
+Every path and every backticked symbol in this file was searched for in the tree. 25 path tokens,
+one of which is a template (`<team_id>/<key>`), and 243 symbols, of which these are not in the source
+and are not explained by the sentence that names them:
+
+- `fake_members.jsonl`, in the screenshot recipe at line 41. `fixtures/` holds 30 `.jsonl` files and
+  none of them is that one, so the recipe cannot be re-run as written. Either the fixture was never
+  committed or it was renamed; until one of those is settled the row is a photograph nobody can
+  retake.
+- `test_sidecar_cache_cap`, which this file already lists at line 138 as one of the three known
+  docname misses - so it is a known miss, not a new one, and `scripts/check-docnames.ps1` is the
+  thing that should keep catching it.
+
+The rest are either already explained in place (`overlay_soft_rows` at 132, the four manager-only
+prefs commands at 134) or are Go-side names this document is describing rather than pointing at
+(`archive_channel`, `rename_channel`, `create_channel`: the sidecar's methods are `archiveChannel`
+and `renameChannel` in `runtime.go`, and the row itself says they are not for v1).
