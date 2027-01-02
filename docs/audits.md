@@ -3140,6 +3140,19 @@ reading the wrong field, but an emitter and a reader that never agreed on the fi
 
 it is `built, shown by the socket` and stays that way. what it is not is the shortcut it was meant
 to be, and a later reader who trusts the arm will think the shortcut works.
+
+fixed 2 jan at `
+b0228bc
+`. the arm reads `channels` now and clears the counts on the rows it names;
+it leaves the marker where it was, because the event does not say what the marker became, and
+inventing one is the thing this file keeps finding. the test applies the shape the sidecar actually
+sends - `{"all":true,"channels":["C1"],"skipped":[]}` - and checks that a row it does not name keeps
+its counts and its marker. the heading above keeps "half-wired" because that is what it was when the
+section was written; the code no longer matches the heading, and this paragraph is the correction.
+
+what is still unwitnessed: that the Rust compiles. it is the first change in this arm since the
+port, it is in the file the whole client runs through, and 04:00 is the first thing that will have
+an opinion about it.
 the one read that was stored and never shown: `user_change`, `user_profile_changed` and
 `user_status_changed` keep a status on the user record, and until 1 jan nothing listed them all -
 a person could see one by opening a profile and never the set. `statuses` lists them now
