@@ -4412,8 +4412,13 @@ carries it, which is right for a mutation whose screen re-asks and worth saying 
 | `unschedule` | none | **socket** | nothing to show, and the scheduled card re-asks |
 | `upload` | none | **socket** | the file message arrives as `message_new` |
 
-The count: **2 card-only, 4 card and shape, 29 socket, 5 nothing** - and the five are `save`,
-`unsave`, `add_bookmark`, `remove_bookmark`, `save_draft`, `delete_draft`... which is six, and that is
-the honest reason to write them out rather than total them: the totals in a table like this are the
-part that goes wrong. What matters is that no reply in the forty is unread, and every `nothing` row
-has a screen that asks again or a mutation with nothing to show.
+Counted from the rows: **5 read by a card** (`activity`, `reminders`, `saved`, `scheduled`, `search`),
+**2 by a shape branch** (`diagnostics`, `mark_all_read`), **24 by the socket**, and **9 that answer
+nothing** (`add_bookmark`, `delete_draft`, `finish_reminder`, `remove_bookmark`, `save`, `save_draft`,
+`set_pref`, `typing`, `unsave`). Forty in total.
+
+Every one of the nine has a screen that asks again when it is reopened, or is a mutation with nothing
+to show. So no reply in the forty is unread, and the fault section 33 found - a command whose answer
+nothing looks at - is not in this list. The first version of this paragraph carried wrong totals and
+argued with itself about them; the rows were right and the sum was not, which is the failure mode of
+every table in this document.
