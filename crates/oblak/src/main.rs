@@ -368,6 +368,11 @@ where
                     Err(e) => app.status = format!("the sidecar would not take {cmd}: {e}"),
                 }
             }
+            // Everything whose wait is over: a card query that was typed a moment ago, a name
+            // lookup, an ask that was waiting its turn. Nothing drained this queue before, so a
+            // deferred ask was pushed and never fired. Before the outbox drain below, so an ask
+            // fired here leaves in the same frame.
+            app.fire_due();
             // The questions a freshly spawned process was asked before the loop could record
             // them: `hello` and `session`, which take no arguments and go out inside `start`.
             // Kept under their ids now, so an answer to either is read by the command that

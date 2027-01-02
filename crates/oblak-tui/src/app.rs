@@ -1596,6 +1596,35 @@ impl App {
         self.due.push((Instant::now() + wait, due));
     }
 
+    /// Fire everything whose wait is over. The loop calls this once a frame, and it is the only
+    /// thing that takes an entry out of `due` for its own sake: three places cancel entries and
+    /// nothing else ever looked at the queue, so every deferred ask was pushed and never fired.
+    /// A card's typed query never reached the sidecar and a name lookup never went out.
+    pub fn fire_due(&mut self) {
+        let now = Instant::now();
+        let mut ready = Vec::new();
+        let mut kept = Vec::with_capacity(self.due.len());
+        for (at, due) in std::mem::take(&mut self.due) {
+            if at <= now {
+                ready.push(due);
+            } else {
+                kept.push((at, due));
+            }
+        }
+        self.due = kept;
+        for due in ready {
+            match due {
+                Due::Query(number) => self.ask_query(number),
+                Due::Names(kind, query) => self.ask_names(kind, query),
+                Due::Again(ask) => self.outbox.push(ask),
+                // Nothing constructs either of these: `Due::Read` is only ever cancelled
+                // (cards.rs:693) and `Due::Look` has no producer at all. They are here because
+                // the match must be exhaustive, not because they are wired to anything.
+                Due::Read | Due::Look => {}
+            }
+        }
+    }
+
     /// Ask for something that is wanted once and kept.
     pub fn want(&mut self, cmd: &'static str) {
         if self.wanted.insert(cmd) {

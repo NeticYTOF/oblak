@@ -3311,6 +3311,32 @@ mod tests {
         );
     }
 
+    // Nothing drained the due queue: `later` pushed, three places cancelled, and no frame ever
+    // fired one. So a card's typed query never asked the sidecar and a name lookup never went
+    // out. This is the pass that fires them.
+    #[test]
+    fn a_deferred_ask_fires_when_its_wait_is_over() {
+        use crate::app::Due;
+        let mut app = crate::fixture::app();
+        app.later(
+            std::time::Duration::ZERO,
+            Due::Names("users", "ali".to_string()),
+        );
+        app.fire_due();
+        assert!(app.due.is_empty(), "a wait that is over is taken");
+        assert_eq!(
+            app.outbox.last().map(|ask| ask.cmd),
+            Some("directory"),
+            "and the ask it was holding goes out"
+        );
+        app.later(
+            std::time::Duration::from_secs(30),
+            Due::Names("users", "bo".to_string()),
+        );
+        app.fire_due();
+        assert_eq!(app.due.len(), 1, "a wait that is not over stays");
+    }
+
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row
     // without an id is not a file (review-log 641).
     #[test]
