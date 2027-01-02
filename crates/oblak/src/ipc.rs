@@ -558,6 +558,20 @@ mod queue_tests {
         assert_eq!(rx.try_iter().count(), 2, "the two that fit are still there");
     }
 
+    // docs/memory.md rule 6 names this test by name: the queue is QUEUE_DEPTH and the frame
+    // after the last one is refused rather than the queue growing.
+    #[test]
+    fn test_queue_overflow() {
+        let (tx, rx) = sync_channel::<Line>(QUEUE_DEPTH);
+        let drops = AtomicU64::new(0);
+        for _ in 0..QUEUE_DEPTH {
+            deliver(&tx, a_line(), &drops);
+        }
+        assert_eq!(drops.load(Ordering::Relaxed), 0, "a queue of QUEUE_DEPTH holds QUEUE_DEPTH");
+        deliver(&tx, a_line(), &drops);
+        assert_eq!(drops.load(Ordering::Relaxed), 1, "the one after the last is refused, not held");
+        assert_eq!(rx.try_iter().count(), QUEUE_DEPTH, "and the queue did not grow to take it");
+    }
     #[test]
     fn what_a_full_queue_dropped_is_counted_once() {
         let (tx, rx) = sync_channel::<Line>(1);

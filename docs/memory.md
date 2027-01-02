@@ -48,10 +48,15 @@ prove. The rules have not changed; the tree has not caught up with them.
   a picture is cheap to ask for again, and a flush cannot grow.
 - What 48 weigh is `width * height * 3` each, where the width and height are what the painter asked
   for with `thumb`. At a 120x60 thumb that is about 1 MB; at 400x200, about 11.5 MB.
-- This rule used to name `crates/oblak-tui/src/imgcache.rs` and a 32 MiB LRU budget. Neither is in
-  this tree (`docs/audits.md` section 38); the count above is what exists.
-- Test: `pictures_are_bounded_by_a_count_and_a_flush` in `crates/oblak-tui/src/apply.rs` fills the map past 48 and
-  asserts that only what came after the flush is held.
+- **Corrected 2 jan: this branch does have `crates/oblak-tui/src/imgcache.rs`, and it is the
+  stronger rule.** `ImageCache` is a byte budget, 32 MiB by default (`DEFAULT_BUDGET`), with
+  least-recently-used eviction inside `put`, so it is over its budget never - it tracks `peak` and
+  the test asserts the peak, not the average. There is no `PICTURES` constant and no `keep_picture`
+  in this tree; the count of 48 was the other lineage's rule.
+- Test: `test_cache_cap` and `test_image_budget` in `imgcache.rs`. The first proves a third entry
+  that does not fit pushes one out and that the peak never exceeded the budget; its own comment
+  says what it does not prove, which is the eviction *order* - a plant that evicted the most
+  recently used entry left it green.
 
 ### 4. Startup loads four things
 
@@ -88,9 +93,11 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Frame limit: 8 MiB both directions; over that is fatal.
 - Enforced in `crates/oblak/src/ipc.rs` (`QUEUE_DEPTH = 4096`, line 12) and the sidecar's `ipc.go`. This line used to
   name `crates/oblak/src/ipc/queue.rs`, which is not a path in this tree.
-- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` in `crates/oblak/src/ipc.rs`
-  fills a `sync_channel` of `QUEUE_DEPTH` with 4096 frames and proves the 4097th is refused rather
-  than the queue growing. Written on 1 jan, not compiled yet.
+- Test: `test_frame_limit` exists and proves the limit. `test_queue_overflow` in
+  `crates/oblak/src/ipc.rs` fills a `sync_channel` of `QUEUE_DEPTH` with 4096 frames and proves the
+  4097th is refused rather than the queue growing - **written 2 jan** and green, along with
+  `a_full_queue_drops_the_line_and_never_waits` (a blocking send would fail the suite rather than
+  hang it) and `what_a_full_queue_dropped_is_counted_once`.
 
 ### 7. Paint allocates per frame
 
@@ -99,8 +106,12 @@ prove. The rules have not changed; the tree has not caught up with them.
 - Enforced in `crates/oblak-tui/src/paint.rs`.
 - Test: `perf_frame_time` in `crates/oblak-tui/src/ui/tests.rs` draws a 200x60 frame a hundred
   times after five warm ones and fails if the 99th is over 16 ms. written on 1 jan, not compiled,
-  and it is the one test here that can fail on a busy machine rather than on a regression. the
-  allocation counter (64 KiB a frame) still does not exist.
+  and it is the one test here that can fail on a busy machine rather than on a regression.
+- The allocation counter exists now: `a_frame_allocation_is_measured_and_does_not_grow` in
+  `ui.rs` wraps one draw in `alloc_probe::measure`. **Measured 2 jan at 200x60: 91,838 bytes with
+  messages and 72,391 without**, against a 96 KiB budget, so there are 6,466 bytes left. The
+  December figures in that test's comment were 81,251 and 66,388, which makes this a 13% and 9%
+  growth with no line in this file saying so.
 
 ### 8. The sidecar's memory does not grow with the workspace
 
