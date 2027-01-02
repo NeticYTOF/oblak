@@ -168,6 +168,14 @@ the behaviour was never missing, it was in the wrong place - which is the same f
 functions, seen from the other side.
 
 **Order, and each commit names the one it closes:** (1) the sentences, done at `019c6e6`; (2) the one-line
+
+**All six are in, and this is the log to check them against:** (1) `019c6e6`; (2) `82aa706`; (3) `c6c69cd`
+(sidebar, history, thread - and the sidebar-without-sections drop it fixed); (4) `bf9b4db` (person and
+directory, plus the card fill that no answer ever called); (5) `f7f6fc5` and the `commands` arm in `bf9b4db`;
+(6) `f255867` (thumb). `50bd4ad` closes `send` and `forward`, which was the one move that was a decision and
+not a move: the sidecar answers a send with the posted message and does not emit it (`commands.go:787-811`),
+so the answer is the only copy while the socket is down. `382d959` makes `hello` and `connect` recordable,
+which is what let their arms fire at all.
 arms - `hello`, `connect`, `permalink`, `slash`, `save_file`, `create_section`, the five that ask for the
 sidebar, `set_keywords` with its setter, `mark_unread`; (3) the four moves - sidebar, history, thread, send;
 (4) `person` and `directory` with `recomplete`; (5) `emoji`, `usergroups`, `commands`; (6) `thumb` with
