@@ -1416,6 +1416,32 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             app.recomplete();
             true
         },
+        // Our own message, as the sidecar posted it (`commands.go:810`). It does not emit this
+        // one as an event: while the socket is live Slack echoes it back as `message_new`, and
+        // while the socket is down this answer is the only copy there is. `push_message` is the
+        // same door the event goes through - it replaces a row with the same ts and takes the
+        // place of the optimistic row by client_id - so the live case stays one row.
+        "send" | "forward" => {
+            let channel = ask
+                .args
+                .get("channel_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            if let Ok(wire) = serde_json::from_value::<WireMessage>(
+                data.get("message").cloned().unwrap_or_default(),
+            ) {
+                if !channel.is_empty() && !wire.ts.is_empty() {
+                    let me = app.self_id.clone();
+                    app.push_message(message_of(wire, &channel, &me));
+                }
+            }
+            // The waiting send is over either way, which is what the shape ladder did below.
+            if matches!(&app.send_wait, Some((want, _)) if *want == id) {
+                app.send_wait = None;
+            }
+            true
+        }
         // A preview the UI asked for. The answer carries where the sidecar put it, and which
         // file it is for is the id it went out under.
         "thumb" => {
@@ -2966,31 +2992,40 @@ fn apply_open(app: &mut App, payload: OpenPayload) {
     app.focus = crate::app::Focus::Main;
 }
 
+/// One wire message as the store keeps it. The same shape arrives in a page of history, in a
+/// thread and in the answer to a send (`commands.go:810`), so all three come through here: the
+/// reactions and cards are converted with the reader's own id, because a reaction is "mine" or
+/// it is not, and everything else is a field.
+fn message_of(wire: WireMessage, channel_id: &str, me: &str) -> oblak_store::Message {
+    oblak_store::Message {
+        channel_id: channel_id.to_string(),
+        ts: wire.ts,
+        thread_ts: wire.thread_ts,
+        user_id: wire.user_id,
+        text: wire.text,
+        reply_count: wire.reply_count,
+        is_deleted: wire.is_deleted,
+        is_system: wire.is_system,
+        edited_ts: wire.edited_ts,
+        reactions: reactions_of(wire.reactions, me),
+        files: files_of(wire.files),
+        blocks: wire.blocks,
+        cards: cards_of(wire.cards),
+        pinned: wire.pinned,
+        is_broadcast: wire.is_broadcast,
+        client_id: wire.client_id,
+        bot_name: wire.bot_name,
+        ..Default::default()
+    }
+}
+
 fn apply_history(app: &mut App, payload: HistoryPayload) {
     let me = app.self_id.clone();
+    let channel_id = payload.channel_id.clone();
     let mut messages: Vec<oblak_store::Message> = payload
         .messages
         .into_iter()
-        .map(|m| oblak_store::Message {
-            channel_id: payload.channel_id.clone(),
-            ts: m.ts,
-            thread_ts: m.thread_ts,
-            user_id: m.user_id,
-            text: m.text,
-            reply_count: m.reply_count,
-            is_deleted: m.is_deleted,
-            is_system: m.is_system,
-            edited_ts: m.edited_ts,
-            reactions: reactions_of(m.reactions, &me),
-            files: files_of(m.files),
-            blocks: m.blocks,
-            cards: cards_of(m.cards),
-            pinned: m.pinned,
-            is_broadcast: m.is_broadcast,
-            client_id: m.client_id,
-            bot_name: m.bot_name,
-            ..Default::default()
-        })
+        .map(|m| message_of(m, &channel_id, &me))
         .collect();
     messages.sort_by(|a, b| a.order_key().total_cmp(&b.order_key()));
     // A page for a channel nobody is looking at any more is dropped rather than merged:
@@ -3184,6 +3219,34 @@ mod tests {
                 ("/me".to_string(), "say it as you".to_string()),
             ],
             "each row is its name and what it does, the way main words it"
+        );
+    }
+
+    // A send is answered with the message that was posted, and not always echoed as an event:
+    // while the socket is live Slack sends it back as `message_new`, and while it is down the
+    // answer is the only copy. Both doors are the same one (`push_message`), which replaces a row
+    // with the same ts, so the answer arriving twice is still one row.
+    #[test]
+    fn a_sent_message_arrives_from_the_answer_when_no_event_does() {
+        let mut app = crate::fixture::app();
+        app.ask(
+            "send",
+            serde_json::json!({"channel_id":"C1","text":"hello","client_id":"c-1"}),
+        );
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        app.sent(21, ask);
+        let answer = r#"{"kind":"reply","id":21,"ok":true,"data":{"message":{"ts":"50.0","user_id":"U1","text":"hello","client_id":"c-1"},"client_id":"c-1"}}"#;
+        apply_line(&mut app, &line(answer));
+        assert!(
+            app.messages().iter().any(|m| m.ts == "50.0" && m.text == "hello"),
+            "the answer carries the message when the socket does not: {:?}",
+            app.messages().iter().map(|m| m.ts.as_str()).collect::<Vec<_>>()
+        );
+        apply_line(&mut app, &line(answer));
+        assert_eq!(
+            app.messages().iter().filter(|m| m.ts == "50.0").count(),
+            1,
+            "and the same answer twice is still one row"
         );
     }
 
