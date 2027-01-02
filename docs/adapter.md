@@ -124,3 +124,51 @@ By the same arm reading that is sixteen, and they are not all events: `members_c
 a presence or do-not-disturb reply, and the arm reader cannot tell the two apart. So the honest count is
 **nine event names the other interface has to learn**, and the other six are a reminder that an arm is not a
 name. Reading the other tree is the job that settles it, and it is a reading job, not a translation one.
+
+
+## The port, arm by arm: what exists here, what moves, what is missing
+
+Read out of `main`'s `answered(app, ask, data)` (its `apply.rs:222-367`) against this branch's `App`. The
+shape of the job changed once it was read: **most of these arms are not missing on this branch, they are in
+the loop.** `main.rs` applies a history, a thread, a channel and a person at the call site where the command
+was sent; `main` applies them here. So the port is mostly a move, and a move is safer than a copy.
+
+What this branch already has, checked by name: `Ask { cmd, args, card, said, tries, sent }` - the same shape
+main's `answered` reads - and the fields `moving`, `groups`, `commands`, `own_emoji`, `emoji_alias`,
+`complete`, `new_from`, `card`, `own_presence`, `drafts`, plus `row_of`, `go`, `jump`, `copy`, `keywords` (as
+a getter) and `oblak_protocol::PROTOCOL_VERSION`.
+
+What it does not have, and where each one comes from:
+
+| arm (main's) | needs | on this branch |
+| --- | --- | --- |
+| `hello` | `PROTOCOL_VERSION` | here; one comparison, no work |
+| `session` / `login` / `logout` | `sessions(app, cmd, data)` | the loop applies `session` as an event; the reply path needs the same, so it is a move |
+| `connect` | `app.moving`, `app.ask("sidebar")` | both here |
+| `set_keywords` | a setter | `keywords` is a getter here; a setter is three lines |
+| `sidebar` | `SidebarPayload`, `sidebar()` | the loop has `apply_sidebar`-shaped code; move it |
+| `history` | `HistoryPayload`, `history()` | the loop has `history_step` and its own decode; move it |
+| `thread` | `ThreadPayload`, `thread()` | the loop decodes a thread at the call site; move it |
+| `send` / `forward` | `Message`, `arrive()` | the loop applies `message_new` as an event; the reply carries the same `message` |
+| `channel_info` / `create` / `open_dm` / `join` / `rename` | `upsert()`, `go`, `say`, `jump` | `go` and `jump` here, `upsert` is the loop's row-building, `say` is the loop's send |
+| `mark_unread` | `row_of`, `unread`, `last_read`, `open_id`, `new_from` | all here |
+| `person` | `meet()`, `fill_card()` | `fill_card` exists in `cards.rs`; `meet` is the loop's person decode |
+| `directory` | `meet()`, `upsert()`, `recomplete()`, `fill_card()` | `recomplete` is missing: the completion list is rebuilt in `keymap.rs` today |
+| `emoji` | `own_emoji`, `emoji_alias`, `recomplete()` | fields here, `recomplete` missing |
+| `usergroups` | `groups`, `recomplete()` | field here, `recomplete` missing |
+| `commands` | `commands`, `recomplete()` | field here, `recomplete` missing |
+| `permalink` | `copy` | here |
+| `slash`, `save_file` | `status` | here |
+| `thumb` | `Picture`, `keep_picture()` | the loop keeps pictures in `imgcache`; this is a move plus a type |
+| `create_section`, `mute`/`notify`/`star`/`move`/`delete_section` | `app.ask` | here |
+
+**So the port is four moves, one missing helper (`recomplete`), one setter, one type (`Picture`), and a dozen
+arms that are a line each.** That is smaller than "37 arms" sounds, and the reason is worth writing down:
+the behaviour was never missing, it was in the wrong place - which is the same finding as the 21 uncalled
+functions, seen from the other side.
+
+**Order, and each commit names the one it closes:** (1) the sentences, done at `019c6e6`; (2) the one-line
+arms - `hello`, `connect`, `permalink`, `slash`, `save_file`, `create_section`, the five that ask for the
+sidebar, `set_keywords` with its setter, `mark_unread`; (3) the four moves - sidebar, history, thread, send;
+(4) `person` and `directory` with `recomplete`; (5) `emoji`, `usergroups`, `commands`; (6) `thumb` with
+`Picture`. After (3) the interface can be dropped in and the rest is what it loses by not having.
