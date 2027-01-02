@@ -1318,6 +1318,31 @@ fn answered(app: &mut App, ask: &Ask, data: &serde_json::Value) -> bool {
             app.ask("sidebar", serde_json::json!({}));
             true
         }
+        // The four moves, in the order docs/adapter.md takes them. Each of these already has a
+        // handler below that reads the payload and does the work; the command only says which
+        // handler to run. So this routes, and the handlers stay exactly as they are. A payload
+        // that does not fit falls through to the shape checks instead of being dropped.
+        "sidebar" => match serde_json::from_value::<SidebarPayload>(data.clone()) {
+            Ok(payload) => {
+                apply_sidebar(app, payload);
+                true
+            }
+            Err(_) => false,
+        },
+        "history" => match serde_json::from_value::<HistoryPayload>(data.clone()) {
+            Ok(payload) => {
+                apply_history(app, payload);
+                true
+            }
+            Err(_) => false,
+        },
+        "thread" => match serde_json::from_value::<ThreadPayload>(data.clone()) {
+            Ok(payload) => {
+                apply_thread(app, payload, data);
+                true
+            }
+            Err(_) => false,
+        },
         "permalink" => {
             let url = data.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string();
             app.copy(url, "copied the link");
@@ -2979,6 +3004,29 @@ mod tests {
         assert!(
             app.pending.is_empty(),
             "and the ask is spent, so a second answer for that id cannot act twice"
+        );
+    }
+
+    // A sidebar answer that carries channels and no sections is still a sidebar. The shape check
+    // below asks for `sections` before it will read one, and the payload from main defaults that
+    // field, so an answer without it was dropped on the floor. The command that asked says what
+    // the answer is; the shape was only ever a guess at it.
+    #[test]
+    fn a_sidebar_answer_with_no_sections_is_still_a_sidebar() {
+        let mut app = crate::fixture::app();
+        app.ask("sidebar", serde_json::json!({}));
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        app.sent(9, ask);
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":9,"ok":true,"data":{"channels":[{"id":"C7","name":"only-channels","kind":"channel"}]}}"#,
+            ),
+        );
+        assert!(
+            app.row_of("C7").is_some(),
+            "the channel the answer named is in the sidebar: {:?}",
+            app.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>()
         );
     }
 

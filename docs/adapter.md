@@ -172,3 +172,31 @@ arms - `hello`, `connect`, `permalink`, `slash`, `save_file`, `create_section`, 
 sidebar, `set_keywords` with its setter, `mark_unread`; (3) the four moves - sidebar, history, thread, send;
 (4) `person` and `directory` with `recomplete`; (5) `emoji`, `usergroups`, `commands`; (6) `thumb` with
 `Picture`. After (3) the interface can be dropped in and the rest is what it loses by not having.
+
+
+### Done, and what writing it turned up
+
+(2) landed at `82aa706`. Writing it found the reason none of these arms could ever have fired: `App::sent` -
+the function that keeps an ask under the id the sidecar answers by - had exactly one caller in the tree, and
+it was a test (`complete.rs:778`, id 70). Every real ask left through the outbox drain with `let _ =
+c.send(...)`, id discarded, so `pending` was empty in a running client. The drain keeps the ask under its id
+now, and a send that fails says so on the status line instead of vanishing into `let _ =`. Same fault family
+as `kept.rs` and `Effect::Open`: written, never connected. `set_keywords` did not go in with the rest of (2) -
+the field here is a getter, so the setter belongs with (5).
+
+Two commands still bypass the outbox: `hello` and `connect`, sent by `connect_requests` at `main.rs:363`, so
+their arms cannot fire yet. Both are still handled by the shape checks. Wiring them is small and is written
+here rather than half-done.
+
+(3) landed in three of its four moves. `sidebar`, `history` and `thread` are dispatched by the command that
+asked, and each routes to the handler this branch already had (`apply_sidebar`, `apply_history`,
+`apply_thread`), so the behaviour is the same and the mapping now sits in `apply.rs` where a test can reach it
+- not in the loop. A payload that does not parse falls through to the shape checks instead of being dropped.
+
+One drop fixed on the way: the shape check asks for `sections` before it will read a sidebar, and main's
+payload defaults that field, so a sidebar answer without `sections` was thrown away. There is a test for it;
+its first run is 04:00, with everything else written since 09:00.
+
+`send` / `forward` is the move still open, and the largest: it needs `arrive()` and its helpers (`insert`,
+`meant_for_us`, `told`, `has_word`, `ring`, `in_order`) ported from `main`, because this branch applies a sent
+message from the `message_new` event rather than from the reply.
