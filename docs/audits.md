@@ -3150,6 +3150,19 @@ sends - `{"all":true,"channels":["C1"],"skipped":[]}` - and checks that a row it
 its counts and its marker. the heading above keeps "half-wired" because that is what it was when the
 section was written; the code no longer matches the heading, and this paragraph is the correction.
 
+### why the arm was written to the wrong shape
+
+The fix above is a symptom. The manager emits `read_state_changed` with `channel_id` and `latest`
+(`runtime.go:1074`, `1279`); the workspace emits the same event name with `all`, `channels` and
+`skipped` (`commands.go:1960`). The client's arm read `channel_id` and `latest` - the manager's shape -
+which means it was written against the lineage that is reachable only from tests, and the shape the
+binary actually emits was never compared against it.
+
+That is the two-dispatch-layer finding (`docs/README.md`, `audits.md`'s section on it) showing up in the
+wire format rather than in a command name: one event name, two shapes, and the client built for the one
+that does not run. Any event with two emitters deserves the same check, and the way to make it cheap is
+to diff the emitters' keys rather than to read each arm's intent.
+
 what is still unwitnessed: that the Rust compiles. it is the first change in this arm since the
 port, it is in the file the whole client runs through, and 04:00 is the first thing that will have
 an opinion about it.
