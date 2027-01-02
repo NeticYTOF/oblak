@@ -1359,8 +1359,11 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             true
         }
         "connect" => {
+            // No sidebar ask here. This answer arrives before the session line says the
+            // workspace is live, and asking then is the mistake boot.rs:5-8 records: the
+            // sidecar answers no_such_workspace. `connect_requests` asks once the session is
+            // live, and that ask is guarded by the state.
             app.moving = false;
-            app.ask("sidebar", serde_json::json!({}));
             true
         }
         // The words that count as a mention, as Slack now holds them. The sidecar answers with
