@@ -1355,10 +1355,6 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             app.ask("sidebar", serde_json::json!({}));
             true
         }
-        // The four moves, in the order docs/adapter.md takes them. Each of these already has a
-        // handler below that reads the payload and does the work; the command only says which
-        // handler to run. So this routes, and the handlers stay exactly as they are. A payload
-        // that does not fit falls through to the shape checks instead of being dropped.
         // The words that count as a mention, as Slack now holds them. The sidecar answers with
         // the list it just wrote (`commands.go:1542`), and this branch kept the words in `ui`
         // only when they were typed here - so a word added on another client never reached the
@@ -1479,6 +1475,10 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             apply_thumb(app, id, data);
             true
         }
+        // The four moves, in the order docs/adapter.md takes them. Each of these already has a
+        // handler below that reads the payload and does the work; the command only says which
+        // handler to run. So this routes, and the handlers stay exactly as they are. A payload
+        // that does not fit falls through to the shape checks instead of being dropped.
         "sidebar" => match serde_json::from_value::<SidebarPayload>(data.clone()) {
             Ok(payload) => {
                 apply_sidebar(app, payload);
