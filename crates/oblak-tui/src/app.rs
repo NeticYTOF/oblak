@@ -3193,7 +3193,22 @@ impl App {
 
     /// One live message into its own channel's window, which owns the cap.
     pub fn push_message(&mut self, m: Message) {
-        self.store.channel_mut(&m.channel_id).insert(m);
+        let window = self.store.channel_mut(&m.channel_id);
+        // A message this client sent comes back with the server's ts and the client_id it went
+        // out with, so it takes the place of the row already on screen instead of joining it.
+        // Without this the person reads their own message twice: once as the optimistic row and
+        // once as the answer.
+        let sent_by_us = m.client_id.as_deref().filter(|id| !id.is_empty());
+        let twin = sent_by_us.and_then(|id| {
+            window
+                .rows()
+                .iter()
+                .position(|row| row.client_id.as_deref() == Some(id) && row.ts != m.ts)
+        });
+        match twin {
+            Some(at) => window.rows_mut()[at] = m,
+            None => window.insert(m),
+        }
     }
 
     /// Take the rows out and leave the window empty: the cap helpers work on a `Vec` and hand one
