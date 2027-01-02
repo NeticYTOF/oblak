@@ -84,7 +84,6 @@ impl Sidecar {
         Ok(())
     }
 
-    /// The same shape the loop already used: `Some` when there is a process to talk to.
     /// The boot questions this process was asked, and the ids they went out under. Taken once
     /// by the loop, which keeps each ask under its id the way it does for every other ask.
     ///
@@ -96,6 +95,7 @@ impl Sidecar {
         std::mem::take(&mut self.boot)
     }
 
+    /// The same shape the loop already used: `Some` when there is a process to talk to.
     pub fn ipc(&mut self) -> Option<&mut Ipc> {
         self.ipc.as_mut()
     }
