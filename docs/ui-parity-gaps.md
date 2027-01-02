@@ -122,12 +122,24 @@ The other eleven are in no sidecar file.
 | `channels_page`, `prefs_get`, `notify_settings_get`, `prefs_set`, `notify_settings_set`, `search_files` | these are the alias table, and the aliases are **not in the sidecar either** - only `subscribe_thread` of that table exists. So the table is a claim about the sidecar rather than a wiring gap | either add the aliases to `commands.go` or delete the table; an hour either way, and the second is honest |
 | `own_profile` | not in the sidecar. The row already says the sidebar carries `me`, so the command has no purpose | delete the row |
 
-### the same question for the settings pane, which this page says is wired
+### the settings pane, which this page says is wired and is not
 
-Line 79 says `prefs` and `set_pref` are sent now. Neither name was in the check above, and the map
-list does not contain them, so the next measurement is: do those two exist in the sidecar under
-another name, or does the settings pane send two commands that come back `unknown_cmd`? That is a
-five-minute check and it matters more than the thirteen rows, because one of them is drawn on screen.
+Line 79 says `prefs` and `set_pref` are sent now. Measured: neither is a command in the sidecar's
+table. `prefs` at `commands.go:174` is a JSON field inside a `client.userBoot` payload, and at
+`runtime.go:2759` it is the manager's answer shape; `set_pref` appears nowhere. The client's own
+code already says this in two comments - `main.rs:1230` "set_pref is gone: nothing dispatches it,
+so every switch in the settings card was writing to a socket that had no handler behind it", and
+`main.rs:1311` "`prefs` is the one that is gone: no command in the table answers it".
+
+So the settings card's notification switches change a status line and nothing else, and the page
+that is supposed to be the honest list of what is not wired calls them wired. The manager has
+`prefsGet` and `setPref` (`runtime.go:2755`, `2762`) - and the manager lineage is reachable only
+from tests, which is the two-dispatch-layer finding this page sits under.
+
+What wiring it would take: one `prefs` and one `set_pref` case in the workspace's command map,
+each a few lines over `api.prefsGet` / `api.prefsSet`, plus the reply arm the client already has
+for `prefs`. Cost: small in code, and it cannot be tested until the settings card has a fake that
+answers both - so it is an hour, and it is the one row on this page a person would notice.
 
 ### the decision this leaves
 
