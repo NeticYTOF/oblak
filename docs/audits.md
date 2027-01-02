@@ -3778,13 +3778,25 @@ Terminal profile with `opacity: 78` and `useAcrylic`, which is the only way a Wi
 seen through). On this branch the terminal's paper is never asked for and never given back, and that profile
 is never written. `Theme::wear` is a different method on a different type and does not reach any of it.
 
-**Why no tool here could see it, which is the part worth keeping.** `pub mod` and `pub fn` in a library
-crate are public API, and rustc's dead-code pass does not look at public API. clippy inherits that. So this
-is the one of the four that the compiler could not have caught, and the sweep is the only thing that did.
+**The blind spot, named plainly: `pub mod` blindness.** `pub mod` and `pub fn` in a library crate are
+public API, and rustc's dead-code pass does not look at public API. clippy inherits that exactly. So a
+whole module can be complete, documented, tested against itself, and called by nothing, and every green
+run in this tree will say nothing about it. That is why four of these sat through a suite that was green
+for days: the compiler sees a private helper nobody calls and says so; it does not see a public module
+nobody calls, because that is what a library is supposed to be full of. **A green run is evidence about the
+tests, and no evidence at all about whether anything calls the code the tests build by hand.** The sweep
+above is the only thing in this repository that asks the second question.
 
-**And it may be alive on main.** It is a UI module and this branch's UI is sessions'; the callers may have
-been left on the other lineage. So the honest finding is "nothing on this branch calls it", not "nothing
-calls it anywhere" - and checking main is his, not mine.
+**And it may be alive on main, which changes what the lineage decision costs.** It is a UI module and this
+branch's UI is sessions'; the callers may be on the other lineage. So the honest finding is "nothing on this
+branch calls it", not "nothing calls it anywhere" - and checking main is his, not mine.
+
+What that means for the koi question, said as plainly as it can be: the module that asks the terminal for
+its ink, its paper and its cursor, gives all three back on exit, and writes a translucent Windows Terminal
+profile is 160 lines that nothing on this branch calls. That is not a screenshot problem. It is the
+difference between a terminal application that looks like itself and one that looks like a default console.
+If the other lineage calls it, then choosing that lineage buys the paper and choosing this one buys tonight's
+backend - and the price of the choice goes up in both directions. He should know that before he picks.
 
 **The scripts are all alive, with one thing worth knowing.** Seven of them, every one named in the docs.
 `check.cmd` is the only one anything automated runs: `.githooks/pre-push` calls it on every push and
