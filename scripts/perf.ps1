@@ -22,6 +22,7 @@
 #>
 param(
   [switch]$Gate,
+  [switch]$Force,
   [string]$Exe = "",
   [int]$Seconds = 3
 )
@@ -29,6 +30,16 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 if ($Exe -eq "") { $Exe = Join-Path $root "target\release\oblak.exe" }
+# The machine rule, in the code rather than in a message: nothing compiles, runs or is timed
+# outside the build window, because the laptop is his while he is awake. This script starts the
+# binary four times, so it is exactly the thing the rule is about.
+$hour = (Get-Date).Hour
+if (-not $Force -and ($hour -lt 4 -or $hour -ge 9)) {
+  Write-Output ("perf: " + (Get-Date -Format "HH:mm") + " is outside the build window (04:00-09:00).")
+  Write-Output "Nothing was started. Run this inside the window, or pass -Force if you mean it."
+  exit 3
+}
+
 if (-not (Test-Path $Exe)) {
   Write-Output "no $Exe"
   Write-Output "build it first:  cargo build --release"
