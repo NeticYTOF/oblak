@@ -2331,6 +2331,14 @@ arrives after the deadline is still read rather than dropped in a live session, 
 this design does not otherwise handle. (1) is safe alone; (2) is what makes the screens stop lying;
 (3) is what keeps a slow page from being thrown away.
 
+**applied the same afternoon, 2 jan:** step one at `bd63abd` (`App::sent` sets the moment); steps two
+and three at `2946a8b` (`patience`, `give_up_on_silence`, `App.gave_up` bounded to 32, and
+`apply_line` looking in `gave_up` when `pending` has nothing); and the drain both of them hang off at
+`621ca06`, which was not part of this design because nobody had noticed that nothing drained the due
+queue at all - `later` pushed, three places cancelled, and no frame ever fired one. A card's typed
+query and a name lookup were both dead for that reason, not this one.
+
+
 the sidecar half needs nothing: `client.go:139` already answers an id whose reply could not be
 written with `too_large`.
 
