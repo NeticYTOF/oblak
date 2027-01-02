@@ -150,3 +150,35 @@ changed type rather than a missing name.
 Each was caught by reading the result instead of the report - the diff, the compiled error, the file on disk -
 and not one of them by re-reading my own summary. That is the sentence worth keeping: **a text check is a
 hypothesis, and the file it just wrote is the evidence.**
+
+
+## The 32, first pass: by test name, not by reading every body
+
+What 04:00 needs is not a perfect triage, it is a list that says which files are worth porting. This is that,
+made by reading each file's test names and the methods its tests call, and it is a first pass: a name can lie
+about a body, and the files marked MIXED have to be split test by test before anything moves.
+
+**PORT - the behaviour named is this side's, and the file needs no manager once the harness is out:**
+`message_test.go` (10 tests: `toWireMessage`, `slackFile`, interactive blocks - the wire mapping, which is this
+lineage's own), `hintrace_test.go` (5: hints that survive counts and failures), `caps_test.go` (2),
+`capstable_test.go` (1), `commandreply_test.go` (2: one reply per command), `bootlenient_test.go` (1),
+`dmnotify_test.go` (1), `firstfive_test.go` (1), `markallread_test.go` (1), `kindscap_test.go` (1),
+`teamjoin_test.go` (1), `botmessage_test.go` (2), `rss_test.go` (1: the process's own working set).
+That is 13 files and about 30 tests.
+
+**MIXED - a few tests on this side, the rest on the manager's loop:** `bounds_test.go` (8, 3 of them sidebar
+and heap budgets), `liverow_test.go` (3, 2 of them what a live message carries), `nestedframe_test.go` (3, 2
+of them what a deleted or changed message reports), `session_local_test.go` (4, 2 of them the record),
+`stalecache_test.go` (4, 2 of them refetch), `readframe_test.go` (2, 1 of them a badge). Splitting these is a
+port each.
+
+**TAG - the manager's frame loop and its caches, which this side does not have in that shape:** `cache_test.go`,
+`emojichange_test.go`, `frameguard_test.go`, `loopguard_test.go`, `logout_test.go`, `presence_test.go`,
+`reconnectcache_test.go`, `reconnecthints_test.go`, `renamecache_test.go`, `requeue_test.go`,
+`state_test.go`, `tsfield_test.go`. Twelve files, and tagging them is already what they have.
+
+**So the shape of the port, if he wants one:** 13 files and about 30 tests come across as they are, 6 files
+need splitting (about 12 tests out of 24), and 12 stay with the manager. That is a day of work with a
+compiler, not a rewrite - and it is worth saying that the two biggest single wins, `forms_test.go` and
+`files_test.go` with 75 tests between them, are not in this list at all because they never needed the manager.
+
