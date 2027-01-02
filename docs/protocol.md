@@ -114,6 +114,8 @@ bookmarks{channel_id}  add_bookmark{channel_id, name, url}  remove_bookmark{chan
 set_status{emoji, text, at}  set_presence{state: auto|away}
 set_profile{name, text}                 name is display_name, title, pronouns or phone
 snooze{minutes}                         0 turns notifications back on
+dnd{minutes?}                            no minutes reads {enabled, snooze, snooze_remaining, next_end};
+                                        minutes above zero snoozes for that long, below zero ends it
 
 upload{channel_id, paths[], text?, thread_ts?}
 save_file{file_id, to_path?}            → path
