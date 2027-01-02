@@ -3,6 +3,12 @@
 Written 2 jan, after the 09:00 gate, from reading both trees. It is a design, not code, and it says which of
 its own claims were checked against the trees and which are inference. Nothing here was built.
 
+**Decided, 2 jan 2027, by him: option 1, and Opus's interface for all three projects.** So this is not a
+proposal any more, it is the plan, and the shape it takes is the one below called A: teach this branch's
+`apply.rs` the reply arms, and the five-file interface drops in with no adapter at all. Nobody re-litigates
+that. The work is taken in the order the hard parts are listed at the end, and each commit names the one it
+closes.
+
 ## What it is for
 
 The lineage question has two sides. This branch's sidecar speaks one protocol; the interface on `main` - the one

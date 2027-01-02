@@ -1266,6 +1266,34 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
     }
 }
 
+/// The interface's own words for a refusal a person can act on. These are the sentences
+/// `main`'s apply.rs gave these codes, word for word: the interface arriving from there expects
+/// them, and a code it names should not reach the status line as a code. A code not listed here
+/// keeps whatever Slack said, which is more than main did with it.
+fn sentence(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "no_session" => "not signed in",
+        "session_expired" => "slack has ended this session. sign in again from ctrl p",
+        "channel_not_found" => "there is no such channel",
+        "is_archived" => "that channel is archived",
+        "not_in_channel" => "you are not in that channel",
+        "cant_delete_message" => "that message is not yours to delete",
+        "msg_too_long" => "that is longer than slack takes",
+        "no_text" => "there is nothing in it",
+        "invalid_name" => "slack has no emoji by that name",
+        "name_taken" => "there is already a channel by that name",
+        "cant_invite_self" => "you are already there",
+        "time_in_past" => "that time has gone by",
+        "time_too_far" => "that is further off than slack takes",
+        "user_not_found" => "there is no such person",
+        "unknown_method" => "this workspace's slack does not have that",
+        "login_already_open" => "the browser is already open",
+        "not_a_slack_file" => "that file is not kept in slack",
+        "file_has_no_download" => "slack gives no download for that file",
+        _ => return None,
+    })
+}
+
 /// Apply one line. Unknown events are ignored on purpose: a newer sidecar must
 /// not break an older UI.
 pub fn apply_line(app: &mut App, line: &Line) {
@@ -1284,15 +1312,17 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 Some(e) => (e.code.clone(), e.message.clone(), e.retry_after),
                 None => (String::new(), String::new(), None),
             };
-            app.status = if !message.is_empty() {
-                match retry_after {
+            // The interface's sentence first, for the codes it names; Slack's own words for
+            // everything else, because a code that reaches the status line raw is a code a person
+            // has to look up.
+            app.status = match sentence(&code) {
+                Some(said) => said.to_string(),
+                None if !message.is_empty() => match retry_after {
                     Some(secs) if secs > 0 => format!("{} (retry in {}s)", message, secs),
                     _ => message,
-                }
-            } else if !code.is_empty() {
-                code.clone()
-            } else {
-                "the sidecar refused that".to_string()
+                },
+                None if !code.is_empty() => code.clone(),
+                None => "the sidecar refused that".to_string(),
             };
             // An ask that is refused is an ask that is over: the pane must not keep saying
             // `searching` for an answer that came back as an error (review-log 578).
@@ -2823,6 +2853,30 @@ fn apply_history(app: &mut App, payload: HistoryPayload) {
 
 #[cfg(test)]
 mod tests {
+    // A refusal the interface names gets the interface's words, and one it does not gets Slack's.
+    // These sentences are main's, word for word, because the interface arriving from there expects
+    // them (docs/adapter.md). A code that reached the status line raw is a code a person has to
+    // look up.
+    #[test]
+    fn a_refusal_says_what_the_interface_says() {
+        let mut app = crate::fixture::app();
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":1,"ok":false,"error":{"code":"no_session","message":"no session"}}"#),
+        );
+        assert_eq!(app.status, "not signed in", "the interface's sentence, not Slack's message");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"some_new_code","message":"slack said this"}}"#),
+        );
+        assert_eq!(app.status, "slack said this", "a code neither side names keeps Slack's words");
+        apply_line(
+            &mut app,
+            &line(r#"{"kind":"reply","id":3,"ok":false,"error":{"code":"another_code","message":""}}"#),
+        );
+        assert_eq!(app.status, "another_code", "and with no message, the code, as before");
+    }
+
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row
     // without an id is not a file (review-log 641).
     #[test]
