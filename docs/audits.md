@@ -3110,6 +3110,36 @@ that is the honest state: twenty-two of the twenty-nine can be written tonight w
 proof, six need a sentence of care, and one - `set_profile` - is a guess until somebody changes
 their display name on a real workspace and watches for `user_change`.
 
+measured 2 jan at `34d836a`. three numbers in this section were wrong, and the third is a finding.
+
+- the map is **77** commands, not sixty-seven. counted from `commands.go` line 39 to its closing
+  brace, keys whose value is a method expression: 77, no duplicates. the "73" in this section's own
+  opening is wrong for the same reason. the map is the count, and `docs/coverage-raw.md` needs
+  regenerating against this commit rather than trusted.
+- all twenty-nine named above are keys in that map - none was invented - and none has a reply arm
+  in `apply.rs`. the only literals any of them has there are `kick` at 1548 (the `"invite" | "kick"`
+  arm that 33's fix added, because the invite card wants the result) and one `mark_read` at 3463,
+  which is a test asserting an ask went out, not an arm. so the grouping stands: twenty-eight of
+  the twenty-nine are by the socket or into silence, and `kick` is by the reply.
+- "the sidecar emits exactly one optimistic event" is wrong. `commands.go` emits three things:
+  `message_changed` at 849 (`edit`), `error` at 1127 (`sayWhatCouldNotBeRead`), and
+  `read_state_changed` at 1931 (`markAllRead`). the draft's 821 and 1093 are from before the
+  reply-shape work moved them.
+
+### 37.5 the second optimistic event is half-wired
+
+`markAllRead` emits `{"all": true, "channels": [...], "skipped": [...]}`. the client's
+`read_state_changed` arm at `apply.rs` 1972 reads `channel_id` and `latest`, finds neither, and
+returns without touching a row.
+
+the command still works for the person: every channel it marked produces `channel_marked`
+(`live.go` 243), which is the `read` event (`apply.rs` 2013), which moves that row. so this is not
+a broken feature - it is an event that was added so one answer could clear every row at once, and a
+reader that cannot read it. the same fault as section 33's ported arms, one layer out: not an arm
+reading the wrong field, but an emitter and a reader that never agreed on the fields at all.
+
+it is `built, shown by the socket` and stays that way. what it is not is the shortcut it was meant
+to be, and a later reader who trusts the arm will think the shortcut works.
 the one read that was stored and never shown: `user_change`, `user_profile_changed` and
 `user_status_changed` keep a status on the user record, and until 1 jan nothing listed them all -
 a person could see one by opening a profile and never the set. `statuses` lists them now
