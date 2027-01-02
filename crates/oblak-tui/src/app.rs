@@ -1604,7 +1604,10 @@ impl App {
     }
 
     /// It went out under this number.
-    pub fn sent(&mut self, id: u64, ask: Ask) {
+    pub fn sent(&mut self, id: u64, mut ask: Ask) {
+        // When it went out, which is the only moment anything could know: this is the one
+        // place an ask leaves the app. The give-up pass reads it (audits 31.1, step two).
+        ask.sent = Some(Instant::now());
         self.pending.insert(id, ask);
     }
 

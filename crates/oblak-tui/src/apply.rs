@@ -3295,6 +3295,22 @@ mod tests {
         );
     }
 
+    // The moment an ask went out is set where the ask goes out. Nothing reads it yet: the pass
+    // that gives up on an ask nobody answered is audits 31.1 step two, and this is step one -
+    // without it that pass would have nothing to compare against.
+    #[test]
+    fn an_ask_knows_when_it_went_out() {
+        let mut app = crate::fixture::app();
+        app.ask("sidebar", serde_json::json!({}));
+        let ask = app.outbox.pop().expect("the ask is in the outbox");
+        assert!(ask.sent.is_none(), "it is not out yet");
+        app.sent(31, ask);
+        assert!(
+            app.pending.get(&31).expect("kept").sent.is_some(),
+            "and once it is out it carries the moment"
+        );
+    }
+
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row
     // without an id is not a file (review-log 641).
     #[test]
