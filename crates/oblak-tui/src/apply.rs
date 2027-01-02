@@ -1985,6 +1985,19 @@ pub fn apply_line(app: &mut App, line: &Line) {
                         row.mention = 0;
                     }
                 }
+                // `markAllRead` sends one of these for every channel it marked, and it carries
+                // ids rather than a marker: each channel was marked up to its own newest
+                // message, so there is no single ts to keep. Until 2 Jan this arm read only
+                // `channel_id` and `latest`, so that event cleared nothing at all (audits 37.5).
+                // The marker is left where it was, because this event does not say what it became.
+                if let Some(marked) = data.get("channels").and_then(|v| v.as_array()) {
+                    for channel in marked.iter().filter_map(|v| v.as_str()) {
+                        if let Some(row) = app.rows.iter_mut().find(|r| r.id == channel) {
+                            row.unread = 0;
+                            row.mention = 0;
+                        }
+                    }
+                }
             }
             // The sidecar's own answer to a join or a leave, and the only thing that moves a row's
             // membership after the channel list has been read. 509's join note relied on this event
@@ -6042,6 +6055,40 @@ mod tests {
             "a real snooze names the time: {}",
             app.status
         );
+    }
+
+
+    // `markAllRead` clears every row it marked in one event, and the event carries ids, not a
+    // marker: the rows it names lose their counts and the rows it does not are untouched.
+    #[test]
+    fn a_mark_all_answer_clears_the_rows_it_names() {
+        let mut app = App::new("x");
+        for (id, unread, mention) in [("C1", 3u32, 1u32), ("C2", 2u32, 0u32)] {
+            app.rows.push(crate::app::Row {
+                id: id.into(),
+                name: id.into(),
+                user: String::new(),
+                kind: crate::app::RowKind::Channel,
+                unread,
+                mention,
+                muted: false,
+                presence: crate::app::Presence::Unknown,
+                last_read: "1.0".into(),
+                latest: "9.0".into(),
+                member: true,
+                archived: false,
+                ..Default::default()
+            });
+        }
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"event","seq":1,"event":"read_state_changed","data":{"all":true,"channels":["C1"],"skipped":[]}}"#,
+            ),
+        );
+        assert_eq!((app.rows[0].unread, app.rows[0].mention), (0, 0));
+        assert_eq!((app.rows[1].unread, app.rows[1].mention), (2, 0));
+        assert_eq!(app.rows[0].last_read, "1.0", "no marker was sent, so none is invented");
     }
 
 }
