@@ -3869,3 +3869,46 @@ all 21 are in `oblak-tui`, and the interface is his and Opus's.
 function pointer or a `dyn` call reads as uncalled, and one called from a macro would not be counted as a
 plain `NAME(`. Neither appears in this tree at the moment; the first would be worth a second look if the
 interface ever grows a callback table.
+
+
+## 28. The sidecar's test suite does not build, found 2 jan while checking something else
+
+`go test -count=1 ./...` in `sidecar/` fails at the build step, not at a test:
+
+```
+.\api_errors_test.go:64:25: e.Temporary undefined (type *apiError has no field or method Temporary)
+.\emoji_test.go:17:9: undefined: muxServer
+.\emoji_test.go:21:5: undefined: writeJSON
+.\last_error_test.go:14:61: undefined: server
+.\notify_test.go:10:66: undefined: manager
+.\sidebar_me_test.go:14:49: undefined: presenceEntry
+```
+
+**The cause is a tag that went on one side only.** `sessions.go`, `runtime.go` and `notify.go` carry
+`//go:build manager` - tagged out of the default build at the 04:00 gate on 2 jan, with
+`docs/manager-deletion.md` naming the deletion as its own workstream and saying in as many words not to
+remove the tag as tidiness. Their tests were left in the default build, so the test binary cannot link.
+
+**The scale.** 157 test files and 570 test functions in that directory. Tagging the failing files out one at
+a time got to 36 files before I stopped, and the loop had only reached `emoji_test.go` alphabetically - so at
+least 36 files are dark and the enumeration is not finished. **Not one of the 570 test functions has run
+since the tag went in at 04:00 on 2 jan.** The 247-test figure in the project notes predates that.
+
+**One of them is not a tagging problem.** `api_errors_test.go:64` calls `e.Temporary` on `*apiError`, and this
+lineage's `apiError` has no such method. So part of the corpus is the other lineage's tests rather than
+this one's tests that happen to be untagged, and no amount of tagging will make that file pass.
+
+**I stopped, and put the tree back.** Thirty-six half-tagged files would be worse than none: the next person
+would run `go test`, see it pass, and read that as coverage of a suite that is mostly not running. Tagging the
+whole corpus would gut it silently. `git checkout -- sidecar` put every file back as it was; nothing in this
+section is a change to the tree.
+
+**What it needs is its own workstream, next to `docs/manager-deletion.md`:** per test file, decide whether it
+tests this lineage (then port it to `client`/`workspace`) or the manager's (then it takes the same tag as the
+code it tests). Until that is done, `go test` cannot run at all, `check.cmd` fails at the Go step as well as
+at the Rust parity test, and the sidecar's tests are dark - which also means every Go change made since 04:00
+has been unproven, including anything I do there.
+
+**How it turned up.** Checking Â§17 item 2's claim that `user_upsert` was the one event the queue could not
+merge. The claim was false, and the check for it found a suite that cannot run. That is the argument for
+checking a claim rather than trusting the sentence it sits in.
