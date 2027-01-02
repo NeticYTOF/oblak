@@ -4033,7 +4033,7 @@ left for the window.
 
 ### The commit rule, 2 jan
 
-Written down because a commit message claimed a test the commit did not carry, and because the
+Written down because a commit message claimed a test the commit did not carry.
 
 **A commit message may only claim a test when that test's file is in the same commit's diff.** Before
 the word "Test:" goes in, the staged change is read for the test file. If it is not there, the
