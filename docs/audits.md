@@ -4030,3 +4030,29 @@ Three of the four shapes above are invisible to a compiler and to a green test r
 only by reading a change against the thing on the other side of it. That is the same conclusion §26
 and §27 reached from the other direction, and it is why the reading was pulled forward rather than
 left for the window.
+
+
+### The next list, written 2 jan 14:59
+
+In order. The first two are the window's, the rest is daytime work that needs no compiler. Anything
+marked **his** is not mine to take.
+
+1. **04:00: build the Rust tree first.** Fifteen commits of unbuilt code, the reply-arms port among
+   them. Read the failures, not the summary. An arm whose field type was read wrong is one line.
+2. **04:00, after that: the Go suite.** `harness_test.go` has never been compiled, 56 test files
+   carry `//go:build manager`, and the last measured state is that the suite does not link. Count
+   what compiles and report the number as measured, not as expected.
+3. **Make `hello` reachable.** `Sidecar::start` (`sidecar.rs:71`) sends the boot asks with no `App`
+   to record them in, which is why the `hello` arm cannot fire. Giving `start` the app is small and
+   closes the last arm that exists but cannot be answered. It also puts the boot answers on the same
+   path as every other answer, which is the whole point of the port.
+4. **§30: `each` throws every error away.** The design and the test are already written in that
+   section; nothing has been applied.
+5. **§31.1-31.3**: an answer that never comes is never noticed; quitting does not do what a dead
+   sidecar does; a sidecar that closes stdout and stays alive is never reported dead. Three
+   client-side seam faults, all readable without a compiler.
+6. **his**: the two Go shape files (`api_errors_test.go`, `attach_test.go`), `App::tab`, `backdrop`
+   and the 21 uncalled UI functions, the parity page test that is red on purpose, and any merge.
+
+The rule for the daytime ones is the one this section is about: read the change against the thing on
+the other side of it, and write down what the reading found even when it found nothing.
