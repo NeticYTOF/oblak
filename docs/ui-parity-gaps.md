@@ -24,18 +24,18 @@ written against a guess would be a claim nobody tested. When a live session is a
 first thing to check is whether the preferences command carries them; until then the honest
 state is "local, and the row says so".
 
-## aliases: nothing to wire
+## aliases: not a parity goal (decided 2 january)
 
-The sidecar answers several names from one arm. The client sends one of them, so the
-rest are not gaps.
+The sidecar was said to answer several names from one arm, and this table listed six of them. Measured
+against every non-test `.go` file, the aliases are not there either: `channels_page`, `prefs_get`,
+`notify_settings_get`, `prefs_set`, `notify_settings_set` and `search_files` appear in no sidecar file,
+and only `subscribe_thread` of that table exists (`commands.go:57`). So the table was a claim about the
+sidecar rather than a gap in the client, and the rows are gone.
 
-| command | why it is not sent |
-| --- | --- |
-| `channels_page` | same arm as `channels`, which the client sends |
-| `subscribe_thread` | same arm as `follow_thread`, which the client sends |
-| `prefs_get` / `notify_settings_get` | same arm as `prefs` |
-| `prefs_set` / `notify_settings_set` | same arm as `set_pref` |
-| `search_files` | same arm as `search`: `kind: files` calls `searchFiles` (`ipc.go:338`), which is the second kind the search line's `tab` selects |
+The decision: **the aliases are not a parity goal.** If a name is worth answering, it is worth
+answering under one name; a second spelling for the same arm is a compatibility promise this project
+has not made to anybody. Anyone adding a command adds one name, and this page lists it only if the
+client does not send it.
 
 ## the overlay box
 
@@ -50,9 +50,10 @@ rest are not gaps.
 
 ## covered another way
 
-| command | why it is not sent |
-| --- | --- |
-| `own_profile` | every `sidebar` reply already carries `me` with the user's name, the team and this session's presence (`runtime.go:99`), and the client draws the name in the sidebar's heading - `hackclub · aarav` when the sidebar is wide enough and `aarav` alone when it is not (264). It was a sentence on this page rather than a row until 391, which is why the guard could not see it: the test reads rows. |
+`own_profile` was a row here until 2 january and is deleted: the sidecar has no such command, and
+every `sidebar` reply already carries `me` with the user's name, the team and this session's
+presence, which is what the sidebar's heading draws. A row for a command that will never exist is a
+row nobody closes.
 
 ## not wired, and what it would take
 
@@ -114,13 +115,23 @@ The other eleven are in no sidecar file.
 
 ### what each row would take, and what it costs
 
-| row | what it would take | cost |
-| --- | --- | --- |
-| `login` | nothing: the command is real. Its row's claim that it answers `use_cli` is the one thing to settle, and that is live-session question 7 in `audits.md` 37.4 | none, or one sign-in |
-| `disconnect` | the command does not exist. Wiring it means adding a `disconnect` case to `client.go`'s switch that closes the named workspace's socket, a key for it, and a test - a new command rather than a wiring | sidecar change + key + test, small but not free |
-| `upload_begin` / `upload_commit` / `upload_finish` | none of the three exists. The one-shot `upload` runs the same steps in one call, so the only reason to add them is a resumable upload, which is a sidecar feature | large, and not worth it for parity alone |
-| `channels_page`, `prefs_get`, `notify_settings_get`, `prefs_set`, `notify_settings_set`, `search_files` | these are the alias table, and the aliases are **not in the sidecar either** - only `subscribe_thread` of that table exists. So the table is a claim about the sidecar rather than a wiring gap | either add the aliases to `commands.go` or delete the table; an hour either way, and the second is honest |
-| `own_profile` | not in the sidecar. The row already says the sidebar carries `me`, so the command has no purpose | delete the row |
+Written as prose rather than a table, because a line that starts with a pipe and a backtick is a
+parity row as far as the guard is concerned, and these are not rows.
+
+- **`login`** - nothing to wire; the command is real (`client.go:160`, `270`). Its row's claim that it
+  answers `use_cli` is the one thing to settle, and that is live-session question 7 in `audits.md`
+  37.4. Cost: none, or one sign-in.
+- **`disconnect`** - the command does not exist. Wiring it means a `disconnect` case in `client.go`'s
+  switch that closes the named workspace's socket, a key for it, and a test. A new command rather
+  than a wiring: small, but not free, and it is the only row here a person could plausibly want.
+- **`upload_begin`, `upload_commit`, `upload_finish`** - none of the three exists, and the one-shot
+  `upload` runs the same steps in one call. The only reason to add them is a resumable upload, which
+  is a sidecar feature. Cost: large, and not worth it for parity alone.
+- **the six aliases** - deleted from this page on 2 January: they are not in the sidecar either, so
+  the table was a claim about it rather than a gap. The decision is that aliases are not a parity
+  goal.
+- **`own_profile`** - deleted on 2 January. The sidebar already carries `me`, so the command has no
+  purpose and the row would never close.
 
 ### the settings pane, which this page says is wired and is not
 
@@ -147,3 +158,14 @@ Pointing both guards at `commands.go` plus `client.go` is the fix, and it is two
 lines and a map-key extractor - but it changes what "a real sidecar command" means, and eleven rows
 would then fail for a true reason instead of a false one. That is the owner's call, not a patch to
 make at 16:20.
+
+### what is left on this page, after the decisions
+
+Rows: `disconnect`, `login`, `upload_begin`, `upload_commit`, `upload_finish`. Of those, only `login`
+is a command the sidecar answers, so once the guards read `commands.go` and `client.go` this page will
+be red on four rows for a true reason - the honest state, and better than a page that is red because
+the checker is looking at a file with no commands in it.
+
+The guard repoint itself is not in this commit: both tests in `crates/oblak/src/main.rs` have to be
+read whole before they are edited, and half-reading a test that is supposed to catch loose checks is
+how the loose check got there. It is the next piece of work on this page.
