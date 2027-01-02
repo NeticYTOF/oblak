@@ -79,12 +79,12 @@ dies rather than growing a buffer. Full definition in [protocol.md](protocol.md)
 
 | State | Owner | Disk |
 |---|---|---|
-| Session (token, cookie, team, user) | sidecar | `%LOCALAPPDATA%\oblak\session\<team>.json`, DPAPI-encrypted |
+| Session (token, cookie, team, user) | sidecar | `%APPDATA%\oblak\session\<team>.json` (os.UserConfigDir), DPAPI-encrypted |
 | Messages, channels, users, threads | UI | memory only, a window of each |
 | Drafts | UI | `%APPDATA%\oblak\state.json` |
 | Sidebar folds, last open channel, pictures on or off | UI | same file. Read cursors are Slack's |
 | Decoded images | UI | memory only, LRU with a byte budget |
-| Downloaded files | UI | `%LOCALAPPDATA%\oblak\files\` on explicit save only |
+| Downloaded files | UI | `~/Downloads` by default (`files.go:148`), or the path asked for |
 | Logs | both | `%LOCALAPPDATA%\oblak\log\`, rotated, capped |
 
 The sidecar keeps nothing on disk except the session record. Everything else is

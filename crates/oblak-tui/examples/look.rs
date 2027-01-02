@@ -4,7 +4,7 @@
 //! `cargo run --release -p oblak-tui --example look -- koi 140x44 [main|side|thread|themes|jump|help|empty|dms|more|message|emoji|names|slash|signin]`
 //! `cargo run --release -p oblak-tui --example look -- pace 200x60`
 
-use oblak_tui::app::{At, Focus, OverlayKind, SignIn, Tab};
+use oblak_tui::app::{At, Focus, SignIn};
 use oblak_tui::cards::Show;
 use oblak_tui::{Look, fixture, ui};
 use ratatui::Terminal;
@@ -36,23 +36,21 @@ fn main() {
     }
     let mut app = fixture::app();
     app.theme.wear(Look::named(&args[0]).expect("a look"));
-    let last = app.messages.last().expect("a message");
+    let last = app.messages().last().expect("a message");
     let at = At { channel: last.channel_id.clone(), ts: last.ts.clone() };
+    // Only the variants this branch can reach: `open_thread`, `open_overlay` and `show(Tab)`
+    // are not on it, so the frames that needed them are gone rather than left to fail the
+    // build of the example. They come back with the pass that puts those methods on App.
     match args.get(2).map(String::as_str) {
         Some("main") => (app.focus, app.msg_cursor) = (Focus::Main, 6),
         Some("side") => (app.focus, app.cursor) = (Focus::Sidebar, 5),
-        Some("thread") => app.open_thread(3),
         Some("more") => app.show_card(Show::Everything),
         Some("message") => app.show_card(Show::Message(at)),
         Some("emoji") => app.show_card(Show::Emoji(at)),
         Some("names") => app.write(|draft| draft.push_str("ask @")),
         Some("slash") => app.write(|draft| draft.push('/')),
         Some("signin") => app.sign_in = Some(SignIn::default()),
-        Some("themes") => app.open_overlay(OverlayKind::Themes),
-        Some("jump") => app.open_overlay(OverlayKind::Switcher),
-        Some("help") => app.open_overlay(OverlayKind::Help),
-        Some("empty") => app.messages.clear(),
-        Some("dms") => app.show(Tab::Dms),
+        Some("empty") => { app.take_messages(); },
         _ => app.draft = "looks *so* good, merging".into(),
     }
     let mut last = None;

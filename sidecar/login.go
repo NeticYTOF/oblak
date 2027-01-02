@@ -125,7 +125,32 @@ func (s *loginSession) Close() {
 		_ = s.cmd.Process.Kill()
 		_, _ = s.cmd.Process.Wait()
 	}
-	_ = os.RemoveAll(s.profile)
+	// The browser's own child processes outlive the process this sidecar
+	// started, and for a moment they still hold files in the profile. Deleting
+	// once and ignoring the error is how a throwaway profile holding a live
+	// Slack session stays on disk, which is the one thing this file promises
+	// not to leave behind.
+	if err := removeProfile(s.profile); err != nil {
+		fmt.Fprintf(os.Stderr, "could not delete the login profile at %s: %v\n", s.profile, err)
+		fmt.Fprintln(os.Stderr, "it holds a slack session; delete that folder by hand.")
+	}
+}
+
+// removeProfile deletes a browser profile, retrying while the browser's children
+// let go of it. Twenty tries over two seconds, then it gives up and says so.
+func removeProfile(dir string) error {
+	return removeProfileWith(dir, os.RemoveAll, time.Sleep)
+}
+
+func removeProfileWith(dir string, remove func(string) error, sleep func(time.Duration)) error {
+	var err error
+	for i := 0; i < 20; i++ {
+		if err = remove(dir); err == nil {
+			return nil
+		}
+		sleep(100 * time.Millisecond)
+	}
+	return err
 }
 
 type cdpTarget struct {
@@ -225,6 +250,25 @@ type browserCookie struct {
 	Domain string `json:"domain"`
 }
 
+// cookies reads the browser's cookies. Storage.getCookies is the call CDP keeps and
+// Network.getAllCookies the one it deprecated; whichever answers is used, and a call that
+// has stopped existing says so in its own words rather than as "you did not sign in".
+func (c *cdp) cookies(ctx context.Context) ([]browserCookie, error) {
+	var now struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if err := c.call(ctx, "Storage.getCookies", nil, &now); err == nil {
+		return now.Cookies, nil
+	}
+	var old struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if err := c.call(ctx, "Network.getAllCookies", nil, &old); err != nil {
+		return nil, fmt.Errorf("could not read the browser's cookies at all: %w", err)
+	}
+	return old.Cookies, nil
+}
+
 // capture reads the d cookie and the workspace tokens from the signed-in tab.
 func (s *loginSession) capture(ctx context.Context) ([]session, error) {
 	target, err := s.slackTarget()
@@ -237,14 +281,12 @@ func (s *loginSession) capture(ctx context.Context) ([]session, error) {
 	}
 	defer c.conn.Close()
 
-	var cookies struct {
-		Cookies []browserCookie `json:"cookies"`
-	}
-	if err := c.call(ctx, "Network.getAllCookies", nil, &cookies); err != nil {
+	cookies, err := c.cookies(ctx)
+	if err != nil {
 		return nil, err
 	}
 	var dCookie string
-	for _, ck := range cookies.Cookies {
+	for _, ck := range cookies {
 		if ck.Name == "d" && strings.Contains(ck.Domain, "slack.com") {
 			dCookie = ck.Value
 			break

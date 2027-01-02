@@ -101,9 +101,9 @@ fn inline(app: &App, text: &str, base: Style) -> Vec<(String, Style)> {
             '@' if opens => {
                 let name = word(&rest[1..]);
                 let known = matches!(name, "here" | "channel" | "everyone")
-                    || name == app.name_of(&app.me)
-                    || app.people.values().any(|known| known.shown == name || known.handle == name)
-                    || app.groups.iter().any(|(_, handle)| handle == name);
+                    || name == app.name_of(app.my_id())
+                    || app.people.values().any(|known| known.shown() == name || known.handle == name)
+                    || app.groups.iter().any(|(_, handle, _)| handle == name);
                 (known && !name.is_empty()).then(|| (vec![mention(app, name)], name.len() + 1))
             }
             '#' if opens => {
@@ -158,7 +158,7 @@ fn link(app: &App) -> Style {
 
 fn mention(app: &App, name: &str) -> (String, Style) {
     let theme = &app.theme;
-    let ours = name == app.name_of(&app.me) || matches!(name, "here" | "channel" | "everyone");
+    let ours = name == app.name_of(app.my_id()) || matches!(name, "here" | "channel" | "everyone");
     let color = theme.color(if ours { Token::Accent } else { Token::Info });
     let style = Style::default().fg(color).bg(theme.wash(color, color, if ours { 0.24 } else { 0.12 }));
     (format!("@{name}"), if ours { style.add_modifier(Modifier::BOLD) } else { style })
@@ -172,7 +172,7 @@ fn reference(app: &App, inside: &str, base: Style) -> (String, Style) {
         None => (inside, None),
     };
     if let Some(id) = target.strip_prefix('@') {
-        return mention(app, label.unwrap_or_else(|| app.name_of(id)));
+        return mention(app, &label.map(str::to_string).unwrap_or_else(|| app.name_of(id)));
     }
     if let Some(id) = target.strip_prefix('#') {
         let name = label.filter(|label| !label.is_empty()).unwrap_or_else(|| {
@@ -182,7 +182,7 @@ fn reference(app: &App, inside: &str, base: Style) -> (String, Style) {
     }
     if let Some(what) = target.strip_prefix('!') {
         if let Some(group) = target.strip_prefix("!subteam^") {
-            let known = app.groups.iter().find(|(id, _)| id == group).map(|(_, handle)| handle.as_str());
+            let known = app.groups.iter().find(|(id, _, _)| id == group).map(|(_, handle, _)| handle.as_str());
             return mention(app, known.or(label).unwrap_or(group).trim_start_matches('@'));
         }
         return match label {
@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn a_message_can_be_one_line_or_what_was_written_or_only_its_links() {
         let mut app = fixture::app();
-        app.groups = vec![("S1".into(), "on-call".into())];
+        app.groups = vec![("S1".into(), "on-call".into(), "On-call".into())];
         let text = "*hi* <@U3>\n```a &lt; b```\nsee <https://a.dev/x?a=1&amp;b=2|the notes>, http://b.dev. <!subteam^S1> :wave::skin-tone-6:";
         assert_eq!(plain(&app, text), "hi @carol a < b see the notes (a.dev), http://b.dev. @on-call \u{1f44b}\u{1f3ff}");
         assert!(whole(&app, text).starts_with("*hi* @carol\n```a < b```\nsee the notes (https://a.dev/x?a=1&b=2), "));

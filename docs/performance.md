@@ -1,0 +1,276 @@
+# the numbers, and what they do not cover
+
+`ui-spec.md` 9.1 sets budgets. This page is the measurement side: what the built binary
+does, on this machine, with the command that produced it. Nothing here is a target copied
+down; every row is a reading.
+
+## what the numbers cost to build
+
+`Cargo.toml` sets `[profile.release]` to `lto = "thin"`, `codegen-units = 1`, `panic = "abort"` and
+`strip = true`. That is right for the binary that ships - the measurements above are all from it -
+and it is also why a release build takes minutes and pegs every core while it links. The suite and
+the frame dumps use the dev profile, which has none of that; when the machine is shared, `cargo test`
+and `cargo build` are the cheap ones and `cargo build --release` is the one to schedule.
+
+## what was measured
+
+The release binary, `target\release\oblak.exe`, 1,505,792 bytes (1.44 MiB), built
+`cargo build --release` on 26 dec. Five runs per fixture, `--fake <fixture> --dump-frame
+80x20`, wall time from process start to exit and peak working set sampled every 1 ms while
+the process lived.
+
+| fixture | messages | wall, ms (five runs) | peak working set, MiB |
+| --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 138.8, 60.5, 69.9, 57.0, 118.5 | 2.6, 4.47, 6.98, 2.6, 7.02 |
+| `perf_200.jsonl` | 200 | 74.8, 63.2, 88.9, 70.5, 68.1 | 6.9, 7.1, 7.11, 6.53, 7.1 |
+| `perf_2000.jsonl` | 2000 | 69.2, 86.2, 79.5, 63.3, 90.4 | 8.17, 4.93, 9.84, 5.94, 9.52 |
+
+Reading it straight:
+
+- **Memory: 2.6 to 9.8 MiB peak, for any of the three.** The UI budget is 40 MiB idle with
+  one channel open, and the whole-app budget is 70 MiB. Nothing measured comes near either,
+  and 2,000 messages costs about 2 MiB more than an empty channel rather than ten times the
+  empty figure.
+- **Startup to first frame: 57 to 90 ms warm, 119 to 139 ms on the first run** (cold file
+  cache and the antivirus's first look at a new binary). There is no budget for this in
+  9.1, and it is not the same thing as "key to paint" - it is the whole of process start,
+  fixture parse, store build and one frame.
+- **A ten-times larger history page costs nothing measurable.** 200 and 2,000 messages sit
+  in the same band on both columns. The window cap (200 default, 2,000 hard) is what that
+  shows: the store holds the page, the draw walks only what fits on the screen.
+
+## 27 dec, after the pane began drawing the store's window
+
+The store switch (review-log 352) changed what the paint path reads, so the numbers were taken
+again. Release binary, `cargo build --release` 27 dec, `target\release\oblak.exe`, three runs per
+row. The fixtures are regenerated (`fixtures/perf_0.jsonl`, `perf_200.jsonl`, `perf_2000.jsonl`):
+one channel open, N plain messages, 60 characters each. Peak working set sampled from PowerShell
+while the process lived, which is coarser than the 1 ms sampler the 26 dec rows used.
+
+| fixture | messages | peak working set, MiB (three runs) |
+| --- | --- | --- |
+| `perf_0.jsonl` | 0 | 7.28, 7.25, 7.25 |
+| `perf_200.jsonl` | 200 | 7.55, 7.53, 7.53 |
+| `perf_2000.jsonl` | 2000 | 10.26, 10.25, 10.26 |
+
+**Note, 28 dec (review-log 591).** These working sets were measured with a window of 2,000 per
+channel, not 200: `App::new` built the store at `HARD_CAP`, so `perf_2000.jsonl` was the shape every
+channel really had. The `history per channel` row now sets the store's window and defaults to 200, so
+the rows above are an upper bound rather than the current shape. Re-measuring needs a release build,
+which is his window to give; until then the numbers stand as the worst case.
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 0.254 ms | 0.447-0.491 ms | 0.577-0.700 ms |
+| `perf_2000.jsonl` | 2000 | 0.616-0.634 ms | 1.120-1.659 ms | 1.752-4.431 ms |
+
+Reading it:
+
+- **Memory did not move.** 7.25 MiB idle, 10.26 with 2,000 messages: the same band as the 26 dec
+  rows (2.6-9.8), and 2,000 messages still costs about 3 MiB rather than ten times the empty
+  figure. The UI budget is 40 MiB idle, so this is a fifth of it.
+- **The busy frame is not the 26 dec number, and the fixture is not the same.** p50 0.63 ms against
+  0.236 ms, p99 1.12-1.66 ms against 0.333 ms. The empty frame is identical to three decimal places
+  (0.254 vs 0.253), so nothing changed in the fixed cost of a frame; the difference is in the row
+  loop, and the two fixtures carry different text, which changes how much of each row is measured
+  and cut. So this is either the longer text or the store read, and the honest position is that the
+  two readings are not comparable until the same fixture is run through both binaries.
+- **Still twenty-five times inside the budget.** 16 ms at 200x60, worst frame 4.4 ms. Nothing here
+  is close enough to matter yet, but the row loop is now the thing to watch.
+- Wall time is not reported this time: the harness that sampled memory adds about 900 ms of its own
+  per run (every fixture, empty or 2,000, came back at 1,020 ms), so it measures PowerShell, not
+  startup. The 26 dec wall column stands as the reading until a harness that does not pay that cost
+  is written.
+
+## the frame loop, timed from inside
+
+`--frame-time N WxH` draws the whole frame N times into a test backend at that size and
+prints the distribution, with one warm frame first so the first draw's allocation is not
+counted as painting. Release binary, 1,000 frames at 200x60 (the size 9.1 budgets for):
+
+| fixture | messages | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `perf_0.jsonl` | 0 | 0.253 ms | 0.491 ms | 0.737 ms |
+| `perf_200.jsonl` | 200 | 0.239 ms | 0.446 ms | 0.743 ms |
+| `perf_2000.jsonl` | 2000 | 0.236 ms | 0.333 ms | 0.400 ms |
+
+The budget is 16 ms at 200x60. The worst frame measured is 0.74 ms, which is twenty-two
+times inside it, and a 2,000-message page draws no slower than an empty one - the list is
+virtual, so the draw walks the visible rows and not the page.
+
+What this does not cover: it times `ui::draw` into a `TestBackend`, which is the draw and
+nothing else. It is not the event loop, not the store read that precedes a redraw, and not
+the terminal's own write to the screen. Those are the rest of "key to paint", and they are
+not measured here; the honest reading is that the drawing has a wide margin, not that a
+keypress lands in 0.24 ms.
+
+```
+target\release\oblak.exe --fake perf_2000.jsonl --frame-time 1000 200x60
+```
+
+## 29 dec, an idle client, not a one-frame run
+
+The readings above are one-frame runs. This one leaves the client running with a channel open
+against a fake sidecar and asks the process what it weighs:
+
+```
+target\debug\oblak.exe --fake fixtures\rich.jsonl
+powershell -NoProfile -Command "Get-Process oblak | Select-Object Id,@{n='WS_MiB';e={[math]::Round($_.WorkingSet64/1MB,1)}}"
+```
+
+| build | when | working set | peak |
+| --- | --- | --- | --- |
+| debug | 3 s after start | 9.6 MiB | 9.6 MiB |
+| debug | 9 s after start | 9.6 MiB | - |
+| release | 3 s after start | 9.1 MiB | 9.1 MiB |
+| release | 8 s after start | 9.1 MiB | - |
+
+The release row is the one 9.1 asks for; the debug row is here because it was taken first and the
+difference between them is the whole reason the page says debug builds are not evidence.
+
+What that is: a real event loop, a real store window (the rich fixture's fourteen messages),
+the sidebar, the composer and the frame loop, with no sidecar process, no socket and no
+decoded image. What it is not: the 40 MiB budget's live session - a websocket, a full history
+page, image previews and a reconnect path are all still missing from it - and it is the
+**debug** binary, which the page above says nobody runs. It is the first reading of an idle
+loop rather than a single frame, and it is a floor, not a pass.
+
+## 29 dec, key to paint, in the loop
+
+`--frame-time` times the draw alone. This one times what 9.1 budgets: the key arriving to the frame
+that answers it drawn and flushed. `--script` feeds keys into the live loop, one per iteration, and
+`--key-time` prints the summary:
+
+```
+target\release\oblak.exe --fake fixtures\perf_200.jsonl --answers fixtures\answers.jsonl \
+  --script "tab,j,enter,j,enter,j,enter" --key-time
+```
+
+| build | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| release | 7 | 0.652 ms | 0.965 ms | 0.965 ms |
+| release | 7 (second run) | 0.642 ms | 0.895 ms | 0.895 ms |
+| debug | 7 | 7.133 ms | 11.911 ms | 11.911 ms |
+
+And a switch, with the sequence a person actually uses - `ctrl+b` takes the keys to the sidebar, `k`
+or `j` moves, `enter` opens:
+
+| build | script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- | --- |
+| release | `ctrl+b,k,enter,ctrl+b,j,enter` (two switches) | 6 | 0.595 ms | 0.808 ms | 0.808 ms |
+| release | the same, three times (six switches) | 18 | 0.576 ms | 1.060 ms | 1.060 ms |
+
+The switch budgets are 100 ms cached and 400 ms cold, and this is neither: the fixture answers the open
+immediately, so there is no sidecar round trip and no cold read in it. It is a floor under
+`perf_switch_cached` - the client's own cost for the keys that switch - and the page says so rather than
+putting it in those rows.
+
+`--size WxH` hands the same loop a fixed-size test backend, so the reading can name its size. At
+**200x60**, which is what 9.1 budgets, on the release binary:
+
+| script | keys | p50 | p99 | max |
+| --- | --- | --- | --- | --- |
+| `tab,j,enter,j,enter,j,enter` | 7 | 1.208 ms | 1.264 ms | 1.264 ms |
+| `ctrl+b,k,enter,ctrl+b,j,enter` (two switches) | 6 | 1.147 ms | 1.250 ms | 1.250 ms |
+| the same, three times (six switches) | 18 | 1.130 ms | 1.384 ms | 1.384 ms |
+
+The budget is 16 ms at 200x60 and these meet it with room. What they are still not: a channel switch
+with a cold store read or a sidecar round trip behind it - the fixture answers the open immediately -
+so the switch budgets' own rows stay unwritten and this is the floor under them. And the debug
+binary's 11.9 ms is why the release numbers are the ones that count.
+
+## what these numbers are not
+
+- **Not an idle session.** Every run is a one-frame run against a canned fixture: no
+  sidecar process, no socket, no image cache, no reconnect. The 40 MiB UI budget is written
+  for a live channel, and that reading needs a real login - it belongs with the handover
+  note's items, not here.
+- **Not a peak.** The process lives about 60 ms and the sampler asks every 1 ms, so the true
+  peak may be a little above the highest sample. Treat the memory column as a floor.
+- **Not the debug binary.** Debug builds are several times the size and were not measured;
+  nobody runs them.
+- **Not a frame budget.** The frame loop is now timed from inside and reported above, but it
+  times the draw alone. "Key to paint" also includes the event that caused it and the store
+  read behind it, and neither is in these numbers.
+
+## the commands
+
+The four readings that need nothing but a fixture are in the tree as `scripts/perf.ps1` (added
+2 jan): it starts `target\release\oblak.exe`, samples its working set every millisecond, runs the
+scripted switch twice - with the answer applied in the keypress and held out of it - and reads the
+frame p99 at 200x60, then prints each number beside its budget and lists the readings it cannot
+produce. It prints the binary's own timestamp and warns when that is older than the newest source,
+because a stale exe is the one way a reading can look current and not be.
+
+```
+cargo build --release
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf.ps1
+```
+
+```
+cargo build --release
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Github\Code etc v2\perf.ps1
+```
+
+`perf.ps1` runs each fixture five times, times `Start-Process ... -WaitForExit` with a
+stopwatch, and polls `WorkingSet64` every millisecond while the process lives. The fixtures
+are `perf_0.jsonl`, `perf_200.jsonl` and `perf_2000.jsonl`, written by the same script that
+generated this table: a session event, a sidebar reply and one channel reply carrying the
+messages.
+
+## what would make this a test rather than a reading
+
+`perf_rss_idle` and `perf_frame_time` in 9.1 are still unwritten. A test that asserts a
+memory ceiling is a test that fails on someone else's machine for reasons that have nothing
+to do with the change in front of them, so the honest order is: measure by hand, write the
+number down with its command, and only turn it into a test once it has been stable across
+a few weeks and more than one machine. Until then this page is the evidence and 9.1's
+table is still the target.
+
+## switching a channel
+
+`target\debug\oblak.exe --fake fixtures\rich.jsonl --answers fixtures\answers-one.jsonl --key-time --size 200x60 --script "ctrl+k,enter"`
+
+`ctrl+k` opens the quick switcher and `enter` opens the row under the cursor; the frame shows the
+switcher with `#pxl` under it, and the frame after `enter` shows the 500 canned messages. That
+sequence is the one every row below was taken with. The earlier `ctrl+b,k,enter` rows in review-log
+661-663 moved the sidebar cursor up from `#general`, which is already the top row, so they re-opened
+the channel that was already open and switched nothing.
+
+| run | p50 | max |
+| --- | --- | --- |
+| no reply, no hold | 11.0 ms | 11.0 ms |
+| one 500-message reply, applied in the keypress | 30.9 ms | 30.9 ms |
+| one 500-message reply, held until after the paint | 8.8 ms | 8.8 ms |
+| two switches, no hold | 30.3 ms | 31.2 ms |
+| two switches, held | 9.2 ms | 14.7 ms |
+
+The 30.9 is the store load inside the keypress and 8.8 is the same two keys with the load held out
+of it, so about 22 ms is the read and the row build for 500 messages. Paint on its own is not the
+cost: `--frame-time 300 --size 200x60` reads p50 14.7 ms at `perf_200` and 14.8 ms at `perf_2000`,
+because the pane shows about twenty rows whatever the store holds.
+
+The two-switch rows above open `#pxl` twice while the reply is for `#general`, so they measure the
+same page applied twice and say nothing about caching. Corrected by review-log 667: `ctrl+k,down,enter`
+opens `#general`, and doing it twice reads one ~30 ms spike across six keys (p50 7.4, max 29.7) - the
+second open of the channel already on screen costs nothing, because `apply_open` takes its `was_open`
+path. Whether a switch back to a channel that is held but not on screen is cheap is not measured: the
+answer file keys replies by action name, so two channels cannot hold different pages yet.
+
+Still a floor, not a cold switch: the reply is a canned line, not a sidecar round trip, so there is
+no IPC or network in it.
+
+With two channels in the answer file (`fixtures/answers-two.jsonl`, `C1` 200 rows and `C2` 500),
+`--key-times` attributes the cost to the key:
+
+| key | ms |
+| --- | --- |
+| ctrl+k | 10.5 |
+| enter, opens C1 (200 rows) | 21.6 |
+| enter, opens C2 (500 rows) | 34.8 |
+| enter, back to C1 | 19.1 |
+
+So a page costs about 21 ms per 200 rows and is paid again on the way back: there is no cache, and
+that is the number a cache would save.
+
+

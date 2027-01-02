@@ -1,5 +1,6 @@
 /target
 sidecar/oblak-sidecar.exe
+sidecar/sidecar.exe
 sidecar/oblak-sidecar
 *.pdb
 *.log

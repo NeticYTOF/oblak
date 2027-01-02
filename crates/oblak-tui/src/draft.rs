@@ -17,7 +17,75 @@ impl From<&str> for Draft {
     }
 }
 
+impl From<String> for Draft {
+    fn from(text: String) -> Self {
+        Self { at: text.len(), text }
+    }
+}
+
+/// A draft reads as its own text: the composer slices it, trims it and asks its length, and
+/// none of that needs to know where the caret is.
+impl std::ops::Deref for Draft {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+/// A draft compares to the words it holds, so a test can ask whether it equals a string and
+/// mean what it says.
+impl PartialEq<&str> for Draft {
+    fn eq(&self, other: &&str) -> bool {
+        self.text == *other
+    }
+}
+
+impl PartialEq<String> for Draft {
+    fn eq(&self, other: &String) -> bool {
+        &self.text == other
+    }
+}
+
+impl PartialEq<str> for Draft {
+    fn eq(&self, other: &str) -> bool {
+        self.text == other
+    }
+}
+
 impl Draft {
+    /// The words as the composer editing code writes them: at a byte, with the caret clamped
+    /// inside the text afterwards. This branch keeps its caret in App, so these exist so that
+    /// code compiles against a Draft unchanged; they move nothing.
+    pub fn insert_str(&mut self, at: usize, text: &str) {
+        self.text.insert_str(at, text);
+        self.at = self.at.min(self.text.len());
+    }
+
+    pub fn insert(&mut self, at: usize, c: char) {
+        self.text.insert(at, c);
+        self.at = self.at.min(self.text.len());
+    }
+
+    pub fn replace_range(&mut self, range: std::ops::Range<usize>, with: &str) {
+        self.text.replace_range(range, with);
+        self.at = self.at.min(self.text.len());
+    }
+
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.at = 0;
+    }
+
+    /// Put this draft's own caret somewhere, clamped inside the text.
+    /// The composer keeps the caret in `App`, and the two disagreed: a newline went in at the
+    /// `App` caret while the draft's caret stayed where it was, so the next character typed with
+    /// the draft's own API landed before the newline. Shift+Enter then typing produced
+    /// "first linesecond line\n" instead of two lines.
+    pub fn move_to(&mut self, at: usize) {
+        self.at = at.min(self.text.len());
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

@@ -78,11 +78,14 @@ type demoSlack struct {
 	next       int
 	users      []obj
 	channels   []*demoChannel
+	drafts     []obj
 	saved      []obj
 	scheduled  []obj
 	reminders  []obj
 	files      []obj
 	uploads    map[string]obj
+	blobs      map[string][]byte // what went up, so a download of it is those bytes
+	mimes      map[string]string
 	sockets    map[*websocket.Conn]*sync.Mutex
 	snooze     int64
 }
@@ -109,7 +112,8 @@ func startWorkspace(team, name string, talks bool) (*demoSlack, error) {
 	d := &demoSlack{
 		team: team, name: name, words: "ferry",
 		base: "http://" + ln.Addr().String(), talks: talks, quit: make(chan struct{}),
-		uploads: map[string]obj{}, sockets: map[*websocket.Conn]*sync.Mutex{},
+		uploads: map[string]obj{}, blobs: map[string][]byte{}, mimes: map[string]string{},
+		sockets: map[*websocket.Conn]*sync.Mutex{},
 	}
 	if team == "T1" {
 		d.furnish()
@@ -493,6 +497,21 @@ func (d *demoSlack) serveFile(rw http.ResponseWriter, r *http.Request) {
 		_, _ = rw.Write([]byte("<html>sign in</html>"))
 		return
 	}
+	// an upload comes back as the bytes that went up, not as a picture of something else
+	if id := strings.TrimPrefix(r.URL.Path, "/file/"); id != r.URL.Path {
+		d.mu.Lock()
+		body, ok := d.blobs[id]
+		mime := d.mimes[id]
+		d.mu.Unlock()
+		if ok {
+			if mime == "" {
+				mime = "application/octet-stream"
+			}
+			rw.Header().Set("Content-Type", mime)
+			_, _ = rw.Write(body)
+			return
+		}
+	}
 	if strings.HasSuffix(r.URL.Path, ".txt") {
 		rw.Header().Set("Content-Type", "text/plain")
 		_, _ = rw.Write([]byte("back off, then try again.\nnever hammer.\nsay so when it breaks.\n"))
@@ -520,15 +539,17 @@ func (d *demoSlack) serveFile(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (d *demoSlack) serveUpload(rw http.ResponseWriter, r *http.Request) {
-	n, _ := io.Copy(io.Discard, r.Body)
 	id := strings.TrimPrefix(r.URL.Path, "/upload/")
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 8*1024*1024))
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if f, ok := d.uploads[id]; ok {
-		f["size"] = n
+	f, ok := d.uploads[id]
+	if !ok {
+		http.NotFound(rw, r)
 		return
 	}
-	http.NotFound(rw, r)
+	f["size"] = len(body)
+	d.blobs[id] = body
 }
 
 // ---- its web api ----
@@ -579,6 +600,63 @@ func (d *demoSlack) person(id string) obj {
 	return nil
 }
 
+// page cuts a list into the page a request asked for, the way Slack's cursor does: the cursor
+// is opaque to the caller and is an offset here, and it is empty when the list is finished.
+// Slack's docs for conversations.list, users.list and conversations.members all say the
+// answer carries `response_metadata.next_cursor`, and a fake that never sends one cannot show
+// a caller that stopped paging.
+func page[T any](all []T, f url.Values, limit int) ([]T, string) {
+	start := 0
+	if c := f.Get("cursor"); c != "" {
+		if n, err := strconv.Atoi(c); err == nil && n > 0 {
+			start = n
+		}
+	}
+	if start > len(all) {
+		start = len(all)
+	}
+	end := start + limit
+	next := ""
+	if end < len(all) {
+		next = strconv.Itoa(end)
+	} else {
+		end = len(all)
+	}
+	return all[start:end], next
+}
+
+// ---- what is a guess ----
+//
+// Everything else in this file is answered from Slack's own method docs, and a wrong shape
+// here is a wrong test: conversations.history, conversations.replies, conversations.list,
+// conversations.members, conversations.info, users.list, users.info, users.getPresence,
+// dnd.info, chat.postMessage, chat.update, chat.delete, chat.getPermalink,
+// chat.scheduleMessage, chat.scheduledMessages.list, chat.deleteScheduledMessage,
+// reactions.add, reactions.remove, pins.add, pins.remove, pins.list, files.list, files.info,
+// files.getUploadURLExternal, files.completeUploadExternal, usergroups.list, reminders.add,
+// reminders.list, reminders.complete, auth.test, stars.add, stars.remove,
+// users.profile.set, users.prefs.set, users.setPresence, dnd.setSnooze, dnd.endSnooze,
+// emoji.list, conversations.open, conversations.create, conversations.invite,
+// conversations.kick, conversations.close, conversations.rename, conversations.setTopic,
+// conversations.setPurpose, conversations.archive, conversations.join, conversations.leave.
+//
+// These are **not** in Slack's public docs and are guesses, shaped from what this client
+// reads: client.userBoot, client.counts, search.modules, search.messages and search.files,
+// channels, people, subscriptions.thread.getView and .add/.remove/.mark, saved.list and
+// .add/.update/.delete, bookmarks.list and .add/.remove, users.channelSections.list,
+// chat.command, commands.list, and drafts.list and .create/.delete. A guess that is wrong
+// makes a test pass against a Slack that does not exist. The first real workspace settles
+// each one, and docs/audits.md 37.4 lists the ones that matter first.
+//
+// Read field by field against those docs on 1 Jan, and the documented answers carry every
+// field this client reads, with one exception that costs nothing: conversations.list does
+// not put `last_read` on a channel, and the client only takes it as an override on top of
+// client.counts, so a real workspace and this fake behave the same way. The message object
+// here carries reply_count, reply_users, client_msg_id, subscribed, last_read and pinned_to,
+// which the docs' example answer does not show; that example is one plain message, so it
+// settles none of them and they stay unverified rather than fixed. files.list pages with
+// `paging` (count, total, page, pages) and has no cursor, which is why this fake answers one.
+
 func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 	id := f.Get("channel")
 	if id == "" {
@@ -625,7 +703,10 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 			return nil, map[string]string{"chat.update": "cant_update_message", "chat.delete": "cant_delete_message"}[method]
 		}
 		if method == "chat.update" {
-			m.Text, m.Edited = f.Get("text"), obj{"user": demoMe, "ts": m.TS}
+			// the edit's own time, not the message's: slack puts when it was edited in edited.ts
+			now := time.Now().UnixMicro()
+			edited := fmt.Sprintf("%d.%06d", now/1e6, now%1e6)
+			m.Text, m.Edited = f.Get("text"), obj{"user": demoMe, "ts": edited}
 			d.mu.Unlock()
 			d.tellMsg(ch, m, "message_changed")
 			return obj{"ts": m.TS}, ""
@@ -688,6 +769,49 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 			d.post(ch, &demoMsg{User: demoMe, Subtype: "channel_topic", Text: "set the channel topic: " + f.Get("topic")})
 		}
 		return obj{"channel": about}, ""
+	case "drafts.create":
+		text := draftText(json.RawMessage(f.Get("blocks")))
+		channel, thread := "", ""
+		var dest []draftDestination
+		_ = json.Unmarshal([]byte(f.Get("destinations")), &dest)
+		if len(dest) > 0 {
+			channel, thread = dest[0].ChannelID, dest[0].ThreadTS
+		}
+		if channel == "" || text == "" || f.Get("is_from_composer") == "" {
+			return nil, "invalid_arguments"
+		}
+		d.mu.Lock()
+		d.next++
+		one := obj{"id": fmt.Sprintf("DR%d", d.next), "channel_id": channel, "text": text,
+			"date_created": time.Now().Unix(), "date_updated": time.Now().Unix()}
+		if thread != "" {
+			one["thread_ts"] = thread
+		}
+		d.drafts = append(d.drafts, one)
+		d.mu.Unlock()
+		return obj{"draft": one}, ""
+	case "drafts.list":
+		d.mu.Lock()
+		all := make([]obj, len(d.drafts))
+		copy(all, d.drafts)
+		d.mu.Unlock()
+		return obj{"drafts": all}, ""
+	case "drafts.delete":
+		id := f.Get("draft_id")
+		d.mu.Lock()
+		found := false
+		for i, one := range d.drafts {
+			if one["id"] == id {
+				d.drafts = append(d.drafts[:i], d.drafts[i+1:]...)
+				found = true
+				break
+			}
+		}
+		d.mu.Unlock()
+		if !found {
+			return nil, "draft_not_found"
+		}
+		return obj{}, ""
 	case "users.profile.set":
 		var p obj
 		_ = json.Unmarshal([]byte(f.Get("profile")), &p)
@@ -741,12 +865,34 @@ func (d *demoSlack) api(method string, f url.Values) (obj, string) {
 			ch.notify = f.Get("value")
 		}
 		d.mu.Unlock()
-		d.tell(obj{"type": "star_added"})
+		// a star is told about, and says what was starred. a notification preference is not a
+		// star: slack pushes no event for one, so neither does this.
+		switch method {
+		case "stars.add":
+			d.tell(obj{"type": "star_added", "item": obj{"type": "channel", "channel": ch.id}})
+		case "stars.remove":
+			d.tell(obj{"type": "star_removed", "item": obj{"type": "channel", "channel": ch.id}})
+		}
 		return nil, ""
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.look(method, ch, f)
+}
+
+// whenOf is a message's ts as unix seconds.
+func whenOf(ts string) int64 {
+	n, _ := strconv.ParseInt(strings.SplitN(ts, ".", 2)[0], 10, 64)
+	return n
+}
+
+// dayOf is a search date like 2026-12-01 as unix seconds, or 0 when it is not one.
+func dayOf(text string) int64 {
+	t, err := time.Parse("2006-01-02", text)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
 }
 
 // look is every method that only reads, or that nobody else hears about.
@@ -783,7 +929,24 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		return obj{"channels": channels, "ims": ims, "starred": starred, "subteams": obj{"self": []string{"S01"}},
 			"prefs": obj{"muted_channels": strings.Join(muted, ","), "all_notifications_prefs": string(all), "highlight_words": d.words}}, ""
 	case "client.counts":
-		out := obj{"threads": obj{"has_unreads": false, "mention_count": 0}}
+		// a followed thread is unread when a reply in it is newer than the channel's read mark
+		threads, mentions := false, 0
+		for _, c := range d.channels {
+			for _, m := range c.msgs {
+				if !m.Subscribed || m.ThreadTS != m.TS {
+					continue
+				}
+				for _, r := range c.msgs {
+					if r.ThreadTS == m.TS && r.TS > c.read {
+						threads = true
+						if strings.Contains(r.Text, "<@"+demoMe+">") {
+							mentions++
+						}
+					}
+				}
+			}
+		}
+		out := obj{"threads": obj{"has_unreads": threads, "mention_count": mentions}}
 		for _, kind := range []string{"channels", "ims", "mpims"} {
 			list := []obj{}
 			for _, c := range d.channels {
@@ -807,6 +970,34 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 			{"channel_section_id": "S2", "type": "channels", "next_channel_section_id": "S3"},
 			{"channel_section_id": "S4", "type": "recent_apps"},
 		}}, ""
+	case "search.modules":
+		// private: the channel browser and the people picker ask slack's own search box first.
+		// without it the demo always fell back to conversations.list, so the browser's search
+		// path was never the one the demo exercised.
+		var items []obj
+		switch f.Get("module") {
+		case "channels":
+			for _, c := range d.channels {
+				if c.user != "" || c.group || !strings.Contains(strings.ToLower(c.name), query) {
+					continue
+				}
+				items = append(items, obj{"id": c.id, "name": c.name, "is_member": c.member,
+					"member_count": len(c.members), "topic": obj{"value": c.topic}, "purpose": obj{"value": c.purpose}})
+			}
+		case "people":
+			for _, u := range d.users {
+				if !strings.Contains(strings.ToLower(u["name"].(string)), query) {
+					continue
+				}
+				items = append(items, u)
+			}
+		default:
+			return nil, "unknown_method"
+		}
+		if items == nil {
+			items = []obj{}
+		}
+		return obj{"items": items}, ""
 	case "conversations.history":
 		var page []*demoMsg
 		older := false
@@ -834,16 +1025,37 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		slices.Reverse(page)
 		return obj{"messages": page, "has_more": older}, ""
 	case "conversations.replies":
-		var page []*demoMsg
-		for _, m := range ch.msgs {
-			if m.TS == f.Get("ts") || m.ThreadTS == f.Get("ts") {
-				page = append(page, m)
-			}
-		}
-		if len(page) == 0 {
+		// the root comes first, then the replies in the window asked for, and a limit is a limit:
+		// a fake that answers with the whole thread cannot show a caller that never pages
+		root := ch.find(f.Get("ts"))
+		if root == nil {
 			return nil, "thread_not_found"
 		}
-		return obj{"messages": page}, ""
+		var replies []*demoMsg
+		for _, m := range ch.msgs {
+			if m.ThreadTS != root.TS || m.TS == root.TS {
+				continue
+			}
+			if o := f.Get("oldest"); o != "" && m.TS <= o {
+				continue
+			}
+			if l := f.Get("latest"); l != "" && m.TS >= l {
+				continue
+			}
+			if c := f.Get("cursor"); c != "" && m.TS <= c {
+				continue
+			}
+			replies = append(replies, m)
+		}
+		// the cursor is opaque to a caller, so it can be the last ts handed out
+		next := ""
+		if len(replies) > limit {
+			replies = replies[:limit]
+			next = replies[len(replies)-1].TS
+		}
+		page := append([]*demoMsg{root}, replies...)
+		return obj{"messages": page, "has_more": next != "", "reply_count": len(replies),
+			"response_metadata": obj{"next_cursor": next}}, ""
 	case "conversations.info":
 		return obj{"channel": d.describe(ch)}, ""
 	case "conversations.mark":
@@ -854,7 +1066,8 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		if ch.user != "" {
 			who = []string{ch.user, demoMe}
 		}
-		return obj{"members": who}, ""
+		list, next := page(who, f, 200)
+		return obj{"members": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "conversations.invite":
 		ch.members = append(slices.Clone(ch.members), strings.Split(f.Get("users"), ",")...)
 		return obj{"channel": d.describe(ch)}, ""
@@ -911,9 +1124,11 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 				list = append(list, d.describe(c))
 			}
 		}
-		return obj{"channels": list}, ""
+		list, next := page(list, f, 200)
+		return obj{"channels": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "users.list":
-		return obj{"members": d.users}, ""
+		list, next := page(d.users, f, 200)
+		return obj{"members": list, "response_metadata": obj{"next_cursor": next}}, ""
 	case "users.info":
 		if u := d.person(f.Get("user")); u != nil {
 			return obj{"user": u}, ""
@@ -1010,11 +1225,27 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 	case "subscriptions.thread.mark":
 		return nil, ""
 	case "search.messages":
+		// in:, from:, before: and after: are the filters the search screen offers, so the fake
+		// understands all four. one that only knows in: hides every mistake in the other three.
 		found := []obj{}
-		in := ""
-		if rest, ok := strings.CutPrefix(query, "in:"); ok {
-			in, query, _ = strings.Cut(rest, " ")
+		in, from := "", ""
+		before, after := int64(0), int64(0)
+		var words []string
+		for _, part := range strings.Fields(query) {
+			switch {
+			case strings.HasPrefix(part, "in:"):
+				in = strings.TrimPrefix(part, "in:")
+			case strings.HasPrefix(part, "from:"):
+				from = strings.TrimPrefix(strings.TrimPrefix(part, "from:"), "@")
+			case strings.HasPrefix(part, "before:"):
+				before = dayOf(strings.TrimPrefix(part, "before:"))
+			case strings.HasPrefix(part, "after:"):
+				after = dayOf(strings.TrimPrefix(part, "after:"))
+			default:
+				words = append(words, part)
+			}
 		}
+		said := strings.ToLower(strings.Join(words, " "))
 		for _, c := range d.channels {
 			who := ""
 			if p := d.person(c.user); p != nil {
@@ -1024,7 +1255,22 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 				continue
 			}
 			for _, m := range c.msgs {
-				if strings.Contains(strings.ToLower(m.Text), query) {
+				if from != "" {
+					name := m.User
+					if p := d.person(m.User); p != nil {
+						name = p["name"].(string)
+					}
+					if !strings.EqualFold(name, from) && !strings.EqualFold(m.Username, from) {
+						continue
+					}
+				}
+				if before != 0 && whenOf(m.TS) >= before {
+					continue
+				}
+				if after != 0 && whenOf(m.TS) < after {
+					continue
+				}
+				if strings.Contains(strings.ToLower(m.Text), said) {
 					b, _ := json.Marshal(m)
 					var one obj
 					_ = json.Unmarshal(b, &one)
@@ -1045,13 +1291,13 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		return obj{"files": obj{"total": len(found), "matches": found}}, ""
 	case "files.list":
 		if ch == nil {
-			return obj{"files": d.files}, ""
+			return obj{"files": d.files, "paging": obj{"count": 100, "total": len(d.files), "page": 1, "pages": 1}}, ""
 		}
 		list := []obj{}
 		for _, m := range ch.msgs {
 			list = append(list, m.Files...)
 		}
-		return obj{"files": list}, ""
+		return obj{"files": list, "paging": obj{"count": 100, "total": len(list), "page": 1, "pages": 1}}, ""
 	case "files.info":
 		for _, file := range d.files {
 			if file["id"] == f.Get("file") {
@@ -1063,7 +1309,16 @@ func (d *demoSlack) look(method string, ch *demoChannel, f url.Values) (obj, str
 		d.next++
 		id := fmt.Sprintf("FN%d", d.next)
 		d.uploads[id] = obj{"id": id, "name": f.Get("filename"), "user": demoMe, "created": time.Now().Unix(),
-			"url_private_download": d.base + "/file/F2.txt"}
+			"url_private_download": d.base + "/file/" + id}
+		name := strings.ToLower(f.Get("filename"))
+		switch {
+		case strings.HasSuffix(name, ".png"):
+			d.mimes[id] = "image/png"
+		case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
+			d.mimes[id] = "image/jpeg"
+		case strings.HasSuffix(name, ".txt"):
+			d.mimes[id] = "text/plain"
+		}
 		return obj{"upload_url": d.base + "/upload/" + id, "file_id": id}, ""
 	case "usergroups.list":
 		return obj{"usergroups": []obj{{"id": "S01", "handle": "on-call", "name": "On call"}}}, ""

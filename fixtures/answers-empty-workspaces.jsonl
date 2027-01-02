@@ -1,0 +1,3 @@
+{"action":"Workspaces","reply":{"kind":"reply","id":9,"ok":true,"data":{"sessions":[]}}}
+{"action":"workspaces","reply":{"kind":"reply","id":9,"ok":true,"data":{"sessions":[]}}}
+{"action":"Sidebar","reply":{"kind":"reply","id":8,"ok":true,"data":{"sections":[],"channels":[],"me":{}}}}

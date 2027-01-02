@@ -2,7 +2,6 @@
 
 use super::{pill, side};
 use crate::app::{App, Hit, Overlay, OverlayKind, Place};
-use crate::keymap::HELP;
 use crate::paint;
 use crate::text::{fit, pad, width};
 use crate::theme::Token;
@@ -15,10 +14,8 @@ pub fn draw(buf: &mut Buffer, app: &App, open: &Overlay, area: Rect) -> Option<P
     match open.kind {
         OverlayKind::Themes => themes(buf, app, open, area),
         OverlayKind::Switcher => switcher(buf, app, open, area),
-        OverlayKind::Help => {
-            help(buf, app, area);
-            None
-        }
+        // the keys have a pane of their own, which can be searched
+        OverlayKind::Help => None,
         OverlayKind::List => items(buf, app, open, area),
         OverlayKind::Prompt => prompt(buf, app, open, area),
     }
@@ -210,9 +207,9 @@ fn switcher(buf: &mut Buffer, app: &App, open: &Overlay, area: Rect) -> Option<P
                 let (glyph, token) = crate::cards::presence_sign(person.presence);
                 let sign = Style { fg: Some(theme.color(token)), ..style };
                 let quiet = Style { fg: Some(theme.color(Token::Muted)), ..style }.remove_modifier(Modifier::BOLD);
-                let mut said = vec![Span::styled(format!("{glyph} "), sign), Span::styled(person.shown.clone(), style)];
-                if person.real != person.shown {
-                    said.push(Span::styled(format!("  {}", person.real), quiet));
+                let mut said = vec![Span::styled(format!("{glyph} "), sign), Span::styled(person.shown().to_owned(), style)];
+                if !person.real_name.is_empty() && person.real_name != person.shown() {
+                    said.push(Span::styled(format!("  {}", person.real_name), quiet));
                 }
                 paint::write(buf, line.x + 2, line.y, end, &said);
                 return;
@@ -242,41 +239,4 @@ fn switcher(buf: &mut Buffer, app: &App, open: &Overlay, area: Rect) -> Option<P
         }
     });
     Some(caret)
-}
-
-/// The keys, in as many columns as it takes and there is room for.
-fn help(buf: &mut Buffer, app: &App, area: Rect) {
-    const COLUMN: u16 = 50;
-    let theme = &app.theme;
-    let mut left: Vec<&(&str, &[(&str, &str)])> = HELP.iter().collect();
-    let all: usize = HELP.iter().map(|(_, keys)| keys.len() + 2).sum();
-    let columns = if all as u16 + 2 > area.height - 2 && area.width >= COLUMN * 2 + 4 { 2 } else { 1 };
-    // the sections stay whole, so the split is where the two sides are nearest
-    let tall = |sections: &[&(&str, &[(&str, &str)])]| sections.iter().map(|(_, keys)| keys.len() + 2).sum::<usize>();
-    let split = if columns == 1 { left.len() } else { (1..left.len()).min_by_key(|at| tall(&left[..*at]).max(tall(&left[*at..]))).unwrap_or(1) };
-    let right = left.split_off(split);
-    let rows = tall(&left).max(tall(&right)) as u16;
-    let card = middle(area, COLUMN * columns + 2, rows + 1);
-    paint::frame(buf, theme, card, theme.color(Token::BorderFocus));
-    app.mark(card, Hit::Nothing);
-    let last = card.bottom() - 1;
-    for (column, sections) in [left, right].iter().enumerate() {
-        let x = card.x + 3 + column as u16 * COLUMN;
-        let end = (x + COLUMN - 3).min(card.right() - 2);
-        let mut y = card.y + 1;
-        for (title, keys) in sections {
-            let mut line = |spans: &[Span]| {
-                if y < last {
-                    paint::write(buf, x, y, end, spans);
-                }
-                y += 1;
-            };
-            line(&[Span::styled(*title, theme.bold(Token::Accent))]);
-            for (key, does) in *keys {
-                let key = Span::styled(pad(key, 16), theme.style(Token::TextStrong));
-                line(&[key, Span::styled(*does, theme.style(Token::Muted))]);
-            }
-            line(&[]);
-        }
-    }
 }

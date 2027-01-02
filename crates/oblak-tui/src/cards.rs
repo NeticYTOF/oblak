@@ -94,8 +94,15 @@ pub enum Do {
     Jump { at: At, thread: Option<String> },
     React(At, String),
     Ask(&'static str, Value, String),
-    /// Ask first whether it is really wanted.
-    Sure(&'static str, Box<Do>),
+    /// Ask first whether it is really wanted. The question names what it is about, so it is
+    /// a String and not a literal: a confirmation that cannot say what it confirms is no
+    /// confirmation. The yes is tinted as a warning, because this is for the answers that
+    /// cannot be taken back.
+    Sure(String, Box<Do>),
+    /// Ask first, and the answer is not a warning: nothing is destroyed by it. Joining a
+    /// channel is the case this exists for - it is visible to other people, and it is undone
+    /// by leaving.
+    Confirm(String, Box<Do>),
     /// Take a line out of the card as well.
     Without(Box<Do>),
     Show(Show),
@@ -356,7 +363,7 @@ impl App {
 
     /// A message somewhere else, as a line that goes to it.
     fn found(&self, cmd: &str, data: &Value, message: &Message) -> Item {
-        let who = message.user_id.as_deref().map(|id| self.name_of(id)).or(message.bot_name.as_deref()).unwrap_or("someone");
+        let who = message.user_id.as_deref().map(|id| self.name_of(id)).or(message.bot_name.clone()).unwrap_or_else(|| "someone".to_string());
         let place = self.row_of(&message.channel_id).map_or_else(String::new, |row| format!("  {}", self.rows[row].title()));
         let at = At { channel: message.channel_id.clone(), ts: message.ts.clone() };
         // the root of a thread is in the thread too, but it is the channel it is found in
@@ -392,14 +399,14 @@ impl App {
         let Some(person) = self.people.get(id) else { return item("\u{25cb}", id, does) };
         let (sign, tint) = presence_sign(person.presence);
         let mut about = person.title.clone();
-        if !person.real.is_empty() && person.real != person.shown {
-            about = if about.is_empty() { person.real.clone() } else { format!("{}, {about}", person.real) };
+        if !person.real_name.is_empty() && person.real_name != person.shown() {
+            about = if about.is_empty() { person.real_name.clone() } else { format!("{}, {about}", person.real_name) };
         }
-        let status = match self.glyph(&person.emoji) {
+        let status = match self.glyph(person.emoji.as_deref().unwrap_or_default()) {
             Some(glyph) => format!("{glyph} {}", person.status),
             None => person.status.clone(),
         };
-        let name = if person.bot { format!("{}  app", person.shown) } else { person.shown.clone() };
+        let name = if person.is_bot { format!("{}  app", person.shown()) } else { person.shown().to_string() };
         item(sign, name, does).tint(tint).about(about).note(status)
     }
 
@@ -556,7 +563,7 @@ impl App {
         let at = self.teams.iter().position(|(id, _)| *id == self.team_id).unwrap_or(0);
         match self.teams.get((at + 1) % self.teams.len().max(1)).filter(|(id, _)| *id != self.team_id) {
             Some((id, _)) => self.run(Do::Team(id.clone())),
-            None => self.status = "there is no other workspace. ctrl p, Workspaces signs in to one".into(),
+            None => self.status = "there is no other workspace. run oblak-sidecar login to add one".into(),
         }
     }
 
@@ -568,7 +575,9 @@ impl App {
             .iter()
             .filter_map(|(key, text)| {
                 let (channel, root) = key.split_once(':').map_or((key.as_str(), None), |(channel, root)| (channel, Some(root)));
-                let place = self.rows[self.row_of(channel)?].title();
+                // a draft whose channel has left the sidebar is still a draft, and the list of
+                // what is half written is the one place it must not go missing from
+                let place = self.row_of(channel).map_or_else(|| channel.to_owned(), |at| self.rows[at].title());
                 let line = item("\u{270e}", place.clone(), Do::Draft(key.clone())).about(text.split_whitespace().collect::<Vec<_>>().join(" "));
                 let line = if root.is_some() { line.note("in a thread") } else { line };
                 Some((place, line.drop(Do::Without(Do::DropDraft(key.clone()).into()))))
@@ -589,7 +598,7 @@ impl App {
         }
         let Some(channel) = self.open_id().map(str::to_owned) else { return Err("no channel is open".into()) };
         let words = self.draft_mut().take();
-        let args = json!({"channel_id": channel, "thread_ts": self.thread, "paths": paths, "text": self.outgoing(&words)});
+        let args = json!({"channel_id": channel, "thread_ts": self.thread_root, "paths": paths, "text": self.outgoing(&words)});
         self.status = "uploading\u{2026}".into();
         self.ask_and("upload", args, "uploaded");
         self.overlay = None;
@@ -603,7 +612,7 @@ impl App {
             return Err("write the message first, then say when".into());
         }
         let Some(channel) = self.open_id().map(str::to_owned) else { return Err("no channel is open".into()) };
-        let args = json!({"channel_id": channel, "thread_ts": self.thread, "text": self.outgoing(&words), "at": at});
+        let args = json!({"channel_id": channel, "thread_ts": self.thread_root, "text": self.outgoing(&words), "at": at});
         self.ask_and("schedule", args, format!("it will be sent {}", when::soon(at)));
         self.draft_mut().take();
         Ok(())
@@ -619,10 +628,10 @@ impl App {
         let Some(message) = self.message(at).filter(|message| message.sending == Sending::Done) else { return };
         let same = |had: &str| had == name || (emoji::glyph(had).is_some() && emoji::glyph(had) == emoji::glyph(name));
         let had = message.reactions.iter().find(|had| same(&had.name));
-        let ours = had.is_some_and(|had| had.users.contains(&self.me));
+        let ours = had.is_some_and(|had| had.users.iter().any(|u| u == self.my_id()));
         // by the name it is already there under, or it would be there twice
         let name = had.map_or(name, |had| had.name.as_str()).to_owned();
-        let me = self.me.clone();
+        let me = self.my_id().to_string();
         self.change(at, |message| message.react(&name, &me, !ours));
         if !ours {
             self.used(&name);
@@ -647,15 +656,8 @@ impl App {
                     self.ask_and(cmd, args, said);
                 }
             }
-            Do::Sure(question, does) => {
-                self.list(question, vec![
-                    item("\u{2713}", "Yes", *does).tint(Token::Danger),
-                    item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into())),
-                ]);
-                if let Some(open) = &mut self.overlay {
-                    open.selected = 1;
-                }
-            }
+            Do::Sure(question, does) => self.ask_first(question, *does, true),
+            Do::Confirm(question, does) => self.ask_first(question, *does, false),
             Do::Without(does) => {
                 if let Some(open) = &mut self.overlay {
                     let at = open.card.items.iter().position(|item| {
@@ -697,12 +699,33 @@ impl App {
                     self.post(&message);
                 }
             }
-            Do::Forget(at) => self.remove(&at),
+            Do::Forget(at) => self.mark_deleted(&at),
             Do::ReadAll => {
-                let now = format!("{}.000000", chrono::Utc::now().timestamp());
+                // The newest message of each channel when the store holds one, and this
+                // machine's clock only where it does not. A clock ahead of Slack's sets a read
+                // position in the future, and every message in that channel is then older than
+                // it until the next one arrives - so the channel cannot show unread until
+                // Slack's own read event puts the position back. audits 35.3.
+                let clock = format!("{}.000000", chrono::Utc::now().timestamp());
                 for row in 0..self.rows.len() {
                     if self.rows[row].unread > 0 || self.rows[row].mention > 0 {
-                        self.mark_row(row, &now);
+                        let id = self.rows[row].id.clone();
+                        let newest = self
+                            .store
+                            .channel(&id)
+                            .and_then(|window| {
+                                window
+                                    .rows()
+                                    .iter()
+                                    .map(|m| m.ts.clone())
+                                    .max_by(|a, b| {
+                                        a.parse::<f64>()
+                                            .unwrap_or(0.0)
+                                            .total_cmp(&b.parse::<f64>().unwrap_or(0.0))
+                                    })
+                            })
+                            .unwrap_or_else(|| clock.clone());
+                        self.mark_row(row, &newest);
                     }
                 }
                 self.new_from = None;
@@ -727,7 +750,7 @@ impl App {
                 }
                 None => {
                     if self.open_id() == Some(&key) { self.close_thread() } else { self.go(&key) }
-                    self.focus = crate::app::Focus::Composer;
+                    self.composer_focus = true;
                 }
             },
             Do::DropDraft(key) => {
@@ -735,7 +758,7 @@ impl App {
                 let here = self.open_id().map(str::to_owned).unwrap_or_default();
                 if key == here {
                     self.draft.take();
-                } else if self.thread.as_ref().is_some_and(|root| key == format!("{here}:{root}")) {
+                } else if self.thread_root.as_ref().is_some_and(|root| key == format!("{here}:{root}")) {
                     self.reply_draft.take();
                 }
             }
@@ -752,6 +775,19 @@ impl App {
             Do::Help => self.open_overlay(OverlayKind::Help),
             Do::Restart => self.effects.push(Effect::Restart),
             Do::Quit => self.quit = true,
+        }
+    }
+
+    /// Two lines, and the cursor on the one that does nothing. `danger` tints the yes, and it
+    /// is for the questions whose answer cannot be taken back.
+    fn ask_first(&mut self, question: String, does: Do, danger: bool) {
+        let mut yes = item("\u{2713}", "Yes", does);
+        if danger {
+            yes = yes.tint(Token::Danger);
+        }
+        self.list(question, vec![yes, item("\u{2715}", "No, leave it", Do::Without(Do::Nothing.into()))]);
+        if let Some(open) = &mut self.overlay {
+            open.selected = 1;
         }
     }
 
@@ -802,9 +838,9 @@ impl App {
             Then::RemindAt(_) => ("Remind me about this", "in 2h, at 17:00, tomorrow 9am", None),
             Then::Status => ("Status", ":palm_tree: away for a while in 3h", None),
             Then::Date => ("Go back to a day", "yesterday, monday, 3 weeks ago, 2026-12-01", None),
-            Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords.join(", "))),
-            Then::Profile("title") => ("What you do", "your title", self.people.get(&self.me).map(|me| me.title.clone())),
-            Then::Profile(_) => ("What you are called", "your display name", self.people.get(&self.me).map(|me| me.shown.clone())),
+            Then::Keywords => ("Words that count as a mention", "ferry, release notes", Some(self.keywords().join(", "))),
+            Then::Profile("title") => ("What you do", "your title", self.people.get(self.my_id()).map(|me| me.title.clone())),
+            Then::Profile(_) => ("What you are called", "your display name", self.people.get(self.my_id()).map(|me| me.shown().to_string())),
         };
         self.prompt(title, hint, &now.unwrap_or_default(), then);
     }
@@ -912,15 +948,23 @@ impl App {
             }
             Show::SearchIn(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
-                let who = row.user_id.as_ref().and_then(|id| self.people.get(id)).map(|person| person.handle.clone());
+                let who = self.people.get(row.user.as_str()).map(|person| person.handle.clone());
                 let place = who.filter(|who| !who.is_empty()).map_or_else(|| format!("in:#{} ", row.name), |who| format!("in:@{who} "));
                 self.show_card(Show::Search);
                 self.edit_query(|query| query.push_str(&place));
             }
-            Show::Drafts => self.drafts_card(),
+            Show::Drafts => {
+                // the account's own drafts are asked for when the card opens: the card draws the
+                // local ones, and whoever draws the cloud ones beside them has the list by then
+                self.ask_cloud_drafts();
+                self.drafts_card();
+            }
             Show::Notify(channel) => {
                 let Some(row) = self.row_of(&channel).map(|at| self.rows[at].clone()) else { return };
-                let now = if row.notify.is_empty() { "default" } else { row.notify.as_str() };
+                // The level is not known: notify_settings was the manager's command and is on the
+                // port list (docs/manager-deletion.md), so nothing is marked current rather than
+                // "default" being claimed for a channel nobody asked about.
+                let now = "";
                 let items = [
                     ("everything", "Every message"), ("mentions", "Only what is meant for you"),
                     ("nothing", "Nothing"), ("default", "What goes for every other channel"),
@@ -942,7 +986,7 @@ impl App {
                     .iter()
                     .map(|(id, name)| {
                         let here = *id == self.team_id;
-                        let out = Do::Sure("Sign out of it here?", Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
+                        let out = Do::Sure("Sign out of it here?".into(), Do::Ask("logout", json!({"team_id": id}), format!("signed out of {name}")).into());
                         let does = if here { Do::Nothing } else { Do::Team(id.clone()) };
                         let there = self.elsewhere.get(id).copied().unwrap_or_default();
                         let note = match there {
@@ -982,7 +1026,7 @@ impl App {
             ("house_with_garden", "Working remotely", "at 23:59"),
         ];
         let mut items = vec![item("\u{2026}", "Something else\u{2026}", Do::Write(Then::Status))];
-        if self.people.get(&self.me).is_some_and(|me| !me.status.is_empty() || !me.emoji.is_empty()) {
+        if self.people.get(self.my_id()).is_some_and(|me| !me.status.is_empty() || me.emoji.is_some()) {
             items.push(item("\u{2715}", "Clear it", Do::Ask("set_status", json!({"emoji": "", "text": "", "at": 0}), "your status is cleared".into())));
         }
         for (name, words, until) in usual {
@@ -1024,8 +1068,8 @@ impl App {
                 Do::Ask("set_presence", json!({"state": if away { "auto" } else { "away" }}), if away { "you are active" } else { "you are away" }.into()),
             ),
             item("\u{25a0}", "Pause notifications", Do::Show(Show::Snooze)),
-            item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords.join(", ")),
-            item("@", "Your profile", Do::Show(Show::Person(self.me.clone()))),
+            item("@", "Words that count as a mention\u{2026}", Do::Write(Then::Keywords)).note(self.keywords().join(", ")),
+            item("@", "Your profile", Do::Show(Show::Person(self.my_id().to_string()))),
             item("\u{2713}", "Mark everything read", Do::ReadAll),
             item("\u{25a3}", "Workspaces", Do::Show(Show::Teams)).note("f6"),
             item("\u{25d0}", "Theme", Do::Themes).note("ctrl t"),
@@ -1046,15 +1090,15 @@ impl App {
         if !row.member {
             items.push(item("+", "Join it", Do::Ask("join", here.clone(), format!("you are in {}", row.title()))));
         }
-        if let Some(user) = &row.user_id {
-            items.push(item("@", "Their profile", Do::Show(Show::Person(user.clone()))));
+        if !row.user.is_empty() {
+            items.push(item("@", "Their profile", Do::Show(Show::Person(row.user.clone()))));
         }
         if row.is_channel() {
             items.push(item("\u{2263}", "Topic\u{2026}", Do::Write(Then::Topic(id()))).about(markup::plain(self, &row.topic)));
             items.push(item("\u{2263}", "Description\u{2026}", Do::Write(Then::Purpose(id()))).about(markup::plain(self, &row.purpose)));
         }
         if row.kind != RowKind::Dm {
-            let count = row.member_count.map_or_else(String::new, |count| count.to_string());
+            let count = if row.member_count == 0 { String::new() } else { row.member_count.to_string() };
             items.push(item("@", "Members", Do::Show(Show::Members(id()))).note(count));
         }
         if row.is_channel() {
@@ -1071,13 +1115,13 @@ impl App {
             item("\u{25a4}", "Files", Do::Show(Show::Files(Some(id())))),
             item("\u{2605}", if starred { "Take the star off" } else { "Star it" }, Do::Ask("star", with("on", !starred), if starred { "no longer starred" } else { "starred" }.into())),
             item("\u{25a0}", if row.muted { "Unmute it" } else { "Mute it" }, Do::Ask("mute", with("on", !row.muted), if row.muted { "unmuted" } else { "muted" }.into())),
-            item("\u{25a0}", "What makes a noise here\u{2026}", Do::Show(Show::Notify(id()))).note(row.notify.clone()),
+            item("\u{25a0}", "What makes a noise here\u{2026}", Do::Show(Show::Notify(id()))),
             item("\u{25be}", "Move to a section\u{2026}", Do::Show(Show::Sections(id()))),
             item("\u{25a2}", "Copy its link", Do::Copy(self.slack_url(channel), "copied the link")),
             item("\u{2197}", "Open it in Slack", Do::Open(self.slack_url(channel))).note("huddles, canvases"),
         ]);
         if row.is_channel() {
-            let sure = |question, cmd, said: &str| Do::Sure(question, Do::Ask(cmd, here.clone(), said.into()).into());
+            let sure = |question: &str, cmd, said: &str| Do::Sure(question.into(), Do::Ask(cmd, here.clone(), said.into()).into());
             items.push(item("\u{2263}", "Rename it\u{2026}", Do::Write(Then::Rename(id()))));
             if row.member {
                 items.push(item("\u{2715}", "Leave it", sure("Leave the channel?", "leave", "you have left")).tint(Token::Danger));
@@ -1097,7 +1141,7 @@ impl App {
             return self.list("This was not sent", items);
         }
         let here = json!({"channel_id": at.channel, "ts": at.ts});
-        let ours = message.user_id.as_deref() == Some(&self.me);
+        let ours = message.user_id.as_deref() == Some(self.my_id());
         let mut items = vec![
             item("\u{263a}", "Add a reaction", Do::Show(Show::Emoji(this()))).note("r"),
             item("\u{21b3}", "Reply in the thread", Do::Reply(this())).note("t"),
@@ -1116,7 +1160,7 @@ impl App {
             items.push(item("\u{2197}", "Links and files", Do::Show(Show::Links(this()))).note("o"));
         }
         if let Some(root) = message.thread_ts.clone().or((message.reply_count > 0).then(|| message.ts.clone())) {
-            let on = self.thread.as_ref() == Some(&root) && self.replies.subscribed;
+            let on = self.thread_root.as_ref() == Some(&root) && self.thread_following;
             let args = json!({"channel_id": at.channel, "root_ts": root, "on": !on});
             items.push(item("\u{25d4}", if on { "Stop following the thread" } else { "Follow the thread" }, Do::Ask("subscribe_thread", args, if on { "not following it" } else { "following it" }.into())));
         }
@@ -1132,7 +1176,7 @@ impl App {
 
     pub(crate) fn delete(&self, at: &At) -> Do {
         let gone = Do::Ask("delete", json!({"channel_id": at.channel, "ts": at.ts}), "deleted".into());
-        Do::Sure("Delete this message for everybody?", gone.into())
+        Do::Sure("Delete this message for everybody?".into(), gone.into())
     }
 
     /// Everything a message points to: what it is, and what opening it does.
@@ -1142,7 +1186,7 @@ impl App {
             .iter()
             .map(|file| {
                 let save = Do::Ask("save_file", json!({"file_id": file.id}), "saving\u{2026}".into());
-                item("\u{25a4}", file.name.clone(), save).note(format!("save, {}", text::size(file.bytes)))
+                item("\u{25a4}", file.name.clone(), save).note(format!("save, {}", text::size(file.size)))
             })
             .collect();
         for (url, label) in markup::links(&message.text) {
@@ -1173,11 +1217,11 @@ impl App {
             _ => "away",
         };
         items.push(item(sign, word, Do::Nothing).tint(tint));
-        if !person.status.is_empty() || !person.emoji.is_empty() {
-            items.push(item(self.glyph(&person.emoji).unwrap_or("\u{263a}"), person.status.clone(), Do::Nothing).note("status"));
+        if !person.status.is_empty() || person.emoji.is_some() {
+            items.push(item(self.glyph(person.emoji.as_deref().unwrap_or_default()).unwrap_or("\u{263a}"), person.status.clone(), Do::Nothing).note("status"));
         }
         for (name, what) in [
-            ("name", &person.real),
+            ("name", &person.real_name),
             ("handle", &format!("@{}", person.handle)),
             ("title", &person.title),
             ("pronouns", &person.pronouns),
@@ -1188,11 +1232,11 @@ impl App {
                 items.push(fact(name, what));
             }
         }
-        if !person.tz.is_empty() {
+        if !person.timezone.is_empty() {
             let there = chrono::Utc::now() + chrono::Duration::seconds(i64::from(person.tz_offset));
-            items.push(fact("their time", &format!("{}, {}", there.format("%H:%M"), person.tz)));
+            items.push(fact("their time", &format!("{}, {}", there.format("%H:%M"), person.timezone)));
         }
-        if user == self.me {
+        if user == self.my_id() {
             items.extend([
                 item("\u{263a}", "Set a status", Do::Show(Show::Status)),
                 item("\u{270e}", "Change your name\u{2026}", Do::Write(Then::Profile("display_name"))),
@@ -1203,8 +1247,8 @@ impl App {
             items.push(item("\u{25a4}", "Their files", Do::Show(Show::FilesOf(user.to_owned()))));
             if let Some(row) = self.open_row().filter(|row| row.is_channel()) {
                 let args = json!({"channel_id": row.id, "user_id": user});
-                let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown, row.title()));
-                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?", gone.into())).tint(Token::Danger));
+                let gone = Do::Ask("kick", args, format!("{} is out of {}", person.shown(), row.title()));
+                items.push(item("\u{2715}", format!("Remove from {}", row.title()), Do::Sure("Remove them from the channel?".into(), gone.into())).tint(Token::Danger));
             }
         }
         items
@@ -1213,20 +1257,20 @@ impl App {
     /// Start changing a message of ours.
     pub fn edit(&mut self, at: &At) {
         let Some(message) = self.message(at).cloned() else { return };
-        if message.user_id.as_deref() != Some(&self.me) || message.sending != Sending::Done {
+        if message.user_id.as_deref() != Some(self.my_id()) || message.sending != Sending::Done {
             self.status = "only what you wrote yourself can be changed".into();
             return;
         }
         // a reply is changed where replies are written, and the rest where they are
-        let in_thread = self.replies.messages.iter().any(|had| had.ts == at.ts);
-        if !in_thread && self.thread.is_some() {
+        let in_thread = self.thread_messages.iter().any(|had| had.ts == at.ts);
+        if !in_thread && self.thread_root.is_some() {
             self.close_thread();
         }
         self.keep_drafts();
         let words = self.editable(&message.text);
         *self.draft_mut() = Draft::from(words.as_str());
-        self.editing = Some(at.clone());
-        self.focus = crate::app::Focus::Composer;
+        self.editing = Some(at.ts.clone());
+        self.composer_focus = true;
     }
 
     /// Put things back as they were before a message was being changed.
@@ -1234,7 +1278,7 @@ impl App {
         if self.editing.take().is_none() {
             return;
         }
-        let key = match (&self.thread, self.open_id()) {
+        let key = match (&self.thread_root, self.open_id()) {
             (Some(root), Some(channel)) => format!("{channel}:{root}"),
             (None, Some(channel)) => channel.to_owned(),
             _ => String::new(),

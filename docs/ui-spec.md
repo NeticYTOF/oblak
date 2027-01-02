@@ -1,4 +1,10 @@
 # oblak - Slack in the terminal: UI specification
+> **What this document is, on this branch.** It was written against `merge/sessions-option1` on
+> 2 January 2027, and every file, symbol and line reference in it was checked against that tree on
+> that date (section 39 below has the result). Nothing in it has been compiled: the tree has not
+> been built since 09:00 that day, so a sentence here describes intent, not a running program.
+> Anything that is a plan rather than a description is marked as a plan where it stands.
+
 
 This document is the whole interface. Someone builds it from this and nothing
 else, without asking questions. If something here is wrong, the fix belongs in
@@ -123,6 +129,7 @@ Nothing in the interface names a colour. A widget asks for a token:
 |---|---|
 | `bg` | the paper, and words on anything solid |
 | `border`, `border_focus` | the card, rules / the composer at rest, popups, thumbs |
+| `accent_dim` | the accent at low weight, in the look's own palette. a theme file can set it; no widget asks for it yet |
 | `text`, `text_strong` | message bodies / names, titles, unread, the draft |
 | `muted`, `faint` | read channels, headings / times, hints, muted channels |
 | `accent` | the open channel, where the keys are, us, thread links, send |
@@ -226,12 +233,15 @@ Everything that can be clicked has a key.
 At narrow widths the frame gives up things in this order, and never in another
 order:
 
-1. Below about 120 columns: the thread opens *over* the conversation, and closes
-   back to it.
+1. When fewer than 78 columns are left beside the sidebar (about 111 columns of
+   window with the sidebar showing): the thread opens *over* the conversation, and
+   closes back to it.
 2. Below 100 columns: the sidebar is 22 columns and names truncate.
-3. Below 80 columns: the sidebar is there only while the keys are in it (`Ctrl+B`).
+3. Below 80 columns: the sidebar is there only while the keys are in it (`Ctrl+B`),
+   and it is 26 columns wide when it is.
 4. Below 60 columns: the rail goes.
-5. Below 14 rows: the top bar goes, and the composer loses its row of marks.
+5. Below 14 rows: the top bar goes. Below 16 rows the composer loses its row of
+   marks (`crates/oblak-tui/src/ui/write.rs`).
 
 Below 32x10 the app draws one line: `oblak needs a bigger window`.
 
@@ -257,23 +267,28 @@ a divider is a source of bugs for no gain.
 
 One vocabulary, used everywhere, so the user learns it once.
 
-| State | Where it appears | Words |
-|---|---|---|
-| connecting | status line left | `connecting to <team>…` |
-| live | status line left | `● <team>` in `ok` |
-| reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` |
-| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` |
-| rate limited | status line centre | `slack is rate limiting us, retrying in 12s` |
-| syncing a channel | channel header right | `⟳` |
-| loading older | top of message list | `↑ loading older…` then nothing |
-| no more history | top of message list, once | `start of channel` |
-| sending | message row, right | `✓` dim |
-| send failed | message row, right | `✕ failed, press Enter to retry` in `danger` |
-| someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` |
-| offline | status line left | `⚠ no network` |
-| empty channel | message area centre | `nothing here yet. say something.` |
-| no results | results pane centre | `no results for "<query>"` |
-| not a member | message area centre | `you're not in this channel. press ↵ to join.` |
+| State | Where it appears | Words | Built, 1 jan |
+|---|---|---|---|
+| connecting | status line left | `connecting to <team>…` | yes |
+| live | status line left | `● <team>` in `ok` | yes |
+| reconnecting | status line left + one toast | `⚠ reconnecting` then `back, catching up` | yes, without the toast |
+| session expired | full-pane, not a toast | `session expired. press ↵ to sign in again.` | other words: the status line |
+| rate limited | status line centre | `slack is rate limiting us, retrying in 12s` | other words: the status line |
+| syncing a channel | channel header right | `⟳` | not built |
+| loading older | top of message list | `↑ loading older…` then nothing | not built |
+| no more history | top of message list, once | `start of channel` | not built |
+| sending | message row, right | `✓` dim | yes |
+| send failed | message row, right | `✕ failed, press Enter to retry` in `danger` | other words: Enter opens the card, it does not retry |
+| someone typing | composer placeholder area | `alice is typing…` / `alice, bob and 2 others are typing…` | yes |
+| offline | status line left | `⚠ no network` | other words: `not connected` |
+| empty channel | message area centre | `nothing here yet. say something.` | yes |
+| no results | results pane centre | `no results for "<query>"` | not built |
+| not a member | message area centre | `you're not in this channel. press ↵ to join.` | other words: `you are not in that channel`, and joining asks first |
+
+**State, 1 jan:** the last column is what the program does today. `not built` means the
+state has no line of its own in the client. `other words` means it does, in the words
+quoted, and those are the words to build from. Where a row is not built, the state is
+either silent or lands in the status line.
 
 Rules:
 
@@ -290,8 +305,8 @@ Rules:
 - An overlay is a centred box, on the paper, outlined in the look's hand, one column of
   inner padding, never wider than 80% of the window and never taller than 80%.
 - Only one overlay at a time. Opening another replaces it.
-- `Esc` always closes. `Enter` activates the default action. `Tab` cycles focus
-  inside.
+- `Esc` always closes. `Enter` activates the default action. `Tab` moves down the
+  list.
 - The area outside is veiled halfway to the paper, except behind the themes.
 - A list overlay (switcher, search, picker) has a query line at the top, results
   below, and a footer with `↑↓ move · ⏎ choose · esc close`.
@@ -316,17 +331,22 @@ Rules:
 
 Only for things that cannot be undone or that other people will see:
 
-- Deleting a message (others see it gone). `delete this message? y/n`, with the
-  first line of the message quoted in `muted`.
-- Leaving a channel. `leave #general? y/n`.
-- Deleting a draft. No confirmation; undo for 5 seconds instead.
+- Deleting a message (others see it gone). The card asks `Delete this message for
+  everybody?`, answered with `Enter` to do it or `Esc` to leave it.
+- Leaving a channel. `Leave the channel?`, the same two answers.
+- Deleting a draft. No confirmation; undo for 5 seconds instead. Not built, 1 jan:
+  there is no undo, and no key throws a draft away either - `Ctrl+C` cancels an edit
+  and otherwise only says how to quit.
 
 Everything else is immediate and undoable by doing the opposite.
 
 ### 7.4 Toasts
 
 One line, bottom right, over the status line, 3 seconds,
-never more than one at a time. Used only for results that have no other home:
+never more than one at a time.
+
+**Not built, 1 jan:** there is no toast in `oblak-tui`. Results land in the status
+line, which is the thing this section says they must not do. Used only for results that have no other home:
 `copied link`, `saved to C:\Users\…\Downloads\x.png`, `reconnected`. Errors go in
 the status line or the message row, not in a toast.
 
@@ -340,9 +360,9 @@ the status line or the message row, not in a toast.
 4. Global keys.
 
 `Esc` always means "back one level": overlay -> close, thread -> close, sidebar
-focus -> main, otherwise nothing. `q` never quits from a screen where it could be
-typing; quitting is `Ctrl+Q` anywhere, with a confirm only if a draft is
-non-empty.
+focus -> the composer, otherwise nothing. `q` never quits from a screen where it could be
+typing; quitting is `Ctrl+Q` anywhere, at once: drafts are kept, so there is
+nothing to confirm.
 
 The keys as they are built. `F1` shows the same list, from `HELP` in
 `crates/oblak-tui/src/keymap.rs`.
@@ -363,6 +383,10 @@ F6            the next workspace
 F2  Ctrl+T    next theme, the list of themes
 F3            scenery on or off
 F1            help
+Ctrl+N        a new channel
+Ctrl+Shift+G  the workspace's user groups
+Ctrl+U  Ctrl+D  up or down one screen
+Alt+M         mute, or unmute, this channel
 Ctrl+Q        quit. Drafts are kept, so there is nothing to confirm
 Esc           back
 ```
@@ -404,6 +428,7 @@ Alt+Enter               in a thread: reply, and to the channel too
 Ctrl+O                  send a file
 Ctrl+↑                  change what you said last
 Ctrl+W  Ctrl+U          delete a word, a line
+Ctrl+C                  cancel an edit; it never throws the draft away
 Esc  ↑                  to the messages, the draft stays
 ```
 
@@ -427,11 +452,25 @@ names where it is enforced and how a test catches it.
 | Key to paint | ≤ 16 ms at 200x60 | frame loop | `perf_frame_time`, 1000 frames, p99 |
 | Channel switch, cached | ≤ 100 ms | `store::open_channel` | `perf_switch_cached` |
 | Channel switch, cold | ≤ 400 ms to first paint | `store` + sidecar | `perf_switch_cold` |
-| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap` |
-| Decoded image bytes | 32 MiB default, evicted LRU | `imgcache` | `test_image_budget` |
-| Sidecar cached channels | 4 x 200 messages | sidecar | `test_sidecar_cache_cap` |
-| Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `test_queue_overflow` |
-| History page | 50 default, 200 max | sidecar | `test_page_cap` |
+| Messages held per channel | 200 default, 2000 hard cap | `store::window` | `test_window_cap_keeps_the_newest_and_drops_the_oldest` |
+| Decoded image bytes | 48 pictures, flushed when full | `app.rs` | `pictures_are_bounded_by_a_count_and_a_flush` |
+| Sidecar cached channels | 4 x 200 messages | sidecar | `TestCacheCap` (sidecar, `client_test.go`) |
+| Event queue | 4096 frames, then coalesce/drop | `ipc::queue` | `TestQueueingNeverWaitsOnAStuckWriter`; **no test drives the queue to overflow** (2 jan) |
+| History page | 50 default, 200 max | sidecar | `TestPageCap` (sidecar, `api_test.go`); `test_page_cap` was the old name |
+
+**State on this branch, 1 jan:** almost every `perf_*` and `test_*` in the last column above
+is a name to write, not a name that exists. The three that do exist are `test_frame_limit`,
+`test_boot_commands`, and `pictures_are_bounded_by_a_count_and_a_flush`, which is the image
+budget's and was written 1 jan. Three of the module paths in the third column are not paths in
+this tree either: `store::window` was deleted (`docs/audits.md` 34), `imgcache` was never here
+and pictures are bounded by a count in `app.rs` (38), and `ipc::queue` is
+`crates/oblak/src/ipc.rs` (memory.md rule 6). The budgets themselves are still the budgets;
+what is missing is the instrument that would say whether they hold.
+
+**On this branch, 31 dec:** three rows above name things this tree does not have -
+`imgcache` (the decoded-image budget), the sidecar's caches, and the notifier's
+dedupe - and five of the test names in the table have no function here. The bounds
+that do hold, with the line that holds each one, are in `docs/audits.md`.
 
 ### 9.2 The boundaries
 
@@ -447,7 +486,9 @@ names where it is enforced and how a test catches it.
    there is a frame every 33 ms. Unfocused, or with the scenery off, nothing is drawn
    until something happens. Other timers are: websocket ping (sidecar), reconnect backoff,
    typing expiry, and a 60 s unread refresh after a reconnect. A `sleep(100ms)`
-   redraw loop is a bug.
+   redraw loop is a bug. The list above is what is allowed: two waits are compiled
+   today, both in `crates/oblak/src/ipc.rs`, and `crates/oblak/tests/timers.rs`
+   fails on any other.
 5. **Paint allocates per frame, not per message.** The frame buffer is reused;
    text is written into it. No `format!` inside the draw path for anything that
    repeats per row.
@@ -461,7 +502,9 @@ names where it is enforced and how a test catches it.
 
 - `rg "read_to_string|collect::<Vec" src/` in the message path: any whole-channel
   collect is a bug.
-- `rg "sleep\(" `: every hit must be one of the four allowed timers.
+- `rg "sleep\(" `: every hit must be one of the two waits in `crates/oblak/src/ipc.rs` (`last_words`
+and `Ipc::drop`). The rules allow up to five; two exist, and
+`crates/oblak/tests/timers.rs` fails on any other.
 - The frame loop must be the only caller of the paint functions.
 
 ## 10. The screens
@@ -498,6 +541,12 @@ After login, a workspace picker, because a person can be in several:
         ␣ toggle   ↵ add selected   esc cancel
 ```
 
+**Waiting, 2 jan**: the picker above is not built and cannot be yet. `connect_all`, the command that
+would bring several workspaces up, is answered only by the manager lineage (`runtime.go:2512`, `manager.connectAll`) and the
+workspace runtime has no case for it, and the sidecar's login emits prose (`login{text}`) and nothing
+else, so there is no `login{start}` and no `login{pick}` to open it. What exists is the sign-in card
+(`cards.rs:1002`) and one saved workspace, which is what `docs/spec-audit.md` describes.
+
 **States**
 
 - `no session`: the two-line menu above.
@@ -505,8 +554,9 @@ After login, a workspace picker, because a person can be in several:
   sidecar opens the window; the UI never draws a login form and never sees a
   password.
 - `validating`: `checking session…` per workspace, one line each.
-- `expired`: `session expired. press ↵ to sign in again.` A full pane, not a
-  toast, because nothing else works.
+- `expired`: `session expired. press ↵ to sign in again.` Not built as a pane, 1 jan: the status line
+  says `session expired: <team>`, and the error line says `slack has ended this session.
+  run oblak-sidecar login to sign in`. The full pane, with a key of its own, is not built.
 - `dead`: `couldn't reach slack. r to retry.` with the last error in `muted`.
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
   again.`
@@ -514,8 +564,10 @@ After login, a workspace picker, because a person can be in several:
 **Keys**: `↵` sign in / add selected, `␣` toggle, `Esc` cancel, `r` retry, `q`
 quit.
 
-**Data**: `login{start}`, `login{pick}`, `SessionState`, `Session`. The browser
-window is the sidecar's business; the UI only reports what the sidecar says.
+**Data**: `login{text}` - a line of prose, and the only login event there is. `login{start}` and
+`login{pick}` are not emitted anywhere; the browser window is the sidecar's business and the UI only
+reports what the sidecar says, which today is what the browser flow printed. `SessionState` and
+`Session` are right.
 
 ### 10.2 The shell: rail, sidebar, header
 
@@ -573,8 +625,10 @@ thread` and a `✕` hint.
 
 **Keys**: as 8.3.
 
-**Data**: `sidebar{}`, `channels_page{section_id, cursor}`, `Channel`, `Unread`,
-`User`, `directory{kind:"channels"|"users"}`, `conversation_open`.
+**Data**: `sidebar{}` (sections, channels, counts), `channel_upsert`, `message_new`,
+`directory{kind:"channels"|"users"}`. **Corrected 2 jan:** this line named `channels_page{section_id,
+cursor}` and `conversation_open`, which are manager-only - the workspace runtime answers the whole
+sidebar in one `sidebar` and keeps it current with `channel_upsert`.
 
 ### 10.3 The conversation
 
@@ -649,8 +703,8 @@ Rules that matter:
 **Keys**: as 8.4.
 
 **Data**: `conversation_open{channel_id}`, `history{channel_id, before}`,
-`HistoryPage`, `MessageNew`, `MessageChanged`, `MessageDeleted`,
-`ReactionsChanged`, `ReadStateChanged`, `TypingStart`, `Channel`, `Unread`.
+`HistoryPage`, `message_new`, `message_changed`, `message_deleted`,
+`reactions_changed`, `read_state_changed`, `typing_start`, `Channel`, `Unread`.
 
 ### 10.4 Threads
 
@@ -686,7 +740,7 @@ to the main list with the root selected.
 **Keys**: `t` or `Esc` close, `f` follow/unfollow, `j`/`k` move, `r` react, `e`
 edit own, `⌫` delete own, `Enter` in composer sends to the thread.
 
-**Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `ThreadUpsert`,
+**Data**: `thread{channel_id, root_ts}`, `ThreadPage`, `thread_upsert`,
 `subscribe_thread`, `send{thread_ts}`, `TypingStart{thread_ts}`.
 
 ### 10.5 The composer
@@ -707,13 +761,14 @@ edit own, `⌫` delete own, `Enter` in composer sends to the thread.
 - A reply context line above, when replying: `↩ alice: morning all` with `Esc` to
   drop it.
 - Attachment chips on their own line above the input: `screenshot.png 412 KB ✕`.
-- The character count appears only past 3500 of Slack's 4000.
+- The character count appears only past 3500 of Slack's 4000. Not built, 1 jan: the
+composer has no count, and `Enter` does not refuse a long message.
 - Formatting is Slack's own syntax typed directly: `*bold*`, `_italic_`,
   `` `code` ``, `>` quote, ```` ``` ```` blocks, `:emoji:`. Where Slack
   has a toolbar there is a row of the markers, each written in the style it makes.
 
 **Completion**: typing `@`, `#` or `:` opens an inline completion list above the
-composer (max 8 rows), filtered by what follows, `Tab`/`↑↓` to move, `Enter` to
+composer (max 8 rows), filtered by what follows, `↑↓` to move, `Tab` or `Enter` to
 accept, `Esc` to dismiss. Completion reads only users/channels/emoji already in
 the store, and schedules a directory page when the filter has no match.
 
@@ -737,9 +792,11 @@ the store, and schedules a directory page when the filter has no match.
 **Keys**: as 8.5. `Ctrl+J` also inserts a newline for terminals that swallow
 `Shift+Enter`.
 
-**Data**: `send{channel_id, text, thread_ts?, files[], client_id}`, `SendResult`,
-`upload_begin`/`upload_finish`, `edit`, `Draft` (store), `directory{kind:"users"}`,
-`directory{kind:"channels"}`, emoji from the store's emoji table.
+**Data**: `send{channel_id, text, thread_ts?, client_id}`, `edit`, `Draft` (store),
+`directory{kind:"users"}`, `directory{kind:"channels"}`, `upload` for files (its own command, not a field
+on `send`), emoji from the store's emoji table. **Corrected 2 jan:** `send_result` is manager-only - a
+send is a command here, and its failure is that command's own `ok:false` - and
+`upload_begin`/`upload_finish` exist nowhere.
 
 ### 10.6 The emoji picker
 
@@ -760,7 +817,7 @@ first, then the ones this workspace uses most, then categories by name search.
 they simply are not listed, with no error.
 
 **Data**: the store's emoji table (loaded once per session, cached), `react`,
-`unreact`, `ReactionsChanged`.
+`unreact`, `reactions_changed`.
 
 ### 10.7 Files, attachments, images
 
@@ -790,8 +847,11 @@ uploaded as-is; no clipboard image capture in v1.
 `failed` (`✕ failed, ⏎ retry`), `too big` (Slack's own limit, said plainly),
 `unsupported preview` (`no preview in a terminal`).
 
-**Data**: `FileRef`, `save_file{file_id, to_path}`, `upload_begin`,
-`upload_finish`, `FileShared`.
+**Data**: `save_file{file_id, to_path}` and `upload`, which is one command and answers when it is done.
+**Corrected 2 jan:** this line used to name `upload_begin`, `upload_finish` and `FileShared`, which
+nothing emits - a shared file arrives as a `message_new` with `files` in it. The `downloading (42%)`
+state above therefore cannot be drawn yet: no progress is reported, which is the `save_progress` gap in
+`docs/manager-deletion.md` seen from this side.
 
 ### 10.8 Search
 
@@ -812,7 +872,7 @@ uploaded as-is; no clipboard image capture in v1.
   which.
 - Filters are typed into the query as Slack syntax (`in:#general`, `from:@alice`,
   `before:2026-12-01`) and shown as chips under the query line when recognised.
-- Results are server-side, paged 20 at a time, loaded on `↓` past the last row.
+- Results are server-side, 40 at a time (the sidecar asks Slack for `count: 40`), loaded on `↓` past the last row.
   The query is not re-run on every keystroke: it runs on `Enter`, and a change to
   the query after results clears them.
 - `Enter` opens the result in place (channel + message selected), and `Esc`
@@ -845,7 +905,7 @@ from the previous query dimmed), `no results`, `rate limited` (status line),
 - Presence: `●` active, `○` away, `◌` do not disturb, `?` unknown.
 - `Enter` opens (or creates) the DM; `@` inserts a mention into the composer.
 
-**Data**: `person{user_id}`, `User`, `UserUpsert`, `PresenceChanged`,
+**Data**: `person{user_id}`, `User`, `user_upsert`, `presence_changed`,
 `conversations.open`.
 
 ### 10.10 DMs and group DMs
@@ -887,10 +947,12 @@ filters.
 - Unreads are per channel, collapsed to one row per channel with a count, and
   expand with `→` into the messages since the read cursor (loaded on demand, not
   fetched up front).
-- A `Mark all read` action exists behind a confirm.
+- A `Mark all read` action exists behind a confirm. **Waiting, 2 jan:** nothing sends
+  `mark_all_read` - not the loop, not the outbox - so the control is not drawn. The command is in the
+  sidecar (`commands.go:61`) and the appendix lists it against this screen.
 
 **Data**: `client.counts` via the sidecar's `sidebar{}`/`Unread`, `search` for
-mentions, `ThreadUpsert` for followed threads, `mark_read`.
+mentions, `thread_upsert` for followed threads, `mark_read`.
 
 ### 10.12 Message actions
 
@@ -928,23 +990,28 @@ one is too old`, and the composer closes with the text preserved as a draft.
 - Shown on DM rows and in the DM header. Not shown next to message senders; Slack
   itself only shows it in the DM list and profiles, and a column of dots in a
   channel is noise.
-- `PresenceChanged` updates the row in place. Presence is fetched only for DMs in
-  the visible sidebar range, never for the whole workspace.
+- `presence_changed` updates the row in place. **Corrected 2 jan:** nothing fetches presence. No path
+  sends the `presence` command, so a DM row shows a dot when Slack pushes one and nothing when it does
+  not. Fetching it for the DMs in the visible range, and never for the whole workspace, is what this
+  section asks for and what no code does yet.
 - Own presence is settable in settings (`active` / `away`) and through
   `set_presence`; the status line shows `◌ dnd` when a snooze is active.
 
 **Typing**
 
-- A `TypingStart` for the open channel replaces the composer's help line:
+- A `typing_start` for the open channel replaces the composer's help line:
   `alice is typing…`, `alice and bob are typing…`, `alice, bob and 2 others are
   typing…`. It clears on `expires_at` or when a message from that person arrives.
 - Typing in a thread shows only in that thread pane.
-- We send `typing{start}` on the first keystroke after 1 s of no input and
-  `typing{stop}` after 4 s idle or on send. Never more than one start per 4 s per
-  channel: Slack rate-limits it and it is rude.
+- We send `typing{start}` on the first keystroke after 1 s of no input, at most once
+  every 4 s (`main.rs:1852-1866`). **Corrected 2 jan:** there is no `typing{stop}`. The client asks for
+  one shape and `workspace.typing` (`commands.go:958`) sends one frame; Slack expires typing by itself,
+  so the screen is right and this sentence was describing a frame nothing sends. The thread is not
+  carried either: `thread_ts` is sent by the client and dropped by the handler, so typing in a thread
+  shows in the channel. **Waiting:** that two-line fix in the handler.
 - Typing indicators are never shown for the sidebar, only for what is open.
 
-**Data**: `TypingStart`, `typing`, `PresenceChanged`, `set_presence`,
+**Data**: `typing_start`, `typing`, `presence_changed`, `set_presence`,
 `User.presence`.
 
 ### 10.14 Notifications
@@ -966,14 +1033,16 @@ Rules:
 - Never notify for your own messages, edits, or reactions.
 - Honour Slack's own DND and per-channel mute: `m` on a channel mutes it, and a
   muted channel produces no bell, no title change and no toast.
-- Keywords: a config list, matched case-insensitively on word boundaries, treated
-  as a mention.
+- Keywords: Slack's own list, written with `set_keywords`, matched by Slack rather than here. It is
+  not a local config list; a second copy on this device would disagree with the one that decides.
 
 **Settings that affect it** live in 10.15: bell on/off, notify on `mentions |
 dms | all | nothing`, keywords, quiet hours.
 
-**Data**: `notify_settings_get`/`notify_settings_set`, `snooze`/`unsnooze`,
-`Unread`, `Channel.muted`.
+**Data**: `notify` (a channel's level, through `users.prefs.setNotifications`) and `snooze`
+(`minutes: 0` turns it off), `Unread`, `Channel.muted`. **Corrected 2 jan:** this line used to name
+`notify_settings_get`/`notify_settings_set` and `unsnooze`, which are manager methods the workspace
+runtime does not answer - a client asking gets `unknown_cmd`.
 
 ### 10.15 Settings
 
@@ -1023,8 +1092,10 @@ dms | all | nothing`, keywords, quiet hours.
 - `manage workspaces` opens the login flow again (10.1) for adding, not a fake
   list.
 
-**Data**: `prefs_get`/`prefs_set`, `set_status`, `set_presence`, `snooze`,
-`logout`, `diagnostics`, local `ui_state`.
+**Data**: `dnd`, `presence`, `set_status`, `set_presence`, `snooze`, `logout`, `diagnostics`
+(waiting), local `ui_state` for the rest. **Corrected 2 jan:** `prefs_get` is manager-only and
+`prefs_set` exists nowhere; the account rows come from the commands named here and the appearance and
+reading rows are local.
 
 ### 10.16 Diagnostics and help
 
@@ -1032,7 +1103,9 @@ dms | all | nothing`, keywords, quiet hours.
   version, session state, websocket state, last 20 errors with codes, current RSS
   of both processes, event queue depth, image cache bytes, store row counts. Read
   only, copyable with `y`. This is the screen that answers "why is it slow"
-  without a debugger.
+  without a debugger. **Waiting, 2 jan:** the key returns `Action::Diagnostics` and the arm is empty,
+  because the workspace's `diagnostics` answers a thinner shape than this list asks for
+  (`main.rs:1219-1227`). The pane is not drawn until one of the two moves.
 - **Help** (`?`): the keymap in the same groups as section 8, paged, searchable
   with `/`. One page of "what oblak cannot do" pointing at 3.2, so the answer is
   in the product, not in a conversation.
@@ -1084,8 +1157,9 @@ reply arrive live, kill the sidecar and watch it recover.
   sidecar replaced by a fake that replays protocol lines) and asserts the exact
   frame at 80x24, 120x40 and 200x60.
 - Memory and timing are measured, not estimated: `perf_rss_idle` and
-  `perf_frame_time` run on the fixture, and the numbers are printed in the commit
-  message.
+  `perf_frame_time` are meant to run on the fixture, and the numbers are meant to be printed in
+  the commit message. On this branch neither exists, so nothing in this document is measured yet -
+  see the note under the budget table.
 - Nothing is called working because it builds.
 
 ## 12. Appendix
@@ -1130,8 +1204,11 @@ These are real unknowns. Each has a fallback so the UI can be built now.
 
 Huddles, calls, Slack AI, Workflow Builder, app modals and buttons, admin and
 compliance, Slack Connect invitations, canvas editing beyond reading, lists,
-scheduled messages, reminders, and mobile push. Each is either service-bound or
-outside a terminal; none gets a fake screen.
+and mobile push. Each is either service-bound or outside a terminal; none gets a fake screen.
+
+Scheduled messages and reminders are **in** v1, not out of it: the client asks `schedule`, `scheduled`,
+`remind`, `reminders`, `unschedule` and `finish_reminder`, and the sidecar answers all six. This list
+said otherwise until 2 jan, which is the sort of thing a builder reads once and believes.
 
 ### 12.4 One page, for the impatient
 
@@ -1155,3 +1232,191 @@ interface so a break is one file.
 Nothing is called working because it builds. A screen is done when a frame at
 80x24, 120x40 and 200x60 matches this document, and the memory and timing numbers
 are measured.
+
+## commands and the surface that asks for them
+
+**Names in this document are the wire names exactly.** An event is `message_new`, not `MessageNew`; a
+command is `save_file`, not `SaveFile`. The capitalised words that remain - `Channel`, `Message`, `User`,
+`Unread`, `HistoryPage` - are the shapes of a reply, not names on the pipe. This paragraph exists because
+the document used to name events in one vocabulary and the sidecar in another, with no table between
+them, which left a builder to invent the mapping. Decided 2 jan: the spec describes what crosses the
+pipe, so it uses the pipe's spelling.
+One row per command the sidecar answers, with the files in the TUI that ask for it, read out of the sources rather than remembered. The test beside this page fails when a command has no row, because a spec that falls behind the surface is a page nobody can trust.
+
+| Command | Asked by |
+|---|---|
+| `activity` | cards.rs, main.rs, ui.rs |
+| `add_bookmark` | cards.rs |
+| `archive` | cards.rs, complete.rs, main.rs |
+| `bookmarks` | app.rs, apply.rs, cards.rs, keymap.rs, main.rs |
+| `channel_info` | main.rs |
+| `close_dm` | cards.rs |
+| `commands` | complete.rs |
+| `connect` | cards.rs, main.rs |
+| `create` | cards.rs, complete.rs, imgcache.rs, main.rs, preview.rs |
+| `create_section` | cards.rs |
+| `delete` | app.rs, cards.rs, main.rs |
+| `delete_draft` | cloud.rs, main.rs |
+| `delete_section` | cards.rs |
+| `diagnostics` | app.rs, keymap.rs, ui.rs |
+| `directory` | cards.rs, complete.rs, main.rs |
+| `dnd` | app.rs, apply.rs, complete.rs |
+| `draft` | waiting on a screen: the drafts card opening one draft by id, which nothing draws yet |
+| `drafts` | apply.rs, cloud.rs, complete.rs, kept.rs, keymap.rs, main.rs, ui.rs |
+| `edit` | app.rs, complete.rs, main.rs |
+| `edit_draft` | cloud.rs |
+| `emoji` | apply.rs, cards.rs, complete.rs, look.rs, main.rs, ui.rs |
+| `files` | app.rs, apply.rs, cards.rs, keymap.rs, main.rs, ui.rs |
+| `finish_reminder` | cards.rs |
+| `forward` | cards.rs |
+| `hello` | apply.rs, boot.rs, ipc.rs, keymap.rs, main.rs, sidecar.rs, text.rs, ui.rs |
+| `history` | commands.rs, ipc.rs, lib.rs, main.rs |
+| `invite` | cards.rs, complete.rs, main.rs |
+| `join` | cards.rs, complete.rs, main.rs |
+| `kick` | cards.rs, complete.rs, main.rs |
+| `leave` | cards.rs, complete.rs, main.rs |
+| `login` | cards.rs, ui.rs |
+| `login_cancel` | waiting on a screen: a sign-in card that can be cancelled while Slack is waiting |
+| `logout` | cards.rs, main.rs |
+| `mark_all_read` | waiting on a screen: a settings or activity control that marks every unread channel |
+| `mark_read` | main.rs |
+| `mark_thread` | waiting on a screen: a follow control in the thread pane |
+| `mark_unread` | cards.rs |
+| `move` | app.rs, cards.rs |
+| `mute` | cards.rs, complete.rs |
+| `notify` | app.rs, apply.rs, cards.rs, complete.rs, keymap.rs |
+| `open_dm` | cards.rs, complete.rs, main.rs |
+| `permalink` | apply.rs, cards.rs, keymap.rs, main.rs |
+| `person` | cards.rs, main.rs, ui.rs |
+| `pin` | app.rs, cards.rs, main.rs |
+| `pins` | apply.rs, cards.rs, keymap.rs, main.rs, ui.rs |
+| `presence` | app.rs, apply.rs, ui.rs |
+| `react` | app.rs, cards.rs, complete.rs, keymap.rs, main.rs, ui.rs |
+| `reactions` | apply.rs, keymap.rs, main.rs, ui.rs |
+| `remind` | cards.rs, complete.rs |
+| `reminders` | cards.rs |
+| `remove_bookmark` | cards.rs |
+| `rename` | cards.rs, complete.rs, main.rs |
+| `save` | cards.rs, ui_state.rs |
+| `save_draft` | cloud.rs, main.rs |
+| `save_file` | cards.rs, main.rs |
+| `saved` | cards.rs |
+| `schedule` | cards.rs, complete.rs |
+| `scheduled` | cards.rs |
+| `search` | app.rs, cards.rs, complete.rs, keymap.rs, main.rs, ui.rs |
+| `send` | app.rs, commands.rs, complete.rs, kept.rs, main.rs, tests.rs, ui.rs |
+| `session` | app.rs, apply.rs, boot.rs, lib.rs, main.rs |
+| `set_keywords` | cards.rs |
+| `set_presence` | cards.rs, complete.rs, main.rs |
+| `set_profile` | cards.rs |
+| `set_purpose` | cards.rs |
+| `set_status` | cards.rs, main.rs |
+| `set_topic` | cards.rs, complete.rs, main.rs |
+| `sidebar` | app.rs, ipc.rs, lib.rs, main.rs |
+| `slash` | complete.rs, look.rs |
+| `snooze` | apply.rs, cards.rs, complete.rs, main.rs |
+| `star` | cards.rs, complete.rs |
+| `statuses` | waiting on a screen: the people card, which lists who is around with the status this session already holds |
+| `subscribe_thread` | cards.rs, main.rs |
+| `thread` | app.rs, look.rs, main.rs |
+| `threads` | app.rs, apply.rs, cards.rs, keymap.rs |
+| `thumb` | main.rs, tests.rs |
+| `typing` | complete.rs, main.rs |
+| `unpin` | cards.rs, main.rs |
+| `unreact` | cards.rs, main.rs, ui.rs |
+| `unsave` | cards.rs |
+| `unschedule` | cards.rs |
+| `upload` | cards.rs, complete.rs, main.rs |
+| `usergroups` | apply.rs, complete.rs, main.rs |
+Five of the eighty-three are asked by nothing yet, and all five are kept: they are surfaces that have not been drawn rather than commands that should not exist. ``draft`` wants a drafts card that opens one; ``login_cancel`` wants a sign-in card that can be cancelled; ``mark_all_read`` wants a control that marks every unread channel; ``mark_thread`` wants a follow control in the thread pane; ``statuses`` wants the people card to say who is around. Each row in the table above says which screen it is waiting for, so the work is visible as work rather than sitting in a list of things nothing uses.False## three things a builder has to know about commands
+
+1. **An ask goes out verbatim and nothing checks it.** A card or a key pushes to `app.outbox` and the
+   loop sends it unchanged (`main.rs:349-356`). A payload has to be complete at the moment it is
+   pushed, and `save_file` was not: the card sent a file id and the sidecar refused it for want of a
+   destination, while the key built one. Both faults of that shape found on 2 jan are in
+   `docs/outbox-payloads.md`.
+2. **`team_id` is ignored by the workspace runtime.** No handler reads it, and almost no ask sends it.
+   A command works without it because the handler is a method on the open workspace - not because the
+   field is optional.
+3. **A row in the appendix is not a reachable surface.** Five commands have no screen, and two more -
+   `mark_all_read` and `diagnostics` - have a screen described in section 10 that is not drawn. The
+   appendix says which commands are unasked; the marks above say which promises are waiting.
+
+The visual and numeric claims in sections 4, 5, 7 and 9, and every frame sketch in section 10, need a
+drawn frame to be evidence rather than intent. None has been drawn since the merge. The koi-mode
+screenshot in the 04:00 window is the first one, and it does double duty: it shows the client and it
+is what makes these sections checkable.
+
+## 39. the name sweep, 2 january
+
+Every path and every backticked symbol in this file was checked against the branch it sits on, by
+searching the tree for the exact name. The count is 24 path-shaped tokens and 227 symbol-shaped ones.
+This section is the result, so that a builder reading the document cold knows which sentences have
+been stood behind and which have not.
+
+### paths: all 24 exist
+
+All 24 path tokens are real files, and `theme.toml` is the one that looked absent: it is not in the
+repository because it is **created at runtime**, in `%APPDATA%\oblak` beside `ui_state.json`.
+`theme::default_path` builds it (`theme.rs:447`) and the writer is at 536, so the line at 148 is
+right and this section was wrong about it - a file the app writes is never in the tree, which is the
+same shape as the line-reference mistake below. Line 1085 is not a contradiction: `ui_state` keeps
+which look was chosen (`app.rs:2971`), and `theme.toml` holds the colours that look may change.
+
+### symbols: 22 appear nowhere in the source
+
+- **line references, checked one at a time** - a line reference is never a literal in the source,
+  so the sweep counted all four as absent, which was wrong. What each holds today:
+  `commands.go:958` is `func (w *workspace) typing` exactly as the sentence says; `commands.go:56`
+  is the read-marking entries of the command map and `mark_all_read` is at 61, five lines below;
+  `runtime.go:2515` sits inside the comment over `manager.connectAll` at 2512; and `cards.rs:744`
+  is the `Do::Draft` arm, while the sign-in row the sentence means is at `cards.rs:1002`. The three
+  that were off are repointed in the text above. Two were within a few lines and one was a different
+  card entirely - which is why a line reference is worth less than a function name.
+- **names that appear only inside a correction** - `notify_settings_set`, `prefs_set`, `upload_finish`,
+  `FileShared`. None is in the sidecar's command map, and each is named in this file only by a
+  sentence that says so: line 1044 ("manager methods the workspace runtime does not answer"), 1096,
+  799, 851. This section's first version listed them as commands a builder would send, which was
+  wrong: the corrections were already written on 2 Jan, and the sweep was matching tokens without
+  reading the sentence around them - the same loose-check mistake it exists to catch.
+- **a test name that describes a mechanism this branch does not use** -
+  `pictures_are_bounded_by_a_count_and_a_flush`. The picture cache here is `imgcache.rs`, a byte
+  budget with least-recently-used eviction, and its tests are `test_image_budget` and
+  `test_cache_cap`. The name is a leftover from the count-and-flush design and the sentence around
+  it should be read against `imgcache.rs`, not against that name.
+- **wire fields that are real, with the tag to prove it** - `auth.test.url` (`sidecar/api.go:230`,
+  `URL string \`json:"url"\``, and `apiBaseFrom` at 240 is the thing that reads it); `Channel.muted`
+  (`commands.go:189`, `runtime.go:108`); `User.presence` (`commands.go:764`, `runtime.go:109`);
+  `client.counts.last_read` (`wire.go:186` and 450, `LastRead string \`json:"last_read"\``).
+  `workspace.typing` is real as a command - it is in the map and has a handler at the line
+  the sentence gives (`commands.go:958`).
+- **`last_words` and `Ipc::drop` are both gone, and the waits have other names.** Line 505 says every
+  `sleep(` hit must be one of those two in `crates/oblak/src/ipc.rs`. No function called `last_words`
+  exists, there is no `impl Drop for Ipc` anywhere in the crate, and the file does not call `sleep(`
+  at all: it waits with `recv_timeout`, at 341 (inside a two-second loop in a test) and 555 (the read
+  a caller blocks on). So the reviewer check the sentence describes has nothing to count, and what
+  enforces the rule is `test_no_timers` in `crates/oblak/tests/timers.rs`. The sentence should name
+  `recv_timeout` and that test.
+- **`validating` has no string in the tree.** Line 556 says the word is "`checking session.` per
+  workspace, one line each"; that string does not appear in the source. What exists is the session
+  state itself (`SessionState`, drawn as `reconnecting` at `ui.rs:5714`), so the line describes a
+  status line nobody has written. It is a plan, and the sentence does not say so.
+- **`reconnected` is `reconnecting`, and it is a state, not a toast.** Line 350 offers `reconnected`
+  as an example toast. The word in the code is `reconnecting` (`lib.rs:95`, `ui.rs:5714`) and it is
+  the session state in the header, not a message that appears when a reconnect succeeds. If a toast
+  on recovery is wanted, it is a plan; the example should say so.
+- **`badge_bg` is `Token::MentionBg`.** Line 602 tints the mention count with a token by that name;
+  the theme has no `badge_bg`. The mention pill is drawn as `theme.bold(Token::Accent).bg(theme.paper())`
+  (`side.rs:162`) and the token for a row that mentions you is `Token::MentionBg` (`theme.rs:58`),
+  whose theme-file name is `mention_bg`. Two names for one job is how a theme file ends up with a
+  colour nobody can set.
+- `downloading` is the one that was already qualified here: line 852 says the state cannot be drawn
+  yet, because nothing reports progress.
+
+### what this section does not say
+
+It does not say the document is right. It says which names are in the tree and which are not - and
+it counts names, not sentences, which is why the first version of it got four of them wrong.
+A description can use every correct name and still describe behaviour the code does not have - that is
+the fault section 38 of `audits.md` records, and the only defence against it is reading the code the
+sentence points at, which is a longer pass than this one.

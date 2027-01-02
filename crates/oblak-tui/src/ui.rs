@@ -5,15 +5,19 @@
 //! one card with the sidebar, the conversation and a thread in it. What it is
 //! made of is the look's: its paper, its inks, the hand its lines are drawn in,
 //! and its scenery, which goes on wherever nothing is written.
+//!
+//! `panes` has what opens over that, and the plain frame a very small window gets.
 
 mod card;
+pub mod panes;
 mod side;
 mod talk;
 mod write;
 
-use crate::app::{App, Focus, Hit, OverlayKind, SignIn, Tab};
+use crate::app::{App, Focus, Hit, OverlayKind, Tab};
 use crate::looks::Stroke;
 use crate::paint;
+use crate::palette::{self, Depth};
 use crate::scenery;
 use crate::text::{fit, width};
 use crate::theme::Token;
@@ -39,7 +43,9 @@ struct Plan {
 }
 
 impl Plan {
-    fn of(area: Rect, sidebar: bool, thread: bool) -> Self {
+    /// `side` and `share` are the widths that were set by hand: the sidebar in columns, and the
+    /// thread as a part of a hundred of what is left.
+    fn of(area: Rect, sidebar: bool, thread: bool, side: Option<u16>, share: u16) -> Self {
         let top = u16::from(area.height >= 14);
         let rail = if area.width >= 60 { RAIL } else { 0 };
         let status = Rect { y: area.bottom() - 1, height: 1, ..area };
@@ -51,8 +57,7 @@ impl Plan {
             // too narrow for both, so the sidebar is there while the keys are in it
             0..80 if sidebar => 26.min(inner.width),
             0..80 => 0,
-            80..100 => 22,
-            _ => 30,
+            wide => side.map_or(if wide < 100 { 22 } else { 30 }, |set| set.min(wide / 2)),
         };
         let left = if side == 0 { 0 } else { side + 1 };
         let rest = Rect { x: inner.x + left.min(inner.width), width: inner.width.saturating_sub(left), ..inner };
@@ -61,7 +66,7 @@ impl Plan {
             // no room beside it, so it goes over it
             0..78 => (Rect::ZERO, rest),
             wide => {
-                let pane = (wide * 42 / 100).clamp(32, 60);
+                let pane = (wide * share / 100).clamp(32, wide - 40);
                 (
                     Rect { width: wide - pane - 1, ..rest },
                     Rect { x: rest.right() - pane, width: pane, ..rest },
@@ -80,20 +85,31 @@ impl Plan {
     }
 }
 
+/// The frame, in the look's own colours.
 pub fn draw(f: &mut Frame, app: &App) {
+    palette::during(&app.theme, || frame(f, app));
+}
+
+fn frame(f: &mut Frame, app: &App) {
     app.motion.begin();
     app.hits.borrow_mut().clear();
-    app.missing.borrow_mut().clear();
     let area = f.area();
     let mut caret = None;
-    let buf = f.buffer_mut();
     if area.width < 32 || area.height < 10 {
-        let said = fit("oblak needs a bigger window", area.width as usize);
-        if area.height > 0 {
-            buf.set_string(area.x, area.y, said, app.theme.style(Token::Muted));
-        }
+        // no room for a card with things in it, so the parts go one under the other
+        panes::draw(f, app);
     } else {
-        let plan = Plan::of(area, app.focus == Focus::Sidebar, app.thread.is_some() && app.sign_in.is_none());
+        // what there is instead of a conversation, while there can be none
+        let instead = match app.state {
+            _ if app.team_id.is_empty() && app.rows.is_empty() => Some(panes::draw_first_run as fn(&mut Frame, Rect, &App)),
+            SessionState::Expired => Some(panes::draw_expired as _),
+            SessionState::Dead => Some(panes::draw_dead as _),
+            _ => None,
+        };
+        let thread = app.thread_open && instead.is_none();
+        let plan = Plan::of(area, app.focus == Focus::Sidebar, thread, app.sidebar_set(), app.thread_pct());
+        let taken = instead.is_none() && panes::line_is_taken(app);
+        let buf = f.buffer_mut();
         top(buf, app, plan.top);
         rail(buf, app, plan.rail);
         paint::outline(buf, &app.theme, plan.card, app.theme.color(Token::Border));
@@ -101,76 +117,68 @@ pub fn draw(f: &mut Frame, app: &App) {
             side::draw(buf, app, plan.side);
             divide(buf, app, plan.card, plan.side.right());
         }
-        if let Some(sign_in) = &app.sign_in {
-            welcome(buf, app, sign_in, plan.main);
-        } else if plan.main.width >= 10 {
-            caret = talk::channel(buf, app, plan.main);
-        }
-        if plan.thread.width >= 10 {
-            if plan.main.width > 0 {
-                divide(buf, app, plan.card, plan.thread.x - 1);
+        if let Some(instead) = instead {
+            instead(f, plan.main, app);
+        } else {
+            let buf = f.buffer_mut();
+            if plan.main.width >= 10 && !app.search_open {
+                caret = talk::channel(buf, app, plan.main, taken);
             }
-            caret = talk::thread(buf, app, plan.thread).or(caret);
+            if plan.thread.width >= 10 {
+                if plan.main.width > 0 {
+                    divide(buf, app, plan.card, plan.thread.x - 1);
+                }
+                caret = talk::thread(buf, app, plan.thread, taken).or(caret);
+            }
+            let page = if plan.main.width >= 10 { plan.main } else { plan.thread };
+            if app.search_open && page.height > 5 {
+                // the answer to a search takes the place of the conversation (10.8)
+                panes::draw_header(f, Rect { height: 1, ..page }, app, false);
+                panes::draw_search(f, Rect { y: page.y + 2, height: page.height - 2, ..page }, app);
+                paint::rule(f.buffer_mut(), &app.theme, page.x, page.y + 1, page.right());
+            } else if taken && page.height > 3 {
+                panes::draw_composer(f, Rect { y: page.bottom() - 3, height: 3, ..page }, app, false);
+            }
         }
+        let buf = f.buffer_mut();
         status(buf, app, plan.status);
         scene(buf, app, area, plan);
 
+        // the room goes quiet behind a card, except behind the themes: there it is the room
+        // that is being looked at
+        let hush = |buf: &mut Buffer| {
+            let share = app.motion.from("hush", 0.0, 1.0, 160.0);
+            paint::veil(buf, area, app.theme.paper(), 0.5 * share);
+        };
+        if instead.is_none() && panes::is_open(app) {
+            hush(buf);
+            let room = Rect { y: plan.card.y, height: plan.card.height, ..area };
+            app.mark(area, Hit::Nothing);
+            panes::over_it(f, room, app);
+            caret = None;
+        }
         if let Some(open) = &app.overlay {
-            // the room goes quiet behind a card, except behind the themes: there it
-            // is the room that is being looked at
+            let buf = f.buffer_mut();
             if open.kind != OverlayKind::Themes {
-                let share = app.motion.from("hush", 0.0, 1.0, 160.0);
-                paint::veil(buf, area, app.theme.paper(), 0.5 * share);
+                hush(buf);
             }
             caret = card::draw(buf, app, open, area);
         }
     }
+    let buf = f.buffer_mut();
     if app.theme.fill {
         painted(buf, app);
+    }
+    if palette::depth() != Depth::True {
+        for cell in &mut buf.content {
+            (cell.fg, cell.bg) = (palette::fit(cell.fg), palette::fit(cell.bg));
+        }
     }
     paint::seal(buf);
     if let Some(at) = caret {
         f.set_cursor_position(at);
     }
     app.motion.finish();
-}
-
-/// What stands in the card while nobody is signed in.
-fn welcome(buf: &mut Buffer, app: &App, sign_in: &SignIn, area: Rect) {
-    let theme = &app.theme;
-    let quiet = theme.style(Token::Muted);
-    let mut lines = vec![
-        (theme.look().recipe().mark.to_owned(), theme.style(Token::Accent)),
-        ("sign in to slack".to_owned(), theme.bold(Token::TextStrong)),
-        (String::new(), quiet),
-    ];
-    let last = sign_in.said.last().map_or("opening a browser\u{2026}", String::as_str);
-    if sign_in.open {
-        lines.push(("sign in on the page that opens. this goes on by itself after.".into(), quiet));
-        lines.push((last.to_owned(), theme.style(Token::Faint)));
-        lines.push((String::new(), quiet));
-        lines.push(("esc to call it off".into(), theme.style(Token::Faint)));
-    } else {
-        lines.push(("a browser opens with nothing of yours in it, you sign in there,".into(), quiet));
-        lines.push(("and the session is kept on this computer, locked to your account on it.".into(), quiet));
-        lines.push((String::new(), quiet));
-        lines.push((" \u{23ce} open the browser ".into(), theme.on(Token::Bg, Token::Accent).add_modifier(Modifier::BOLD)));
-    }
-    let room = area.width.saturating_sub(2) as usize;
-    let lines: Vec<Vec<Span>> = lines.into_iter().flat_map(|(text, style)| crate::markup::wrap(&[(text, style)], room.max(4), true)).collect();
-    let top = area.y + area.height.saturating_sub(lines.len() as u16) / 2;
-    let count = lines.len();
-    for (at, line) in lines.iter().enumerate() {
-        let wide = paint::width_of(line) as u16;
-        let place = Rect { x: area.x + area.width.saturating_sub(wide) / 2, y: top + at as u16, width: wide, height: 1 };
-        if place.y >= area.bottom() {
-            break;
-        }
-        paint::write(buf, place.x, place.y, area.right(), line);
-        if at + 1 == count && !sign_in.open {
-            app.mark(place, Hit::SignIn);
-        }
-    }
 }
 
 /// A terminal that will not take the paper gets it painted, or the ink on it
@@ -281,7 +289,7 @@ fn rail(buf: &mut Buffer, app: &App, area: Rect) {
     let more = area.y + 4 + Tab::ALL.len() as u16 * 3;
     if more + 2 <= foot {
         centre(buf, more, "  \u{2026}  ", theme.style(Token::Muted));
-        centre(buf, more + 1, "More", theme.style(Token::Muted));
+        centre(buf, more + 1, "Keys", theme.style(Token::Muted));
         app.mark(Rect { y: more, height: 2, ..area }, Hit::More);
     }
     for (at, tab) in Tab::ALL.into_iter().enumerate() {
@@ -289,7 +297,10 @@ fn rail(buf: &mut Buffer, app: &App, area: Rect) {
         if y + 2 > foot {
             break;
         }
-        let here = tab == app.tab;
+        let here = match tab {
+            Tab::Activity => app.activity_open,
+            tab => tab == app.tab && !app.activity_open,
+        };
         let icon = match tab {
             Tab::Home => "\u{2302}",
             Tab::Dms => "@",
@@ -314,8 +325,8 @@ fn rail(buf: &mut Buffer, app: &App, area: Rect) {
         centre(buf, foot, theme.look().recipe().mark, theme.style(Token::Accent));
         centre(buf, foot + 1, "Theme", theme.style(Token::Muted));
         app.mark(Rect { y: foot, height: 2, ..area }, Hit::Themes);
-        if !app.me.is_empty() {
-            talk::avatar(buf, app, area.x + 3, foot + 3, &app.me);
+        if !app.my_id().is_empty() {
+            talk::avatar(buf, app, area.x + 3, foot + 3, app.my_id());
             app.mark(Rect { y: foot + 3, height: 2, ..area }, Hit::Me);
         }
     }
@@ -337,43 +348,49 @@ fn pill(app: &App, count: u32) -> Span<'static> {
     Span::styled(text, app.theme.on(Token::Bg, Token::Danger).add_modifier(Modifier::BOLD))
 }
 
+/// What the session is doing, what was last done, and the keys that do something from here.
 fn status(buf: &mut Buffer, app: &App, area: Rect) {
     let theme = &app.theme;
     let (mark, token, word) = match app.state {
         SessionState::Live => ("\u{25cf}", Token::Ok, ""),
         SessionState::Connecting => ("\u{25cc}", Token::Warn, "connecting to "),
         SessionState::Reconnecting => ("\u{25cc}", Token::Warn, "reconnecting to "),
+        SessionState::Offline => ("!", Token::Warn, "no network: "),
         SessionState::Expired => ("!", Token::Danger, "session expired: "),
         SessionState::Dead => ("!", Token::Danger, "disconnected from "),
     };
+    let quiet = |said: String| Span::styled(said, theme.style(Token::Faint));
     let mut left = vec![
         Span::styled(format!(" {mark} "), theme.style(token)),
         Span::styled(format!("{word}{}", app.team), theme.style(Token::Muted)),
     ];
     let unread = app.unread_total();
     if unread > 0 {
-        left.push(Span::styled(format!("  {unread} unread"), theme.style(Token::Faint)));
+        left.push(quiet(format!("  {unread} unread")));
     }
-    if app.snooze > chrono::Utc::now().timestamp() {
-        left.push(Span::styled(format!("  quiet until {}", crate::when::clock(app.snooze)), theme.style(Token::Faint)));
+    if app.dnd_on {
+        left.push(quiet("  \u{25cc} dnd".into()));
     }
     if !app.status.is_empty() {
         let line = app.status.lines().next().unwrap_or("");
         left.push(Span::styled(format!("   {}", fit(line, area.width as usize)), theme.style(Token::Text)));
     }
-    let hints = match app.focus {
-        _ if app.overlay.is_some() => "esc close",
-        _ if app.sign_in.is_some() => "\u{23ce} sign in  ctrl+q quit",
-        _ if app.complete.is_some() => "\u{2191}\u{2193} move  tab take it  esc no",
-        Focus::Sidebar => "j/k move  \u{23ce} open  . menu  esc back",
-        Focus::Main | Focus::Replies => "t thread  r react  . menu  i write",
-        Focus::Composer => "esc messages  ctrl+k jump  ctrl+p more  f1 keys",
+    // what has just happened somewhere else takes the keys' place for its few seconds
+    let right = match app.toast_live() {
+        Some(toast) => {
+            let said = fit(&format!(" {} ", toast.replace('\n', " ")), area.width as usize / 2);
+            vec![Span::styled(said, theme.style(Token::TextStrong).bg(theme.lit()))]
+        }
+        None if app.overlay.is_some() => vec![quiet("esc close".into())],
+        None if panes::is_open(app) || app.search_open => Vec::new(),
+        None => vec![quiet(panes::pane_hint(app, area.width as usize / 2).trim().to_owned())],
     };
-    let right = paint::keys(theme, hints);
     let from = area.right().saturating_sub(paint::width_of(&right) as u16 + 1);
     let used = paint::width_of(&left) as u16;
-    let end = if area.x + used + 2 <= from { from } else { area.right() };
-    paint::write(buf, area.x, area.y, end, &left);
+    let fits = area.x + used + 2 <= from;
+    // news is worth more than the end of a line, and the keys are not
+    let end = if fits || app.toast_live().is_some() { from } else { area.right() };
+    paint::write(buf, area.x, area.y, end.saturating_sub(1).max(area.x), &left);
     if end == from {
         paint::write(buf, from, area.y, area.right(), &right);
     }

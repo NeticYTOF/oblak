@@ -2,7 +2,6 @@
 //! says who else is writing.
 
 use crate::app::{App, Hit};
-use crate::complete::Complete;
 use crate::draft::Draft;
 use crate::paint;
 use crate::text::{fit, width};
@@ -35,6 +34,8 @@ pub struct Box<'a> {
     /// A message is being changed in it.
     pub editing: bool,
     pub typing: &'a str,
+    /// The bytes of the draft that are selected.
+    pub selected: Option<(usize, usize)>,
 }
 
 pub fn draw(buf: &mut Buffer, app: &App, area: Rect, draft: &Draft, what: &Box) -> Option<Position> {
@@ -58,8 +59,13 @@ pub fn draw(buf: &mut Buffer, app: &App, area: Rect, draft: &Draft, what: &Box) 
         paint::write(buf, x, card.y + 1, end, &[Span::styled(said, theme.style(Token::Faint))]);
     }
     for (row, line) in lines.iter().skip(from).take(rows).enumerate() {
-        let said = Span::styled(draft.text()[line.clone()].replace('\t', " "), theme.style(Token::TextStrong));
-        paint::write(buf, x, card.y + 1 + row as u16, end, &[said]);
+        let ink = theme.style(Token::TextStrong);
+        let part = |from: usize, to: usize, style| Span::styled(draft.text()[from..to].replace('\t', " "), style);
+        let (from, to) = what.selected.map_or((line.end, line.end), |(from, to)| {
+            (from.clamp(line.start, line.end), to.clamp(line.start, line.end))
+        });
+        let said = [part(line.start, from, ink), part(from, to, ink.bg(theme.lit())), part(to, line.end, ink)];
+        paint::write(buf, x, card.y + 1 + row as u16, end, &said);
     }
     let along = width(&draft.text()[lines[on].start..draft.caret()]) as u16;
     let caret = Position { x: (x + along).min(end), y: card.y + 1 + (on - from) as u16 };
@@ -98,54 +104,54 @@ pub fn draw(buf: &mut Buffer, app: &App, area: Rect, draft: &Draft, what: &Box) 
     what.writing.then_some(caret)
 }
 
-/// Who is writing here, in a few words.
-pub fn typing(app: &App) -> String {
-    let name = |at: usize| app.name_of(&app.typing[at].0);
-    match app.typing.len() {
-        0 => String::new(),
-        1 => format!("{} is typing\u{2026}", name(0)),
-        2 => format!("{} and {} are typing\u{2026}", name(0), name(1)),
-        _ => "several people are typing\u{2026}".into(),
-    }
+/// What is being written, with the caret where the keys have it.
+pub fn draft(app: &App) -> Draft {
+    let mut draft = app.draft.clone();
+    draft.move_to(app.caret_pos());
+    draft
 }
 
 /// The names that would finish the word, standing on the box.
-pub fn choices(buf: &mut Buffer, app: &App, open: &Complete, over: Rect, bottom: u16) {
+pub fn choices(buf: &mut Buffer, app: &App, over: Rect, bottom: u16) {
+    let Some(mark) = app.completing else { return };
+    let count = if mark == '@' { app.mention_hits().len() } else { app.complete_hits().len() };
+    let names: Vec<String> = (0..count).filter_map(|at| app.completion_name(at)).collect();
     let theme = &app.theme;
-    let most = bottom.saturating_sub(over.y).saturating_sub(2).min(8) as usize;
+    let most = bottom.saturating_sub(over.y).saturating_sub(3).min(8) as usize;
     if most == 0 || over.width < 16 {
         return;
     }
-    let shown = open.items.len().min(most);
-    let wide = open.items.iter().map(|item| width(&item.name) + width(&item.note) + 9).max().unwrap_or(0).clamp(30, 72);
+    let none = if mark == '@' { "nobody by that name" } else { "no channel by that name" };
+    let keys = "tab takes the name  esc drops it";
+    let shown = names.len().clamp(1, most);
+    let wide = names.iter().map(|name| width(name) + 6).max().unwrap_or(0).clamp(keys.len() + 4, 72);
     let card = Rect {
         x: over.x + 1,
-        y: bottom - shown as u16 - 2,
+        y: bottom - shown as u16 - 3,
         width: (wide as u16).min(over.width - 2),
-        height: shown as u16 + 2,
+        height: shown as u16 + 3,
     };
     paint::frame(buf, theme, card, theme.color(Token::BorderFocus));
     app.mark(card, Hit::Nothing);
-    let from = paint::window(None, open.selected, open.items.len(), shown);
-    for (row, (at, item)) in open.items.iter().enumerate().skip(from).take(shown).enumerate() {
+    let end = card.right() - 2;
+    let from = paint::window(None, app.complete_cursor, names.len(), shown);
+    for (row, (at, name)) in names.iter().enumerate().skip(from).take(shown).enumerate() {
         let line = Rect { x: card.x + 1, y: card.y + 1 + row as u16, width: card.width - 2, height: 1 };
         let mut style = theme.style(Token::Text);
-        if at == open.selected {
+        if at == app.complete_cursor {
             paint::fill(buf, line, theme.lit());
             style = theme.bold(Token::TextStrong).bg(theme.lit());
         }
         app.mark(line, Hit::Choice(at));
         let quiet = Style { fg: Some(theme.color(Token::Muted)), ..style }.remove_modifier(Modifier::BOLD);
-        let end = line.right() - 1;
-        paint::write(buf, line.x + 1, line.y, end, &[Span::styled(item.glyph.clone(), quiet)]);
-        // a command is one word with its mark, and the others have a column of marks
-        let from = line.x + if item.glyph == "/" { 2 } else { 4 };
-        let to = paint::write(buf, from, line.y, end, &[Span::styled(item.name.clone(), style)]);
-        if end > to + 4 {
-            let note = fit(&item.note, (end - to - 2) as usize);
-            paint::write(buf, to + 2, line.y, end, &[Span::styled(note, quiet)]);
-        }
+        let name = name.trim_start_matches(mark);
+        let room = end.saturating_sub(line.x + 3) as usize;
+        paint::write(buf, line.x + 1, line.y, end, &[Span::styled(format!("{mark} "), quiet), Span::styled(fit(name, room), style)]);
     }
+    if names.is_empty() {
+        paint::write(buf, card.x + 2, card.y + 1, end, &[Span::styled(none, theme.style(Token::Muted))]);
+    }
+    paint::write(buf, card.x + 2, card.bottom() - 2, end, &paint::keys(theme, keys));
 }
 
 /// Slack's row of buttons, as what to type instead of what to press: each mark

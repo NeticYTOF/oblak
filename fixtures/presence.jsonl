@@ -1,0 +1,8 @@
+{"kind":"event","seq":1,"event":"hello","data":{"protocol":1,"sidecar":"0.1.0"}}
+{"kind":"event","seq":2,"event":"session","data":{"team_id":"T1","team_name":"hackclub","state":"live","user_id":"aarav"}}
+{"kind":"reply","id":2,"ok":true,"data":{"sections":[{"name":"Priority","channel_ids":["C2","D1","D2"]}],"channels":[{"id":"C2","name":"general","kind":"channel"},{"id":"D1","name":"alice","kind":"dm","presence":"active"},{"id":"D2","name":"bob","kind":"dm","presence":"away"}],"me":{"user_name":"aarav","user_id":"aarav"}}}
+{"kind":"reply","id":3,"ok":true,"data":{"channel":{"id":"C2","name":"general"},"messages":[{"ts":"1766000000.000100","user_id":"alice","text":"morning all"},{"ts":"1766000100.000200","user_id":"aarav","text":"the deploy is green :tada:"}],"reached_start":true}}
+{"kind":"reply","id":5,"ok":true,"data":{"people":[{"id":"alice","display_name":"Alice Mehta"},{"id":"bob","display_name":"Bob Chen"},{"id":"aarav","display_name":"Aarav Singh"}]}}
+{"kind":"event","seq":3,"event":"typing_start","data":{"channel_id":"C2","user_id":"alice","user_name":"alice"}}
+{"kind":"event","seq":4,"event":"typing_start","data":{"channel_id":"C2","user_id":"bob","user_name":"bob"}}
+{"kind":"reply","id":4,"ok":true,"data":{"enabled":false,"snooze":true,"snooze_remaining":2519,"next_end":1766000000}}

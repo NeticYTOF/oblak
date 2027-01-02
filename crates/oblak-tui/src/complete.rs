@@ -103,7 +103,7 @@ impl App {
         if let Some((id, _)) = self.people.iter().find(|(_, person)| person.handle == name && !person.gone) {
             return Some(id);
         }
-        let mut found = self.people.iter().filter(|(_, person)| person.shown == name && !person.gone);
+        let mut found = self.people.iter().filter(|(_, person)| person.shown() == name && !person.gone);
         let one = found.next()?;
         found.next().is_none().then_some(one.0.as_str())
     }
@@ -113,7 +113,7 @@ impl App {
         let person = self.people.get(id);
         person
             .into_iter()
-            .flat_map(|person| [&person.shown, &person.handle])
+            .flat_map(|person| [person.shown(), &person.handle])
             .find(|name| !name.is_empty() && self.called(name) == Some(id))
             .map_or_else(|| format!("<@{id}>"), |name| format!("@{name}"))
     }
@@ -138,10 +138,10 @@ impl App {
         for name in ["here", "channel", "everyone"].into_iter().filter(|name| fits(name)) {
             offer(name, format!("<!{name}>"));
         }
-        for (id, handle) in self.groups.iter().filter(|(_, handle)| fits(handle)) {
+        for (id, handle, _) in self.groups.iter().filter(|(_, handle, _)| fits(handle)) {
             offer(handle, format!("<!subteam^{id}>"));
         }
-        for name in self.people.values().flat_map(|person| [&person.shown, &person.handle]).filter(|name| fits(name)) {
+        for name in self.people.values().flat_map(|person| [person.shown(), &person.handle]).filter(|name| fits(name)) {
             if let Some(id) = self.called(name) {
                 offer(name, format!("<@{id}>"));
             }
@@ -192,7 +192,7 @@ impl App {
             let inside = &raw[1..raw.len() - 1];
             let (target, label) = inside.split_once('|').map_or((inside, None), |(target, label)| (target, Some(label)));
             let group = target.strip_prefix("!subteam^");
-            let known = |id: &str| self.groups.iter().find(|(had, _)| had == id).map(|(_, handle)| format!("@{handle}"));
+            let known = |id: &str| self.groups.iter().find(|(had, _, _)| had == id).map(|(_, handle, _)| format!("@{handle}"));
             let channel = |id: &str| self.rows.iter().find(|row| row.id == id && row.is_channel()).map(|row| format!("#{}", row.name));
             let plain = if let Some(id) = target.strip_prefix('@') {
                 Some(self.call(id))
@@ -219,7 +219,7 @@ impl App {
     /// Look again at what could be meant by the word that is being written.
     pub fn recomplete(&mut self) {
         let was = self.complete.take();
-        if self.focus != crate::app::Focus::Composer {
+        if !self.composer_focus {
             return;
         }
         let before = self.writing().before().to_owned();
@@ -284,14 +284,14 @@ impl App {
         };
         let mut found: Vec<(u8, bool, Choice)> = Vec::new();
         for (id, person) in &self.people {
-            if person.gone || person.shown.is_empty() {
+            if person.gone || person.shown().is_empty() {
                 continue;
             }
-            let Some(rank) = rank(&[&person.shown, &person.handle, &person.real]) else { continue };
+            let Some(rank) = rank(&[person.shown(), &person.handle, &person.real_name]) else { continue };
             let (sign, _) = crate::cards::presence_sign(person.presence);
-            let near = self.rows.iter().any(|row| row.user_id.as_ref() == Some(id));
-            let note = if person.real == person.shown { String::new() } else { person.real.clone() };
-            found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown.clone(), note, with: format!("{} ", self.call(id)) }));
+            let near = self.rows.iter().any(|row| row.user == *id);
+            let note = if person.real_name == person.shown() { String::new() } else { person.real_name.clone() };
+            found.push((rank, !near, Choice { glyph: sign.into(), name: person.shown().to_string(), note, with: format!("{} ", self.call(id)) }));
         }
         for (name, note) in [("here", "everybody who is here now"), ("channel", "everybody in the channel"), ("everyone", "everybody there is")] {
             if let Some(rank) = rank(&[name]).filter(|rank| *rank == 0) {
@@ -299,7 +299,7 @@ impl App {
                 found.push((rank, true, Choice { glyph: "\u{25c8}".into(), name: name.into(), note: note.into(), with: format!("@{name} ") }));
             }
         }
-        for (_, handle) in &self.groups {
+        for (_, handle, _) in &self.groups {
             if let Some(rank) = rank(&[handle]) {
                 found.push((rank, true, Choice { glyph: "\u{229e}".into(), name: handle.clone(), note: "group".into(), with: format!("@{handle} ") }));
             }
@@ -390,7 +390,7 @@ impl App {
             && let Some(channel) = self.open_id().map(str::to_owned)
         {
             self.typed = Some(Instant::now());
-            self.ask("typing", json!({"channel_id": channel, "thread_ts": self.thread}));
+            self.ask("typing", json!({"channel_id": channel, "thread_ts": self.thread_root}));
         }
     }
 
@@ -401,7 +401,8 @@ impl App {
         if words.is_empty() {
             return;
         }
-        if let Some(at) = self.editing.clone() {
+        if let Some(ts) = self.editing.clone() {
+            let at = crate::app::At { channel: self.open_id().unwrap_or_default().to_string(), ts };
             let text = self.outgoing(&words);
             if self.message(&at).is_some_and(|had| had.text != text) {
                 self.ask("edit", json!({"channel_id": at.channel, "ts": at.ts, "text": text}));
@@ -415,10 +416,10 @@ impl App {
         {
             // what is still on its way has nothing to put a reaction on yet
             let sent = |message: &&Message| message.sending == Sending::Done;
-            let last = if self.thread.is_some() {
+            let last = if self.thread_root.is_some() {
                 self.thread_page().into_iter().rfind(sent)
             } else {
-                self.messages.iter().rfind(sent)
+                self.messages().iter().rfind(sent)
             };
             if let Some(at) = last.map(|message| At { channel: message.channel_id.clone(), ts: message.ts.clone() }) {
                 self.toggle_reaction(&at, name);
@@ -443,10 +444,10 @@ impl App {
             self.status = "no channel is open".into();
             return;
         };
-        let thread = self.thread.clone();
+        let thread = self.thread_root.clone();
         self.draft_mut().take();
         self.say(&channel, thread, &words, broadcast);
-        if self.thread.is_some() {
+        if self.thread_root.is_some() {
             self.thread_scroll.up.set(0);
         } else {
             self.scroll.up.set(0);
@@ -463,7 +464,7 @@ impl App {
             ts: format!("{}.{:06}", now.timestamp(), now.timestamp_subsec_micros()),
             is_broadcast: broadcast && thread.is_some(),
             thread_ts: thread,
-            user_id: Some(self.me.clone()),
+            user_id: Some(self.my_id().to_string()),
             text: self.outgoing(words),
             client_id: Some(format!(
                 "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
@@ -479,17 +480,17 @@ impl App {
         self.typed = None;
         if self.open_id() == Some(channel) {
             if message.is_reply() {
-                if self.thread == message.thread_ts {
-                    self.replies.messages.push(message.clone());
-                    self.reply_cursor = self.replies.messages.len();
+                if self.thread_root == message.thread_ts {
+                    self.thread_messages.push(message.clone());
+                    self.thread_cursor = self.thread_messages.len().saturating_sub(1);
                 }
             } else {
                 self.new_from = None;
                 if self.newer {
                     self.reload();
                 }
-                self.messages.push(message.clone());
-                self.msg_cursor = self.messages.len() - 1;
+                self.push_message(message.clone());
+                self.msg_cursor = self.messages().len() - 1;
                 self.motion.fire("stir", 1600.0);
             }
         }
@@ -531,13 +532,13 @@ impl App {
             "away" => self.ask_and("set_presence", json!({"state": "away"}), "you are away"),
             "archive" => {
                 let does = Do::Ask("archive", json!({"channel_id": place()?.id}), "archived".into());
-                self.run(Do::Sure("Archive it for everybody?", does.into()));
+                self.run(Do::Sure("Archive it for everybody?".into(), does.into()));
             }
             "leave" => {
                 let does = Do::Ask("leave", json!({"channel_id": place()?.id}), "you have left".into());
-                self.run(Do::Sure("Leave the channel?", does.into()));
+                self.run(Do::Sure("Leave the channel?".into(), does.into()));
             }
-            "collapse" | "expand" => self.fold_all(name == "collapse"),
+            "collapse" | "expand" => self.collapse_all(name == "collapse"),
             "create" => {
                 if rest.is_empty() {
                     return Err("it needs a name: /create garden-club".into());
@@ -579,7 +580,7 @@ impl App {
             "msg" | "dm" => {
                 let (ids, words) = self.aimed(rest);
                 let to = ids.first().ok_or("say who, or where: /msg @somebody hello")?.clone();
-                let known = self.rows.iter().find(|row| row.id == to || row.user_id.as_ref() == Some(&to)).map(|row| row.id.clone());
+                let known = self.rows.iter().find(|row| row.id == to || row.user == to).map(|row| row.id.clone());
                 match known {
                     Some(channel) => {
                         if !words.is_empty() {
@@ -653,7 +654,7 @@ impl App {
             }
             "schedule" => {
                 let (what, at) = about_when(rest, now).ok_or("say what and when: /schedule good morning tomorrow at 9")?;
-                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread, "text": self.outgoing(&what), "at": at});
+                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread_root, "text": self.outgoing(&what), "at": at});
                 self.ask_and("schedule", args, format!("it will be sent {}", when::soon(at)));
             }
             "search" => {
@@ -662,7 +663,7 @@ impl App {
             }
             "shrug" => {
                 let words = format!("{rest} \u{af}\\_(\u{30c4})_/\u{af}");
-                self.say(&here()?.id, self.thread.clone(), words.trim(), false);
+                self.say(&here()?.id, self.thread_root.clone(), words.trim(), false);
             }
             "status" => match rest {
                 "" => self.show_card(Show::Status),
@@ -685,7 +686,7 @@ impl App {
                 if !self.commands.is_empty() && !known && name != "me" {
                     return Err(format!("there is no command /{name}"));
                 }
-                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread, "name": name, "text": self.outgoing(rest)});
+                let args = json!({"channel_id": here()?.id, "thread_ts": self.thread_root, "name": name, "text": self.outgoing(rest)});
                 self.ask("slash", args);
             }
         }
@@ -707,8 +708,8 @@ mod tests {
     #[test]
     fn names_go_out_as_slack_has_them_and_come_back_as_they_were_written() {
         let mut app = fixture::app();
-        app.groups = vec![("S1".into(), "on-call".into())];
-        app.people.get_mut("U3").unwrap().shown = "Carol Ann".into();
+        app.groups = vec![("S1".into(), "on-call".into(), "On-call".into())];
+        app.people.get_mut("U3").unwrap().display_name = "Carol Ann".into();
         for (written, sent) in [
             ("hi @alice, see #pxl & <b>", "hi <@U1>, see <#C1> &amp; &lt;b&gt;"),
             ("@Carol Ann's turn @here", "<@U3>'s turn <!here>"),
@@ -730,8 +731,9 @@ mod tests {
     #[test]
     fn a_name_two_people_go_by_never_reaches_the_wrong_one() {
         let mut app = fixture::app();
-        app.people.get_mut("U3").unwrap().shown = "alex".into();
-        app.people.get_mut("U5").unwrap().shown = "alex".into();
+        app.composer_focus = true;
+        app.people.get_mut("U3").unwrap().display_name = "alex".into();
+        app.people.get_mut("U5").unwrap().display_name = "alex".into();
         assert_eq!(app.outgoing("@alex"), "@alex");
         typed(&mut app, "@alex");
         let sent: Vec<String> = app.complete.clone().unwrap().items.iter().map(|item| app.outgoing(item.with.trim())).collect();
@@ -742,6 +744,8 @@ mod tests {
     #[test]
     fn a_word_is_finished_where_it_stands() {
         let mut app = fixture::app();
+        // The fixture stands in the message list, so a test that types into the composer says so.
+        app.composer_focus = true;
         typed(&mut app, "hey @al");
         assert_eq!(app.complete.as_ref().unwrap().items[0].name, "alice");
         app.take_choice();
@@ -761,12 +765,13 @@ mod tests {
     #[test]
     fn a_message_is_on_screen_before_it_is_sent_and_is_not_there_twice_after() {
         let mut app = fixture::app();
-        let before = app.messages.len();
+        app.composer_focus = true;
+        let before = app.messages().len();
         typed(&mut app, "hello @alice");
         app.complete = None;
         app.send(false);
         assert!(app.draft.is_empty());
-        let made = app.messages.last().unwrap().clone();
+        let made = app.messages().last().unwrap().clone();
         assert_eq!((made.text.as_str(), &made.sending), ("hello <@U1>", &Sending::Going));
         let ask = app.outbox.pop().unwrap();
         assert_eq!((ask.cmd, ask.args["client_id"].as_str()), ("send", made.client_id.as_deref()));
@@ -779,8 +784,8 @@ mod tests {
         for line in [heard, reply] {
             crate::apply_line(&mut app, &serde_json::from_value(line).unwrap());
         }
-        assert_eq!(app.messages.len(), before + 1);
-        assert_eq!(app.messages.last().unwrap().sending, Sending::Done);
+        assert_eq!(app.messages().len(), before + 1);
+        assert_eq!(app.messages().last().unwrap().sending, Sending::Done);
     }
 
     #[test]

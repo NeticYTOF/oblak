@@ -1,0 +1,1 @@
+{"action": "Person", "reply": {"kind": "reply", "id": 6, "ok": true, "data": {"id": "alice", "display_name": "Alice Mehta", "real_name": "Alice Mehta", "title": "Art director", "email": "alice@koistudio.example", "timezone": "Asia/Calcutta", "status_text": "shipping the ripple pass", "is_bot": false, "deleted": false}}}

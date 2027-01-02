@@ -3,17 +3,19 @@
 //! Messages are laid out from the newest back, and only until the window is
 //! full, so a channel costs what is on screen and not what is held.
 
-use super::{side, write};
-use crate::app::{App, Focus, Hit, Scroll};
+use super::{panes, side, write};
+use crate::app::{App, Focus, Hit, Row, Scroll};
+use crate::draft::Draft;
 use crate::markup::{self, Drawn};
 use crate::paint;
+use crate::preview::Preview;
 use crate::text::{fit, pad, size, width};
 use crate::theme::Token;
 use crate::when;
 use oblak_store::{FileRef, Message, Sending};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Modifier};
 use ratatui::text::Span;
 
 /// Messages this close together from one person are one breath.
@@ -22,8 +24,8 @@ const GROUP: i64 = 5 * 60;
 const GUTTER: u16 = 7;
 /// Lines laid out past the window, so there is somewhere to scroll to.
 const AHEAD: usize = 80;
-/// The most cells a picture takes, across and down.
-const PICTURE: (u16, u16) = (40, 11);
+/// The cells a picture is kept in, across and down.
+const PICTURE: (u16, u16) = (crate::app::PREVIEW_COLS, crate::app::PREVIEW_ROWS);
 
 enum Line {
     Blank,
@@ -38,13 +40,13 @@ enum Line {
     Pills(Vec<(Span<'static>, Option<usize>)>),
     /// A line of the card of a file.
     File(usize, Vec<Span<'static>>),
-    /// A line of a picture: which file, its size in cells, and which line of it.
-    Picture { which: usize, size: (u16, u16), row: u16 },
+    /// A line of a picture: which file, and which line of it.
+    Picture { which: usize, row: usize },
     /// The summary of a thread, which opens it.
     Replies(Vec<Span<'static>>),
 }
 
-pub fn channel(buf: &mut Buffer, app: &App, area: Rect) -> Option<Position> {
+pub fn channel(buf: &mut Buffer, app: &App, area: Rect, taken: bool) -> Option<Position> {
     let theme = &app.theme;
     let mut left = Vec::new();
     let mut right = Vec::new();
@@ -53,41 +55,58 @@ pub fn channel(buf: &mut Buffer, app: &App, area: Rect) -> Option<Position> {
             let (glyph, token) = side::sign(app, row);
             left.push(Span::styled(format!("{glyph} "), theme.style(token)));
             left.push(Span::styled(row.name.clone(), theme.bold(Token::TextStrong)));
-            let person = row.user_id.as_ref().and_then(|id| app.people.get(id));
-            let about = match person {
-                Some(person) if !person.status.is_empty() || !person.emoji.is_empty() => {
-                    format!("{} {}", app.glyph(&person.emoji).unwrap_or(""), person.status).trim().to_owned()
+            let about = match app.people.get(&row.user) {
+                Some(person) if !person.status.is_empty() || person.emoji.is_some() => {
+                    let glyph = person.emoji.as_deref().and_then(|name| app.glyph(name)).unwrap_or("");
+                    format!("{glyph} {}", person.status).trim().to_owned()
                 }
                 Some(person) => person.title.clone(),
-                None => markup::plain(app, &row.topic),
+                None if app.head_topic.is_empty() => markup::plain(app, &row.topic),
+                None => markup::plain(app, &app.head_topic),
             };
             if !about.is_empty() {
-                left.push(Span::styled(format!("   {about}"), theme.style(Token::Faint)));
+                left.push(Span::styled(format!("   {}", about.replace('\n', " ")), theme.style(Token::Faint)));
             }
-            if let Some(count) = row.member_count {
-                right.push(Span::styled(format!("{count} {}", if count == 1 { "member" } else { "members" }), theme.style(Token::Muted)));
+            // a count that has not been answered yet is not nought
+            let members = if app.head_members >= 0 { app.head_members } else { i64::from(row.member_count) };
+            let counts = [(members, "member"), (app.head_pins, "pin"), (app.head_bookmarks, "bookmark")];
+            let said: Vec<String> = counts
+                .into_iter()
+                .filter(|(count, _)| *count > 0)
+                .map(|(count, one)| format!("{count} {one}{}", if count == 1 { "" } else { "s" }))
+                .collect();
+            if !said.is_empty() {
+                right.push(Span::styled(said.join("  "), theme.style(Token::Muted)));
             }
         }
-        None => left.push(Span::styled("no channel open", theme.style(Token::Muted))),
+        None => left.push(Span::styled("pick a channel", theme.style(Token::Muted))),
     }
     header(buf, app, area, &left, &right);
     app.mark(Rect { height: 1, ..area }, Hit::Channel);
 
-    let box_height = write::height(&app.draft, area);
+    // the words go to the thread while one is open, so that is the box they are in
+    let draft = if app.thread_open { Draft::default() } else { write::draft(app) };
+    let box_height = if taken { 3 } else { write::height(&draft, area) };
     let list = Rect { y: area.y + 2, height: area.height.saturating_sub(2 + box_height), ..area };
     app.mark(list, Hit::Message(app.msg_cursor));
-    if app.messages.is_empty() {
-        let (title, rest) = match app.open_row() {
-            Some(row) if app.loaded => (format!("this is {}", row.name), "nothing here yet. say something."),
-            Some(row) => (row.name.clone(), "waiting for its messages"),
-            None => (app.team.clone(), "ctrl+k to jump to a channel or person"),
+    let page: Vec<(usize, &Message)> = app.messages().iter().enumerate().filter(|(at, _)| app.filter_keeps(*at)).collect();
+    if app.open_row().is_some() && !app.open_member() {
+        empty(buf, app, list, &app.open_row().map(Row::title).unwrap_or_default(), "you're not in this channel. press \u{23ce} to join.");
+    } else if page.is_empty() {
+        let title = app.open_row().map_or_else(|| app.team.clone(), |row| row.name.clone());
+        let rest = match app.open_row() {
+            None => "ctrl+k to jump to a channel or person".into(),
+            Some(_) if app.filter_on() => "nothing in the loaded messages matches that filter".into(),
+            Some(_) => app.empty_note().trim().to_owned(),
         };
-        empty(buf, app, list, &title, rest);
+        empty(buf, app, list, &title, &rest);
     } else {
-        let page: Vec<&Message> = app.messages.iter().collect();
         messages(buf, app, list, &page, &app.scroll, false);
+        newest(buf, app, list);
     }
-    newest(buf, app, list);
+    if taken {
+        return None;
+    }
 
     let hint = match app.open_row() {
         Some(row) if !row.member => format!("You are looking at {}. \u{23ce} joins it", row.title()),
@@ -95,12 +114,19 @@ pub fn channel(buf: &mut Buffer, app: &App, area: Rect) -> Option<Position> {
         None => "Nowhere to write to".into(),
     };
     let foot = Rect { y: list.bottom(), height: area.bottom() - list.bottom(), ..area };
-    let writing = app.thread.is_none() && app.focus == Focus::Composer;
-    let typing = if app.thread.is_none() { write::typing(app) } else { String::new() };
-    let what = write::Box { hint: &hint, writing, editing: app.editing.is_some() && app.thread.is_none(), typing: &typing };
-    let caret = write::draw(buf, app, foot, &app.draft, &what);
-    if let Some(open) = app.complete.as_ref().filter(|_| writing) {
-        write::choices(buf, app, open, area, foot.y);
+    let here = !app.thread_open;
+    let writing = here && app.focus == Focus::Main && app.composer_focus;
+    let typing = if here { app.typing_hint().unwrap_or_default() } else { String::new() };
+    let what = write::Box {
+        hint: &hint,
+        writing,
+        editing: here && app.editing.is_some(),
+        typing: &typing,
+        selected: if here { app.selection() } else { None },
+    };
+    let caret = write::draw(buf, app, foot, &draft, &what);
+    if writing {
+        write::choices(buf, app, area, foot.y);
     }
     caret
 }
@@ -111,9 +137,14 @@ fn newest(buf: &mut Buffer, app: &App, list: Rect) {
     if (up < 4 && !app.newer) || list.height < 4 {
         return;
     }
-    let last = app.messages.last().map(Message::order_key).unwrap_or(0.0);
+    let last = app.messages().last().map(Message::order_key).unwrap_or(0.0);
     let read = app.open_row().and_then(|row| row.last_read.parse().ok()).unwrap_or(f64::MAX);
     let said = if app.newer || last <= read { " \u{2193} to the newest " } else { " \u{2193} new messages " };
+    button(buf, app, list, said, Hit::Newest);
+}
+
+/// A word to press, in the middle of a list's last line.
+fn button(buf: &mut Buffer, app: &App, list: Rect, said: &str, hit: Hit) {
     let wide = width(said) as u16;
     if list.width <= wide + 4 {
         return;
@@ -121,38 +152,51 @@ fn newest(buf: &mut Buffer, app: &App, list: Rect) {
     let at = Rect { x: list.x + (list.width - wide) / 2, y: list.bottom() - 1, width: wide, height: 1 };
     let style = app.theme.on(Token::Bg, Token::Accent).add_modifier(Modifier::BOLD);
     paint::fill(buf, at, app.theme.color(Token::Accent));
-    paint::write(buf, at.x, at.y, at.right(), &[Span::styled(said, style)]);
-    app.mark(at, Hit::Newest);
+    paint::write(buf, at.x, at.y, at.right(), &[Span::styled(said.to_owned(), style)]);
+    app.mark(at, hit);
 }
 
-pub fn thread(buf: &mut Buffer, app: &App, area: Rect) -> Option<Position> {
+pub fn thread(buf: &mut Buffer, app: &App, area: Rect, taken: bool) -> Option<Position> {
     let theme = &app.theme;
-    app.thread.as_ref()?;
-    let place = app.open_row().map(crate::app::Row::title).unwrap_or_default();
+    let place = app.open_row().map(Row::title).unwrap_or_default();
+    let follow = if app.thread_following { "following" } else { "not following" };
+    let who = match app.thread_participants.len() {
+        0 => String::new(),
+        many => format!(", {many} in it"),
+    };
     let left = [
         Span::styled("Thread", theme.bold(Token::TextStrong)),
-        Span::styled(format!("   {place}{}", if app.replies.subscribed { ", following" } else { "" }), theme.style(Token::Faint)),
+        Span::styled(format!("   {place}{who}, {follow}"), theme.style(Token::Faint)),
     ];
     let shut = [Span::styled("esc ", theme.style(Token::Faint)), Span::styled("\u{2715}", theme.style(Token::Muted))];
     header(buf, app, area, &left, &shut);
     app.mark(Rect { x: area.right().saturating_sub(7), width: 7, height: 1, ..area }, Hit::CloseThread);
 
-    let foot = write::height(&app.reply_draft, area);
+    let draft = write::draft(app);
+    let foot = if taken { 3 } else { write::height(&draft, area) };
     let list = Rect { y: area.y + 2, height: area.height.saturating_sub(2 + foot), ..area };
-    let page = app.thread_page();
+    let page: Vec<(usize, &Message)> = app.thread_messages.iter().enumerate().collect();
     let tall = messages(buf, app, list, &page, &app.thread_scroll, true);
-    if app.replies.messages.is_empty() {
-        let waiting = !app.replies.loaded && app.replies.root.as_ref().is_none_or(|root| root.reply_count > 0);
+    if page.len() < 2 && list.height > 0 {
+        let waiting = page.first().is_none_or(|(_, root)| root.reply_count > 0);
         let said = if waiting { "waiting for the replies" } else { "no replies yet" };
-        let y = (list.y + tall as u16 + 1).min(list.bottom().saturating_sub(1));
+        let y = (list.y + tall as u16 + 1).min(list.bottom() - 1);
         paint::write(buf, area.x + GUTTER, y, area.right(), &[Span::styled(said, theme.style(Token::Faint))]);
     }
+    if app.new_replies > 0 && list.height > 3 {
+        let many = if app.new_replies == 1 { "reply" } else { "replies" };
+        button(buf, app, list, &format!(" \u{2193} {} new {many} ", app.new_replies), Hit::Reply(page.len().saturating_sub(1)));
+    }
+    if taken {
+        return None;
+    }
     let foot = Rect { y: list.bottom(), height: area.bottom() - list.bottom(), ..area };
-    let writing = app.focus == Focus::Composer;
-    let what = write::Box { hint: "Reply\u{2026}", writing, editing: app.editing.is_some(), typing: &write::typing(app) };
-    let caret = write::draw(buf, app, foot, &app.reply_draft, &what);
-    if let Some(open) = app.complete.as_ref().filter(|_| writing) {
-        write::choices(buf, app, open, area, foot.y);
+    let writing = app.focus == Focus::Main && app.composer_focus;
+    let typing = app.thread_typing_hint().unwrap_or_default();
+    let what = write::Box { hint: "Reply\u{2026}", writing, editing: app.editing.is_some(), typing: &typing, selected: app.selection() };
+    let caret = write::draw(buf, app, foot, &draft, &what);
+    if writing {
+        write::choices(buf, app, area, foot.y);
     }
     caret
 }
@@ -189,21 +233,26 @@ fn empty(buf: &mut Buffer, app: &App, area: Rect, title: &str, rest: &str) {
 }
 
 /// The lines of one message, with whatever goes over it.
-fn lines(app: &App, page: &[&Message], at: usize, wide: usize, in_thread: bool) -> Vec<Line> {
+fn lines(app: &App, page: &[(usize, &Message)], at: usize, wide: usize, in_thread: bool) -> Vec<Line> {
     let theme = &app.theme;
-    let message = page[at];
-    let before = at.checked_sub(1).map(|at| page[at]);
+    let message = page[at].1;
+    let before = at.checked_sub(1).map(|at| page[at].1);
     let mut out = Vec::new();
+    if page[at].0 == 0 && !in_thread && (app.reached_start || app.history_asked) {
+        let said = if app.reached_start { "start of channel" } else { "\u{2191} loading older\u{2026}" };
+        out.extend([Line::Blank, Line::Aside(vec![Span::styled(said, theme.style(Token::Faint))])]);
+    }
 
     let day = when::local(message.seconds()).date_naive();
     let new_day = before.is_none_or(|before| when::local(before.seconds()).date_naive() != day);
-    let new_from = !in_thread && app.new_from.as_deref() == Some(message.ts.as_str());
+    let new_from = !in_thread && app.divider_at() == Some(page[at].0);
     let after_root = in_thread && at == 1;
     if new_day && !in_thread {
         out.extend([Line::Blank, Line::Day(when::day(day, chrono::Local::now().date_naive()))]);
     }
     if after_root {
-        let count = page.len() - 1;
+        let held = page.len() - 1;
+        let count = held.max(page[0].1.reply_count as usize);
         out.extend([Line::Blank, Line::Day(format!("{count} {}", if count == 1 { "reply" } else { "replies" }))]);
     }
     if new_from {
@@ -220,7 +269,9 @@ fn lines(app: &App, page: &[&Message], at: usize, wide: usize, in_thread: bool) 
                 && message.seconds() - before.seconds() < GROUP
         });
     if !grouped {
-        out.push(Line::Blank);
+        if app.density() != "compact" || out.is_empty() && at == 0 {
+            out.push(Line::Blank);
+        }
         if !message.is_system {
             out.push(Line::Head);
         }
@@ -239,6 +290,13 @@ fn lines(app: &App, page: &[&Message], at: usize, wide: usize, in_thread: bool) 
     }
     if !message.text.is_empty() {
         let mut said = markup::render(app, &message.text, wide);
+        // a long one is cut until it is opened, and says how much of it there is
+        let most = app.collapse_lines();
+        let over = said.len().saturating_sub(most);
+        let cut = over > 1 && !in_thread && app.expanded.as_deref() != Some(message.ts.as_str());
+        if cut {
+            said.truncate(most);
+        }
         if message.is_system || message.sending != Sending::Done {
             let quiet = theme.color(if message.is_system { Token::Muted } else { Token::Faint });
             for span in said.iter_mut().flat_map(|line| &mut line.spans) {
@@ -246,18 +304,32 @@ fn lines(app: &App, page: &[&Message], at: usize, wide: usize, in_thread: bool) 
             }
         }
         out.extend(said.into_iter().map(Line::Words));
+        if cut {
+            out.push(aside(format!("\u{2026} {over} more lines, space opens it"), Token::Faint));
+        }
     }
     if let Sending::Failed(why) = &message.sending {
         out.push(aside(fit(&format!("! not sent, {why}. \u{23ce} on it to try again"), wide), Token::Danger));
     }
     for (which, file) in message.files.iter().enumerate() {
-        if let Some((columns, rows)) = picture_size(app, file, wide) {
-            out.extend((0..rows).map(|row| Line::Picture { which, size: (columns, rows), row }));
-            let about = format!("{}  {}", file.name, size(file.bytes));
+        if let Some(held) = kept_picture(app, file) {
+            out.extend((0..held.lines.len()).map(|row| Line::Picture { which, row }));
+            let about = format!("{}  {}", file.name, size(file.size));
             out.push(Line::File(which, vec![Span::styled(fit(&about, wide), theme.style(Token::Faint))]));
         } else {
             out.extend(file_card(app, file, wide).into_iter().map(|line| Line::File(which, line)));
         }
+        if let Some((_, path)) = app.saved.as_ref().filter(|(id, _)| *id == file.id) {
+            out.push(aside(fit(&format!("\u{2713} {path}"), wide), Token::Ok));
+        } else if let Some((_, why, _)) = app.save_error.as_ref().filter(|(id, ..)| *id == file.id) {
+            out.push(aside(fit(&format!("! not saved, {why}"), wide), Token::Danger));
+        }
+    }
+    for line in panes::card_lines(&message.cards, wide) {
+        out.push(aside(line, Token::Muted));
+    }
+    if message.blocks > 0 {
+        out.push(aside(fit("app buttons can't be pressed from oblak", wide), Token::Faint));
     }
     if !message.reactions.is_empty() {
         out.extend(reactions(app, message, wide).into_iter().map(Line::Pills));
@@ -268,40 +340,16 @@ fn lines(app: &App, page: &[&Message], at: usize, wide: usize, in_thread: bool) 
     out
 }
 
-/// How many cells a picture takes, when it is one that is shown. A cell is two
-/// of its points, one over the other.
-fn picture_size(app: &App, file: &FileRef, wide: usize) -> Option<(u16, u16)> {
-    let shown = app.show_pictures && file.thumb.is_some() && file.mimetype.starts_with("image/") && wide >= 12;
-    let (w, h) = (file.width? as f32, file.height? as f32);
-    if !shown || w < 1.0 || h < 1.0 {
-        return None;
-    }
-    let scale = (PICTURE.0.min(wide as u16) as f32 / w).min(f32::from(PICTURE.1) * 2.0 / h).min(1.0);
-    let cells = |length: f32| (length * scale).round().max(1.0) as u16;
-    Some((cells(w), cells(h).div_ceil(2)))
+/// The picture of a file, when it is one that is shown and it has come.
+fn kept_picture<'a>(app: &'a App, file: &FileRef) -> Option<&'a Preview> {
+    app.previews_on().then(|| app.previews.peek(&file.id, PICTURE.0, PICTURE.1)).flatten()
 }
 
-/// One line of a picture, or of the ground it will be on when it comes.
-fn picture(buf: &mut Buffer, app: &App, area: Rect, file: &FileRef, size: (u16, u16), row: u16) {
-    let theme = &app.theme;
-    let area = Rect { width: size.0.min(area.width), ..area };
-    paint::fill(buf, area, theme.wash(theme.color(Token::Faint), theme.color(Token::Faint), 0.14));
-    let Some(held) = app.pictures.get(&file.id) else {
-        if let Some(thumb) = &file.thumb {
-            app.missing.borrow_mut().push((file.id.clone(), thumb.clone(), size.0, size.1 * 2));
-        }
-        return;
-    };
-    let point = |x: u16, y: u16| {
-        let at = (usize::from(y) * usize::from(held.width) + usize::from(x)) * 3;
-        let inside = x < held.width && y < held.height;
-        inside.then(|| held.rgb.get(at..at + 3)).flatten().map(|c| Color::Rgb(c[0], c[1], c[2]))
-    };
-    for x in 0..area.width {
-        if let Some(over) = point(x, row * 2) {
-            let cell = &mut buf[(area.x + x, area.y)];
-            cell.set_symbol("\u{2580}").set_fg(over).set_bg(point(x, row * 2 + 1).unwrap_or(theme.paper()));
-        }
+/// One line of a picture.
+fn picture(buf: &mut Buffer, area: Rect, held: &Preview, row: usize) {
+    let color = |rgb: [u8; 3]| Color::Rgb(rgb[0], rgb[1], rgb[2]);
+    for (x, points) in (area.left()..area.right()).zip(held.lines.get(row).into_iter().flatten()) {
+        buf[(x, area.y)].set_symbol("\u{2580}").set_fg(color(points.top)).set_bg(color(points.bottom));
     }
 }
 
@@ -309,9 +357,10 @@ fn file_card(app: &App, file: &FileRef, wide: usize) -> [Vec<Span<'static>>; 3] 
     let theme = &app.theme;
     let edge = theme.style(Token::Border);
     let inside = wide.saturating_sub(4).clamp(1, 48);
-    let mut about = size(file.bytes);
-    if let (Some(w), Some(h)) = (file.width, file.height) {
-        about = format!("{w}\u{d7}{h}  {about}");
+    // a size nobody said is not nought
+    let mut about = if file.size > 0 { size(file.size) } else { String::new() };
+    if file.width > 0 && file.height > 0 {
+        about = format!("{}\u{d7}{}  {about}", file.width, file.height).trim_end().to_owned();
     }
     // the name is what it is known by, so the numbers go first when there is no room
     if width(&about) + 14 > inside {
@@ -349,7 +398,7 @@ fn reactions(app: &App, message: &Message, wide: usize) -> Vec<Vec<(Span<'static
     };
     let pill = |ink, tone, most| theme.style(ink).bg(theme.wash(theme.color(tone), theme.color(ink), most));
     for (which, reaction) in message.reactions.iter().enumerate() {
-        let ours = reaction.users.contains(&app.me);
+        let ours = reaction.mine;
         let name = || fit(&format!(":{}:", reaction.name), wide.saturating_sub(8).max(4));
         let glyph = app.glyph(&reaction.name).map_or_else(name, str::to_owned);
         let text = format!(" {glyph} {} ", reaction.count);
@@ -361,35 +410,29 @@ fn reactions(app: &App, message: &Message, wide: usize) -> Vec<Vec<(Span<'static
 }
 
 fn replies(app: &App, message: &Message) -> Vec<Span<'static>> {
-    let theme = &app.theme;
-    let mut out = Vec::new();
-    for id in message.reply_users.iter().take(4) {
-        let letter = app.name_of(id).chars().next().unwrap_or('?').to_uppercase();
-        let ground = theme.hue(hash(id));
-        out.push(Span::styled(format!(" {letter} "), Style::default().fg(theme.paper()).bg(ground).add_modifier(Modifier::BOLD)));
-    }
-    let gap = if out.is_empty() { "" } else { " " };
     let many = if message.reply_count == 1 { "reply" } else { "replies" };
-    out.push(Span::styled(format!("{gap}{} {many}", message.reply_count), theme.bold(Token::Accent)));
-    out
+    vec![Span::styled(format!("{} {many}", message.reply_count), app.theme.bold(Token::Accent))]
 }
 
 /// Draw a page of messages, and say how many lines of it there were.
-fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: &Scroll, in_thread: bool) -> usize {
+fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[(usize, &Message)], scroll: &Scroll, in_thread: bool) -> usize {
     let rows = area.height as usize;
     if rows == 0 || page.is_empty() {
         return 0;
     }
     let wide = area.width.saturating_sub(GUTTER + 2) as usize;
-    let (cursor, keys) = if in_thread { (app.reply_cursor, Focus::Replies) } else { (app.msg_cursor, Focus::Main) };
-    let follow = app.follow.get() && (app.focus == Focus::Replies) == in_thread;
-    if follow {
-        app.follow.set(false);
-    }
+    let (cursor, keys) = if in_thread { (app.thread_cursor, Focus::Thread) } else { (app.msg_cursor, Focus::Main) };
+    let keys = app.focus == keys && (in_thread || !app.composer_focus);
+    // the cursor is brought into sight when it has moved. one that only kept up with the newest
+    // message did not move, and somebody reading further up stays where they are
+    let now = (cursor, page.len());
+    let was = scroll.seen.replace(Some(now));
+    let kept_up = was.is_some_and(|(at, many)| at + 1 >= many && cursor + 1 >= page.len() && page.len() > many);
+    let follow = was.map(|(at, _)| at) != Some(cursor) && !(kept_up && scroll.up.get() > 0);
     let mut up = scroll.up.get();
     // somebody who is reading further up stays where they are when more is said
-    let was = scroll.last.replace(page[page.len() - 1].ts.clone());
-    let held = if up > 0 { page.iter().rposition(|message| message.ts == was) } else { None };
+    let was = scroll.last.replace(page[page.len() - 1].1.ts.clone());
+    let held = if up > 0 { page.iter().rposition(|(_, message)| message.ts == was) } else { None };
 
     // newest first: each message, its lines, and how far up its last line is
     let mut laid: Vec<(usize, Vec<Line>, usize)> = Vec::new();
@@ -401,7 +444,7 @@ fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: 
         if held.is_some_and(|held| at > held) {
             up += tall;
         }
-        if follow && at == cursor {
+        if follow && page[at].0 == cursor {
             if total < up {
                 up = total;
             } else if total + tall > up + rows {
@@ -409,7 +452,7 @@ fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: 
             }
         }
         total += tall;
-        if total >= up + rows + AHEAD && (!follow || at <= cursor) {
+        if total >= up + rows + AHEAD && (!follow || page[at].0 <= cursor) {
             break;
         }
     }
@@ -420,7 +463,13 @@ fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: 
     // a conversation stands on the box it is written in, and a thread hangs from its root
     let area = if in_thread && total < rows { Rect { height: total as u16, ..area } } else { area };
 
+    // a page key moves by what is on the screen, and only this knows how much that is
+    if !in_thread {
+        let seen = laid.iter().filter(|(_, made, below)| below + made.len() > up && *below < up + rows).count();
+        app.msg_page.set(seen.max(1));
+    }
     for (at, made, below) in &laid {
+        let (at, message) = page[*at];
         let tall = made.len();
         for (index, line) in made.iter().enumerate() {
             let from_end = below + tall - 1 - index;
@@ -429,8 +478,7 @@ fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: 
             }
             let y = area.bottom() - 1 - (from_end - up) as u16;
             let line_area = Rect { y, height: 1, ..area };
-            let picked = app.focus == keys && *at == cursor;
-            draw_line(buf, app, line_area, page[*at], *at, line, in_thread, picked);
+            draw_line(buf, app, line_area, message, at, line, in_thread, keys && at == cursor);
         }
         // the avatar is two rows tall, and either of them can be off the edge
         let head = made.iter().position(|line| matches!(line, Line::Head));
@@ -439,8 +487,8 @@ fn messages(buf: &mut Buffer, app: &App, area: Rect, page: &[&Message], scroll: 
                 let from_end = (below + tall - 1).saturating_sub(head + half as usize);
                 if from_end >= up && from_end < up + rows && head + (half as usize) < tall {
                     let y = area.bottom() - 1 - (from_end - up) as u16;
-                    avatar_row(buf, app, area.x + 2, y, who(page[*at]), half);
-                    app.mark(Rect { x: area.x + 2, y, width: 4, height: 1 }, Hit::Person { message: *at, thread: in_thread });
+                    avatar_row(buf, app, area.x + 2, y, who(message), half);
+                    app.mark(Rect { x: area.x + 2, y, width: 4, height: 1 }, Hit::Person { message: at, thread: in_thread });
                 }
             }
         }
@@ -482,27 +530,33 @@ fn draw_line(buf: &mut Buffer, app: &App, area: Rect, message: &Message, at: usi
             paint::write(buf, area.right().saturating_sub(7), area.y, end, &[said]);
         }
         Line::Head => {
-            let name = message.user_id.as_deref().map(|id| app.name_of(id)).or(message.bot_name.as_deref()).unwrap_or("someone");
-            let mut spans = vec![Span::styled(name.to_owned(), theme.bold(Token::TextStrong))];
+            let name = message.user_id.as_deref().filter(|id| !id.is_empty()).map(|id| app.name_of(id));
+            let name = name.or_else(|| message.bot_name.clone()).unwrap_or_else(|| "someone".into());
+            let mut spans = vec![Span::styled(name.clone(), theme.bold(Token::TextStrong))];
             let person = message.user_id.as_ref().and_then(|id| app.people.get(id));
-            if let Some(glyph) = person.and_then(|person| app.glyph(&person.emoji)) {
+            if let Some(glyph) = person.and_then(|person| app.glyph(person.emoji.as_deref()?)) {
                 spans.push(Span::raw(format!(" {glyph}")));
             }
-            if person.is_some_and(|person| person.bot) || message.user_id.is_none() && message.bot_name.is_some() {
+            if person.is_some_and(|person| person.is_bot) || message.user_id.is_none() && message.bot_name.is_some() {
                 spans.push(Span::styled(" app", theme.style(Token::Info)));
             }
-            spans.push(Span::styled(format!("  {}", when::clock(message.seconds())), theme.style(Token::Faint)));
+            // the day is written over the messages of a channel, so the clock is enough there
+            let mode = match app.timestamp_mode() {
+                "auto" if !in_thread => "clock",
+                mode => mode,
+            };
+            spans.push(Span::styled(format!("  {}", panes::time_of(&message.ts, mode)), theme.style(Token::Faint)));
             if message.edited_ts.is_some() {
                 spans.push(Span::styled("  edited", theme.style(Token::Faint)));
             }
             if message.sending == Sending::Going {
                 spans.push(Span::styled("  sending\u{2026}", theme.style(Token::Faint)));
             }
-            let wide = width(name) as u16;
+            let wide = width(&name) as u16;
             paint::write(buf, x, area.y, end, &spans);
             app.mark(Rect { x, width: wide.min(end.saturating_sub(x)), ..area }, Hit::Person { message: at, thread: in_thread });
             if picked {
-                let hint = paint::keys(theme, if in_thread { "r react  . menu" } else { "t thread  r react  . menu" });
+                let hint = paint::keys(theme, if in_thread { "r react  e edit" } else { "\u{23ce} thread  r react" });
                 let from = end.saturating_sub(paint::width_of(&hint) as u16 + 1);
                 if from > x + paint::width_of(&spans) as u16 + 2 {
                     paint::write(buf, from, area.y, end, &hint);
@@ -537,10 +591,10 @@ fn draw_line(buf: &mut Buffer, app: &App, area: Rect, message: &Message, at: usi
             let to = paint::write(buf, x, area.y, end, spans);
             app.mark(Rect { x, width: to - x, ..area }, Hit::File { message: at, which: *which, thread: in_thread });
         }
-        Line::Picture { which, size, row } => {
-            let place = Rect { x, width: end.saturating_sub(x), ..area };
-            picture(buf, app, place, &message.files[*which], *size, *row);
-            let place = Rect { width: size.0.min(place.width), ..place };
+        Line::Picture { which, row } => {
+            let Some(held) = kept_picture(app, &message.files[*which]) else { return };
+            let place = Rect { x, width: end.saturating_sub(x).min(held.width() as u16), ..area };
+            picture(buf, place, held, *row);
             app.mark(place, Hit::File { message: at, which: *which, thread: in_thread });
         }
         Line::Replies(spans) => {

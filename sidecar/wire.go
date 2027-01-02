@@ -14,12 +14,17 @@ type wireSession struct {
 	UserID   string `json:"user_id"`
 	UserName string `json:"user_name"`
 	State    string `json:"state,omitempty"`
+	// Close is the websocket close code Slack last gave, when it gave one. It rides along on
+	// the state change it explains, because it is the only evidence a real run can offer
+	// about which codes Slack uses for a session it has revoked. Nothing reads it yet.
+	Close     int    `json:"close,omitempty"`
+	CloseText string `json:"close_text,omitempty"`
 }
 
 // public is the part of a session the UI may have. The token and the cookie
 // stay on this side of the pipe.
 func (s session) public(state string) wireSession {
-	return wireSession{s.TeamID, s.TeamName, s.UserID, s.UserName, state}
+	return wireSession{s.TeamID, s.TeamName, s.UserID, s.UserName, state, 0, ""}
 }
 
 type wireChannel struct {
@@ -80,24 +85,46 @@ type wireFile struct {
 	Height   int    `json:"height,omitempty"`
 	Thumb    string `json:"thumb,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// Size is what Slack sends. Bytes is the older name for the same number with its own
+	// tag, so a reader of Bytes sees zero rather than a guess.
+	Size int64 `json:"size,omitempty"`
 }
 
 type wireMessage struct {
-	ChannelID  string         `json:"channel_id"`
-	TS         string         `json:"ts"`
-	ThreadTS   string         `json:"thread_ts,omitempty"`
-	UserID     string         `json:"user_id,omitempty"`
-	BotName    string         `json:"bot_name,omitempty"`
-	Text       string         `json:"text"`
-	ReplyCount int            `json:"reply_count,omitempty"`
-	ReplyUsers []string       `json:"reply_users,omitempty"`
-	Reactions  []wireReaction `json:"reactions,omitempty"`
-	Files      []wireFile     `json:"files,omitempty"`
-	EditedTS   string         `json:"edited_ts,omitempty"`
-	IsSystem   bool           `json:"is_system,omitempty"`
-	Pinned     bool           `json:"pinned,omitempty"`
-	Broadcast  bool           `json:"is_broadcast,omitempty"`
-	ClientID   string         `json:"client_id,omitempty"`
+	ChannelID   string         `json:"channel_id"`
+	TS          string         `json:"ts"`
+	ThreadTS    string         `json:"thread_ts,omitempty"`
+	UserID      string         `json:"user_id,omitempty"`
+	BotName     string         `json:"bot_name,omitempty"`
+	Text        string         `json:"text"`
+	ReplyCount  int            `json:"reply_count,omitempty"`
+	ReplyUsers  []string       `json:"reply_users,omitempty"`
+	Reactions   []wireReaction `json:"reactions,omitempty"`
+	Files       []wireFile     `json:"files,omitempty"`
+	EditedTS    string         `json:"edited_ts,omitempty"`
+	IsSystem    bool           `json:"is_system,omitempty"`
+	Pinned      bool           `json:"pinned,omitempty"`
+	Broadcast   bool           `json:"is_broadcast,omitempty"`
+	ClientID    string         `json:"client_id,omitempty"`
+	UserName    string         `json:"user_name,omitempty"`
+	LatestReply string         `json:"latest_reply,omitempty"`
+	Subtype     string         `json:"subtype,omitempty"`
+	Blocks      int            `json:"blocks,omitempty"`
+	Cards       []wireCard     `json:"cards,omitempty"`
+	Deleted     bool           `json:"deleted,omitempty"`
+	Permalink   string         `json:"permalink,omitempty"`
+}
+
+// wireCard is a link preview or a bot card, already flattened. Anything Slack only means
+// for a GUI (fields, buttons, colours) is dropped rather than shipped to a UI that cannot
+// draw it. It lived in runtime.go until 2 Jan 2027, where the client build could not see
+// it once the manager runtime was tagged out.
+type wireCard struct {
+	Title   string `json:"title,omitempty"`
+	Link    string `json:"link,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Service string `json:"service,omitempty"`
+	Image   string `json:"image,omitempty"`
 }
 
 type slackFile struct {
@@ -109,6 +136,8 @@ type slackFile struct {
 	W        int    `json:"original_w"`
 	H        int    `json:"original_h"`
 	Thumb    string `json:"thumb_360"`
+	Thumb480 string `json:"thumb_480"`
+	Thumb800 string `json:"thumb_800"`
 	URL      string `json:"url_private_download"`
 	URLPlain string `json:"url_private"`
 	User     string `json:"user"`
@@ -166,13 +195,22 @@ func (f slackFile) wire() wireFile {
 	if link == "" {
 		link = f.URLPlain
 	}
-	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, f.Thumb, link}
+	// whichever of these a workspace fills in: a file with a picture should not draw a
+	// grey block because it happened to carry 480 and not 360
+	thumb := f.Thumb480
+	if thumb == "" {
+		thumb = f.Thumb
+	}
+	if thumb == "" {
+		thumb = f.Thumb800
+	}
+	return wireFile{f.ID, name, f.Mimetype, f.Size, f.W, f.H, thumb, link, f.Size}
 }
 
 // system reports whether a subtype is Slack talking and not a person.
 func system(subtype string) bool {
 	switch subtype {
-	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "huddle_thread", "tombstone":
+	case "", "bot_message", "file_share", "me_message", "thread_broadcast", "file_comment", "tombstone":
 		return false
 	}
 	return true
@@ -387,6 +425,9 @@ func (u slackUser) wire() wireUser {
 	if shown == "" {
 		shown = p.RealName
 	}
+	if shown == "" {
+		shown = u.Name
+	}
 	return wireUser{
 		ID: u.ID, Name: u.Name, DisplayName: shown, RealName: p.RealName, Title: p.Title, Email: p.Email,
 		Phone: p.Phone, Pronouns: p.Pronouns, TZ: u.TZ, TZOffset: u.TZOffset, StatusEmoji: p.StatusEmoji,
@@ -419,6 +460,10 @@ func (ch slackChannel) wire() wireChannel {
 	out := wireChannel{
 		ID: ch.ID, Name: ch.Name, Kind: "channel", Topic: ch.Topic.Value, Purpose: ch.Purpose.Value,
 		MemberCount: ch.NumMembers, IsArchived: ch.IsArchived, LastRead: ch.LastRead,
+		// absent is unknown, and unknown draws as a member. client.userBoot and
+		// users.conversations only return channels you are in, and search.modules says
+		// is_member when it means it, so only an explicit false takes a channel out of the
+		// sidebar or offers a join. an empty sidebar is the worst thing this can draw.
 		IsMember: ch.IsMember == nil || *ch.IsMember,
 	}
 	switch {
@@ -436,4 +481,18 @@ func (ch slackChannel) wire() wireChannel {
 		out.Kind = "private"
 	}
 	return out
+}
+
+// wireDraft is one cloud draft as the interface draws it.
+type wireDraft struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id,omitempty"`
+	ThreadTS  string `json:"thread_ts,omitempty"`
+	Text      string `json:"text"`
+	Created   int64  `json:"created,omitempty"`
+	// TS is the stamp this draft was last seen at, and the delete that follows an edit is
+	// guarded with it. empty means the answer carried no time at all.
+	TS string `json:"ts,omitempty"`
+	// Updated is the stamp the older layer read, kept because drafts.go reads it.
+	Updated string `json:"updated,omitempty"`
 }
