@@ -57,6 +57,10 @@ type loginSession struct {
 	profile string
 	cmd     *exec.Cmd
 	port    int
+	// say is how a failure after the command has answered still reaches the person. The
+	// profile delete is the one that matters: it runs on every path out of runLogin, and a
+	// message on stderr is a message behind the interface.
+	say func(string)
 }
 
 // startLogin creates a throwaway profile and opens the browser at Slack's login
@@ -131,8 +135,15 @@ func (s *loginSession) Close() {
 	// Slack session stays on disk, which is the one thing this file promises
 	// not to leave behind.
 	if err := removeProfile(s.profile); err != nil {
-		fmt.Fprintf(os.Stderr, "could not delete the login profile at %s: %v\n", s.profile, err)
-		fmt.Fprintln(os.Stderr, "it holds a slack session; delete that folder by hand.")
+		line := fmt.Sprintf("could not delete the login profile at %s: %v", s.profile, err)
+		hand := "it holds a slack session; delete that folder by hand."
+		if s.say != nil {
+			s.say(line)
+			s.say(hand)
+			return
+		}
+		fmt.Fprintln(os.Stderr, line)
+		fmt.Fprintln(os.Stderr, hand)
 	}
 }
 
@@ -159,8 +170,17 @@ type cdpTarget struct {
 	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 }
 
-func (s *loginSession) targets() ([]cdpTarget, error) {
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/json/list", s.port))
+func (s *loginSession) targets(ctx context.Context) ([]cdpTarget, error) {
+	// A debugging port that accepts and then does not answer must not hold the login past its
+	// own deadline. The context is what ends this call, so the request carries it and the
+	// client has a timeout of its own as well: http.Get has neither, and a wedged port would
+	// otherwise stop the goroutine where login_cancel cannot reach it.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/json/list", s.port), nil)
+	if err != nil {
+		return nil, err
+	}
+	hc := &http.Client{Timeout: 5 * time.Second}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +193,8 @@ func (s *loginSession) targets() ([]cdpTarget, error) {
 }
 
 // slackTarget picks the tab the person is actually using: the Slack page.
-func (s *loginSession) slackTarget() (cdpTarget, error) {
-	ts, err := s.targets()
+func (s *loginSession) slackTarget(ctx context.Context) (cdpTarget, error) {
+	ts, err := s.targets(ctx)
 	if err != nil {
 		return cdpTarget{}, err
 	}
@@ -271,7 +291,7 @@ func (c *cdp) cookies(ctx context.Context) ([]browserCookie, error) {
 
 // capture reads the d cookie and the workspace tokens from the signed-in tab.
 func (s *loginSession) capture(ctx context.Context) ([]session, error) {
-	target, err := s.slackTarget()
+	target, err := s.slackTarget(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +372,7 @@ func runLogin(ctx0 context.Context, timeout time.Duration, say func(string)) err
 	if err != nil {
 		return err
 	}
+	s.say = say
 	defer s.Close()
 
 	say("a browser window is open. sign in to slack there, normally.")
