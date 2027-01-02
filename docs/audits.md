@@ -3466,6 +3466,42 @@ thousand is one of them - and where the other two numbers in the rule (4 channel
 500 channels) are enforced is not something this document can say from the tree. **guess:** they may
 be aspirational in the same way `window.rs` was.
 
+### measured 2 jan: the table above describes a tree this is not
+
+every row was checked against this branch, file by file and name by name, and most of the
+"missing" is not missing here. the table matches a tree where `window.rs` and `imgcache.rs` do not
+exist; on this one they do, and with the tests the rules name. this is the fifth section today
+written while reading the other tree, and it is the worst of the five, because it says the project's
+stated reason to exist is unmeasured while the code that measures it is in the repository.
+
+- rule 1: `crates/oblak-store/src/window.rs` exists, and
+  `test_window_cap_keeps_the_newest_and_drops_the_oldest` is in it. the row's "deleted tonight" is
+  not true here.
+- rule 2: `clampPage` is at `sidecar/api.go:290`, `test_page_cap` at `api_test.go:150`,
+  `test_no_prefetch` at `crates/oblak/src/main.rs`. what is wrong is the Rust half of the
+  enforcement point: `apply.rs` has no `fn page` at all.
+- rule 3: `crates/oblak-tui/src/imgcache.rs`, 309 lines. `DEFAULT_BUDGET = 32 * 1024 * 1024`,
+  `bytes_of` counts a preview at six bytes a cell plus the line vectors and says in its own comment
+  that it counts high on purpose, and `put` evicts before it counts. `test_image_budget` and
+  `test_cache_cap` are both in that file. so the budget the rule names is the budget the code has,
+  and the paragraph above - "a count of pictures, not bytes", "a flush of all of them, not an LRU",
+  "32 MiB cannot be computed from the code" - is wrong on all three counts. `PICTURES` does not
+  exist anywhere in the tree and the only `keep_picture` is a test at `ui/tests.rs:232`, so the code
+  it quotes is not here either. that paragraph is kept above as the record of a wrong reading.
+- rule 4: `test_boot_commands` is in `boot.rs`, and the enforcement point is not `apply.rs::begin` -
+  `apply.rs` has no `fn begin`; `begin` is at `app/mod.rs:281`.
+- rule 5: `test_no_timers` is in `crates/oblak/src/ipc.rs` and `main.rs`. the file the table names as
+  `ipc.rs` is real, in `crates/oblak`, not `crates/oblak-tui`.
+- rule 6: `QUEUE_DEPTH` at `crates/oblak/src/ipc.rs:14`, with `test_queue_overflow` and
+  `test_frame_limit` in the same file. both of the two, not one.
+- rule 7: `perf_frame_time` is in `crates/oblak-tui/src/ui/tests.rs`.
+- rule 8: `sidecar/cache` is genuinely absent, and so are `perf_rss_idle`, `perf_rss_busy`,
+  `perf_switch_cached` and `perf_switch_cold`. those five are the only real gaps the table found.
+
+so the corrected count is: six of the eight rules have both their enforcement point and their named
+test on this branch, one has its test and a misnamed enforcement point, and one names a package that
+does not exist. that is the opposite conclusion to the one the section drew, and it was reachable in
+one pass of file-exists and name-in-file checks - which is what this pass was.
 ### what holds
 
 rule 4 is the only one that holds end to end: `App::begin` asks `hello` and `session` and nothing
