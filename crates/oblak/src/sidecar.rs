@@ -136,7 +136,7 @@ impl Sidecar {
             return None;
         }
         match self.start() {
-            Ok(()) => Some("waiting for the sidecar".to_string()),
+            Ok(()) => Some(oblak_tui::WAITING.to_string()),
             Err(e) => {
                 self.attempts += 1;
                 self.retry_at = Some(Instant::now() + backoff(self.attempts));

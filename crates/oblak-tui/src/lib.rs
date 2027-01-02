@@ -32,6 +32,6 @@ pub mod text;
 pub mod ui;
 
 pub use app::App;
-pub use apply::apply_line;
+pub use apply::{apply_line, WAITING};
 pub use keymap::{click, handle, right_click, wheel, Action};
 pub use looks::Look;

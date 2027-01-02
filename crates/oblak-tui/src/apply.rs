@@ -37,8 +37,9 @@ struct SidebarChannel {
     #[serde(default)]
     presence: String,
     // The person a DM row stands for, which the sidebar sends so a presence event can find its
-    // row (review-log 515).
-    #[serde(default)]
+    // row (review-log 515). `user_id` on the wire (`wireChannel`); read as `user` alone, no DM row
+    // ever knew whose it was and no presence dot ever moved.
+    #[serde(default, alias = "user_id")]
     user: String,
     // A read marker that arrives as something other than a string costs the divider
     // and nothing else, so it is read as a generic value.
@@ -47,6 +48,9 @@ struct SidebarChannel {
     #[serde(default)]
     latest: Option<serde_json::Value>,
 }
+
+/// What the status line says from the start of the sidecar until a workspace is live.
+pub const WAITING: &str = "waiting for the sidecar";
 
 #[derive(Deserialize)]
 struct SidebarSection {
@@ -910,6 +914,38 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
         app.name_person(id, &name);
     }
     app.names_wanted = false;
+}
+
+/// Somebody the sidecar has just learnt about, whole (`wireUser`).
+fn apply_upsert(app: &mut App, user: &serde_json::Value) {
+    let text = |key: &str| user.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let flag = |key: &str| user.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    let id = text("id");
+    if id.is_empty() {
+        return;
+    }
+    // presence has its own event, so a person sent without one keeps what was known
+    let said = text("presence");
+    let was = app.people.get(&id).map(|person| person.presence).unwrap_or(Presence::Unknown);
+    let person = crate::app::Person {
+        handle: text("name"),
+        display_name: text("display_name"),
+        real_name: text("real_name"),
+        title: text("title"),
+        email: text("email"),
+        timezone: text("tz"),
+        status: text("status_text"),
+        is_bot: flag("is_bot"),
+        deleted: flag("is_deleted"),
+        gone: flag("is_deleted"),
+        emoji: Some(text("status_emoji")).filter(|emoji| !emoji.is_empty()),
+        pronouns: text("pronouns"),
+        phone: text("phone"),
+        tz_offset: user.get("tz_offset").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+        presence: if said.is_empty() { was } else { Presence::of(&said) },
+        id: id.clone(),
+    };
+    app.people.insert(id, person);
 }
 
 /// The person reply. Read field by field off the generic value for the same reason as
@@ -1921,6 +1957,13 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // out. The settings row draws this rather than what was last typed into it
             // (review-log 514).
             "user_upsert" => {
+                // The sidecar sends the person under `user` (`client.go:384`), and our own status on
+                // its own. This is how names arrive at all: a page of messages is answered before
+                // the people on it are known, so an unread upsert is a screen of raw ids.
+                if let Some(user) = data.get("user").filter(|user| user.is_object()) {
+                    apply_upsert(app, user);
+                }
+                let data = data.get("user").unwrap_or(data);
                 let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default();
                 if !id.is_empty() && id == app.self_id {
                     if let Some(text) = data.get("status_text").and_then(|v| v.as_str()) {
@@ -2258,6 +2301,9 @@ pub fn apply_line(app: &mut App, line: &Line) {
                 // states that stick for the rest of the session - paging never asks again
                 // for that channel, and `⇡ big.png 43%` sits on the composer line forever.
                 if app.state == oblak_protocol::SessionState::Live {
+                    if app.status == WAITING {
+                        app.status.clear();
+                    }
                     app.history_asked = false;
                     app.upload_name = None;
                     app.upload_percent = 0;
@@ -4144,6 +4190,27 @@ mod tests {
             &line(r#"{"kind":"event","seq":3,"event":"user_upsert","data":{"id":"U1"}}"#),
         );
         assert_eq!(app.own_status, "shipping");
+    }
+
+    // The shapes `client.go:384`, `live.go:232` and `wireChannel` really send.
+    #[test]
+    fn a_person_and_a_dm_arrive_the_way_the_sidecar_sends_them() {
+        let mut app = App::new("t");
+        app.status = WAITING.into();
+        for said in [
+            r#"{"kind":"event","seq":1,"event":"session","data":{"team_id":"T1","user_id":"U4","state":"live"}}"#,
+            r#"{"kind":"event","seq":2,"event":"user_upsert","data":{"user":{"id":"U1","name":"alice","display_name":"Alice","status_emoji":":palm_tree:"}}}"#,
+            r#"{"kind":"event","seq":3,"event":"user_upsert","data":{"user":{"id":"U4","name":"you","status_text":"here"}}}"#,
+            r#"{"kind":"reply","id":4,"ok":true,"data":{"channels":[{"id":"D1","name":"Alice","kind":"dm","user_id":"U1"}],"sections":[{"name":"Direct messages","channel_ids":["D1"]}]}}"#,
+            r#"{"kind":"event","seq":5,"event":"presence","data":{"user_id":"U1","presence":"active"}}"#,
+        ] {
+            apply_line(&mut app, &line(said));
+        }
+        assert_eq!(app.name_of("U1"), "Alice");
+        assert_eq!(app.people["U1"].emoji.as_deref(), Some(":palm_tree:"));
+        assert_eq!(app.own_status, "here");
+        assert_eq!(app.rows[0].presence, Presence::Active, "the dot finds the row it is about");
+        assert_eq!(app.status, "", "nothing is being waited for any more");
     }
 
     // A membership change moves the header's count and the member list only when that is the

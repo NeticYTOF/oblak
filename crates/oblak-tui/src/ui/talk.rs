@@ -540,7 +540,12 @@ fn draw_line(buf: &mut Buffer, app: &App, area: Rect, message: &Message, at: usi
             if person.is_some_and(|person| person.is_bot) || message.user_id.is_none() && message.bot_name.is_some() {
                 spans.push(Span::styled(" app", theme.style(Token::Info)));
             }
-            spans.push(Span::styled(format!("  {}", panes::time_of(&message.ts, app.timestamp_mode())), theme.style(Token::Faint)));
+            // the day is written over the messages of a channel, so the clock is enough there
+            let mode = match app.timestamp_mode() {
+                "auto" if !in_thread => "clock",
+                mode => mode,
+            };
+            spans.push(Span::styled(format!("  {}", panes::time_of(&message.ts, mode)), theme.style(Token::Faint)));
             if message.edited_ts.is_some() {
                 spans.push(Span::styled("  edited", theme.style(Token::Faint)));
             }

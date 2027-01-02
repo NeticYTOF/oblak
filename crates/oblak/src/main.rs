@@ -27,7 +27,7 @@ fn main() -> std::io::Result<()> {
 
     let mut app = match arg_value(&args, "--fake") {
         Some(path) => app_from_fake(&path)?,
-        None => fixture::app(),
+        None => first_app(&args),
     };
 
     // The settings and what was kept between runs, read before the first frame.
@@ -177,19 +177,21 @@ fn main() -> std::io::Result<()> {
     // The loop owns the process, which is what makes a respawn possible at all: a borrow
     // cannot be replaced, an owned `Option` can.
     let mut side = sidecar::Sidecar::new(sidecar.clone());
-    if !use_fixture {
+    // A frame of made-up data asks nobody anything. `--fake` used to start the real sidecar, which
+    // would have connected the account of whoever was taking a picture.
+    if !use_fixture && arg_value(&args, "--fake").is_none() {
         match side.start() {
             Ok(()) => {
                 // `hello` and `session` take no arguments. Everything else needs a team id,
                 // which the session line brings; `sidebar` is asked for as soon as that
                 // arrives, in the loop below.
-                app.status = "waiting for the sidecar".into();
+                app.status = oblak_tui::WAITING.into();
             }
             Err(e) => {
                 app.status = format!("no sidecar at {}: {}", sidecar, e);
             }
         }
-    } else {
+    } else if use_fixture {
         app.status = "fixture data".into();
     }
 
@@ -339,6 +341,27 @@ fn wait_for(app: &oblak_tui::App, cost: Duration, page: bool, moving: bool) -> D
     } else {
         // nothing moves, so this is only how soon an answer is seen
         pace.max(FRAME * 2)
+    }
+}
+
+/// Which channel to open when none is: the one that was open last time, or else the first one in the
+/// sidebar, so nobody starts in front of a composer with nowhere to write to.
+fn first_channel(app: &oblak_tui::App) -> Option<usize> {
+    let last = app.last_channel().and_then(|id| app.rows.iter().position(|r| r.id == id));
+    last.or_else(|| app.order.first().copied())
+}
+
+/// What the client starts from. Only a harness run gets made-up data: a person gets an empty client
+/// that fills from the sidecar. The fixture says it is live in workspace `T1`, so a real run that
+/// started from it asked for the sidebar before it was connected, was refused, never asked again,
+/// and showed somebody else's made-up channels in place of its own.
+fn first_app(args: &[String]) -> oblak_tui::App {
+    const MADE_UP: [&str; 6] =
+        ["--fixture", "--dump-frame", "--cells", "--frame-time", "--size", "--keys"];
+    if args.iter().any(|a| MADE_UP.contains(&a.as_str())) {
+        fixture::app()
+    } else {
+        oblak_tui::App::new("oblak")
     }
 }
 
@@ -525,11 +548,9 @@ where
         // here rather than in the boot list because the rows have to exist before a row can be
         // opened, and this is the first point where they do.
         if app.open_channel.is_none() {
-            if let Some(id) = app.last_channel() {
-                if let Some(at) = app.rows.iter().position(|r| r.id == id) {
-                    app.open(at);
-                    done.reopen = true;
-                }
+            if let Some(at) = first_channel(app) {
+                app.open(at);
+                done.reopen = true;
             }
         }
         // A write into a closed pipe is an error the 57 call sites throw away. The failure is
@@ -3195,6 +3216,29 @@ mod tests {
     // channel reopened. Asking for the sidebar before the session is live answers
     // `no_such_workspace`, and a reconnect that forgets it is a client that looks connected and is
     // not.
+    #[test]
+    fn a_real_start_has_nothing_made_up_and_waits_to_be_live() {
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let mut app = first_app(&args(&["--theme", "koi"]));
+        assert!(app.rows.is_empty(), "a person never sees the fixture's channels");
+        assert!(!first_app(&args(&["--size", "80x24"])).rows.is_empty(), "a harness run does");
+
+        let mut done = Connected::default();
+        assert!(connect_requests(&app, &mut done).is_empty(), "no workspace is known yet");
+        let said = |text: &str| ipc::parse_line(text).expect("a line the sidecar sends");
+        oblak_tui::apply_line(&mut app, &said(
+            r#"{"kind":"reply","id":2,"ok":true,"data":{"open":"","sessions":[{"team_id":"T9","team_name":"nine"}]}}"#,
+        ));
+        let asked = connect_requests(&app, &mut done);
+        assert_eq!(asked.iter().map(|a| a.0).collect::<Vec<_>>(), ["connect"]);
+        assert_eq!(asked[0].1["team_id"], "T9");
+        oblak_tui::apply_line(&mut app, &said(
+            r#"{"kind":"event","seq":3,"event":"session","data":{"team_id":"T9","state":"live"}}"#,
+        ));
+        let asked = connect_requests(&app, &mut done);
+        assert_eq!(asked.iter().map(|a| a.0).collect::<Vec<_>>(), ["sidebar"]);
+    }
+
     #[test]
     fn a_connection_asks_in_order_and_a_respawn_asks_again() {
         fn names(list: &[(&'static str, serde_json::Value)]) -> Vec<&'static str> {
