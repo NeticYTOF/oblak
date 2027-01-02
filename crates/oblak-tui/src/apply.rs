@@ -1342,7 +1342,15 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
     match ask.cmd {
         "hello" => {
             let theirs = data.get("protocol").and_then(|v| v.as_u64()).unwrap_or(0);
-            if theirs != 0 && theirs != u64::from(oblak_protocol::PROTOCOL_VERSION) {
+            // This sidecar always says which protocol it speaks (client.go:154), so a missing
+            // one is a sidecar that was not built with this client - which is the case the
+            // sentence is for. main warns on any mismatch and this now does the same.
+            //
+            // The arm cannot fire yet: the greeting is asked by `Sidecar::start`
+            // (`sidecar.rs:71`), which has no `App` to record the ask in, so the answer is read
+            // by the diagnostics branch. It is here because it is the shape the arriving
+            // interface sends, and it goes live the day boot's asks are recorded.
+            if theirs != u64::from(oblak_protocol::PROTOCOL_VERSION) {
                 app.status = format!(
                     "the sidecar speaks protocol {theirs} and this is {}; build them both again",
                     oblak_protocol::PROTOCOL_VERSION
