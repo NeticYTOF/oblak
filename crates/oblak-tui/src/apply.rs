@@ -3247,12 +3247,12 @@ mod tests {
         app.ask("commands", serde_json::json!({}));
         let ask = app.outbox.pop().expect("the ask is in the outbox");
         app.sent(12, ask);
-        apply_line(
-            &mut app,
     // The fixture is what crosses the pipe: `slashList` strips the leading slash before it
     // answers (`commands.go:949`), so a name arrives as `deploy`. The usage string keeps
     // whatever Slack put in it. Asserting a `/deploy` name here would be the test agreeing
     // with itself rather than with the builder.
+        apply_line(
+            &mut app,
             &line(
                 r#"{"kind":"reply","id":12,"ok":true,"data":{"commands":[{"name":"deploy","usage":"/deploy [env]","desc":"ship it"},{"name":"me","usage":"","desc":"say it as you"}]}}"#,
             ),
