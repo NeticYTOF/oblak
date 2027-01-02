@@ -460,7 +460,10 @@ pub fn keep(path: &std::path::Path, key: &str, value: &str) -> std::io::Result<(
     // whole or not at all: a theme half written is a theme lost, and a `.new` left behind
     // means something went wrong rather than something is in progress
     let half = path.with_extension("toml.new");
-    if let Err(err) = std::fs::write(&half, patched(&text, key, value)) {
+    // A string value in this file is quoted: written bare, `look = ink` is not a theme key any
+    // more and the next load throws the whole file away. That is what this wrote.
+    let quoted = if value.starts_with('"') { value.to_owned() } else { format!("\"{value}\"") };
+    if let Err(err) = std::fs::write(&half, patched(&text, key, &quoted)) {
         let _ = std::fs::remove_file(&half);
         return Err(err);
     }

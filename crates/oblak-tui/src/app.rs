@@ -1656,6 +1656,11 @@ impl App {
             let key = self.draft_key(Some(&root));
             self.put_away(key, reply);
         }
+        // And the account's copy, which is the half that survives this machine. It asks only
+        // when the words changed and only when the session is live, so a keep on every focus
+        // loss is quiet. Without this the cloud half was written and never driven: a draft
+        // reached `state.json` and never the account.
+        self.sync_cloud_draft();
     }
 
     /// Whether the channel on screen is one this user is in. A row that never said is treated as
