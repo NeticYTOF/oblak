@@ -368,6 +368,13 @@ where
                     Err(e) => app.status = format!("the sidecar would not take {cmd}: {e}"),
                 }
             }
+            // The questions a freshly spawned process was asked before the loop could record
+            // them: `hello` and `session`, which take no arguments and go out inside `start`.
+            // Kept under their ids now, so an answer to either is read by the command that
+            // asked it, like every other answer.
+            for (cmd, id) in side.take_boot() {
+                app.ask_sent(id, cmd, serde_json::json!({}));
+            }
             // Everything a pane asked for through `App::ask`, handed over in the order it was
             // asked for. The outbox is the one path from the app to the pipe.
             for mut ask in std::mem::take(&mut app.outbox) {

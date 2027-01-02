@@ -52,6 +52,11 @@ pub struct Sidecar {
     /// Spawns since the last time a sidecar went live, which is what the wait is computed from.
     attempts: u32,
     retry_at: Option<Instant>,
+    /// The ids the boot questions went out under, and the commands they were. `hello` and
+    /// `session` take no arguments and are asked the moment a process exists, which is before
+    /// the loop can record them - so the sidecar keeps them and the loop takes them. Without
+    /// this the `hello` arm in `apply.rs` could never be answered.
+    boot: Vec<(&'static str, u64)>,
 }
 
 impl Sidecar {
@@ -61,6 +66,7 @@ impl Sidecar {
             ipc: None,
             attempts: 0,
             retry_at: None,
+            boot: Vec::new(),
         }
     }
 
@@ -69,7 +75,9 @@ impl Sidecar {
     pub fn start(&mut self) -> std::io::Result<()> {
         let mut c = Ipc::spawn(&self.path)?;
         for cmd in boot::BOOT {
-            let _ = c.send(cmd, serde_json::json!({}));
+            if let Ok(id) = c.send(cmd, serde_json::json!({})) {
+                self.boot.push((cmd, id));
+            }
         }
         self.ipc = Some(c);
         self.retry_at = None;
@@ -77,6 +85,12 @@ impl Sidecar {
     }
 
     /// The same shape the loop already used: `Some` when there is a process to talk to.
+    /// The boot questions this process was asked, and the ids they went out under. Taken once
+    /// by the loop, which keeps each ask under its id the way it does for every other ask.
+    pub fn take_boot(&mut self) -> Vec<(&'static str, u64)> {
+        std::mem::take(&mut self.boot)
+    }
+
     pub fn ipc(&mut self) -> Option<&mut Ipc> {
         self.ipc.as_mut()
     }
