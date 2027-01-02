@@ -1123,10 +1123,19 @@ code they name is all still there, and where an item was fixed the fix is cited 
    **Fixed 2 jan** by section 19 below: `connect` builds the candidate and asks Slack before anything on screen
    changes (`client.go:200-251`). The only `k.swap(nil)` left is in `stop` (`client.go:115`) and `logout`
    (`client.go:289`), where losing the session is the point.
-2. **`user_upsert` is the one event the queue cannot merge.** Every person met emits one (`meet`, `client.go:346`), and
-   a page of two hundred messages names dozens of people. None of those merge today, so a burst of them can push
-   message events out of a full queue. `mergeKey` should carry `user_upsert` keyed by user id: only the newest record
-   of a person is worth drawing.
+2. **`user_upsert`, merged, 2 jan - and it was already merged before this doc was written.** `mergeKey`
+   carries `user_upsert` keyed by user id (`queue.go:59-66`), and `queue_test.go:217-245` proves it: two
+   upserts for U1 and one for U2 arrive as two events, the newest U1 and U2. So the claim above - that a page
+   of people can push message events out of a full queue - is false in this tree. Left here as a correction
+   rather than deleted, because the fault it describes is the one this whole document is about, and it is
+   worth seeing one of them that a fix reached.
+   **The same event carries two payloads, and only one of them merges.** `client.go:383` and `:398` send
+   `{"user": wireUser}`, which is what the key above reads. `runtime.go:2358` sends
+   `{"id": ..., "status_text": ..., "status_emoji": ..., "status_expires": ...}` - a patch for our own
+   account - which carries no `user`, so it gets no key and is never merged. That is the right answer for a
+   patch: two status changes in a row are two facts, and the second is not a correction of the first. Worth
+   knowing that the merge is decided per call site and not per event name, which is the lesson this document
+   keeps relearning.
 3. **A person who cannot be looked up is asked for again on every page that names them.** `look` gives up after one
    non-rate-limit error (`client.go:409`) and nothing records the failure, so `know` starts a fresh lookup next time.
    Not a bug - the cost is one API call - but it is the shape that becomes a bug if a workspace has many of them.
@@ -3817,14 +3826,17 @@ because it is UI.
 
 ## 27. The same sweep one level down, at functions, 2 jan
 
+**Twenty-one public functions have no caller anywhere, every one of them in the interface and none in the
+backend. The backend is wired; the surface has holes in it.** That sentence describes where this branch
+stands better than any test count does.
+
 Section 26 asked which modules and scripts nothing names. This asks it of every public function: for each
 `pub fn NAME` under `crates/`, count the occurrences of `NAME(` in every `.rs` file, minus the definition
 itself. Method-call syntax counts, so a zero means no caller of any kind - not `thing::NAME`, not
 `thing.NAME`. Trait methods are skipped by name (`fmt`, `clone`, `eq`, `next`, and the rest).
 
-**21 public functions have no caller anywhere, and every one of them is in `oblak-tui`.** No `pub fn` in
-`crates/oblak/src` (the backend) or in `oblak-store` is uncalled. That split is the finding: the backend is
-wired and the interface is a surface with holes in it.
+The list follows. What matters first is the split: no `pub fn` in `crates/oblak/src` (the backend) or in
+`oblak-store` is uncalled, so every hole is in the interface.
 
 **Five of the 21 are second copies of what a key already does inline.** `toggle_section_at_cursor`
 (`app.rs:2244`) does exactly what `keymap.rs:2601-2619` does by hand with `section_at_cursor` and
@@ -3832,6 +3844,12 @@ wired and the interface is a surface with holes in it.
 and `move_choice` (`complete.rs:365`) have the same shape: a verb written on the type, and the key handler
 doing the same work next to it. Nothing calls them, so nothing is broken today; the risk is a later caller
 picking the copy that has since drifted, and then a key that behaves two ways depending on who called it.
+
+**A duplicate pair is the dangerous kind, and worse than a hole.** A hole is a thing that does nothing, and
+nothing is what a hole is supposed to do. A duplicate pair is two implementations of one key that will drift,
+and the one a later caller picks decides the behaviour - so the same keystroke behaves two ways depending on
+which copy someone reached for, and no test covers the pair because each copy has its own. The five above are
+that kind: none of them is a hole that stays a hole.
 
 **Two accessors nothing reads:** `ui` and `ui_mut` (`lib.rs:51`, `:57`) and `current_workspace`
 (`app.rs:1380`). Callers read the field directly instead.
