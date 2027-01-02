@@ -3813,3 +3813,41 @@ reached only through a trait object, and anything on the other lineage. It count
 `backdrop`. Three of them by accident, one by looking. `kept.rs` is wired as of `120a6e5`; the other three
 are findings, not fixes - `scenery/` is declared, `render-frame.ps1` is fixed, `backdrop` is his to decide
 because it is UI.
+
+
+## 27. The same sweep one level down, at functions, 2 jan
+
+Section 26 asked which modules and scripts nothing names. This asks it of every public function: for each
+`pub fn NAME` under `crates/`, count the occurrences of `NAME(` in every `.rs` file, minus the definition
+itself. Method-call syntax counts, so a zero means no caller of any kind - not `thing::NAME`, not
+`thing.NAME`. Trait methods are skipped by name (`fmt`, `clone`, `eq`, `next`, and the rest).
+
+**21 public functions have no caller anywhere, and every one of them is in `oblak-tui`.** No `pub fn` in
+`crates/oblak/src` (the backend) or in `oblak-store` is uncalled. That split is the finding: the backend is
+wired and the interface is a surface with holes in it.
+
+**Five of the 21 are second copies of what a key already does inline.** `toggle_section_at_cursor`
+(`app.rs:2244`) does exactly what `keymap.rs:2601-2619` does by hand with `section_at_cursor` and
+`toggle_section`. `choose_item` (`cards.rs:448`), `drop_item` (`cards.rs:458`), `next_team` (`cards.rs:562`)
+and `move_choice` (`complete.rs:365`) have the same shape: a verb written on the type, and the key handler
+doing the same work next to it. Nothing calls them, so nothing is broken today; the risk is a later caller
+picking the copy that has since drifted, and then a key that behaves two ways depending on who called it.
+
+**Two accessors nothing reads:** `ui` and `ui_mut` (`lib.rs:51`, `:57`) and `current_workspace`
+(`app.rs:1380`). Callers read the field directly instead.
+
+**Ten drawing helpers nothing calls:** `avatar` (`talk.rs:566`), `quiet`, `seal`, `upright` and `shelf`
+(`paint.rs:79`, `:123`, `:198`, `:231`), `unfold` and `breath` (`motion.rs:152`, `:231`), `pad_into`
+(`text.rs:112`) and `too_large` (`preview.rs:82`). Plus `backdrop`'s own four, already counted in section 26:
+`page_here`, `deaf_here`, `fine_here`, `profile_path`.
+
+**What this is, and what it is not.** It is a map of what a lineage decision has to re-connect: two
+interface lineages were merged, this branch's drawing path calls some of what came with the other one, and
+the rest is left standing with nothing reaching it. It is not a delete list - deleting a public function
+whose caller lives on the other branch is how a merge becomes a rewrite. Nothing here is mine to change:
+all 21 are in `oblak-tui`, and the interface is his and Opus's.
+
+**The method's own blind spots**, the same as section 26 plus one: a function reached only through a
+function pointer or a `dyn` call reads as uncalled, and one called from a macro would not be counted as a
+plain `NAME(`. Neither appears in this tree at the moment; the first would be worth a second look if the
+interface ever grows a callback table.
