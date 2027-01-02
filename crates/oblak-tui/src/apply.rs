@@ -1447,10 +1447,16 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
         // same door the event goes through - it replaces a row with the same ts and takes the
         // place of the optimistic row by client_id - so the live case stays one row.
         "send" | "forward" => {
-            let channel = ask
-                .args
-                .get("channel_id")
+            // The message says which channel it went to, and for a forward that is not the one
+            // it came from: `forward` sets the destination before sending (`commands.go:909`)
+            // and the wire message carries it (`wire.go:221`). The ask's own channel is the
+            // fallback, for an answer that leaves it off.
+            let channel = data
+                .get("message")
+                .and_then(|m| m.get("channel_id"))
                 .and_then(|v| v.as_str())
+                .filter(|c| !c.is_empty())
+                .or_else(|| ask.args.get("channel_id").and_then(|v| v.as_str()))
                 .unwrap_or_default()
                 .to_string();
             if let Ok(wire) = serde_json::from_value::<WireMessage>(
