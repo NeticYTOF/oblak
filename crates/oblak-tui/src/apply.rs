@@ -1542,6 +1542,21 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             app.ask("sidebar", serde_json::json!({}));
             true
         }
+        // A member list changes and nothing else refreshes the channel for these two: no socket
+        // event calls refresh and neither is in the list that asks for the sidebar again, so the
+        // count on screen stayed as it was until something unrelated asked. audits 33, finding 1.
+        "invite" | "kick" => {
+            let channel = ask
+                .args
+                .get("channel_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            if !channel.is_empty() {
+                app.ask("channel_info", serde_json::json!({ "channel_id": channel }));
+            }
+            true
+        }
         "mark_unread" => {
             let channel = ask.args.get("channel_id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
             let last_read = data.get("last_read").and_then(|v| v.as_str()).unwrap_or_default().to_string();
