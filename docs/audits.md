@@ -3746,3 +3746,50 @@ helper left behind by a change. A test that reads a private helper keeps it aliv
 So the honest one-line state of this tree after clippy: it builds, it lints clean, and it keeps nothing across
 restarts. The second clause is the one that would cost a person something, and it is the next thing to fix.
 
+
+
+## 26. The shape of this project's faults, swept for on purpose, 2 jan
+
+Four things tonight were the same fault: a thing written, complete, and named by nothing outside itself.
+`render-frame.ps1` had never run (a parse error), `scenery/` compiled and was never declared, `kept.rs`
+had eleven tests and no caller, and the parity page had thirteen commands with no sidecar behind them. So
+the shape was swept for rather than waited for.
+
+**The method, so it can be run again.** For every `mod X;` in a `lib.rs` or a `main.rs`, count the files
+other than `X.rs` whose text contains `X::`. For every `.ps1` and `.cmd` under `scripts/`, count the files
+other than itself that name it, keeping docs and code apart. And the cheap half, `cargo clippy
+--workspace --all-targets`, whose dead list is section 25. 33 modules and 7 scripts, on this branch, at
+`120a6e5`.
+
+**One module is named by nothing, and it is 160 lines: `crates/oblak-tui/src/backdrop.rs`.** It is declared
+`pub mod backdrop;` at `lib.rs:8` and no file anywhere contains `backdrop::`. That is the whole module:
+`wear` (the OSC 10, 11 and 12 asks that change the terminal's ink, paper and cursor), `GIVE_BACK` (the same
+three, given back when oblak leaves), `deaf` and `page` and `named` (whether this terminal will listen at all,
+and whether it is a page in an app that draws slowly), `send`, and `profile`/`profile_path` (a Windows
+Terminal profile with `opacity: 78` and `useAcrylic`, which is the only way a Windows Terminal window can be
+seen through). On this branch the terminal's paper is never asked for and never given back, and that profile
+is never written. `Theme::wear` is a different method on a different type and does not reach any of it.
+
+**Why no tool here could see it, which is the part worth keeping.** `pub mod` and `pub fn` in a library
+crate are public API, and rustc's dead-code pass does not look at public API. clippy inherits that. So this
+is the one of the four that the compiler could not have caught, and the sweep is the only thing that did.
+
+**And it may be alive on main.** It is a UI module and this branch's UI is sessions'; the callers may have
+been left on the other lineage. So the honest finding is "nothing on this branch calls it", not "nothing
+calls it anywhere" - and checking main is his, not mine.
+
+**The scripts are all alive, with one thing worth knowing.** Seven of them, every one named in the docs.
+`check.cmd` is the only one anything automated runs: `.githooks/pre-push` calls it on every push and
+`push.cmd` calls it before pushing. The other five - `balance.ps1`, `check-docnames.ps1`, `prove.ps1`,
+`render-frame.ps1`, `sweep.ps1` - are run by hand and named only in markdown. That is what they are for, but
+it means nothing checks that they still run, which is exactly how `render-frame.ps1` sat with a parse error
+that nobody saw.
+
+**What this sweep cannot see**, said plainly so the next person does not trust it further than it goes: a
+call site behind a `cfg` or a feature flag, a script invoked through a name built from a string, a module
+reached only through a trait object, and anything on the other lineage. It counts text, not behaviour.
+
+**The tally for the night.** Four of the family found: `render-frame.ps1`, `scenery/`, `kept.rs`, and now
+`backdrop`. Three of them by accident, one by looking. `kept.rs` is wired as of `120a6e5`; the other three
+are findings, not fixes - `scenery/` is declared, `render-frame.ps1` is fixed, `backdrop` is his to decide
+because it is UI.
