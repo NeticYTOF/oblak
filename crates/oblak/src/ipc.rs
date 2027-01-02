@@ -103,6 +103,14 @@ const SLOW: [&str; 2] = ["upload", "save_file"];
 /// list grows by one every four seconds for as long as somebody keeps typing.
 const INFLIGHT_MAX: usize = 256;
 
+/// A line for the loop. A full queue means the UI is behind: the line is dropped and counted,
+/// never waited on. This is the one place that decides it, so a test can hold it to that.
+fn deliver(tx: &SyncSender<Line>, line: Line, drops: &AtomicU64) {
+    if tx.try_send(line).is_err() {
+        drops.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 impl Ipc {
     pub fn spawn(path: &str) -> std::io::Result<Self> {
         Self::spawn_with(path, &[])
@@ -139,15 +147,7 @@ impl Ipc {
                         Step::Skip => {
                             skips.fetch_add(1, Ordering::Relaxed);
                         }
-                        Step::Deliver(line) => {
-                            // A full queue means the UI is behind. Dropping the line is the
-                            // documented behaviour, but it is counted: a dropped line can be the
-                            // reply the loop is waiting for, and the loop has to know to ask again
-                            // rather than wait forever.
-                            if tx.try_send(line).is_err() {
-                                drops.fetch_add(1, Ordering::Relaxed);
-                            }
-                        }
+                        Step::Deliver(line) => deliver(&tx, line, &drops),
                     },
                     Err(_) => break,
                 }
@@ -521,4 +521,52 @@ mod tests {
             _ => panic!("expected a frame limit error"),
         }
     }
-}
+} 
+/// The client's channel is bounded and the reader never waits on it. That claim was written in a
+/// comment and in `docs/memory.md` for weeks with no test behind it (audits 21).
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use std::sync::atomic::AtomicU64;
+    use std::sync::mpsc::sync_channel;
+
+    fn a_line() -> Line {
+        serde_json::from_str(r#"{"kind":"event","seq":1,"event":"presence_changed","data":{}}"#)
+            .expect("a line")
+    }
+
+    #[test]
+    fn a_full_queue_drops_the_line_and_never_waits() {
+        let (tx, rx) = sync_channel::<Line>(2);
+        let drops = AtomicU64::new(0);
+        deliver(&tx, a_line(), &drops);
+        deliver(&tx, a_line(), &drops);
+        assert_eq!(drops.load(Ordering::Relaxed), 0, "two fit in a queue of two");
+
+        // The third is the one that would have to wait for the loop, and the loop is what it is
+        // waiting on. It runs in a thread so a blocking send is a failure and not a hung suite.
+        let (done, waited) = std::sync::mpsc::channel();
+        let tx2 = tx.clone();
+        std::thread::spawn(move || {
+            deliver(&tx2, a_line(), &AtomicU64::new(0));
+            let _ = done.send(());
+        });
+        waited
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("a full queue must not be waited on");
+
+        assert_eq!(rx.try_iter().count(), 2, "the two that fit are still there");
+    }
+
+    #[test]
+    fn what_a_full_queue_dropped_is_counted_once() {
+        let (tx, rx) = sync_channel::<Line>(1);
+        let drops = AtomicU64::new(0);
+        deliver(&tx, a_line(), &drops);
+        deliver(&tx, a_line(), &drops);
+        deliver(&tx, a_line(), &drops);
+        assert_eq!(drops.swap(0, Ordering::Relaxed), 2, "two did not fit, and both are counted");
+        assert_eq!(drops.load(Ordering::Relaxed), 0, "and reading it clears it, so a quiet frame says nothing");
+        assert_eq!(rx.try_iter().count(), 1);
+    }
+} 
