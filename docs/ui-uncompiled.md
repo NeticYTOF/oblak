@@ -1,5 +1,49 @@
 # the five files in src/ui/ that rust never compiles
 
+## reopened, 2 jan 17:35: the merge is an App port, and here is its size
+
+The owner asked for the merge: "Once oblak merging done of opus ui take screenshot". So the
+01:44 call below is history, not policy, and the question is no longer whether the five files
+are declared but what Opus's UI needs that this branch's `app.rs` does not have. Measured on
+2 January by diffing every name `origin/main`'s `ui.rs` and the five files use against this
+branch's tree. No build has run on any of it.
+
+**The five files are already main's.** `card.rs`, `side.rs`, `talk.rs` and `write.rs` here are
+byte-identical to `origin/main`'s, checked with `git show` on both sides; only `tests.rs`
+differs. Nothing needs importing.
+
+**What is missing is `ui.rs`.** On `origin/main` it is 384 lines and holds three things this
+branch's 11,963-line `ui.rs` does not: `mod card; mod side; mod talk; mod write;` and
+`#[cfg(test)] mod tests;` at the top, `fn pill` at line 335 (card.rs, side.rs and talk.rs
+import it as `super::pill`), and its own `draw`. Declaring the five here therefore fails on
+`super::pill` and on a second `draw` before it reaches anything else.
+
+**And the App underneath is a port, not a rename.** Of the 24 types `origin/main`'s `app.rs`
+declares, 21 already exist here, several identically: `Overlay` is the same five fields and a
+`Look` in both files. Three exist nowhere in this crate, and the UI leans on them hard.
+
+| missing | where it is on main | how often Opus's UI uses it | what it costs here |
+| --- | --- | --- | --- |
+| `Hit` | `app.rs:194`, 29 variants | `Hit::` 39 times, `app.mark(area, hit)` 29 times, `app.hit(x, y)` 2 times | the expensive one: this crate has no mouse input at all, `MouseEvent`, `MouseEventKind` and `EnableMouseCapture` appear in no file, so it is a hit map, a click path and a key for each of 29 places |
+| `Picture` | `app.rs:306`, a picture as rows of colour | 5 times, through `keep_picture` | a struct to port; the state it fills already exists as `previews: ImageCache` and `thumbs` |
+| `Stop` | `app.rs:143`, `View`/`Section`/`Row` | 4 times | the sidebar's ordered list (`order: Vec<Stop>`, `current_stop`), which this branch does not keep: `sections` and `rows` are here but nothing orders them |
+
+Seven App members the UI calls are absent from this branch's `app.rs`. Six are a method over
+state that is already here; one is not.
+
+| member | this branch already holds | verdict |
+| --- | --- | --- |
+| `open_thread(i)` | `thread_open`, `thread_root`, `thread_cursor` | a method over existing fields |
+| `waiting_elsewhere()` | `elsewhere: HashMap<String, Elsewhere>` | a fold over an existing map; main's is eight lines |
+| `move_overlay(d)` | `overlay.selected` | a method over an existing field |
+| `keep_picture(id, p)` | `previews: ImageCache`, `thumbs` | needs `Picture` first |
+| `side_scroll` | `scroll: Scroll` | the state exists; whether it is the sidebar's is the open question |
+| `reply_cursor` | `thread_cursor` | a rename at the call sites |
+| `side_seen` | nothing found | genuinely missing: the sidebar's seen marks have no field here |
+
+So the size is three types, seven members, one helper and one module block. The mouse path is
+the part that is a feature rather than a port; the rest is a day.
+
 ## decided, 2 jan 01:44, and not reopened
 
 They stay where they are: not declared, not deleted. They are reference, not a switch waiting
@@ -10,9 +54,9 @@ asks for `replies`, `reply_cursor`, `thread` and `thread_scroll`, which are main
 were folded into this branch's flat thread fields (b70703b), so declaring it would put the old
 shape back beside the new one.
 
-The owner took this call at 01:44 on 2 jan 2027. The window does not reopen it, and neither
-does the next person who notices the files are not compiled. What is owed below is kept as the
-record of what the choice was, not as a question that is still open.
+The owner took this call at 01:44 on 2 jan 2027, and reopened it himself at 17:35 by asking
+for the merge; what is below is the record of that call, and the section above is what the merge
+actually costs.
 
 `crates/oblak-tui/src/lib.rs` declares `pub mod ui;`, which is `ui.rs`. Nothing declares a submodule of it, and there is no `#[path]` attribute anywhere in the crate, so the five files beside it are files rather than modules: **the compiler has never read them, and the 15 tests in `ui/tests.rs` have never run.**
 
