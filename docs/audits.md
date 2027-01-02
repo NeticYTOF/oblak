@@ -3956,3 +3956,77 @@ it is the same kind of fact: what a choice buys, and what it costs.
 **How it turned up.** Checking Â§17 item 2's claim that `user_upsert` was the one event the queue could not
 merge. The claim was false, and the check for it found a suite that cannot run. That is the argument for
 checking a claim rather than trusting the sentence it sits in.
+
+
+## 29. The reply-arms port, and the four shapes its reading found, 2 jan
+
+Between 09:00 and 14:00 on 2 January the interface's way of reading an answer was ported into this
+branch: **every reply is now read by the command that asked it, not by the shape of its payload.**
+Fourteen commits, none compiled, because the window is 04:00 to 09:00. What follows is what the port
+changed, what its reading found, and what none of it proves.
+
+### What changed
+
+1. **An ask is kept under the id it goes out with.** `App::sent` had exactly one caller in the tree
+   and it was a test (`complete.rs:778`, a hardcoded id 70); every real ask left through the outbox
+   drain with `let _ = c.send(...)` and the id was discarded, so `pending` was empty in a running
+   client and no answer could find the command that asked it. The drain records it now, and the asks
+   the loop sends itself - `hello`, `connect` - are recorded through `App::ask_sent`. Same fault
+   family as `kept.rs` and `Effect::Open`: written, never connected.
+2. **`answered(app, ask, id, data)` dispatches on the command**, at the top of the `ok: true` arm,
+   with `app.fill_card` called first for every answer. Anything without an arm falls through to the
+   shape checks that were already there, so the port could not stop anything that worked.
+3. **Two things that were written and called by nothing are connected.** `fill_card` was mentioned
+   only in its own definition, so a card that asked the sidecar for its list kept its spinner for
+   ever; and nothing set `app.commands`, so `/` offered nothing in a real session.
+4. **Two payload fields the client dropped are read.** The sidebar's `keywords` and `notify`
+   (`commands.go:415`) and the reply to `set_keywords` (`commands.go:1542`), which are what the bell
+   reads; and the emoji answer's `names` and `aliases`, which fill `own_emoji` and `emoji_alias` -
+   read by the `:` completion and the picker, written by nothing since they were initialised.
+5. **A sent message arrives from the answer when the socket does not echo it.** The sidecar's `send`
+   returns the posted message and does not emit it (`commands.go:787-811`), so while the socket is
+   down the answer is the only copy; nothing read it.
+
+### The four shapes the reading found
+
+The reading is `docs/port-review.md`, one entry per commit including the ones that found nothing.
+Four faults came out, and the shape of each is worth more than the fix:
+
+1. **An arm that trusts the wrong side of the pipe.** The `emoji` arm routed to a decoder for
+   `{emoji: {name: url}}`, which is Slack's raw answer, not what this sidecar sends
+   (`654a638`). The `send` arm took the channel from the ask, which for a forward is the channel the
+   message came from rather than the one it went to (`295e317`). Both were found by reading the arm
+   against the Go builder, not against the arm's own comment.
+2. **A ported arm that closes a branch this client already handled better.** `save_file`'s arm set
+   the status line and returned, skipping the branch that hands the path to the desktop's opener and
+   keeps it on the card that asked (`bbc38e0`). `main`'s arm is thin because `main`'s loop does that
+   elsewhere; porting the thin arm here took the thick behaviour away.
+3. **A fixture that agrees with its test instead of with the builder.** The `commands` test asserted
+   a `/deploy` name, which is Slack's shape; `slashList` strips the slash before answering
+   (`commands.go:949`), so a name crosses the pipe as `deploy` (`abb1a35`).
+4. **A decision that looked like a move.** `send` and `forward` were on the port's list as the fourth
+   move. They are not a move: this branch applies a sent message from the `message_new` event and
+   `main` applies it from the reply. Doing both naively inserts a second copy in a client that works
+   today. The evidence that settled it is that the sidecar does not emit its own sends
+   (`commands.go:810`), so the answer is the only copy when the socket is down - and `push_message`
+   already replaces a row with the same ts (`window.rs:61-65`), which is what makes both doors one
+   row.
+
+### What none of it proves
+
+- **Nothing here has been compiled.** Every claim above is a reading. The first build is 04:00 and it
+  will have fourteen commits of unbuilt code to get through; the arms' field types were read out of
+  `app.rs` and the Go handlers, not out of a compiler.
+- **No test has run**, including the six written with the port. Their fixtures are the sidecar's
+  shapes as read, which is the best available and is not the same as a green run.
+- **The two Go shape files stay his**: `api_errors_test.go` (`apiError.Temporary`) and
+  `attach_test.go` (`ImageAttachment` fields, `slackFile.Thumb64`, `slackReaction`).
+- **The `hello` arm cannot fire yet**, because the greeting is asked by `Sidecar::start`
+  (`sidecar.rs:71`), which has no `App` to record the ask in.
+
+### The one method note
+
+Three of the four shapes above are invisible to a compiler and to a green test run. They are visible
+only by reading a change against the thing on the other side of it. That is the same conclusion §26
+and §27 reached from the other direction, and it is why the reading was pulled forward rather than
+left for the window.
