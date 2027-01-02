@@ -3632,3 +3632,33 @@ Three things worth knowing, all seen rather than assumed:
 `scripts/prove.ps1` stays unrun: it needs a workspace somebody is signed in to, and the sidecar's
 `login` is his to run. What it needs is in its own header - a `oblak-sidecar.exe`, a channel, and
 30 seconds.
+
+## 23. What the sidecar costs, measured
+
+Nothing has measured memory on this branch since the merge. `oblak-sidecar.exe`, built with
+`go build`, driven through `demo` over its real stdin/stdout, resident set read from
+`Process.WorkingSet64` at four points:
+
+| point | working set | private bytes |
+|---|---|---|
+| started, before anything | 10,432 KB (10.2 MB) | 47,092 KB (46.0 MB) |
+| after `connect`, session live | 13,588 KB (13.3 MB) | 50,036 KB (48.9 MB) |
+| after `sidebar` and 50 messages | 17,564 KB (17.2 MB) | 54,256 KB (53.0 MB) |
+| after 20 more pages, about 1,000 messages through the loop | 17,960 KB (17.5 MB) | 54,608 KB (53.3 MB) |
+
+Peak working set 17,968 KB (17.5 MB).
+
+**The number that matters is the last two rows together: twenty times the traffic cost 396 KB.**
+The page cap holds, which is what the cap is for.
+
+Read it honestly: this is the demo fixture, not a real workspace, so the message sizes and the
+number of people are not his. Working set is what a person sees in Task Manager; private bytes is
+what the process has asked the system for and Go's runtime keeps a lot of that reserved. And it is
+the sidecar alone - the client's own cost is not measured here, because it wants a terminal and
+`look` draws one frame rather than running the loop.
+
+A fault of the measuring script, recorded because it looked like a fault in the sidecar: the first
+run reported "did not exit on stdin close". It was the script redirecting the child's stdout and
+never reading it, so the child blocked on a full pipe after twenty pages. Tested properly, **both
+the plain and the demo sidecar exit on stdin close with code 0**, which is what `Ipc::drop` waits
+for.
