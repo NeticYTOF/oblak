@@ -60,7 +60,7 @@ subject looks like; `READ` means the subject is shared and the file has to be re
 | `markallread_test.go` | 1 | `managerWithURL` | TAG |
 | `presence_test.go` | 2 | `managerWithURL`, `presenceEntry` | TAG |
 | `queue_socket_test.go` | 1 | `writeJSON` only | PORT (tests `queue.go`, which is this lineage's) |
-| `quiet_test.go` | 8 | `newServer`, `live` | TAG (quiet is on both sides; Â§19's rewrite is the manager's) |
+| `quiet_test.go` | 8 | `newServer`, `live` | TAG (quiet is on both sides; the section 19 rewrite is the manager's) |
 | `runtime_test.go` | 47 | everything | TAG (tagged now) |
 | `session_death_test.go` | 4 | `newServer` | TAG |
 
