@@ -6836,7 +6836,7 @@ mod tests {
             "and it does not claim to know who it is yet"
         );
         let line: oblak_protocol::Line = serde_json::from_str(
-            r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U1","name":"alice","display_name":"alice","real_name":"Alice Chen","title":"designer","email":"alice@example.test","is_bot":false,"deleted":false,"timezone":"IST","status_emoji":":palm_tree:","status_text":"out friday","avatar":"https://example.test/a.png"}}"#,
+            r#"{"kind":"reply","id":6,"ok":true,"data":{"user":{"id":"U1","name":"alice","display_name":"alice","real_name":"Alice Chen","title":"designer","email":"alice@example.test","is_bot":false,"deleted":false,"timezone":"IST","status_emoji":":palm_tree:","status_text":"out friday","avatar":"https://example.test/a.png"}}}"#,
         )
         .unwrap();
         crate::apply::apply_line(&mut app, &line);

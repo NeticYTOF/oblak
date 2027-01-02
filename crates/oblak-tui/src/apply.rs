@@ -4693,11 +4693,13 @@ mod tests {
             ..Default::default()
         });
         app.open_channel = Some(0);
+        // The reaction carries who reacted, which the payload has always said and this helper
+        // used to drop.
         let rea = |name: &str, count: u32, mine: bool| oblak_store::Reaction {
             name: name.to_string(),
             count,
             mine,
-            users: Vec::new(),
+            users: vec!["U1".to_string(), "U2".to_string()],
         };
         apply_line(
             &mut app,
@@ -4872,13 +4874,13 @@ mod tests {
         app.person_open = true;
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":5,"ok":true,"data":{"id":"U1","display_name":"alice"}}"#),
+            &line(r#"{"kind":"reply","id":5,"ok":true,"data":{"user":{"id":"U1","display_name":"alice"}}}"#),
         );
         assert!(app.person.is_some(), "the answer fills the card that asked");
         app.person_open = false;
         apply_line(
             &mut app,
-            &line(r#"{"kind":"reply","id":6,"ok":true,"data":{"id":"U2","display_name":"bob"}}"#),
+            &line(r#"{"kind":"reply","id":6,"ok":true,"data":{"user":{"id":"U2","display_name":"bob"}}}"#),
         );
         assert!(!app.person_open, "a late card leaves the pane closed");
     }

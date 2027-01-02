@@ -731,6 +731,7 @@ mod tests {
     #[test]
     fn a_name_two_people_go_by_never_reaches_the_wrong_one() {
         let mut app = fixture::app();
+        app.composer_focus = true;
         app.people.get_mut("U3").unwrap().display_name = "alex".into();
         app.people.get_mut("U5").unwrap().display_name = "alex".into();
         assert_eq!(app.outgoing("@alex"), "@alex");
@@ -743,6 +744,8 @@ mod tests {
     #[test]
     fn a_word_is_finished_where_it_stands() {
         let mut app = fixture::app();
+        // The fixture stands in the message list, so a test that types into the composer says so.
+        app.composer_focus = true;
         typed(&mut app, "hey @al");
         assert_eq!(app.complete.as_ref().unwrap().items[0].name, "alice");
         app.take_choice();
@@ -762,6 +765,7 @@ mod tests {
     #[test]
     fn a_message_is_on_screen_before_it_is_sent_and_is_not_there_twice_after() {
         let mut app = fixture::app();
+        app.composer_focus = true;
         let before = app.messages().len();
         typed(&mut app, "hello @alice");
         app.complete = None;
