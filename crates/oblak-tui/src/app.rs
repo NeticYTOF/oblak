@@ -713,10 +713,7 @@ pub struct App {
     /// A mention that arrived while the user was looking somewhere else: the channel's
     /// name, for the status line and one bell.
     pub mention_notice: Option<String>,
-    /// Ids to display names, as the `people` reply brings them. A row shows the name
-    /// when it has one and the id otherwise, because an id is ugly but a wrong name is
-    /// worse.
-    pub names: Vec<(String, String)>,
+
     /// Set when a message carries an author nobody has resolved yet; the loop turns it
     /// into one `people` request for the page.
     pub names_wanted: bool,
@@ -1353,7 +1350,9 @@ impl App {
         // workspace: a mute left behind would silence a channel of the same id in the workspace
         // that just opened (review-log 654).
         self.muted_local.clear();
-        self.names.clear();
+        // The people are the workspace's: a mention resolved against the one that just closed
+        // would name somebody in another workspace (review-log 652).
+        self.people.clear();
         self.directory.clear();
         self.groups.clear();
         self.groups_asked = false;
@@ -2127,7 +2126,7 @@ impl App {
             directory: Vec::new(),
             groups: Vec::new(),
             mention_notice: None,
-            names: Vec::new(),
+
             names_wanted: false,
             last_in: HashMap::new(),
             last_open: None,
@@ -2442,13 +2441,31 @@ impl App {
         self.me.as_deref().unwrap_or_default()
     }
 
+    /// Set a person's name, keeping the rest of the person: what the people reply does, and what
+    /// a test that only needs a name should say instead of building the whole struct.
+    pub fn name_person(&mut self, id: &str, name: &str) {
+        let person = self.people.entry(id.to_string()).or_insert_with(|| Person {
+            id: id.to_string(),
+            ..Default::default()
+        });
+        person.display_name = name.to_string();
+    }
+
     pub fn name_of(&self, user_id: &str) -> String {
-        self.names
-            .iter()
-            .find(|(id, _)| id == user_id)
-            .map(|(_, name)| name.clone())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| user_id.to_string())
+        // The person is the answer. `people` is what the directory and the person card fill, and
+        // a person keeps one stored name, so a second list of the same fact is the duplication
+        // that decision was against. `names` stays for now as the fallback and goes once nothing
+        // reads it. Until this, a mention of anyone who arrived through `people` was drawn as the
+        // id it came in as.
+        if let Some(person) = self.people.get(user_id) {
+            let shown = person.shown();
+            if !shown.is_empty() {
+                return shown.to_owned();
+            }
+        }
+        // An id is ugly but a wrong name is worse, so the id is what is left when nobody named
+        // this person.
+        user_id.to_string()
     }
 
     /// The people this client can name, filtered by the search query: the directory the `people`
@@ -2458,13 +2475,14 @@ impl App {
     pub fn people_hits(&self) -> Vec<(String, String)> {
         let q = self.search_query.trim().to_lowercase();
         let mut out: Vec<(String, String)> = Vec::new();
-        for (id, name) in &self.names {
+        for (id, person) in &self.people {
+            let name = person.shown();
             if name.is_empty() || id.is_empty() {
                 continue;
             }
             let lower = name.to_lowercase();
             if q.is_empty() || lower.contains(&q) || subsequence(&lower, &q) {
-                out.push((id.clone(), name.clone()));
+                out.push((id.clone(), name.to_owned()));
             }
         }
         out.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
@@ -2507,7 +2525,7 @@ impl App {
                 Some(id) if !id.is_empty() => id,
                 _ => continue,
             };
-            if self.names.iter().any(|(known, _)| known == id) {
+            if self.people.contains_key(id) {
                 continue;
             }
             if !out.iter().any(|seen| seen == id) {

@@ -6901,7 +6901,7 @@ mod tests {
     #[test]
     fn a_pin_row_names_its_author() {
         let mut app = crate::fixture::app();
-        app.names = vec![("U7".to_string(), "Dana Reed".to_string())];
+        app.name_person("U7", "Dana Reed");
         app.pins = vec![crate::app::Pin {
             ts: "1.0".to_string(),
             text: "the queue is green".to_string(),
@@ -8303,8 +8303,11 @@ mod tests {
         let mut app = crate::fixture::app();
         app.info_open = true;
         app.info = vec![("channel".into(), "general".into())];
-        app.names = vec![("U1".into(), "alice".into()), ("U2".into(), "bob".into())];
-        app.members = vec!["U1".to_string(), "U2".to_string(), "U9".to_string()];
+        app.name_person("U1", "alice");
+        app.name_person("U2", "bob");
+        // U-nobody is the one the workspace has not named, which is the case the last assertion
+        // is about: the fixture's own people all have names now.
+        app.members = vec!["U1".to_string(), "U2".to_string(), "U-nobody".to_string()];
         app.members_open = true;
         let frame = frame_text(&app);
         assert!(
@@ -8315,7 +8318,7 @@ mod tests {
         assert!(frame.contains("alice"), "the name, not the id:\n{}", frame);
         assert!(frame.contains("bob"), "every name:\n{}", frame);
         assert!(
-            frame.contains("U9"),
+            frame.contains("U-nobody"),
             "an id with no name is drawn as the id, which is ugly but not wrong:\n{}",
             frame
         );
@@ -9575,11 +9578,9 @@ mod tests {
     fn the_local_search_kinds_filter_the_directory() {
         let mut app = crate::fixture::app();
         // The fixture's names arrive with a people reply at run time, so the test puts three in.
-        app.names = vec![
-            ("U1".to_string(), "Alice Mehta".to_string()),
-            ("U2".to_string(), "Bob Chen".to_string()),
-            ("U3".to_string(), "Carol Diaz".to_string()),
-        ];
+        app.name_person("U1", "Alice Mehta");
+        app.name_person("U2", "Bob Chen");
+        app.name_person("U3", "Carol Diaz");
         app.search_query = "al".to_string();
         let people = app.people_hits();
         assert!(
@@ -9588,7 +9589,7 @@ mod tests {
             people
         );
         assert!(
-            people.len() <= app.names.len(),
+            people.len() <= app.people.len(),
             "it is a filter over what is loaded, not a request"
         );
         app.search_kind = "people".to_string();
@@ -10368,7 +10369,7 @@ mod tests {
             oblak_store::Message::text("C1", "1766000000.000100", "U1", "first thing"),
             oblak_store::Message::text("C1", "1766000060.000100", "U1", "second thing"),
         ]);
-        app.names = vec![("U1".to_string(), "alice".to_string())];
+        app.name_person("U1", "alice");
         app.ui.set("density", "comfortable");
         let comfortable = frame_text(&app).matches("alice").count();
         app.ui.set("density", "compact");
@@ -10611,7 +10612,7 @@ mod tests {
     #[test]
     fn wire_syntax_is_drawn_as_words() {
         let mut app = crate::fixture::app();
-        app.names.push(("U1".into(), "Alice Mehta".into()));
+        app.name_person("U1", "Alice Mehta");
         let mut m = oblak_store::Message::text(
             "C2",
             "1766700002.000100",
@@ -10658,7 +10659,7 @@ mod tests {
     #[test]
     fn a_search_result_renders_its_mention() {
         let mut app = crate::fixture::app();
-        app.names.push(("U1".into(), "Alice Mehta".into()));
+        app.name_person("U1", "Alice Mehta");
         app.search_open = true;
         app.search_query = "look".into();
         app.search_hits = vec![crate::app::SearchHit {

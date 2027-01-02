@@ -4418,7 +4418,7 @@ mod tests {
     #[test]
     fn leaving_a_workspace_forgets_its_names_and_groups() {
         let mut app = fixture::app();
-        app.names = vec![("U1".into(), "Alice Mehta".into())];
+        app.name_person("U1", "Alice Mehta");
         app.custom_emoji = vec![("partyparrot".into(), "https://example.test/p.gif".into())];
         app.emoji_asked = true;
         app.prefs = vec![("notifications.thread_replies".into(), true)];
@@ -4434,7 +4434,7 @@ mod tests {
         app.activity_loaded = true;
         app.activity_expanded = Some("C2".into());
         app.leave_workspace();
-        assert!(app.names.is_empty(), "the other workspace's names are gone");
+        assert!(app.people.is_empty(), "the other workspace's people are gone");
         assert!(
             app.custom_emoji.is_empty() && !app.emoji_asked,
             "and its custom emoji, and the picker asks again"
@@ -5611,7 +5611,7 @@ mod tests {
         app.composer_focus = false;
         app.search_open = true;
         app.search_query = "al".to_string();
-        app.names = vec![("U1".to_string(), "Alice Mehta".to_string())];
+        app.name_person("U1", "Alice Mehta");
         app.search_kind = "people".to_string();
         assert_eq!(
             handle(&mut app, key(KeyCode::Enter)),
@@ -6788,6 +6788,8 @@ mod tests {
     fn people_reply_names_the_page() {
         let mut app = fixture::app();
         app.open_channel = Some(0);
+        // Nobody has named these people yet: that is what the reply is for.
+        app.people.clear();
         // An open reply tells the loop to ask for the names of that page.
         let open: oblak_protocol::Line = serde_json::from_str(
             r#"{"kind":"reply","id":8,"ok":true,"data":{"channel":{"id":"C1"},"messages":[{"ts":"100.0","user_id":"U1","text":"hi"}],"reached_start":true}}"#,

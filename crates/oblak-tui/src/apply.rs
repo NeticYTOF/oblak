@@ -898,10 +898,9 @@ fn apply_people(app: &mut App, payload: PeoplePayload) {
         if id.is_empty() {
             continue;
         }
-        match app.names.iter_mut().find(|(known, _)| known == id) {
-            Some((_, slot)) => *slot = name.to_string(),
-            None => app.names.push((id.to_string(), name.to_string())),
-        }
+        // The map, not a second list of the same fact: `name_of` reads the person, so a name
+        // written anywhere else is a name nothing draws.
+        app.name_person(id, &name);
     }
     app.names_wanted = false;
 }
@@ -4192,7 +4191,7 @@ mod tests {
         let mut app = crate::fixture::app();
         app.open_channel = Some(0);
         let open = app.rows[0].id.clone();
-        app.names.push(("U2".to_string(), "alice".to_string()));
+        app.name_person("U2", "alice");
         apply_line(
             &mut app,
             &line(&format!(
@@ -4223,8 +4222,8 @@ mod tests {
         let mut app = crate::fixture::app();
         app.open_channel = Some(0);
         let open = app.rows[0].id.clone();
-        app.names.push(("U2".to_string(), "alice".to_string()));
-        app.names.push(("U3".to_string(), "bob".to_string()));
+        app.name_person("U2", "alice");
+        app.name_person("U3", "bob");
         for (seq, user) in [(1, "U2"), (2, "U3")] {
             apply_line(
                 &mut app,
@@ -4264,7 +4263,7 @@ mod tests {
         app.open_channel = Some(0);
         let open = app.rows[0].id.clone();
         for (i, name) in ["alice", "bob", "carol", "dave"].iter().enumerate() {
-            app.names.push((format!("U{}", 10 + i), name.to_string()));
+            app.name_person(&format!("U{}", 10 + i), name);
         }
         for i in 0..4 {
             apply_line(
