@@ -3332,6 +3332,13 @@ mod tests {
     #[test]
     fn every_sidecar_command_is_sent_or_listed() {
         let main = include_str!("main.rs");
+        // Most asks are written in the tui crate rather than here, so a guard that reads only
+        // main.rs measures "named in main.rs", which stopped being the whole client when the
+        // port moved the senders. 27 of the 31 commands this check called missing were sent
+        // from these three files (docs/ui-parity-gaps.md, 2 jan).
+        let cards = include_str!("../../oblak-tui/src/cards.rs");
+        let keymap = include_str!("../../oblak-tui/src/keymap.rs");
+        let complete = include_str!("../../oblak-tui/src/complete.rs");
         let page = include_str!("../../../docs/ui-parity-gaps.md");
         let mut missing: Vec<String> = Vec::new();
         for name in sidecar_commands() {
@@ -3344,7 +3351,7 @@ mod tests {
             // both count as named.
             let quoted = format!("\"{}\"", name);
             let ticked = format!("`{}`", name);
-            if !main.contains(&quoted) && !page.contains(&quoted) && !page.contains(&ticked) {
+            if !main.contains(&quoted) && !cards.contains(&quoted) && !keymap.contains(&quoted) && !complete.contains(&quoted) && !page.contains(&quoted) && !page.contains(&ticked) {
                 missing.push(name);
             }
         }
