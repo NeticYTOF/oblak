@@ -1637,6 +1637,7 @@ impl App {
             let Some(ask) = self.pending.remove(&id) else {
                 continue;
             };
+            let mut said = false;
             match ask.cmd {
                 "history" => {
                     self.paging = false;
@@ -1652,6 +1653,7 @@ impl App {
                         .to_string();
                     if !text.is_empty() {
                         self.send_unconfirmed(&text);
+                        said = true;
                     }
                 }
                 _ => {}
@@ -1667,7 +1669,9 @@ impl App {
                 self.gave_up.remove(0);
             }
             self.gave_up.push((id, ask));
-            self.status = "the answer to that never came; it can be asked again".into();
+            if !said {
+                self.status = "the answer to that never came; it can be asked again".into();
+            }
         }
     }
 

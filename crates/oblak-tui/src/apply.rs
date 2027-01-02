@@ -3360,8 +3360,8 @@ mod tests {
         assert!(!app.pending.contains_key(&41), "ten minutes is past its patience");
         assert!(!app.paging, "and the channel may ask again");
         assert!(
-            app.status.contains("may have arrived"),
-            "and it says what is known rather than calling it failed: {}",
+            app.status.contains("never came"),
+            "and it says so: {}",
             app.status
         );
         assert!(
@@ -3369,6 +3369,31 @@ mod tests {
             "kept, so an answer that arrives late is still read"
         );
     }
+
+    // A send given up on is not a send that failed: it may have arrived, and a person told it
+    // failed sends it again and the channel gets it twice. The words come back so the person
+    // decides, and the sentence says only what is known.
+    #[test]
+    fn a_given_up_send_says_it_may_have_arrived() {
+        let mut app = crate::fixture::app();
+        app.pending.insert(
+            43,
+            crate::app::Ask {
+                cmd: "send",
+                args: serde_json::json!({"channel_id": "C1", "text": "hello"}),
+                sent: Some(std::time::Instant::now() - std::time::Duration::from_secs(600)),
+                ..Default::default()
+            },
+        );
+        app.fire_due();
+        assert!(
+            app.status.contains("may have arrived"),
+            "the sentence says what is known, not what was guessed: {}",
+            app.status
+        );
+        assert_eq!(app.draft.text(), "hello", "and the words are back in the box");
+    }
+
 
     // The other half: a fresh ask is left alone, and an answer for one that was given up on is
     // still read by the command that asked it. A live session drops an unknown id without a word.
