@@ -149,17 +149,27 @@ prove. The rules have not changed; the tree has not caught up with them.
 
 ## The numbers
 
-| Measure | Budget | Where measured |
+| Measure | Budget | Producer on this branch |
 |---|---|---|
-| UI RSS, idle, one channel | ≤ 40 MiB | `perf_rss_idle` |
-| Both processes, idle | ≤ 70 MiB | `perf_rss_idle` |
-| Both processes, images on screen | ≤ 120 MiB | `perf_rss_busy` |
-| Key to paint, p99 | ≤ 16 ms at 200x60 | `perf_frame_time` |
-| Channel switch, cached | ≤ 100 ms | `perf_switch_cached` |
-| Channel switch, cold | ≤ 400 ms to first paint | `perf_switch_cold` |
+| UI RSS, idle, one channel | 40 MiB | **none** - `perf_rss_idle` does not exist |
+| Both processes, idle | 70 MiB | **none** - the same |
+| Both processes, images on screen | 120 MiB | **none** - `perf_rss_busy` does not exist |
+| Key to paint, p99 | 16 ms at 200x60 | `perf_frame_time`, in `crates/oblak-tui/src/ui/tests.rs` |
+| Channel switch, cached | 100 ms | **none** - `perf_switch_cached` does not exist |
+| Channel switch, cold | 400 ms to first paint | **none** - `perf_switch_cold` does not exist |
 
-These are printed in the commit message whenever they move, and a regression
-over 10% fails CI.
+**Five of these six have no producer on this branch.** That was already said at the top of the
+file and is repeated here because a table with a budget column reads as if something checks it.
+There is no `--frame-time` flag and no rss flag in `crates/oblak/src/main.rs`, so nothing is
+printed in a commit message and no CI fails on a 10% regression: the sentence below this table
+has nothing behind it.
+
+The two numbers measured by hand on this branch on 2 January are in `docs/audits.md` section 23:
+the sidecar at 17.5 MB working set after a thousand messages through the loop, and a frame at
+91,838 bytes with messages. Neither is from a real workspace.
+**The sentence that stood here** - that these are printed in the commit message whenever they
+move and a regression over 10% fails CI - was true where the four producers existed. Nothing
+prints them on this branch, so nothing fails on them either.
 
 ## How to argue with this file
 
