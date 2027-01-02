@@ -121,3 +121,55 @@ Nothing found. Every hash it names is in `git log` on this branch.
   not. This client's version leaves the old value in place instead of clearing it.
 - The `_` default: `main` fills the card there. Here the card is filled before the dispatch, so the
   default is covered - but no test drives an answer that reaches `_` with a card open.
+
+
+## The sweep for the wrong side of the pipe
+
+The three faults above share one shape: an arm trusting the wrong side. So the arms were swept again
+for that alone - which side of the pipe does each field come from, checked against the Go handler
+that builds the answer, not against the arm's own reading of it.
+
+| arm | reads | from | checked against | verdict |
+| --- | --- | --- | --- | --- |
+| `hello` | `protocol` | answer | `client.go:154` | right side; condition fixed at `939b9b5` |
+| `connect` | nothing | - | - | the sidebar ask it made is gone, `337ca97` |
+| `set_keywords` | `keywords` | answer | `commands.go:1542` | right side |
+| `person` | `user` | answer | `main`'s own arm | right side |
+| `directory` | `users` / `people` | answer | `apply_directory` | right side |
+| `emoji` | `names`, `aliases` | answer | `commands.go:991-1004` | was wrong, fixed `654a638` |
+| `usergroups` | `usergroups[{id,handle,name}]` | answer | `commands.go:1618-1633` | right side |
+| `commands` | `commands[{name,usage,desc}]` | answer | `commands.go:925-955` | right side; the fixture was wrong, `abb1a35` |
+| `send` / `forward` | `message`, and its `channel_id` | answer | `commands.go:787-811`, `wire.go:221` | was wrong, fixed `295e317` |
+| `thumb` | `path` | answer | ladder's own branch | right side; the file id comes from `thumb_asks`, which is the ask's, correctly |
+| `sidebar` / `history` / `thread` | the payload | answer | the handlers | right side |
+| `permalink` | `url` | answer | `commands.go:900` | right side |
+| `slash` | `text` | answer | `commands.go:922` | right side |
+| `create_section` | `id` | answer | `commands.go:1576` | right side; the channel it moves is the ask's, correctly |
+| `mark_unread` | `last_read` | answer | `commands.go:1228` | right side; `ts` and `channel_id` are the ask's, correctly |
+| `mute` / `notify` / `star` / `move` / `delete_section` | nothing | - | - | they only ask for the sidebar again |
+
+Two things the sweep found that were not in the four open items:
+
+- **The `commands` fixture asserted Slack's shape, not this sidecar's.** `slashList` strips the
+  leading slash before answering (`commands.go:949`), so a name crosses the pipe as `deploy`. The test
+  had `/deploy`, which is what Slack's API returns. Nothing in the client changes - `offer_commands`
+  trims a slash either way (`complete.rs:341`) - but a fixture that agrees with the test rather than
+  with the builder is the fault this project keeps finding. Fixed at `abb1a35`.
+- **A comment landed between `apply_line`'s arguments** when that fixture changed, and was moved at
+  `795c3d5`. Legal Rust, wrong place.
+
+## The four open items, decided
+
+1. **`hello` and a missing protocol** (`939b9b5`). Now warns on any mismatch, as `main` does: this
+   sidecar always answers with a protocol (`client.go:154`), so a zero means the field was not there,
+   which is exactly the case the sentence is for. Stated in the code and here: the arm cannot fire
+   today, because the greeting is asked by `Sidecar::start` (`sidecar.rs:71`), which has no `App` to
+   record the ask in. It stays because it is the shape the arriving interface sends.
+2. **`mark_unread` and `new_from`** (no change). `markUnread` refuses an ask whose ts it cannot read
+   (`commands.go:1223-1225`), so a successful answer always carries one and the `map` never yields
+   `None`. The difference from `main` cannot be reached.
+3. **Two sidebar asks at startup** (`337ca97`). The arm's ask is gone. It fired on the connect answer,
+   which arrives before the session line says the workspace is live, and asking then is the mistake
+   `boot.rs:5-8` records in its own words: the sidecar answers `no_such_workspace`.
+   `connect_requests` already asks once the session is live, guarded by that state.
+4. **The two Go shape files** stay his, as he said.
