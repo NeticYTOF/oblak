@@ -94,3 +94,44 @@ symbols, 8 not in the source. Four of those are line references (`api.go:526`, `
   different code or it carries none, and the sentence tells a reader the wrong thing about what a
   client sees when it asks the runtime to sign in. This is a live-session question to settle, not a
   code change to guess at.
+
+## measured 2 january: the guard reads a file that has no commands in it
+
+`the_parity_page_lists_what_the_client_never_sends` (`crates/oblak/src/main.rs:3404`) reads
+`sidecar/ipc.go` for `case "..."` labels and this page for rows. `ipc.go` is 4,509 bytes of line
+protocol - the `command` and `reply` structs, `maxLineBytes`, the reader and writer - and contains
+**no case label at all**. The dispatch lives in `client.go`'s run switch (`hello`, `session`,
+`connect`, `login`, `login_cancel`, `logout`) and in `commands.go`'s 77-entry map.
+
+So the guard reports every row on this page as "is not a sidecar command" - thirteen of them - and
+the red is the guard's fault, not the page's. Its twin, `every_sidecar_command_is_sent_or_listed`
+(`main.rs:3292`), reads the same file, finds no cases, and passes while checking nothing. One guard
+fails for the wrong reason and the other is vacuous.
+
+What the sidecar actually answers, measured against every non-test `.go` file: of the thirteen names
+below, **only `login` (`client.go:160`, `270`) and `subscribe_thread` (`commands.go:26`, `57`) exist**.
+The other eleven are in no sidecar file.
+
+### what each row would take, and what it costs
+
+| row | what it would take | cost |
+| --- | --- | --- |
+| `login` | nothing: the command is real. Its row's claim that it answers `use_cli` is the one thing to settle, and that is live-session question 7 in `audits.md` 37.4 | none, or one sign-in |
+| `disconnect` | the command does not exist. Wiring it means adding a `disconnect` case to `client.go`'s switch that closes the named workspace's socket, a key for it, and a test - a new command rather than a wiring | sidecar change + key + test, small but not free |
+| `upload_begin` / `upload_commit` / `upload_finish` | none of the three exists. The one-shot `upload` runs the same steps in one call, so the only reason to add them is a resumable upload, which is a sidecar feature | large, and not worth it for parity alone |
+| `channels_page`, `prefs_get`, `notify_settings_get`, `prefs_set`, `notify_settings_set`, `search_files` | these are the alias table, and the aliases are **not in the sidecar either** - only `subscribe_thread` of that table exists. So the table is a claim about the sidecar rather than a wiring gap | either add the aliases to `commands.go` or delete the table; an hour either way, and the second is honest |
+| `own_profile` | not in the sidecar. The row already says the sidebar carries `me`, so the command has no purpose | delete the row |
+
+### the same question for the settings pane, which this page says is wired
+
+Line 79 says `prefs` and `set_pref` are sent now. Neither name was in the check above, and the map
+list does not contain them, so the next measurement is: do those two exist in the sidecar under
+another name, or does the settings pane send two commands that come back `unknown_cmd`? That is a
+five-minute check and it matters more than the thirteen rows, because one of them is drawn on screen.
+
+### the decision this leaves
+
+Pointing both guards at `commands.go` plus `client.go` is the fix, and it is two `include_str!`
+lines and a map-key extractor - but it changes what "a real sidecar command" means, and eleven rows
+would then fail for a true reason instead of a false one. That is the owner's call, not a patch to
+make at 16:20.
