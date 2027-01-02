@@ -2479,6 +2479,16 @@ never promised.
 
 ## 32. the unproven batch, and where it would break first
 
+**measured on this branch, 2 jan:** of the four code items this section is about, two are here and
+two are not as described. 31.2 is here (`Kept::close`, `kept.rs:127-134`) and 31.4 is here
+(`protocol.md:128-129`). 31.1's deadline was **absent** on this branch until it went in this
+afternoon (`bd63abd`, `2946a8b`); 31.3's `last_words` does not exist at all, because this branch
+reads a closed stdout as `ipc::Drain::Closed` instead of joining a stderr thread. The name check
+below - `PATIENCE`, `no_answer`, `last_words`, `LAST_WORDS_TURNS` - finds none of them in this tree,
+which is how that was noticed. So the list is a record of the other tree's window; what this
+branch needs checked first is the reply-arms port (section 29) and the two things added today.
+
+
 everything written today has been written without a compiler. this is the list of what could
 break in the window, in the order it is likely to, with what was checked by reading so the window
 does not have to check it again. it is not a substitute for the compiler; it is what can be done
