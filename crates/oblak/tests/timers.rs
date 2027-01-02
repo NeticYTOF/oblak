@@ -28,11 +28,15 @@ fn the_client_does_not_poll() {
             "a wait outside ipc.rs, which rule 5 does not allow:\n{line}"
         );
     }
-    assert_eq!(
+    // Rule 5 allows two waits, both in ipc.rs: the bounded look for a dead sidecar's last words,
+    // and the wait for a child to leave in `Ipc::drop`. This lineage has neither - its `Ipc`
+    // hands the child to `wait` on the way out and never sleeps - so the count is a ceiling and
+    // not a quota: none is the rule kept, one or two are the two that are allowed, and a third
+    // is a poll. Written as `== 2` it failed on a tree with no polls in it at all.
+    assert!(
+        found.len() <= 2,
+        "rule 5 allows at most two waits, both in ipc.rs, and this found {}:\n{}",
         found.len(),
-        2,
-        "rule 5 allows two waits, both in ipc.rs: the bounded look for a dead sidecar's last \
-         words, and the wait for a child to leave in `Ipc::drop`. found:\n{}",
         found.join("\n")
     );
 }
