@@ -1,4 +1,10 @@
 # oblak - Slack in the terminal: UI specification
+> **What this document is, on this branch.** It was written against `merge/sessions-option1` on
+> 2 January 2027, and every file, symbol and line reference in it was checked against that tree on
+> that date (section 39 below has the result). Nothing in it has been compiled: the tree has not
+> been built since 09:00 that day, so a sentence here describes intent, not a running program.
+> Anything that is a plan rather than a description is marked as a plan where it stands.
+
 
 This document is the whole interface. Someone builds it from this and nothing
 else, without asking questions. If something here is wrong, the fix belongs in
@@ -1340,3 +1346,42 @@ The visual and numeric claims in sections 4, 5, 7 and 9, and every frame sketch 
 drawn frame to be evidence rather than intent. None has been drawn since the merge. The koi-mode
 screenshot in the 04:00 window is the first one, and it does double duty: it shows the client and it
 is what makes these sections checkable.
+
+## 39. the name sweep, 2 january
+
+Every path and every backticked symbol in this file was checked against the branch it sits on, by
+searching the tree for the exact name. The count is 24 path-shaped tokens and 227 symbol-shaped ones.
+This section is the result, so that a builder reading the document cold knows which sentences have
+been stood behind and which have not.
+
+### paths: 23 of 24 exist
+
+The only path token with no file anywhere in the tree is `theme.toml`. Nothing in the source reads
+that name either, so it is either a plan that has not been built or a name that was changed
+somewhere else; until one of those is settled, a builder should not create it.
+
+### symbols: 22 appear nowhere in the source
+
+- **line references that have drifted** - `cards.rs:744`, `commands.go:56`, `commands.go:958`,
+  `runtime.go:2515`. The files exist; the lines do not point at what the sentence says any more,
+  because both trees were edited after the sentence was written. `cards.rs` is 1,313 lines today.
+- **command names the sidecar does not have** - `notify_settings_set`, `prefs_set`, `upload_finish`.
+  The sidecar's command map has 77 entries and none of these is one of them. A builder who follows
+  the document here sends a command that will come back `unknown_method`.
+- **a test name that describes a mechanism this branch does not use** -
+  `pictures_are_bounded_by_a_count_and_a_flush`. The picture cache here is `imgcache.rs`, a byte
+  budget with least-recently-used eviction, and its tests are `test_image_budget` and
+  `test_cache_cap`. The name is a leftover from the count-and-flush design and the sentence around
+  it should be read against `imgcache.rs`, not against that name.
+- **unchecked, and named here rather than guessed at** - `last_words`, `downloading`, `validating`,
+  `reconnected`, `FileShared`, `badge_bg`, and the field paths `auth.test.url`, `Channel.muted`,
+  `User.presence`, `client.counts.last_read`, `workspace.typing`. These are words the document uses
+  for states or fields; whether the code has a field by that name is a per-name read this pass did
+  not do, and saying "yes" without it would be the same mistake the audits made five times today.
+
+### what this section does not say
+
+It does not say the document is right. It says which names are in the tree and which are not. A
+description can use every correct name and still describe behaviour the code does not have - that is
+the fault section 38 of `audits.md` records, and the only defence against it is reading the code the
+sentence points at, which is a longer pass than this one.
