@@ -556,7 +556,7 @@ else, so there is no `login{start}` and no `login{pick}` to open it. What exists
 - `validating`: `checking session…` per workspace, one line each.
 - `expired`: `session expired. press ↵ to sign in again.` Not built as a pane, 1 jan: the status line
   says `session expired: <team>`, and the error line says `slack has ended this session.
-  sign in again from ctrl p`. The full pane, with a key of its own, is not built.
+  run oblak-sidecar login to sign in`. The full pane, with a key of its own, is not built.
 - `dead`: `couldn't reach slack. r to retry.` with the last error in `muted`.
 - `no workspaces`: after a login that found none, `no workspaces found. ↵ to try
   again.`

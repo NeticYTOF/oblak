@@ -26,11 +26,12 @@ pub mod keymap;
 pub mod mrkdwn;
 pub mod palette;
 pub mod preview;
+pub mod scenery;
 pub mod rss;
 pub mod text;
 pub mod ui;
 
 pub use app::App;
 pub use apply::apply_line;
-pub use keymap::{handle, Action};
+pub use keymap::{click, handle, right_click, wheel, Action};
 pub use looks::Look;

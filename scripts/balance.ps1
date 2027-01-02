@@ -102,15 +102,9 @@ function Find-StrayKeys($path) {
 #
 # Rust compiles a file only if its parent module says `mod name;`. A file with no such line is
 # not part of the crate: it is text. Five of those turned up in src/ui/ in one night, 68 KB with
-# 15 tests in it, and nothing said so. They are named here as exceptions because they are work
-# waiting for the UI pass (docs/ui-uncompiled.md), not because they are fine.
-$undeclaredOk = @(
-    'crates\oblak-tui\src\ui\card.rs',
-    'crates\oblak-tui\src\ui\side.rs',
-    'crates\oblak-tui\src\ui\talk.rs',
-    'crates\oblak-tui\src\ui\write.rs',
-    'crates\oblak-tui\src\ui\tests.rs'
-)
+# 15 tests in it, and nothing said so. They are declared since 2 jan (docs/ui-uncompiled.md), so
+# this list is empty; a file named here needs a reason beside it.
+$undeclaredOk = @()
 
 function Test-Declared($file, $root) {
     $name = $file.Name

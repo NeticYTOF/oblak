@@ -1,6 +1,6 @@
 //! Keys. One function, no global state, so a test can drive it. See ui-spec 8.
 
-use crate::app::{App, Focus, SettingKind};
+use crate::app::{App, Focus, Hit, OverlayKind, Place, SettingKind, Stop, Tab};
 use crate::draft::Draft;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -108,6 +108,290 @@ pub enum Action {
     Invite(String),
 }
 
+/// The card of themes, and the one that jumps: the arrows move, enter takes, esc puts back, and
+/// everything else is typed.
+fn overlay_keys(app: &mut App, key: KeyEvent) -> Action {
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        if key.code == KeyCode::Char('q') {
+            app.close_overlay();
+            app.quit = true;
+            return Action::Quit;
+        }
+        return Action::None;
+    }
+    match key.code {
+        KeyCode::Esc | KeyCode::F(2) => app.close_overlay(),
+        KeyCode::Up => app.move_overlay(-1),
+        KeyCode::Down => app.move_overlay(1),
+        KeyCode::Enter => return take_overlay(app),
+        KeyCode::Backspace => app.edit_query(|query| query.back(false)),
+        KeyCode::Char(c) => app.edit_query(|query| query.push(c)),
+        _ => {}
+    }
+    Action::None
+}
+
+/// Take what the card that is open has its cursor on.
+fn take_overlay(app: &mut App) -> Action {
+    let Some(open) = &app.overlay else { return Action::None };
+    let (kind, at) = (open.kind, open.selected);
+    match kind {
+        OverlayKind::Themes => {
+            let look = app.themes().get(at).copied();
+            app.close_overlay();
+            if let Some(look) = look {
+                app.keep_look(look);
+                app.save_ui();
+            }
+            Action::None
+        }
+        OverlayKind::Switcher => {
+            let place = app.places().get(at).cloned();
+            app.close_overlay();
+            match place {
+                Some(Place::Row(row)) => Action::OpenChannel(app.rows[row].id.clone()),
+                Some(Place::Person(id)) => Action::OpenDm(id),
+                None => Action::None,
+            }
+        }
+        _ => {
+            app.close_overlay();
+            Action::None
+        }
+    }
+}
+
+/// One of the rail's places. Activity is a pane of its own here, and the other two are the
+/// sidebar with everything in it and with only the people.
+fn show_tab(app: &mut App, tab: Tab) -> Action {
+    if tab == Tab::Activity {
+        return open_activity(app);
+    }
+    app.activity_open = false;
+    app.show_tab(tab);
+    Action::None
+}
+
+/// Press a key for the person, in the list its letter belongs to.
+fn press(app: &mut App, focus: Focus, code: KeyCode) -> Action {
+    app.composer_focus = false;
+    app.focus = focus;
+    handle(app, KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+/// Whether something is over the conversation that has the keys to itself. A click behind it does
+/// nothing, because it would act on what cannot be seen properly.
+fn covered(app: &App) -> bool {
+    crate::ui::panes::is_open(app) || app.searching || app.path_prompt
+}
+
+/// The message a click was on, as the cursor of the list it is in.
+fn point(app: &mut App, message: usize, thread: bool) -> Focus {
+    app.composer_focus = false;
+    if thread {
+        app.thread_cursor = message;
+        app.focus = Focus::Thread;
+    } else {
+        app.msg_cursor = message;
+        app.focus = Focus::Main;
+    }
+    app.focus
+}
+
+fn drawn(app: &App, message: usize, thread: bool) -> Option<&oblak_store::Message> {
+    if thread { app.thread_messages.get(message) } else { app.messages().get(message) }
+}
+
+/// What a click does: the same as the key for the thing that was drawn there.
+pub fn click(app: &mut App, x: u16, y: u16) -> Action {
+    let hit = app.hit(x, y);
+    if app.overlay.is_some() {
+        match hit {
+            Some(Hit::Item(at)) => {
+                if let Some(open) = &mut app.overlay {
+                    open.selected = at;
+                }
+                return take_overlay(app);
+            }
+            Some(Hit::Nothing) => {}
+            _ => app.close_overlay(),
+        }
+        return Action::None;
+    }
+    if covered(app) {
+        return Action::None;
+    }
+    match hit {
+        Some(Hit::Tab(tab)) => show_tab(app, tab),
+        Some(Hit::Stop(Stop::Section(at))) => {
+            app.fold(at);
+            Action::None
+        }
+        Some(Hit::Stop(Stop::Row(row))) => {
+            let Some(at) = app.stops().into_iter().find_map(|(stop, at)| at.filter(|_| stop == Stop::Row(row))) else {
+                return Action::None;
+            };
+            app.cursor = at;
+            press(app, Focus::Sidebar, KeyCode::Enter)
+        }
+        Some(Hit::Message(at)) => {
+            point(app, at, false);
+            Action::None
+        }
+        Some(Hit::Reply(at)) => {
+            point(app, at, true);
+            if at + 1 >= app.thread_messages.len() {
+                app.new_replies = 0;
+            }
+            Action::None
+        }
+        Some(Hit::Thread(at)) => {
+            // the key closes the thread that is open, and a click on another one is for that one
+            app.close_thread();
+            point(app, at, false);
+            open_or_close_thread(app)
+        }
+        Some(Hit::Reaction { message, which, thread }) => {
+            let found = drawn(app, message, thread)
+                .and_then(|m| m.reactions.get(which).map(|r| (m.ts.clone(), r.name.clone(), r.mine)));
+            match found {
+                Some((ts, name, true)) => Action::Unreact(ts, name),
+                Some((ts, name, false)) => Action::React(ts, name),
+                None => Action::None,
+            }
+        }
+        Some(Hit::React { message, thread }) => {
+            let focus = point(app, message, thread);
+            press(app, focus, KeyCode::Char('r'))
+        }
+        Some(Hit::File { message, which, thread }) => {
+            let file = drawn(app, message, thread).and_then(|message| message.files.get(which).cloned());
+            file.map_or(Action::None, |file| save_action(app, &file))
+        }
+        Some(Hit::Person { message, thread }) => {
+            let focus = point(app, message, thread);
+            press(app, focus, KeyCode::Char('i'))
+        }
+        Some(Hit::Channel) if app.open_channel.is_some() => press(app, Focus::Main, KeyCode::Char('I')),
+        Some(Hit::Newest) => {
+            app.msg_cursor = app.messages().len().saturating_sub(1);
+            app.scroll.reset();
+            if app.newer {
+                app.newer = false;
+                app.reload();
+            }
+            Action::None
+        }
+        Some(Hit::Choice(at)) => {
+            app.complete_cursor = at;
+            handle(app, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))
+        }
+        Some(Hit::More) => press(app, app.focus, KeyCode::Char('?')),
+        Some(Hit::Teams) => {
+            app.ws_open = true;
+            app.ws_cursor = app.workspaces.iter().position(|one| one.team_id == app.team_id).unwrap_or(0);
+            Action::Workspaces
+        }
+        Some(Hit::Me) => {
+            let id = app.my_id().to_owned();
+            app.person_open = true;
+            app.person_asked = false;
+            app.person = None;
+            Action::Person(id)
+        }
+        Some(Hit::CloseThread) => {
+            app.close_thread();
+            Action::None
+        }
+        Some(Hit::Composer) => {
+            app.focus = Focus::Main;
+            app.composer_focus = true;
+            Action::None
+        }
+        Some(Hit::Send) => {
+            app.focus = Focus::Main;
+            app.composer_focus = true;
+            app.completing = None;
+            handle(app, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+        }
+        Some(Hit::Switcher) => {
+            handle(app, KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL))
+        }
+        Some(Hit::Themes) => {
+            app.open_overlay(OverlayKind::Themes);
+            Action::None
+        }
+        Some(Hit::Channel | Hit::Item(_) | Hit::Nothing) | None => Action::None,
+    }
+}
+
+/// The other button opens what can be done with the message it is on.
+pub fn right_click(app: &mut App, x: u16, y: u16) -> Action {
+    if app.overlay.is_some() {
+        app.close_overlay();
+        return Action::None;
+    }
+    if covered(app) {
+        return Action::None;
+    }
+    let at = match app.hit(x, y) {
+        Some(Hit::Message(at) | Hit::Thread(at)) => at,
+        Some(
+            Hit::Reaction { message, thread: false, .. }
+            | Hit::React { message, thread: false }
+            | Hit::File { message, thread: false, .. }
+            | Hit::Person { message, thread: false },
+        ) => message,
+        _ => return Action::None,
+    };
+    if at < app.messages().len() {
+        point(app, at, false);
+        app.menu = Some(0);
+    }
+    Action::None
+}
+
+/// The wheel moves the list it is over, and a pane that is open by its own arrow keys.
+pub fn wheel(app: &mut App, x: u16, y: u16, up: bool) -> Action {
+    const LINES: usize = 3;
+    let arrow = if up { KeyCode::Up } else { KeyCode::Down };
+    if app.overlay.is_some() || covered(app) || app.search_open {
+        return handle(app, KeyEvent::new(arrow, KeyModifiers::NONE));
+    }
+    let roll = |at: usize, most: usize| if up { (at + LINES).min(most) } else { at.saturating_sub(LINES) };
+    match app.hit(x, y) {
+        Some(Hit::Stop(_)) => {
+            let at = app.side_scroll.get();
+            app.side_scroll.set(if up { at.saturating_sub(LINES) } else { at + LINES });
+        }
+        Some(Hit::Reply(_)) => app.thread_scroll.up.set(roll(app.thread_scroll.up.get(), app.thread_scroll.most.get())),
+        Some(hit) if over_thread(hit) => {
+            app.thread_scroll.up.set(roll(app.thread_scroll.up.get(), app.thread_scroll.most.get()));
+        }
+        Some(Hit::Message(_) | Hit::Thread(_) | Hit::Newest) => roll_main(app, up, roll),
+        Some(hit) if !matches!(hit, Hit::Composer | Hit::Send | Hit::Tab(_) | Hit::Nothing) => roll_main(app, up, roll),
+        _ => {}
+    }
+    Action::None
+}
+
+fn over_thread(hit: Hit) -> bool {
+    matches!(
+        hit,
+        Hit::Reaction { thread: true, .. } | Hit::React { thread: true, .. } | Hit::File { thread: true, .. } | Hit::Person { thread: true, .. }
+    )
+}
+
+fn roll_main(app: &mut App, up: bool, roll: impl Fn(usize, usize) -> usize) {
+    let (at, most) = (app.scroll.up.get(), app.scroll.most.get());
+    app.scroll.up.set(roll(at, most));
+    // older messages are asked for when the cursor is on the first one, so a wheel that has
+    // come to the top puts it there
+    if up && at == most {
+        app.msg_cursor = 0;
+    }
+}
+
 /// 10.12's menu: j/k or the arrows move, enter runs the row, esc closes. Running a row presses the
 /// key that row names, which is the same key the message list binds for that action - one body for
 /// both, so the menu cannot say one thing and do another (review-log 437).
@@ -140,6 +424,25 @@ fn menu_keys(app: &mut App, key: KeyEvent) -> Action {
 }
 
 pub fn handle(app: &mut App, key: KeyEvent) -> Action {
+    // The themes stand over everything, a dead session included: what they change is the paper.
+    if app.overlay.is_some() {
+        return overlay_keys(app, key);
+    }
+    match key.code {
+        KeyCode::F(2) => {
+            app.open_overlay(OverlayKind::Themes);
+            return Action::None;
+        }
+        KeyCode::F(3) => {
+            app.toggle_scenery();
+            return Action::None;
+        }
+        // The rail's three places, by where they stand in it.
+        KeyCode::Char(c @ '1'..='3') if key.modifiers == KeyModifiers::ALT && !text_prompt(app) => {
+            return show_tab(app, Tab::ALL[c as usize - '1' as usize]);
+        }
+        _ => {}
+    }
     // The detail overlay is read-only, so any key closes it: there is nothing to move in it and a
     // person closing it should not have to find the one key that does (review-log 446).
     if app.detail_open {
@@ -1386,14 +1689,9 @@ fn settings_change(app: &mut App) -> Action {
             Action::None
         }
         SettingKind::Theme => {
-            let themes = crate::palette::THEMES;
-            let at = themes
-                .iter()
-                .position(|t| *t == crate::palette::theme_name())
-                .unwrap_or(0);
-            let next = themes[(at + 1) % themes.len()];
-            crate::palette::set_theme(next);
-            app.ui.set("theme", next);
+            let looks = crate::Look::ALL;
+            let at = looks.iter().position(|look| *look == app.theme.look()).unwrap_or(0);
+            app.keep_look(looks[(at + 1) % looks.len()]);
             app.save_ui();
             Action::None
         }
@@ -6272,9 +6570,9 @@ mod tests {
     // that is kept, and it cycles back round to the one it started on.
     #[test]
     fn the_theme_row_changes_the_screen_and_is_kept() {
-        let _turn = crate::palette::test_lock::take();
         let mut app = fixture::app();
-        crate::palette::set_theme("slack dark");
+        let (first, second) = (crate::Look::ALL[0], crate::Look::ALL[1]);
+        app.theme.wear(first);
         app.settings_open = true;
         let row = app
             .settings()
@@ -6283,18 +6581,13 @@ mod tests {
             .expect("the row is in the list");
         app.settings_cursor = row;
         handle(&mut app, key(KeyCode::Enter));
-        assert_eq!(crate::palette::theme_name(), "slack light");
-        assert_eq!(app.ui.get("theme"), Some("slack light"));
-        assert_ne!(crate::palette::ground(), crate::palette::DARK.ground);
-        assert_eq!(
-            app.settings()[row].value,
-            "slack light",
-            "the row says what it did"
-        );
-        handle(&mut app, key(KeyCode::Enter));
-        assert_eq!(crate::palette::theme_name(), "slack dark");
-        // Leave the palette as the rest of the tests expect it.
-        crate::palette::set_theme("slack dark");
+        assert_eq!(app.theme.look(), second);
+        assert_eq!(app.ui.get("theme"), Some(second.name()));
+        assert_eq!(app.settings()[row].value, second.name(), "the row says what it did");
+        for _ in 1..crate::Look::ALL.len() {
+            handle(&mut app, key(KeyCode::Enter));
+        }
+        assert_eq!(app.theme.look(), first, "and it comes back round");
     }
 
     // The diagnostics row opens the diagnostics pane and closes the list, because the pane

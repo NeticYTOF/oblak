@@ -10,7 +10,9 @@ mod open;
 mod sidecar;
 
 use oblak_tui::{fixture, handle, ui, Action};
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+};
 use std::time::Duration;
 
 fn main() -> std::io::Result<()> {
@@ -30,6 +32,20 @@ fn main() -> std::io::Result<()> {
 
     // The settings and what was kept between runs, read before the first frame.
     let mut kept = boot_settings(&mut app, &args, None);
+
+    // `--theme NAME` wears a look for this run and keeps nothing.
+    if let Some(name) = arg_value(&args, "--theme") {
+        match oblak_tui::Look::named(&name) {
+            Some(look) => app.theme.wear(look),
+            None => {
+                let known = oblak_tui::Look::ALL.map(oblak_tui::Look::name).join(", ");
+                eprintln!("there is no theme called {name}, there are {known}");
+                return Ok(());
+            }
+        }
+    }
+    app.theme.fill |= oblak_tui::backdrop::deaf_here();
+    app.theme.coarse = !oblak_tui::backdrop::fine_here();
 
     // A frame of the 7.4 toast: nothing a key does raises one, because a toast is what the loop
     // says after a copy or a save, so a dump asks for it by name.
@@ -221,20 +237,35 @@ fn main() -> std::io::Result<()> {
             dump_size.is_some() || cells.is_some(),
             answers,
             &mut kept,
+            false,
         );
         if let Some((size, path)) = cells.as_ref() {
             dump_cells(size, path, &app)?;
         }
         return out;
     }
-    let mut terminal = ratatui::init();
+    let lot = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0u8);
+    app.arrange(lot as usize % 1000);
+    app.motion.set(app.theme.motion);
+    ratatui::init();
+    let out = std::io::BufWriter::with_capacity(256 * 1024, std::io::stdout());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(out))?;
+    // A panic gives the terminal back as well as leaving does.
+    let loud = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |about| {
+        give_back();
+        loud(about);
+    }));
+    fine_clock();
     // A paste is bracketed from here on. The terminal then wraps pasted text in markers, crossterm
     // reports it as one `Event::Paste`, and `keymap::paste` puts it where the keys would have put it
     // - which is what stops a pasted three-line block from typing its own newlines and sending the
     // first line (review-log 424, 425, 426). Restored on the way out with the rest of the terminal.
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
-        ratatui::crossterm::event::EnableBracketedPaste
+        ratatui::crossterm::event::EnableMouseCapture,
+        ratatui::crossterm::event::EnableBracketedPaste,
+        ratatui::crossterm::event::EnableFocusChange
     );
     let result = run(
         &mut terminal,
@@ -247,19 +278,68 @@ fn main() -> std::io::Result<()> {
         dump_size.is_some() || cells.is_some(),
         answers.clone(),
         &mut kept,
+        true,
     );
+    give_back();
+    ratatui::restore();
     if let Some(size) = dump_size.as_deref() {
         dump_frame(size, &app)?;
     }
     if let Some((size, path)) = cells.as_ref() {
         dump_cells(size, path, &app)?;
     }
+    result
+}
+
+/// Everything that was asked of the terminal, asked back.
+fn give_back() {
+    use ratatui::crossterm::event;
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
-        ratatui::crossterm::event::DisableBracketedPaste
+        event::DisableFocusChange,
+        event::DisableBracketedPaste,
+        event::DisableMouseCapture
     );
-    ratatui::restore();
-    result
+    oblak_tui::backdrop::send(oblak_tui::backdrop::GIVE_BACK);
+}
+
+/// While something moves on its own there is a frame this often. A key does not wait for it.
+const FRAME: Duration = Duration::from_micros(16_667);
+/// A terminal that cannot take that many is given fewer, but never fewer than this.
+const SLOWEST: Duration = Duration::from_millis(50);
+/// What the scenery is given in a terminal that is a page in an app.
+const PAGE: Duration = Duration::from_millis(66);
+
+/// Windows wakes a program up 64 times a second unless it is asked for better, which is too
+/// coarse to wait for a frame with.
+#[cfg(windows)]
+fn fine_clock() {
+    #[link(name = "winmm")]
+    extern "system" {
+        fn timeBeginPeriod(ms: u32) -> u32;
+    }
+    // SAFETY: it takes a number, and what it sets ends with the process
+    unsafe {
+        timeBeginPeriod(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn fine_clock() {}
+
+/// How long the loop waits for a key before it goes round again. It always goes round: the
+/// sidecar's answers are read there. `cost` is what a frame has been taking, and a third of the
+/// time is left for everything else.
+fn wait_for(app: &oblak_tui::App, cost: Duration, page: bool, moving: bool) -> Duration {
+    let pace = (cost * 3 / 2).clamp(FRAME, SLOWEST);
+    if moving || app.motion.wait() < FRAME {
+        pace.max(if page { FRAME * 2 } else { FRAME })
+    } else if app.focused && app.theme.scenery && app.motion.on() {
+        pace.max(if page { PAGE } else { FRAME })
+    } else {
+        // nothing moves, so this is only how soon an answer is seen
+        pace.max(FRAME * 2)
+    }
 }
 
 /// The settings and the kept state that outlive the process, read before the first frame. `--fake`
@@ -287,12 +367,22 @@ fn boot_settings(
         app.status = format!("settings could not be read: {}", e);
     }
     app.ui_path = Some(path);
-    // The theme is read before the first frame, so a person who chose the light one never sees a
-    // dark flash at start-up.
-    oblak_tui::palette::set_theme(app.ui.get_or("theme", "slack dark"));
-    // Where the theme file lives, beside the settings, so a look chosen from the picker has a file
-    // to go to instead of lasting until the process ends.
-    app.theme_path = oblak_tui::theme::default_path();
+    // The theme is read before the first frame, so a person who chose a light one never sees a
+    // dark flash at start-up. Its file has the look and whatever was changed in it by hand, and the
+    // settings row has the look by name, for a file that could not be written. Where the file
+    // lives is kept, so a look chosen from the picker has somewhere to go.
+    if dir.is_none() {
+        app.theme_path = oblak_tui::theme::default_path();
+    }
+    if let Some(path) = app.theme_path.as_deref().filter(|path| path.exists()) {
+        let (worn, warnings) = oblak_tui::theme::Theme::load(path);
+        app.theme = worn;
+        if let Some(warning) = warnings.into_iter().next() {
+            app.status = warning;
+        }
+    } else if let Some(look) = app.ui.get("theme").and_then(oblak_tui::Look::named) {
+        app.theme.wear(look);
+    }
     let state = dir.map(|dir| dir.join("state.json"));
     kept::Kept::load_at(app, state)
 }
@@ -308,6 +398,8 @@ fn run<B>(
     stop_when_script_ends: bool,
     answers: Vec<(String, oblak_protocol::Line)>,
     kept: &mut kept::Kept,
+    // Whether this is a terminal somebody has open, which is asked for the look's own paper.
+    dressed: bool,
 ) -> std::io::Result<()>
 where
     B: ratatui::backend::Backend,
@@ -335,6 +427,11 @@ where
     // leaving it to be inferred from a median over several (review-log 669).
     let mut key_names: Vec<String> = Vec::new();
     let mut pending_name: Option<String> = None;
+    // The terminal's own paper, asked for when the look changes and not every frame.
+    let mut worn = String::new();
+    let mut dissolve = oblak_tui::theme::Dissolve::default();
+    let mut cost = Duration::ZERO;
+    let page = oblak_tui::backdrop::page_here();
     while !app.quit {
         // Replies first, so the frame that follows shows what just arrived.
         let mut sidecar_dead = false;
@@ -609,9 +706,18 @@ where
             app.typing_at = None;
         }
         let started = std::time::Instant::now();
-        terminal
-            .draw(|f| ui::draw(f, app))
+        dissolve
+            .during(app, |app| {
+                let paper = oblak_tui::backdrop::wear(&app.theme);
+                if dressed && paper != worn {
+                    oblak_tui::backdrop::send(&paper);
+                    worn = paper;
+                }
+                terminal.draw(|f| ui::draw(f, app)).map(|_| ())
+            })
             .map_err(std::io::Error::other)?;
+        // one slow frame is an accident and a row of them is a slow terminal
+        cost = (cost * 7 + started.elapsed()) / 8;
         // Key to paint is the promise this client is measured by, so it is measured: the draw and its
         // flush, not the loop around it (review-log 451).
         app.frame_ms = started.elapsed().as_secs_f32() * 1000.0;
@@ -677,13 +783,38 @@ where
             }
             return Ok(());
         }
-        if event::poll(Duration::from_millis(16))? {
-            match event::read()? {
+        let every = wait_for(app, cost, page, dissolve.moving());
+        if event::poll(every.saturating_sub(started.elapsed()))? {
+            let action = match event::read()? {
                 // A paste arrives as text, and used to be dropped: the loop answered key presses
                 // only (review-log 424, 425). It goes to whichever line has the keys and sends
                 // nothing.
-                Event::Paste(text) => oblak_tui::keymap::paste(app, &text),
-                Event::Key(key) if key.kind == KeyEventKind::Press => match handle(app, key) {
+                Event::Paste(text) => {
+                    oblak_tui::keymap::paste(app, &text);
+                    Action::None
+                }
+                Event::Key(key) if key.kind == KeyEventKind::Press => handle(app, key),
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::Down(MouseButton::Left) => oblak_tui::click(app, mouse.column, mouse.row),
+                    MouseEventKind::Down(MouseButton::Right) => oblak_tui::right_click(app, mouse.column, mouse.row),
+                    MouseEventKind::ScrollUp => oblak_tui::wheel(app, mouse.column, mouse.row, true),
+                    MouseEventKind::ScrollDown => oblak_tui::wheel(app, mouse.column, mouse.row, false),
+                    _ => Action::None,
+                },
+                Event::FocusGained => {
+                    app.focused = true;
+                    Action::None
+                }
+                Event::FocusLost => {
+                    app.focused = false;
+                    Action::None
+                }
+                _ => Action::None,
+            };
+            // A click ends in the same action its key does, so there is one list of what each
+            // one asks of the sidecar.
+            {
+                match action {
                     Action::Quit => break,
                     Action::Send(text) => {
                         // The words go to the open channel; with none open there is
@@ -906,7 +1037,7 @@ where
                         }
                     }
                     Action::ConnectAll => match side.ipc() {
-                        Some(c) => {
+                        Some(_) => {
                             // connect_all and workspaces were asked here and this sidecar
                             // dispatches neither: the socket took them, found no handler and
                             // answered an error the status line showed. a build with one
@@ -1239,7 +1370,7 @@ where
                         None => app.status = "no sidecar".into(),
                     },
                     Action::CancelUpload(_upload_id) => match side.ipc() {
-                        Some(c) => {
+                        Some(_) => {
                             // The sidecar stops the transfer as well as dropping the ticket, so a
                             // big file stops going out now (review-log 377).
                             // upload_cancel is gone: this sidecar has no handler for it, so the ask only ever
@@ -1577,8 +1708,7 @@ where
                         Err(why) => app.status = why.into(),
                     },
                     Action::None => {}
-                },
-                _ => {}
+                }
             }
         }
     }
@@ -3370,7 +3500,7 @@ mod tests {
     #[test]
     fn every_surface_has_a_coverage_row() {
         let page = include_str!("../../../docs/ui-coverage.md");
-        let ui = include_str!("../../oblak-tui/src/ui.rs");
+        let ui = include_str!("../../oblak-tui/src/ui/panes.rs");
         let production = ui.split("mod tests").next().unwrap_or_default();
         let mut missing: Vec<String> = Vec::new();
         let mut at = 0usize;

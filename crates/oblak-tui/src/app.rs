@@ -8,9 +8,11 @@ use crate::complete::Complete;
 use crate::draft::Draft;
 use crate::looks::Look;
 use crate::motion::Motion;
+use crate::scenery::World;
 use crate::theme::Theme;
 use oblak_protocol::SessionState;
 use oblak_store::Message;
+use ratatui::layout::Rect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
@@ -67,6 +69,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("left / right", "close or open the section"),
     ("n / N", "next / previous match"),
     ("ctrl+,", "settings"),
+    ("f2", "themes: try one on, enter keeps it"),
+    ("f3", "the scenery, on or off"),
+    ("alt+1 / 2 / 3", "everything, only people, activity"),
     ("ctrl+shift+d", "diagnostics"),
     ("", "sidebar"),
     ("up / down / k / j", "move"),
@@ -268,7 +273,58 @@ pub struct Scroll {
     pub most: std::cell::Cell<usize>,
     /// The last message there was when it was last drawn.
     pub last: std::cell::RefCell<String>,
+    /// Which message the cursor was on, of how many, when it was last drawn. A cursor that has
+    /// moved since is brought into sight, and one that has not leaves the scroll alone.
+    pub(crate) seen: std::cell::Cell<Option<(usize, usize)>>,
 }
+
+impl Scroll {
+    /// Back to the end, as a list that has just been opened.
+    pub fn reset(&self) {
+        self.up.set(0);
+        self.seen.set(None);
+    }
+}
+
+/// One line of the sidebar that can be gone to: a section's name, or a row under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    Section(usize),
+    Row(usize),
+}
+
+/// What a click on a place does. Everything here also has a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    Tab(Tab),
+    Stop(Stop),
+    Message(usize),
+    /// The same in the thread.
+    Reply(usize),
+    Thread(usize),
+    Reaction { message: usize, which: usize, thread: bool },
+    /// The button that adds one.
+    React { message: usize, thread: bool },
+    File { message: usize, which: usize, thread: bool },
+    Person { message: usize, thread: bool },
+    /// The channel's name, over its messages.
+    Channel,
+    Newest,
+    /// One of the names that would finish a word.
+    Choice(usize),
+    More,
+    Teams,
+    Me,
+    CloseThread,
+    Composer,
+    Send,
+    Switcher,
+    Themes,
+    Item(usize),
+    /// A card's own ground: a click on it goes no further.
+    Nothing,
+}
+
 /// The rail's three views of the sidebar, as in Slack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -1014,6 +1070,15 @@ pub struct App {
     pub paging: bool,
     /// The last number given to an overlay, so a late answer to another does not land in it.
     pub card_number: u64,
+    /// What a click on each part of the last frame is for, the topmost last.
+    pub(crate) hits: std::cell::RefCell<Vec<(Rect, Hit)>>,
+    /// The first line of the sidebar that is in sight, and the cursor it was last scrolled to show.
+    pub side_scroll: std::cell::Cell<usize>,
+    pub(crate) side_seen: std::cell::Cell<Option<usize>>,
+    /// The theme's scenery, which lives from one frame to the next.
+    pub(crate) world: std::cell::RefCell<World>,
+    /// Whether this window is the one being looked at. Nothing moves in one that is not.
+    pub focused: bool,
 }
 
 /// The reactions the picker offers: the name Slack takes on the wire, and the glyph
@@ -1760,6 +1825,20 @@ impl App {
         }
     }
 
+    /// Move the cursor of the card that is open, and wear the look it comes to.
+    pub fn move_overlay(&mut self, delta: isize) {
+        let count = match self.overlay.as_ref().map(|open| open.kind) {
+            Some(OverlayKind::Themes) => self.themes().len(),
+            Some(OverlayKind::Switcher) => self.places().len(),
+            Some(OverlayKind::List) => self.shown_items().len(),
+            _ => 0,
+        };
+        if let Some(open) = &mut self.overlay {
+            open.selected = open.selected.saturating_add_signed(delta).min(count.saturating_sub(1));
+        }
+        self.preview();
+    }
+
     /// Put what is in the composer away under its channel, and the reply draft under its
     /// thread. A message being changed is not a draft of anything, so editing stops first.
     pub fn keep_drafts(&mut self) {
@@ -1845,7 +1924,7 @@ impl App {
                 pref: None,
                 group: "appearance",
                 label: "theme".to_string(),
-                value: crate::palette::theme_name().to_string(),
+                value: self.theme.look().name().to_string(),
                 kind: SettingKind::Theme,
             },
             Setting {
@@ -2086,6 +2165,11 @@ impl App {
             pending: std::collections::HashMap::new(),
             paging: false,
             card_number: 0,
+            hits: Default::default(),
+            side_scroll: std::cell::Cell::new(0),
+            side_seen: std::cell::Cell::new(None),
+            world: Default::default(),
+            focused: true,
             overlay: None,
             people: HashMap::new(),
             reply_draft: Draft::default(),
@@ -2412,16 +2496,80 @@ impl App {
 
     /// Recompute the flat cursor order after sections or rows change.
     pub fn rebuild_order(&mut self) {
-        self.order.clear();
-        for s in &self.sections {
-            if s.collapsed || self.is_section_collapsed(&s.name) {
-                continue;
-            }
-            self.order.extend(s.rows.iter().copied());
-        }
+        let wanted = |i: &usize| self.rows.get(*i).is_none_or(|row| self.in_tab(row));
+        let open = self.sections.iter().filter(|s| !s.collapsed && !self.is_section_collapsed(&s.name));
+        self.order = open.flat_map(|s| s.rows.iter().copied().filter(wanted)).collect();
         if self.cursor >= self.order.len() {
             self.cursor = self.order.len().saturating_sub(1);
         }
+    }
+
+    /// Whether this tab of the rail has the row in its sidebar.
+    fn in_tab(&self, row: &Row) -> bool {
+        match self.tab {
+            Tab::Home => true,
+            Tab::Dms => matches!(row.kind, RowKind::Dm | RowKind::GroupDm),
+            Tab::Activity => row.unread > 0 || row.mention > 0,
+        }
+    }
+
+    /// The sidebar's lines as this tab has them, each row with its place in `order`. It walks the
+    /// sections the way `rebuild_order` does, so the line that is lit is the one the cursor is on.
+    pub fn stops(&self) -> Vec<(Stop, Option<usize>)> {
+        let mut out = Vec::with_capacity(self.order.len() + self.sections.len());
+        let mut at = 0;
+        for (which, section) in self.sections.iter().enumerate() {
+            if self.tab == Tab::Home {
+                out.push((Stop::Section(which), None));
+            }
+            if section.collapsed || self.is_section_collapsed(&section.name) {
+                continue;
+            }
+            for row in &section.rows {
+                match self.rows.get(*row) {
+                    Some(kept) if !self.in_tab(kept) => continue,
+                    Some(_) => out.push((Stop::Row(*row), Some(at))),
+                    None => {}
+                }
+                at += 1;
+            }
+        }
+        out
+    }
+
+    /// Show another of the rail's views, with the keys in it.
+    pub fn show_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.cursor = 0;
+        self.side_scroll.set(0);
+        self.side_seen.set(None);
+        self.rebuild_order();
+        self.focus = Focus::Sidebar;
+    }
+
+    /// What is waiting in the workspaces that are not open.
+    pub fn waiting_elsewhere(&self) -> Elsewhere {
+        let others = self.elsewhere.iter().filter(|(id, _)| **id != self.team_id).map(|(_, one)| one);
+        others.fold(Elsewhere::default(), |all, one| Elsewhere {
+            unread: all.unread || one.unread,
+            mention: all.mention + one.mention,
+            expired: false,
+        })
+    }
+
+    /// Begin the scenery somewhere of its own, so no two starts look the same.
+    pub fn arrange(&mut self, lot: usize) {
+        self.world.replace(World::begin(lot));
+    }
+
+    /// Say what a click on a part of the frame is for.
+    pub(crate) fn mark(&self, area: Rect, hit: Hit) {
+        self.hits.borrow_mut().push((area, hit));
+    }
+
+    /// What was drawn at a place, the topmost first.
+    pub fn hit(&self, x: u16, y: u16) -> Option<Hit> {
+        self.hits.borrow().iter().rev().find(|(area, _)| area.contains((x, y).into())).map(|(_, hit)| *hit)
     }
 
     pub fn current_row(&self) -> Option<&Row> {
@@ -2432,6 +2580,7 @@ impl App {
         self.open_channel = Some(row_index);
         self.focus = Focus::Main;
         self.msg_cursor = self.messages().len().saturating_sub(1);
+        self.scroll.reset();
         // 477: remember where the reader was. The client kept no memory of the open channel, so
         // every launch started on `pick a channel` and the first thing a person did was find the
         // channel they were in an hour ago.
@@ -2944,6 +3093,7 @@ impl App {
         self.thread_participants.clear();
         self.thread_cursor = 0;
         self.new_replies = 0;
+        self.thread_scroll.reset();
         self.thread_open = true;
     }
 

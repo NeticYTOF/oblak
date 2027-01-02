@@ -563,7 +563,7 @@ impl App {
         let at = self.teams.iter().position(|(id, _)| *id == self.team_id).unwrap_or(0);
         match self.teams.get((at + 1) % self.teams.len().max(1)).filter(|(id, _)| *id != self.team_id) {
             Some((id, _)) => self.run(Do::Team(id.clone())),
-            None => self.status = "there is no other workspace. ctrl p, Workspaces signs in to one".into(),
+            None => self.status = "there is no other workspace. run oblak-sidecar login to add one".into(),
         }
     }
 

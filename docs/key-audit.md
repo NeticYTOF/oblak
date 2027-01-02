@@ -19,6 +19,9 @@ written `Space`, because a table row cannot hold a blank one.
 | `,` | 178 | `Ctrl+,` only: settings | 8.2 | keep |
 | `ctrl+q` | 206 | quit, from anywhere in the main window | 8.2 | keep: the one key that stops the client |
 | `ctrl+b` | 210 | move the keys between the sidebar and the message list; from the thread pane it goes to the sidebar, not one step back | 8.2 | keep |
+| `f2` | everywhere | the themes: moving tries one on, `enter` keeps it, `esc` puts the old one back | - | came with the merged frame, 2 jan |
+| `f3` | everywhere | the scenery behind the glass, on or off | - | came with the merged frame, 2 jan |
+| `alt+1` `alt+2` `alt+3` | main window | the rail: everything, only people, activity | - | came with the merged frame, 2 jan; the same three places a click on the rail reaches |
 | `ctrl+k` | 308 | the quick switcher: type a name, `enter` opens it | 8.2 | keep |
 | `?` | 189 | help, the keymap paged | 8.2 | keep |
 | `@` | 414 | mention completion in the composer | 8.5 | keep |

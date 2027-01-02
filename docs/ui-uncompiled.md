@@ -1,4 +1,16 @@
-# the five files in src/ui/ that rust never compiles
+# the five files in src/ui/ that rust never compiled, until 2 jan
+
+## done, 2 jan: they are compiled, and they are the frame
+
+`ui.rs` now holds the frame main had (`draw`, `Plan::of`, the scenery behind it) and declares
+`card`, `side`, `talk`, `write` and, under test, `tests`. What was `ui.rs` on this branch is
+`ui/panes.rs`, with its `frame_tests` in it: it still draws the panes (activity, settings, search,
+files, people and the rest), over the new frame, and it still draws the whole screen when the
+terminal is under 32x10. The mouse came with the frame: `Hit` in `app.rs`, `click`, `right_click`
+and `wheel` in `keymap.rs`.
+
+The five are no longer exceptions in `scripts/balance.ps1`. Everything below is the record of how
+they stood before.
 
 ## reopened, 2 jan 17:35: the merge is an App port, and here is its size
 

@@ -113,6 +113,8 @@ bookmarks{channel_id}  add_bookmark{channel_id, name, url}  remove_bookmark{chan
 
 set_status{emoji, text, at}  set_presence{state: auto|away}
 set_profile{name, text}                 name is display_name, title, pronouns or phone
+prefs{}                                 → prefs{name: value}, under the names slack gives them
+set_pref{name, value}
 snooze{minutes}                         0 turns notifications back on
 dnd{minutes?}                            no minutes reads {enabled, snooze, snooze_remaining, next_end};
                                         minutes above zero snoozes for that long, below zero ends it

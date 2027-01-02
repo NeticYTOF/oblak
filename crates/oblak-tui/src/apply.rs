@@ -1280,7 +1280,7 @@ fn apply_own_presence(app: &mut App, data: &serde_json::Value) {
 fn sentence(code: &str) -> Option<&'static str> {
     Some(match code {
         "no_session" => "not signed in",
-        "session_expired" => "slack has ended this session. sign in again from ctrl p",
+        "session_expired" => "slack has ended this session. run oblak-sidecar login to sign in",
         "channel_not_found" => "there is no such channel",
         "is_archived" => "that channel is archived",
         "not_in_channel" => "you are not in that channel",
@@ -3345,7 +3345,7 @@ mod tests {
         let mut app = crate::fixture::app();
         app.ask(
             "send",
-            serde_json::json!({"channel_id":"C1","text":"hello","client_id":"c-1"}),
+            serde_json::json!({"channel_id":"C2","text":"hello","client_id":"c-1"}),
         );
         let ask = app.outbox.pop().expect("the ask is in the outbox");
         app.sent(21, ask);
@@ -3955,7 +3955,7 @@ mod tests {
                 r#"{"kind":"reply","id":2,"ok":false,"error":{"code":"session_expired","message":"session expired"}}"#,
             ),
         );
-        assert_eq!(app.status, "session expired");
+        assert_eq!(app.status, "slack has ended this session. run oblak-sidecar login to sign in");
         assert_eq!(app.state, oblak_protocol::SessionState::Expired);
         // A failure with no error object still says something rather than nothing.
         apply_line(&mut app, &line(r#"{"kind":"reply","id":3,"ok":false}"#));
@@ -5191,7 +5191,7 @@ mod tests {
             app.draft, "the words I wrote",
             "the words are back in the composer"
         );
-        assert_eq!(app.status, "message too long", "with Slack's own words");
+        assert_eq!(app.status, "that is longer than slack takes", "and the line says why");
         assert!(app.send_wait.is_none(), "and the send is no longer waiting");
         // A refusal that belongs to something else does not touch the composer.
         let mut app = App::new("x");

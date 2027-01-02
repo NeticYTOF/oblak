@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 /// One theme's colours. Two of these exist and nothing else reads a colour directly, so
 /// the settings list can change the whole screen by choosing one.
+#[derive(Debug, Clone, Copy)]
 pub struct Palette {
     pub ground: Color,
     pub panel: Color,
@@ -89,11 +90,40 @@ pub fn theme_name() -> &'static str {
     THEMES[(THEME.load(Ordering::Relaxed) as usize).min(THEMES.len() - 1)]
 }
 
-pub fn current() -> &'static Palette {
-    match THEME.load(Ordering::Relaxed) {
-        1 => &LIGHT,
-        _ => &DARK,
-    }
+thread_local! {
+    /// The look the frame is being drawn in, while one is. It belongs to the thread that draws
+    /// rather than to the process, so two frames drawn at once cannot take each other's colours.
+    static WORN: std::cell::Cell<Option<Palette>> = const { std::cell::Cell::new(None) };
+}
+
+/// Draw something with every pane in the look's own colours instead of Slack's.
+pub fn during<T>(theme: &crate::theme::Theme, draw: impl FnOnce() -> T) -> T {
+    use crate::theme::Token;
+    let worn = Palette {
+        ground: theme.paper(),
+        panel: theme.paper(),
+        raised: theme.lit(),
+        line: theme.color(Token::Border),
+        text: theme.color(Token::Text),
+        dim: theme.color(Token::Muted),
+        faint: theme.color(Token::Faint),
+        accent: theme.color(Token::Accent),
+        mention: theme.color(Token::Danger),
+        ok: theme.color(Token::Ok),
+        warn: theme.color(Token::Warn),
+        danger: theme.color(Token::Danger),
+    };
+    let was = WORN.replace(Some(worn));
+    let out = draw();
+    WORN.set(was);
+    out
+}
+
+pub fn current() -> Palette {
+    WORN.get().unwrap_or(match THEME.load(Ordering::Relaxed) {
+        1 => LIGHT,
+        _ => DARK,
+    })
 }
 
 /// How many colours the terminal on the other end of the pipe can draw. The design is written in
@@ -165,7 +195,7 @@ pub fn depth_from_env() -> Depth {
 
 /// The nearest colour this terminal can draw. Anything that is not an RGB value passes through: a
 /// named colour or an index is already something every terminal understands.
-fn fit(c: Color) -> Color {
+pub(crate) fn fit(c: Color) -> Color {
     match (depth(), c) {
         (Depth::True, _) => c,
         (Depth::Ansi256, Color::Rgb(r, g, b)) => Color::Indexed(nearest_256(r, g, b)),
