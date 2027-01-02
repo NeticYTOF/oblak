@@ -1482,12 +1482,11 @@ fn answered(app: &mut App, ask: &Ask, id: u64, data: &serde_json::Value) -> bool
             }
             true
         }
-        "save_file" => {
-            if let Some(path) = data.get("path").and_then(|v| v.as_str()) {
-                app.status = format!("saved {path}");
-            }
-            true
-        }
+        // There is no `save_file` arm on purpose. The shape ladder below already reads a saved
+        // path, and it does more than main's arm does: it hands the path to the desktop's
+        // opener and keeps it on the card that asked (review-log 379). main's arm only sets the
+        // status line because main's loop does the rest elsewhere; porting that thin arm here
+        // took the thick behaviour away.
         "create_section" => {
             let id = data.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
             let channel = ask.args.get("channel_id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
