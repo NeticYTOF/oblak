@@ -1548,10 +1548,7 @@ func (w *workspace) setKeywords(ctx context.Context, in args) (interface{}, erro
 // the card wrote to a socket with no handler behind it (2 jan).
 func (w *workspace) prefs(ctx context.Context, in args) (interface{}, error) {
 	var got struct {
-		Prefs map[string]interface{} 
-`
-json:"prefs"
-`
+		Prefs map[string]interface{} `json:"prefs"`
 	}
 	if err := w.call(ctx, "users.prefs.get", nil, &got); err != nil {
 		return nil, err
