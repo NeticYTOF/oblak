@@ -1644,7 +1644,10 @@ pub fn apply_line(app: &mut App, line: &Line) {
             // The ask this answers, if the UI still holds it, and the arm for the command that asked.
             // Anything answered() does not handle falls through to the shape checks below, which is
             // what keeps this a port rather than a rewrite: nothing that works today stops working.
-            if let Some(ask) = app.pending.remove(id) {
+            // An answer for an ask that was given up on is still read: the ask is kept for
+            // exactly this, bounded to 32. A live session drops an unknown id without a word, so
+            // a page that arrived after its deadline would otherwise be thrown away.
+            if let Some(ask) = app.pending.remove(id).or_else(|| app.take_gave_up(*id)) {
                 // A card that asked for this answer fills before anything else decides what
                 // the answer means. main fills the card on the way out of every answer; this
                 // branch wrote `fill_card` and called it nowhere, so a card whose list came
@@ -3335,6 +3338,58 @@ mod tests {
         );
         app.fire_due();
         assert_eq!(app.due.len(), 1, "a wait that is not over stays");
+    }
+
+    // An ask whose answer never comes used to stay in pending for the life of the session, and
+    // what it was holding stayed held: a channel that never pages again, a card that spins for
+    // ever. Ten minutes is past any patience, and the fixture says so rather than sleeping.
+    #[test]
+    fn an_ask_nobody_answered_is_given_up_on() {
+        let mut app = crate::fixture::app();
+        app.paging = true;
+        app.pending.insert(
+            41,
+            crate::app::Ask {
+                cmd: "history",
+                args: serde_json::json!({"channel_id": "C1"}),
+                sent: Some(std::time::Instant::now() - std::time::Duration::from_secs(600)),
+                ..Default::default()
+            },
+        );
+        app.fire_due();
+        assert!(!app.pending.contains_key(&41), "ten minutes is past its patience");
+        assert!(!app.paging, "and the channel may ask again");
+        assert!(app.status.contains("never came"), "and it says so: {}", app.status);
+        assert!(
+            app.gave_up.iter().any(|(id, _)| *id == 41),
+            "kept, so an answer that arrives late is still read"
+        );
+    }
+
+    // The other half: a fresh ask is left alone, and an answer for one that was given up on is
+    // still read by the command that asked it. A live session drops an unknown id without a word.
+    #[test]
+    fn a_late_answer_is_still_read_by_the_command_that_asked() {
+        let mut app = crate::fixture::app();
+        app.pending.insert(
+            42,
+            crate::app::Ask {
+                cmd: "commands",
+                args: serde_json::json!({}),
+                sent: Some(std::time::Instant::now() - std::time::Duration::from_secs(600)),
+                ..Default::default()
+            },
+        );
+        app.fire_due();
+        assert!(app.pending.is_empty(), "given up on");
+        apply_line(
+            &mut app,
+            &line(
+                r#"{"kind":"reply","id":42,"ok":true,"data":{"commands":[{"name":"deploy","usage":"","desc":"ship it"}]}}"#,
+            ),
+        );
+        assert_eq!(app.commands.len(), 1, "the late answer still fills the table");
+        assert!(app.gave_up.is_empty(), "and the kept ask is spent");
     }
 
     // 10.21's page replaces the list on the first answer and appends on the next one, and a row

@@ -1000,6 +1000,10 @@ pub struct App {
     /// Waits that are running, and what is done when each is over: the loop asks for the
     /// nearest so it can sleep exactly that long.
     pub due: Vec<(Instant, Due)>,
+    /// The asks that were given up on, newest last, bounded to 32. An answer that arrives after
+    /// its deadline is still read: `apply_line` looks here when `pending` has nothing, so a page
+    /// that was slow is applied to the channel it was asked for instead of being dropped.
+    pub gave_up: Vec<(u64, Ask)>,
     /// Commands already asked for once and kept. A second ask for the same one is a second
     /// request for something that has not changed.
     pub wanted: std::collections::HashSet<&'static str>,
@@ -1600,8 +1604,76 @@ impl App {
     /// thing that takes an entry out of `due` for its own sake: three places cancel entries and
     /// nothing else ever looked at the queue, so every deferred ask was pushed and never fired.
     /// A card's typed query never reached the sidecar and a name lookup never went out.
+    /// How long an ask is given before its answer is called lost. A screen is worth less patience
+    /// than a send: giving up on a message that was in fact on its way would bring the words back
+    /// as a draft and then again as its own echo.
+    fn patience(cmd: &str) -> Duration {
+        match cmd {
+            "send" | "forward" | "upload" | "save_file" => Duration::from_secs(90),
+            _ => Duration::from_secs(20),
+        }
+    }
+
+    /// The ask behind an id that was given up on, if it is still remembered.
+    pub fn take_gave_up(&mut self, id: u64) -> Option<Ask> {
+        let at = self.gave_up.iter().position(|(kept, _)| *kept == id)?;
+        Some(self.gave_up.remove(at).1)
+    }
+
+    /// Give up on the asks nobody answered, and let go of what each was holding. Without this an
+    /// ask whose reply was lost stays in `pending` for the life of the session, and what it was
+    /// blocking stays blocked: a channel that never pages again, a card that spins for ever.
+    fn give_up_on_silence(&mut self, now: Instant) {
+        let stale: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(|(_, ask)| {
+                ask.sent
+                    .is_some_and(|at| now.duration_since(at) >= Self::patience(ask.cmd))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stale {
+            let Some(ask) = self.pending.remove(&id) else {
+                continue;
+            };
+            match ask.cmd {
+                "history" => {
+                    self.paging = false;
+                    self.history_asked = false;
+                }
+                "search" => self.search_pending = false,
+                "send" | "forward" => {
+                    let text = ask
+                        .args
+                        .get("text")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    if !text.is_empty() {
+                        self.send_failed(&text, "the answer never came");
+                    }
+                }
+                _ => {}
+            }
+            if ask.card > 0
+                && let Some(open) = self.overlay.as_mut().filter(|open| open.number == ask.card)
+            {
+                open.card.waiting = false;
+            }
+            // Kept so a late answer is still read, bounded so a session that loses every answer
+            // does not grow for ever.
+            if self.gave_up.len() >= 32 {
+                self.gave_up.remove(0);
+            }
+            self.gave_up.push((id, ask));
+            self.status = "the answer to that never came; it can be asked again".into();
+        }
+    }
+
     pub fn fire_due(&mut self) {
         let now = Instant::now();
+        self.give_up_on_silence(now);
         let mut ready = Vec::new();
         let mut kept = Vec::with_capacity(self.due.len());
         for (at, due) in std::mem::take(&mut self.due) {
@@ -2005,6 +2077,7 @@ impl App {
             motion: Motion::default(),
             outbox: Vec::new(),
             due: Vec::new(),
+            gave_up: Vec::new(),
             wanted: std::collections::HashSet::new(),
             pending: std::collections::HashMap::new(),
             paging: false,
