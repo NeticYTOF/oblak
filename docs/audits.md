@@ -4588,3 +4588,48 @@ the first pass; the ones that also name a manager symbol are what the harness mo
 What the screen would show if this went unfixed: the 04:00 gate's Go step stops with
 `undefined: managerWithUser` and nothing runs. `go build ./...` is unaffected, because no
 untagged non-test file mentions any of the manager's names.
+
+### 40.9 login.go: three ways it goes wrong that the screen cannot tell apart
+
+`login.go` is 406 lines, shipped rather than tagged, and it is the one file in the sidecar that
+opens a browser on the person's own machine. Its boundary is honest and stated: it creates a
+throwaway profile, opens Slack's own page, waits, reads the `d` cookie and the `xoxc-` tokens
+out of that profile, validates each workspace with `authTest`, saves it, then kills the browser
+and deletes the profile (login.go:3-9). The parts that are careful are worth naming before the
+three that are not: a token that is not `xoxc-` is skipped rather than stored (login.go:327), a
+workspace that fails `authTest` is reported by name and the rest carry on (login.go:384-386),
+nothing validated means "no workspace validated; nothing was saved" rather than a silent success
+(login.go:400-402), and every line the file says reaches the card as a `login` event
+(client.go:270-272, read by `apply.rs:1926`).
+
+**A closed window and an unsigned-in one look the same.** `runLogin` loops until its deadline,
+calling `capture` every two seconds (login.go:362-373), and every error from `capture` takes the
+same branch: "no slack tab is open" (login.go:186), a refused connection once the browser is
+gone, and a page that simply has no cookie yet are indistinguishable. Nothing asks whether the
+process `startLogin` launched is still alive, though `s.cmd` is right there (login.go:58). A
+person who closes the window at second ten therefore gets "waiting for a signed-in workspace..."
+for the rest of the ten minutes (client.go:270) and then "nothing signed in before the timeout;
+nothing was saved" (login.go:375) - a sentence that blames them for not signing in when what
+happened is that the window they closed was never noticed.
+
+**A wedged debugging port hangs login past both of its deadlines.** `targets` asks the CDP port
+with `http.Get` (login.go:163): the default client, no timeout, no context. The ten-second
+context `capture` is handed (login.go:365) reaches the websocket's read deadline (login.go:217)
+and not this call. A port that accepts and then does not answer stops the login goroutine with
+no way out: `login_cancel` cancels the context (client.go:166) and the goroutine never sees it,
+and the next `login` is refused with `login_already_open` (client.go:260). The card stays on
+"waiting for a signed-in workspace..." until the process ends.
+
+**The profile that could not be deleted says so where nobody is looking.** `Close` retries the
+delete twenty times over two seconds and, when it still fails, writes the folder's path to
+stderr (login.go:133-136). The sidecar's stderr is inherited into the client's terminal
+(crates/oblak/src/ipc.rs:127) rather than carried as an event, so the interface never shows it -
+and the login card has closed by then. The one promise this file makes, "a login profile left on
+disk is a session left on disk" (login.go:121-122), can fail silently. `removeprofile_test.go`
+proves the retry works; nothing proves what the person sees when it does not.
+
+None of the three is a Slack-shape problem and none needs a decision from him: the first wants
+`capture` to notice that the process it started has exited, the second wants `targets` to take
+the context and a client with a timeout, the third wants the failure emitted as a `login` event
+beside the `say` lines already there. All three are the day's shape again - the fault exists on
+disk or on stderr, and nothing puts it on the screen.
