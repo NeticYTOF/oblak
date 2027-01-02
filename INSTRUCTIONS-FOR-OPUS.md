@@ -153,8 +153,11 @@ unknown one.
 ## Where to start
 
 1. `git log --oneline 5a76041..HEAD` and `docs/ui-uncompiled.md`.
-2. In a 04:00-09:00 window, build this tree as it stands. It should compile; nothing since
-   09:00 has been checked, so find out before adding to it.
+2. In a 04:00-09:00 window, build this tree as it stands. Nothing since
+   09:00 has been checked, so find out before adding to it. One thing is already known and
+   recorded in docs/audits.md 40.8: `go test ./...` cannot compile in the default build,
+   because nineteen untagged test files call `managerWithUser`, which lives in the tagged
+   `notify_test.go`. `go build ./...` is unaffected.
 3. Then the port, then the tests, then the screenshot the owner asked for: the running
    interface, his koi theme if it is reachable, a real terminal size, every edge cropped and
    enlarged and looked at before it goes anywhere.

@@ -4554,3 +4554,46 @@ string for a time, `padDraftTS` padding to the microseconds Slack's delete guard
 `draftRefusal` turning Slack's codes into sentences. Nothing there contradicts section 22's account of
 it, and its five commands are the ones the client sends except `draft` and `edit_draft`, which the
 parity page already lists.
+
+### 40.8 runtime.go is the other lineage, and tagging it out broke the test build
+
+`runtime.go` is 2,969 lines and begins with `//go:build manager`. It is not in the shipped
+binary: `main.go` builds `newClient(c)` and runs `serve(os.Stdin, c, k)`, and `newManager` is
+called from one test and nowhere else. The shipped command suite is `commands.go`'s
+`var commands = map[string]handler` over `(*workspace)` methods, 1,984 lines; `api.go` (313) is
+the Slack web-session client under it, with `live.go` (330), `queue.go` (156), `quiet.go` (189),
+`session.go` (123), `client.go` (615), `ipc.go` (181), `files.go` (418), `drafts.go` (298) and
+`login.go` (406) around them. `notify.go` (431) is manager-only as well, and the shipped
+`notify` is `(*workspace).notify` at `commands.go:66`, so the command is answered in both.
+
+Read that way, runtime.go is not the largest untouched surface, it is the largest *dead* one,
+and the two copies have already drifted: `maxThumbBytes` is 16 MiB at `runtime.go:1735` and
+6 MiB at `files.go:28`, and the shipped one is the one that runs.
+
+What matters more is what the tag left behind. `managerWithUser` is defined in exactly one
+place, `notify_test.go:12`, and that file is `//go:build manager`. Nineteen test files without
+a tag call it:
+
+`botmessage_test.go`, `capstable_test.go`, `caps_test.go`, `dmname_test.go`, `dmnotify_test.go`,
+`emojichange_test.go`, `frameguard_test.go`, `kindscap_test.go`, `liverow_test.go`,
+`loopguard_test.go`, `message_test.go`, `nestedframe_test.go`, `readframe_test.go`,
+`renamecache_test.go`, `requeue_test.go`, `rss_test.go`, `stalecache_test.go`,
+`teamjoin_test.go`, `tsfield_test.go`.
+
+`message_test.go` goes further and calls `m.conversationOpen`, `m.saveThumb` and `errBadArgs`,
+all three of which exist only under the tag. So `go test ./...` in the default build does not
+fail a test, it fails to compile: `undefined: managerWithUser`, and in that one file also
+`undefined: manager` and `undefined: errBadArgs`. `go build ./...` is unaffected, because no
+untagged non-test file mentions any of them.
+
+What the screen would show: the 04:00 gate's Go step stops with a compile error before a single
+test runs, and nothing in the docs said the tag would do that. It is the same fault as a value
+on the wire with no reader, one level up: a tag was added to a definition and the references to
+it were left untagged.
+
+Two ways out, and they are not equivalent. Tagging the nineteen files is one line each and
+costs their coverage in the default suite - and several of them hold shipped tests too, so a
+file-level tag throws good tests out with the manager ones. Giving the shipped suite its own
+harness, one helper over `*workspace` beside `managerWithUser`, keeps every test that does not
+need the manager and moves the two in `message_test.go` that do. The second is the one worth
+doing; it wants the 04:00 window to prove it.
