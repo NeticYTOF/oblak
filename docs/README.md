@@ -47,6 +47,20 @@ Rules for changing these:
   field looks right in the code and empty on the screen, walk the three in that order.
 
 
+- **A name that does not match the tree is a question about what the thing is called now, not proof
+  that it does not exist.** Four checks in one afternoon asked "is this token in the source" and got
+  four wrong answers: `test_sidecar_cache_cap` is `TestCacheCap` in `sidecar/client_test.go:435`;
+  `notify_settings_set`, `prefs_set` and `upload_finish` appear only inside sentences that already
+  say they are gone; four line references were reported as drifted when three of them pointed at the
+  right code; and a search for `newServer` matched `httptest.NewServer`. Search for the thing the
+  sentence describes, then read the sentence around the name. A false "missing" is worse than no
+  check, because it sends the next person to build something that already works - and the reverse
+  holds too, since a token that matches can sit in a sentence that says it does not exist. Count
+  sentences, not names.
+- **A line number needs its own check.** No line number is ever a literal in the source, so a
+  name-shaped search reports every one of them as absent. Read the file at that line and say what it
+  holds: `cards.rs:744` is the `Do::Draft` arm and the sign-in row the sentence meant is at 1002, and
+  only reading both tells you which is which.
 - The spec is the source of truth for the interface. Change it first, then the
   code, in the same commit.
 - The protocol is a contract. Adding a field is fine; changing the meaning of one

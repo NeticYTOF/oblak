@@ -3183,8 +3183,13 @@ and the reason a ten-minute session is worth more than another night of reading.
    on a real workspace answers it. (`set_profile`)
 6. **does `conversations.replies` answer a reply's own ts with that reply, or with the thread root?**
    `one()` no longer depends on the answer, but the row is still unknown. (section 22)
+7. **what does the runtime answer a login request with?** `docs/ui-parity-gaps.md` says the `login`
+   command answers `use_cli` on purpose, so that signing in stays the sidecar's own CLI. No `.go`
+   file contains that string: the only files that do are five documents. One `{"cmd":"login"}`
+   against a real session settles it - whether the answer is a CLI handoff at all, and under which
+   code - and until then the parity page is describing an answer nobody has seen.
 
-four of the six are one action each on a real workspace; the other two need only a look at what
+four of the seven are one action each on a real workspace; the other three need only a look at what
 comes back. none of them is a reason to write more code first, which is the conclusion
 `docs/rulack.md` reached from the other direction.
 
