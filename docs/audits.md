@@ -4033,7 +4033,7 @@ left for the window.
 
 ### The commit rule, 2 jan
 
-Written down because it was broken twice in one afternoon, both times about tests:
+Written down because a commit message claimed a test the commit did not carry, and because the
 
 **A commit message may only claim a test when that test's file is in the same commit's diff.** Before
 the word "Test:" goes in, the staged change is read for the test file. If it is not there, the
@@ -4041,9 +4041,13 @@ sentence does not go in - and when a test is dropped while writing it, the messa
 same breath, not in a later commit. The same holds for "verified" and "proven": until the 04:00 build
 has run, nothing in this branch has been proven, and the word does not appear.
 
-The two failures: `d350b34` claimed a boot test that was dropped as flaky while it was being written,
-and an earlier message the same day claimed a test that went in under a different commit. Both were
-caught by reading the message against the diff, which is the only thing that catches it.
+The failure: `d350b34` claimed a boot test that was dropped as flaky while it was being written, and
+the message was not changed to match. Caught by reading the message against the diff, which is the
+only thing that catches it.
+
+One instance, not two. The first draft of this paragraph said two, because the same day also had a
+script report an edit it had not saved - a code claim, caught by reading the file back before
+anything was committed. Writing a tidy pair where one instance exists is the same fault one layer up.
 
 
 ### The next list, written 2 jan 14:59
