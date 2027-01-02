@@ -77,6 +77,15 @@ impl Draft {
         self.at = 0;
     }
 
+    /// Put this draft's own caret somewhere, clamped inside the text.
+    /// The composer keeps the caret in `App`, and the two disagreed: a newline went in at the
+    /// `App` caret while the draft's caret stayed where it was, so the next character typed with
+    /// the draft's own API landed before the newline. Shift+Enter then typing produced
+    /// "first linesecond line\n" instead of two lines.
+    pub fn move_to(&mut self, at: usize) {
+        self.at = at.min(self.text.len());
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

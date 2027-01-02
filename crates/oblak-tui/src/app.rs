@@ -3294,8 +3294,10 @@ impl App {
         self.draft_delete_selection();
         let p = self.caret_pos();
         self.draft.insert_str(p, text);
+        let after = p + text.len();
+        self.draft.move_to(after);
         if self.caret.is_some() {
-            self.caret = Some(p + text.len());
+            self.caret = Some(after);
         }
     }
 
@@ -3304,8 +3306,10 @@ impl App {
         self.draft_delete_selection();
         let p = self.caret_pos();
         self.draft.insert(p, c);
+        let after = p + c.len_utf8();
+        self.draft.move_to(after);
         if self.caret.is_some() {
-            self.caret = Some(p + c.len_utf8());
+            self.caret = Some(after);
         }
     }
 
