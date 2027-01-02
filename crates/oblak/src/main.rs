@@ -3291,25 +3291,50 @@ mod tests {
         );
     }
 
+    // The commands the sidecar answers: the keys of `commands.go`'s map, plus the names
+    // `client.go`'s run switch takes before the map is consulted. Both parity guards used to read
+    // `ipc.go`, which is the line protocol and has no case labels at all - so one of them passed
+    // while checking nothing and the other failed on every row for the wrong reason
+    // (docs/ui-parity-gaps.md, 2 jan).
+    fn sidecar_commands() -> Vec<String> {
+        let commands = include_str!("../../../sidecar/commands.go");
+        let client = include_str!("../../../sidecar/client.go");
+        let mut names: Vec<String> = Vec::new();
+        let mut rest = commands;
+        while let Some(at) = rest.find("(*workspace).") {
+            let head = &rest[..at];
+            if let Some(open) = head.rfind('"') {
+                if let Some(close) = head[..open].rfind('"') {
+                    let name = &head[close + 1..open];
+                    if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                        names.push(name.to_string());
+                    }
+                }
+            }
+            rest = &rest[at + "(*workspace).".len()..];
+        }
+        let mut at = 0usize;
+        while let Some(found) = client[at..].find("case \"") {
+            let start = at + found + "case \"".len();
+            let tail = &client[start..];
+            let Some(end) = tail.find('"') else { break };
+            names.push(tail[..end].to_string());
+            at = start + end;
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     // The third of the coverage page's greps: every `case "..."` in the sidecar is either a
     // command the client sends or a row on the parity page. A command in neither is a door
     // nobody has said is closed.
     #[test]
     fn every_sidecar_command_is_sent_or_listed() {
-        let go = include_str!("../../../sidecar/ipc.go");
         let main = include_str!("main.rs");
         let page = include_str!("../../../docs/ui-parity-gaps.md");
         let mut missing: Vec<String> = Vec::new();
-        let mut at = 0usize;
-        while let Some(found) = go[at..].find("case \"") {
-            let start = at + found + "case \"".len();
-            let rest = &go[start..];
-            let Some(end) = rest.find('"') else { break };
-            let name = &rest[..end];
-            at = start + end;
-            if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                continue;
-            }
+        for name in sidecar_commands() {
             // `hello` is the handshake, not a command: the sidecar answers it and also emits
             // it as an event when the pipe opens, so the client has never needed to ask.
             if name == "hello" {
@@ -3320,7 +3345,7 @@ mod tests {
             let quoted = format!("\"{}\"", name);
             let ticked = format!("`{}`", name);
             if !main.contains(&quoted) && !page.contains(&quoted) && !page.contains(&ticked) {
-                missing.push(name.to_string());
+                missing.push(name);
             }
         }
         missing.sort();
@@ -3409,7 +3434,7 @@ mod tests {
     #[test]
     fn the_parity_page_lists_what_the_client_never_sends() {
         let page = include_str!("../../../docs/ui-parity-gaps.md");
-        let go = include_str!("../../../sidecar/ipc.go");
+        let known = sidecar_commands();
         let main = include_str!("main.rs");
         let mut wrong: Vec<String> = Vec::new();
         for line in page.lines() {
@@ -3433,7 +3458,7 @@ mod tests {
                 if name.is_empty() {
                     continue;
                 }
-                if !go.contains(&format!("\"{}\"", name)) {
+                if !known.iter().any(|k| k.as_str() == name) {
                     wrong.push(format!("{} is not a sidecar command", name));
                 } else if main.contains(&format!("\"{}\"", name)) {
                     wrong.push(format!("{} is sent by the client already", name));
